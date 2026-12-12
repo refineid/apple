@@ -71,7 +71,7 @@
       sheet.reach(.stored)
       try store(identity)
       let credentialReport = try? operations.probeCredentials()
-      Self.learnRoot(above: identity.issuer, operations: operations)
+      Self.cacheRoot(above: identity.issuer, operations: operations)
       return Payload(identity: identity, credentialReport: credentialReport)
     }
 
@@ -103,7 +103,7 @@
       guard SecCertificateCreateWithData(nil, certificate as CFData) != nil else {
         throw Failure.certificateUnreadable
       }
-      let issuer = TrustRootsCache.shared.issuer(
+      let issuer = ChainMaterialCache.shared.issuer(
         for: certificate,
         cardIssuer: { try? operations.readCertificate(.issuing) },
         cardRoot: { nil }
@@ -119,9 +119,9 @@
     }
 
     /// Reads the card's root only when no cached root issued `issuer`.
-    private static func learnRoot(above issuer: Data?, operations: CardOperations) {
+    private static func cacheRoot(above issuer: Data?, operations: CardOperations) {
       guard let issuer else { return }
-      TrustRootsCache.shared.learnRoot(
+      ChainMaterialCache.shared.cacheRoot(
         above: issuer,
         cardRoot: { try? operations.readCertificate(.root) })
     }

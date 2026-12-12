@@ -55,8 +55,8 @@
 
       @Test
       internal func setupReadsNoQualifiedCertificate() throws {
-        TrustRootsCache.shared.reset()
-        defer { TrustRootsCache.shared.reset() }
+        ChainMaterialCache.shared.reset()
+        defer { ChainMaterialCache.shared.reset() }
         let card = Self.card(try CardAuthorityChainFixtures.make())
 
         _ = try Self.prime(card)
@@ -67,8 +67,8 @@
 
       @Test
       internal func identityIsStoredBeforeTheCountersAndRootAreRead() throws {
-        TrustRootsCache.shared.reset()
-        defer { TrustRootsCache.shared.reset() }
+        ChainMaterialCache.shared.reset()
+        defer { ChainMaterialCache.shared.reset() }
         let chain = try CardAuthorityChainFixtures.make()
         let card = Self.card(chain)
 
@@ -87,8 +87,8 @@
 
       @Test
       internal func cachedAuthoritiesLeaveOnlyTheCardsOwnFilesToRead() throws {
-        TrustRootsCache.shared.reset()
-        defer { TrustRootsCache.shared.reset() }
+        ChainMaterialCache.shared.reset()
+        defer { ChainMaterialCache.shared.reset() }
         let chain = try CardAuthorityChainFixtures.make()
         _ = try Self.prime(Self.card(chain))
         let card = Self.card(chain)

@@ -10,7 +10,7 @@ import Security
 /// Partial evidence is not an LT signature. Every non-root certificate
 /// in the card signer and verified TSA signer paths must have a proven
 /// issuer and one current, signed status answer. The card path must cross
-/// a shipped FINEID issuing certificate, the TSA path must cross the
+/// an EU Trusted List certificate-issuing anchor, the TSA path must cross the
 /// anchor authenticated during timestamp verification, and only that
 /// explicit anchor may terminate the walk. Otherwise
 /// collection throws and the document is never labelled or timestamped as

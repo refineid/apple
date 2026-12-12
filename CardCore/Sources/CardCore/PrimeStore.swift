@@ -340,7 +340,7 @@ public enum PrimeStore {
     let identities = presenceOrderedItems().map(\.identity)
     for identity in identities {
       if let issuer = identity.issuerDER {
-        TrustRootsCache.shared.register(issuer)
+        ChainMaterialCache.shared.register(issuer)
       }
     }
     return identities

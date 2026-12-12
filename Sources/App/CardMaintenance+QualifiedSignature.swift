@@ -41,7 +41,7 @@ extension CardMaintenance {
   /// Certificate expectations carried into one qualified signing session.
   internal struct QualifiedTarget: Sendable {
     internal let expectedCertificate: Data?
-    internal let additionalSignerAnchors: Set<Data>
+    internal let trustedSignerAnchors: Set<Data>
   }
 
   /// Certificate material selected before a PIN is spent.
@@ -55,7 +55,7 @@ extension CardMaintenance {
   private struct QualifiedContext {
     let cachedCertificate: Data?
     let expectedCertificate: Data?
-    let additionalSignerAnchors: Set<Data>
+    let trustedSignerAnchors: Set<Data>
   }
 
   /// Reads the qualified certificate, verifies PIN2 and signs the
@@ -83,7 +83,7 @@ extension CardMaintenance {
     let context = QualifiedContext(
       cachedCertificate: cached,
       expectedCertificate: target.expectedCertificate,
-      additionalSignerAnchors: target.additionalSignerAnchors
+      trustedSignerAnchors: target.trustedSignerAnchors
     )
     let result = await onCard(
       transport: transport,
@@ -157,7 +157,7 @@ extension CardMaintenance {
     }
     if let refusal = DocumentSigner.signerRefusal(
       identity.certificate,
-      additionalAnchors: context.additionalSignerAnchors
+      trustedAnchors: context.trustedSignerAnchors
     ) {
       return .longTermUnavailable(refusal)
     }
@@ -278,7 +278,7 @@ extension CardMaintenance {
     for leaf: Data,
     operations: CardOperations
   ) {
-    _ = TrustRootsCache.shared.issuer(
+    _ = ChainMaterialCache.shared.issuer(
       for: leaf,
       cardIssuer: { try? operations.readCertificate(.issuing) },
       cardRoot: { try? operations.readCertificate(.root) }

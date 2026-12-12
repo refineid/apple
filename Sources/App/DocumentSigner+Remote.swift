@@ -141,8 +141,8 @@ extension DocumentSigner {
       }
       // Judged before the phone is asked, so its PIN 2 prompt never
       // appears for a signature this build would refuse.
-      let additionalAnchors = await Self.fetchTrustedListIssuingAnchors()
-      if let refusal = Self.signerRefusal(certificate, additionalAnchors: additionalAnchors) {
+      let trustedAnchors = await Self.fetchTrustedListIssuingAnchors()
+      if let refusal = Self.signerRefusal(certificate, trustedAnchors: trustedAnchors) {
         throw Failure.validation(refusal)
       }
       do {

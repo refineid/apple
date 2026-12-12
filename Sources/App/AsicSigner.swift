@@ -113,7 +113,7 @@ internal enum AsicSigner {
     DocumentSigner.report(.card)
     let target = CardMaintenance.QualifiedTarget(
       expectedCertificate: nil,
-      additionalSignerAnchors: await DocumentSigner.fetchTrustedListIssuingAnchors()
+      trustedSignerAnchors: await DocumentSigner.fetchTrustedListIssuingAnchors()
     )
     let answer = await CardMaintenance.qualifiedSignature(
       pin2: pin2,

@@ -63,7 +63,7 @@
       operations: CardOperations,
       execution: HoldExecution
     ) throws {
-      let issuer = TrustRootsCache.shared.issuer(
+      let issuer = ChainMaterialCache.shared.issuer(
         for: certificate,
         cardIssuer: { try? operations.readCertificate(.issuing) },
         cardRoot: { nil })

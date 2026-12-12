@@ -59,6 +59,6 @@ internal struct ValidationEvidence {
     if let issuer = IssuerCertificate.der(matching: signer) {
       add(certificates: [issuer])
     }
-    add(certificates: TrustRootsCache.shared.allCertificates)
+    add(certificates: ChainMaterialCache.shared.allCertificates)
   }
 }

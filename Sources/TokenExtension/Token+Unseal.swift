@@ -338,7 +338,7 @@ extension Token {
     TokenLog.info("readIdentity: leaf \(leaf.count) bytes; reading identity serials")
     let serials = try operations.readCardIdentitySerials()
     TokenLog.info("readIdentity: identity serials read; resolving issuer")
-    let issuer = TrustRootsCache.shared.issuer(
+    let issuer = ChainMaterialCache.shared.issuer(
       for: leaf,
       cardIssuer: { try? operations.readCertificate(.issuing) },
       cardRoot: { try? operations.readCertificate(.root) }

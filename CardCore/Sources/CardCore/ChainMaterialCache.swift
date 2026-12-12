@@ -4,18 +4,20 @@ import CryptoKit
 import Foundation
 import Security
 
-/// Dynamic in-memory cache and accessors for FINEID root and intermediate CA certificates.
+/// Dynamic in-memory cache and accessors for card-read CA chain material.
 ///
 /// Certificates are read from the smart card (`EF.4334` for Root CA, `EF.4336` for
 /// Intermediate CA) or received over the RAPP protocol when an application starts.
-/// Valid certificates are persisted in Keychain or test store.
+/// Valid certificates are persisted in Keychain or test store for chain building
+/// only; cached certificates are never trust anchors (signer and TSA trust
+/// anchors come strictly from verified EU Trusted Lists).
 ///
 /// Thread safety is ensured via an internal `NSLock`.
-public final class TrustRootsCache: @unchecked Sendable {
+public final class ChainMaterialCache: @unchecked Sendable {
   /// Shared global instance.
-  public static let shared = TrustRootsCache()
+  public static let shared = ChainMaterialCache()
 
-  /// Keychain service the trusted CA certificates live under.
+  /// Keychain service the cached card CA chain certificates live under.
   public static let service = "fi.refineid.trust"
 
   private let lock = NSLock()
@@ -46,7 +48,7 @@ public final class TrustRootsCache: @unchecked Sendable {
     return lockedAllCertificates()
   }
 
-  /// Creates a new trust roots cache and loads valid persisted CAs.
+  /// Creates a new chain material cache and loads valid persisted CAs.
   public init() {
     loadPersistedCas()
   }
@@ -155,15 +157,17 @@ public final class TrustRootsCache: @unchecked Sendable {
     } else {
       return nil
     }
-    learnRoot(above: issuer, cardRoot: cardRoot)
+    cacheRoot(above: issuer, cardRoot: cardRoot)
     return issuer
   }
 
   /// Reads the root above `issuerDER` with `cardRoot` only when no
-  /// unexpired cached root issued it, and admits what was read only when
+  /// unexpired cached root issued it, and caches what was read only when
   /// it is self-signed, a certificate authority within its validity, and
   /// the verified issuer of `issuerDER`.
-  public func learnRoot(above issuerDER: Data, cardRoot: () -> Data?) {
+  ///
+  /// Cached roots are chain-building material only and never trust anchors.
+  public func cacheRoot(above issuerDER: Data, cardRoot: () -> Data?) {
     dropExpired(at: Date())
     guard
       !Self.isSelfSigned(issuerDER),
@@ -207,8 +211,8 @@ public final class TrustRootsCache: @unchecked Sendable {
     return certsByFingerprint[fingerprint] != nil
   }
 
-  /// Checks whether a SHA-256 fingerprint matches a trusted root CA.
-  public func isTrustedRoot(fingerprint: Data) -> Bool {
+  /// Checks whether a SHA-256 fingerprint matches a cached self-signed root CA.
+  public func isCachedRoot(fingerprint: Data) -> Bool {
     lock.lock()
     defer { lock.unlock() }
     if let rootDer = rootCaDER, Data(SHA256.hash(data: rootDer)) == fingerprint {
