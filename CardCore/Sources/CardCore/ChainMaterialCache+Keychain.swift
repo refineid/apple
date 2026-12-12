@@ -4,7 +4,7 @@ import CryptoKit
 import Foundation
 import Security
 
-extension TrustRootsCache {
+extension ChainMaterialCache {
   /// Query coordinates for a persistent CA certificate item.
   internal static func query(account: String) -> [String: Any] {
     var coordinates: [String: Any] = [

@@ -107,22 +107,17 @@ extension DocumentSigner {
     }
   #endif
 
-  /// The build's refusal of a signer certificate, judged before PIN 2
-  /// is presented; nil when signing may go on.
-  internal static func signerRefusal(_ certificate: Data) -> ValidationMaterialCollector.Failure? {
-    Self.signerRefusal(certificate, additionalAnchors: [])
-  }
-
-  /// The build's refusal of a signer certificate, combining card-cached
-  /// `EF.4336` with verified EU Trusted List issuing certificates.
+  /// The build's refusal of a signer certificate, judged before PIN 2 is
+  /// presented against verified EU Trusted List issuing certificates; nil
+  /// when signing may go on.
   internal static func signerRefusal(
     _ certificate: Data,
-    additionalAnchors: Set<Data>
+    trustedAnchors: Set<Data>
   ) -> ValidationMaterialCollector.Failure? {
     SignatureLevelPolicy.forBuild.signerRefusal(
       anchors: ValidationMaterialCollector.signerAnchors(
         for: certificate,
-        additionalAnchors: additionalAnchors,
+        trustedAnchors: trustedAnchors,
         at: Date()
       )
     )
@@ -131,8 +126,14 @@ extension DocumentSigner {
   /// Fetches currently valid EU Trusted List certificate-issuing anchors for
   /// pre-PIN2 signer-anchor checks.
   internal static func fetchTrustedListIssuingAnchors() async -> Set<Data> {
+    let now = Date()
+    #if DEBUG
+      if let resolver = ValidationMaterialCollector.signerAnchorResolver {
+        return await resolver(now)
+      }
+    #endif
     let trustedLists = try? await TrustedListStore.shared.signingAnchors().get()
-    return Set(trustedLists?.certificates(for: .certificateIssuing, at: Date()) ?? [])
+    return Set(trustedLists?.certificates(for: .certificateIssuing, at: now) ?? [])
   }
 
   /// The archive timestamp over the finished file, accepted only when

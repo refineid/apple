@@ -6,6 +6,7 @@
   import ObjectiveC
 
   @testable import CardCore
+  @testable import RefineIDTestHost
 
   /// Installs the forwarding getter once and activates it only in the fixture task.
   ///
@@ -52,16 +53,20 @@
       DssGateUrlProtocol.authorities = authorities
       DssGateUrlProtocol.timestampAuthorities = nil
       DssGateUrlProtocol.resetInterceptedAddresses()
-      TrustRootsCache.shared.reset()
-      TrustRootsCache.shared.register(authorities.caCertificate)
+      ChainMaterialCache.shared.reset()
+      ChainMaterialCache.shared.register(authorities.caCertificate)
       defer {
         DssGateUrlProtocol.authorities = nil
         DssGateUrlProtocol.timestampAuthorities = nil
         DssGateUrlProtocol.resetInterceptedAddresses()
-        TrustRootsCache.shared.reset()
+        ChainMaterialCache.shared.reset()
       }
-      try await $isFixtureActive.withValue(true) {
-        try await operation()
+      let signerCaCertificate = authorities.caCertificate
+      let resolver: @Sendable (Date) async -> Set<Data> = { _ in [signerCaCertificate] }
+      try await ValidationMaterialCollector.$signerAnchorResolver.withValue(resolver) {
+        try await $isFixtureActive.withValue(true) {
+          try await operation()
+        }
       }
     }
   }

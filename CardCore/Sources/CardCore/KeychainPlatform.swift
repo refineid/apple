@@ -12,7 +12,7 @@ import Foundation
 /// ``CardCredentialStore/sharedKeychainGroup`` sets
 /// `kSecUseDataProtectionKeychain` itself for those items: the shared
 /// ``CardCredentialStore`` items, ``OrganizationPrimeStore`` and
-/// ``TrustRootsCache``, while the entitlement names the group. Every other
+/// ``ChainMaterialCache``, while the entitlement names the group. Every other
 /// store that consults this flag -- ``PrimeStore``, ``CardTransportStore``,
 /// the stored card access number and ``RappDeviceVault`` without an access
 /// group -- writes to the file-based keychain. Those items set

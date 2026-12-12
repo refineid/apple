@@ -38,7 +38,7 @@ internal enum CardStateReset {
       || !OrganizationPrimeStore.storedPrimes().isEmpty
       || DriverConfiguredCredentials.identityTokenConfigurationCount() > 0
       || !Self.registeredOurTokenIDs().isEmpty
-      || !TrustRootsCache.shared.allCertificates.isEmpty
+      || !ChainMaterialCache.shared.allCertificates.isEmpty
   }
 
   /// Clears registrations, identity configurations, primes, and, in a
@@ -60,7 +60,7 @@ internal enum CardStateReset {
       HeldPin1.shared.clear()
     #endif
 
-    TrustRootsCache.shared.forgetAll()
+    ChainMaterialCache.shared.forgetAll()
     lines.append("RefineID trusted CAs: cleared")
     #if os(iOS) && REFINEID_LOCAL_CARD
       Task { @MainActor in HolderCardServing.availabilityChanged() }

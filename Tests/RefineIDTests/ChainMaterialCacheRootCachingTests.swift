@@ -20,11 +20,11 @@
   extension SharedCertificateCacheTests {
     /// Learning a card's root once and keeping it until it expires.
     @Suite(.serialized)
-    internal struct TrustRootsCacheRootLearningTests {
+    internal struct ChainMaterialCacheRootCachingTests {
       @Test
       internal func cardRootIsReadOnceThenAnsweredFromThePersistedCache() throws {
         let chain = try CardAuthorityChainFixtures.make()
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
         let issuerReads = CardReads()
         let rootReads = CardReads()
@@ -39,7 +39,7 @@
         #expect(rootReads.calls == 1)
         #expect(cache.rootCertificate == chain.root)
 
-        let restarted = TrustRootsCache()
+        let restarted = ChainMaterialCache()
         let again = restarted.issuer(
           for: chain.leaf,
           cardIssuer: { issuerReads.answer(chain.issuing) },
@@ -53,13 +53,13 @@
       @Test
       internal func rootIsNotReadWhenACachedRootIssuedTheIssuingCa() throws {
         let chain = try CardAuthorityChainFixtures.make()
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
         let seeded = CardReads()
-        cache.learnRoot(above: chain.issuing, cardRoot: { seeded.answer(chain.root) })
+        cache.cacheRoot(above: chain.issuing, cardRoot: { seeded.answer(chain.root) })
         let rootReads = CardReads()
 
-        cache.learnRoot(above: chain.issuing, cardRoot: { rootReads.answer(chain.root) })
+        cache.cacheRoot(above: chain.issuing, cardRoot: { rootReads.answer(chain.root) })
 
         #expect(seeded.calls == 1)
         #expect(rootReads.calls == 0)
@@ -68,46 +68,46 @@
       @Test
       internal func rootThatDidNotIssueTheIssuingCaIsNotAdmitted() throws {
         let chain = try CardAuthorityChainFixtures.make()
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
         let rootReads = CardReads()
 
-        cache.learnRoot(above: chain.issuing, cardRoot: { rootReads.answer(chain.impostorRoot) })
+        cache.cacheRoot(above: chain.issuing, cardRoot: { rootReads.answer(chain.impostorRoot) })
 
         #expect(rootReads.calls == 1)
         #expect(cache.rootCertificate == nil)
         #expect(
           TestCredentialEnvironment.readTrustedCa(
-            account: TrustRootsCache.account(for: chain.impostorRoot)) == nil)
+            account: ChainMaterialCache.account(for: chain.impostorRoot)) == nil)
       }
 
       @Test
       internal func expiredRootFromTheCardIsNotAdmitted() throws {
         let chain = try CardAuthorityChainFixtures.make()
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
         let rootReads = CardReads()
 
-        cache.learnRoot(above: chain.issuing, cardRoot: { rootReads.answer(chain.expiredRoot) })
+        cache.cacheRoot(above: chain.issuing, cardRoot: { rootReads.answer(chain.expiredRoot) })
 
         #expect(rootReads.calls == 1)
         #expect(cache.rootCertificate == nil)
         #expect(
           TestCredentialEnvironment.readTrustedCa(
-            account: TrustRootsCache.account(for: chain.expiredRoot)) == nil)
+            account: ChainMaterialCache.account(for: chain.expiredRoot)) == nil)
       }
 
       @Test
       internal func expiredRootIsDroppedAndTheCardRootLearnedAgain() throws {
         let chain = try CardAuthorityChainFixtures.make()
-        let expiredAccount = TrustRootsCache.account(for: chain.expiredRoot)
+        let expiredAccount = ChainMaterialCache.account(for: chain.expiredRoot)
         TestCredentialEnvironment.storeTrustedCa(chain.expiredRoot, account: expiredAccount)
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
         let rootReads = CardReads()
 
         #expect(TestCredentialEnvironment.readTrustedCa(account: expiredAccount) == nil)
-        cache.learnRoot(above: chain.issuing, cardRoot: { rootReads.answer(chain.root) })
+        cache.cacheRoot(above: chain.issuing, cardRoot: { rootReads.answer(chain.root) })
 
         #expect(rootReads.calls == 1)
         #expect(cache.rootCertificate == chain.root)
@@ -116,12 +116,12 @@
       @Test
       internal func rootExpiringWhileHeldIsDroppedBeforeTheNextLookup() throws {
         let chain = try CardAuthorityChainFixtures.make()
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
         cache.registerRoot(chain.expiredRoot)
         let rootReads = CardReads()
 
-        cache.learnRoot(above: chain.issuing, cardRoot: { rootReads.answer(chain.root) })
+        cache.cacheRoot(above: chain.issuing, cardRoot: { rootReads.answer(chain.root) })
 
         #expect(rootReads.calls == 1)
         #expect(cache.rootCertificate == chain.root)
@@ -131,11 +131,11 @@
       @Test
       internal func unexpiredRootIsKeptAcrossRestarts() throws {
         let chain = try CardAuthorityChainFixtures.make()
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
-        cache.learnRoot(above: chain.issuing, cardRoot: { chain.root })
+        cache.cacheRoot(above: chain.issuing, cardRoot: { chain.root })
 
-        let restarted = TrustRootsCache()
+        let restarted = ChainMaterialCache()
         restarted.dropExpired(at: Date())
 
         #expect(restarted.rootCertificate == chain.root)
