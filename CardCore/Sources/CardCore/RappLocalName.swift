@@ -57,6 +57,8 @@
     /// The family name, a name that is never blank.
     private static var fallbackName: RappDisplayName {
       guard let name = RappDisplayName(isTablet ? tabletFamily : phoneFamily) else {
+        // Invariant: `phoneFamily` ("iPhone") and `tabletFamily` ("iPad") are
+        // static non-empty ASCII constants well within `RappDisplayName` bounds.
         preconditionFailure("a family name is a display name")
       }
       return name

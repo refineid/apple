@@ -113,6 +113,8 @@ public struct CardPinLengths: Equatable, Sendable {
   /// A range from constants that always admit a length.
   private static func range(_ minimum: Int, _ maximum: Int) -> PasswordLengthRange {
     guard let range = PasswordLengthRange(minimum: minimum, maximum: maximum) else {
+      // Invariant: private helper called only with static card-profile bounds
+      // where `1 <= minimum <= maximum`.
       preconditionFailure("the length bounds admit a length")
     }
     return range

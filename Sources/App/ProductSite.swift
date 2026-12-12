@@ -25,6 +25,8 @@ internal enum ProductSite {
     components.host = label
     components.path = path
     guard let address = components.url else {
+      // Invariant: static RFC 3986 components ("https://www.refineid.fi/")
+      // always form a valid URL.
       preconditionFailure("ProductSite URL components are statically valid")
     }
     return address

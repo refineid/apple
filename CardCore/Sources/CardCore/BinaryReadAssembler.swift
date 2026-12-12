@@ -55,10 +55,11 @@ public struct BinaryReadAssembler: Equatable, Sendable {
       ? ExpectedResponseLength.maximum
       : min(cap - offset, chunkLength.count)
     guard
-      let readOffset = ReadOffset(value: UInt16(offset)),
+      let offsetUInt16 = UInt16(exactly: offset),
+      let readOffset = ReadOffset(value: offsetUInt16),
       let expected = ExpectedResponseLength(count: want)
     else {
-      preconditionFailure("assembler invariant: offset within bounds")
+      return .failed(.objectTooLarge)
     }
     return .transmit(
       .readBinary(offset: readOffset, expectedLength: expected)
