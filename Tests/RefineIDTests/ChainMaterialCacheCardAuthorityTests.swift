@@ -78,7 +78,7 @@
       }
 
       @Test
-      internal func persistedCaSurvivesAcrossCacheInstances() throws {
+      internal func registeredCaIsNeverPersistedAcrossCacheInstances() throws {
         let cache1 = ChainMaterialCache()
         defer { cache1.reset() }
 
@@ -95,28 +95,28 @@
         )
         cache1.register(authority.certificate)
         #expect(cache1.der(matching: leaf.certificate) == authority.certificate)
+        #expect(TestCredentialEnvironment.allTrustedCas().isEmpty)
 
         let cache2 = ChainMaterialCache()
-        #expect(cache2.der(matching: leaf.certificate) == authority.certificate)
+        #expect(cache2.der(matching: leaf.certificate) == nil)
       }
 
       @Test
-      internal func expiredCaIsPrunedOnStartup() throws {
-        let cache = ChainMaterialCache()
-        defer { cache.reset() }
-
-        let expiredAuthority = try SignerCertificateFixtures.makeSigner(
+      internal func legacyPersistedCasArePurgedOnStartup() throws {
+        let authority = try SignerCertificateFixtures.makeSigner(
           for: .rsaSha256,
-          certificateProfile: .expiredBeforeIssue
+          certificateProfile: .certificateAuthority
         )
         TestCredentialEnvironment.storeTrustedCa(
-          expiredAuthority.certificate,
-          account: "expired-authority"
+          authority.certificate,
+          account: "legacy-authority"
         )
 
         let reloaded = ChainMaterialCache()
-        #expect(TestCredentialEnvironment.readTrustedCa(account: "expired-authority") == nil)
-        #expect(reloaded.der(matching: expiredAuthority.certificate) == nil)
+        defer { reloaded.reset() }
+        #expect(TestCredentialEnvironment.readTrustedCa(account: "legacy-authority") == nil)
+        #expect(TestCredentialEnvironment.allTrustedCas().isEmpty)
+        #expect(reloaded.allCertificates.isEmpty)
       }
 
       @Test
@@ -131,7 +131,7 @@
       }
 
       @Test
-      internal func forgetAllClearsBothMemoryAndPersistentStore() throws {
+      internal func forgetAllClearsMemoryAndPurgesAnyLegacyPersistentStore() throws {
         let cache = ChainMaterialCache()
         defer { cache.reset() }
 
@@ -140,7 +140,7 @@
           certificateProfile: .certificateAuthority
         )
         cache.register(authority.certificate)
-        #expect(!TestCredentialEnvironment.allTrustedCas().isEmpty)
+        #expect(TestCredentialEnvironment.allTrustedCas().isEmpty)
         #expect(cache.intermediateCertificate != nil)
 
         cache.forgetAll()

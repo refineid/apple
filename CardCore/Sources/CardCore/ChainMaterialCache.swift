@@ -7,10 +7,10 @@ import Security
 /// Dynamic in-memory cache and accessors for card-read CA chain material.
 ///
 /// Certificates are read from the smart card (`EF.4334` for Root CA, `EF.4336` for
-/// Intermediate CA) or received over the RAPP protocol when an application starts.
-/// Valid certificates are persisted in Keychain or test store for chain building
-/// only; cached certificates are never trust anchors (signer and TSA trust
-/// anchors come strictly from verified EU Trusted Lists).
+/// Intermediate CA) or received over the RAPP protocol and held in memory only
+/// for the current card presence / process lifetime. On-card CA certificates are
+/// never persisted to Keychain or disk, and never act as trust anchors (signer
+/// and TSA trust anchors come strictly from verified EU Trusted Lists).
 ///
 /// Thread safety is ensured via an internal `NSLock`.
 public final class ChainMaterialCache: @unchecked Sendable {
@@ -48,9 +48,10 @@ public final class ChainMaterialCache: @unchecked Sendable {
     return lockedAllCertificates()
   }
 
-  /// Creates a new chain material cache and loads valid persisted CAs.
+  /// Creates an empty in-memory chain material cache and purges any legacy
+  /// Keychain CA items left by earlier app versions.
   public init() {
-    loadPersistedCas()
+    Self.deletePersistentCas()
   }
 
   /// Determines whether a certificate is self-signed (root CA).
@@ -65,41 +66,28 @@ public final class ChainMaterialCache: @unchecked Sendable {
     return subject == issuer
   }
 
-  /// Registers an on-card issuing intermediate CA certificate.
-  ///
-  /// In-memory indexing unconditionally holds the certificate to support
-  /// runtime chain matching for non-conforming card certs, while persistence
-  /// independently validates that it meets the persistence policy.
+  /// Registers an on-card issuing intermediate CA certificate in memory only.
   public func register(_ certificateDER: Data) {
     lock.lock()
     intermediateCaDER = certificateDER
     indexCertificate(certificateDER)
     lock.unlock()
-    Self.persistCertificate(certificateDER)
   }
 
-  /// Registers an on-card root CA certificate.
-  ///
-  /// In-memory indexing unconditionally holds the certificate, while persistence
-  /// independently validates that it meets the persistence policy.
+  /// Registers an on-card root CA certificate in memory only.
   public func registerRoot(_ certificateDER: Data) {
     lock.lock()
     rootCaDER = certificateDER
     indexCertificate(certificateDER)
     lock.unlock()
-    Self.persistCertificate(certificateDER)
   }
 
-  /// Registers an extra CA certificate.
-  ///
-  /// In-memory indexing unconditionally holds the certificate, while persistence
-  /// independently validates that it meets the persistence policy.
+  /// Registers an extra CA certificate in memory only.
   public func registerExtra(_ certificateDER: Data) {
     lock.lock()
     extraCasDER.append(certificateDER)
     indexCertificate(certificateDER)
     lock.unlock()
-    Self.persistCertificate(certificateDER)
   }
 
   /// Returns the matching cached intermediate/root certificate for a given leaf.
@@ -134,14 +122,14 @@ public final class ChainMaterialCache: @unchecked Sendable {
   }
 
   /// The issuing certificate for `leafDER`, asking the card only for
-  /// what this cache cannot answer.
+  /// what this in-memory cache cannot answer.
   ///
   /// A cached issuer answers without `cardIssuer` being called. A root is
   /// read with `cardRoot` only when no unexpired cached root issued the
-  /// issuing certificate, and is admitted only when it is self-signed, a
-  /// certificate authority within its validity, and the verified issuer of
-  /// that issuing certificate. An admitted root is persisted and is not
-  /// asked for again until it expires.
+  /// issuing certificate, and is admitted in memory only when it is
+  /// self-signed, a certificate authority within its validity, and the
+  /// verified issuer of that issuing certificate. On-card CA certificates
+  /// are never persisted to Keychain or disk.
   public func issuer(
     for leafDER: Data,
     cardIssuer: () -> Data?,
@@ -182,10 +170,7 @@ public final class ChainMaterialCache: @unchecked Sendable {
     registerRoot(root)
   }
 
-  /// Forgets every cached certificate whose validity ended before `now`,
-  /// in memory and in persistent storage.
-  ///
-  /// Expiry is the only thing that retires a cached certificate.
+  /// Forgets every cached certificate whose validity ended before `now`.
   internal func dropExpired(at now: Date) {
     lock.lock()
     let expired = lockedAllCertificates().filter { der in
@@ -199,9 +184,6 @@ public final class ChainMaterialCache: @unchecked Sendable {
       certsBySubject = certsBySubject.filter { $0.value != der }
     }
     lock.unlock()
-    for der in expired {
-      Self.deletePersistedCertificate(der)
-    }
   }
 
   /// Checks whether a SHA-256 fingerprint matches any cached CA certificate.

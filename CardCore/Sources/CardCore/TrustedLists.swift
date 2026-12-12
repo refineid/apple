@@ -97,6 +97,9 @@ public struct TrustedLists: Sendable {
   /// The list of the lists.
   public let listOfTheLists: TrustedList
 
+  /// Locations of any pivot LOTLs walked while verifying ``listOfTheLists``.
+  public let pivotLocations: [String]
+
   /// One entry per pointer to a machine-processable national list, in
   /// the order the list of the lists carries them.
   public let national: [NationalList]
@@ -118,6 +121,19 @@ public struct TrustedLists: Sendable {
     [listOfTheLists] + national.compactMap { list in try? list.outcome.get() }
   }
 
+  /// Groups verified lists and their fetch time.
+  public init(
+    listOfTheLists: TrustedList,
+    national: [NationalList],
+    fetchedAt: Date,
+    pivotLocations: [String] = []
+  ) {
+    self.listOfTheLists = listOfTheLists
+    self.pivotLocations = pivotLocations
+    self.national = national
+    self.fetchedAt = fetchedAt
+  }
+
   /// Reads the list of the lists from `listOfTheLists` under
   /// `signers`, then each national list it points at from the bytes
   /// `national` returns for the pointer's location, under the pointer's
@@ -137,15 +153,23 @@ public struct TrustedLists: Sendable {
     national: (String) -> Data?,
     fetchedAt: Date
   ) throws -> Reading {
-    let lotl = try TrustedList.read(bytes, signers: signers)
-    guard lotl.kind == .euListOfTheLists else {
-      throw TrustedListError.notListOfTheLists
-    }
+    let (lotl, verifiedPivots) = try Self.readListOfTheListsWithPivots(
+      bytes,
+      signers: signers,
+      lotlLocation: Self.listOfTheListsLocation,
+      fetch: national
+    )
     var cache = [
       CachedList(
         location: Self.listOfTheListsLocation, fetchedAt: fetchedAt,
         nextUpdate: lotl.nextUpdate, bytes: bytes)
     ]
+    for pivot in verifiedPivots {
+      cache.append(
+        CachedList(
+          location: pivot.location, fetchedAt: fetchedAt,
+          nextUpdate: pivot.nextUpdate, bytes: pivot.bytes))
+    }
     var lists: [NationalList] = []
     for pointer in lotl.pointers where pointer.namesNationalList {
       let listBytes = pointer.location.flatMap(national)
@@ -160,7 +184,11 @@ public struct TrustedLists: Sendable {
         NationalList(territory: pointer.territory, location: pointer.location, outcome: outcome))
     }
     return Reading(
-      lists: Self(listOfTheLists: lotl, national: lists, fetchedAt: fetchedAt),
+      lists: Self(
+        listOfTheLists: lotl,
+        national: lists,
+        fetchedAt: fetchedAt,
+        pivotLocations: verifiedPivots.map(\.location)),
       cache: cache
     )
   }
@@ -168,21 +196,32 @@ public struct TrustedLists: Sendable {
   /// Reads the lists back from the records a shell stored.
   ///
   /// The record at `listOfTheListsLocation` is the list of the lists,
-  /// read under `signers`, the others serve its pointers by location.
-  /// Every signature is verified again; the lists count as fetched at
-  /// the oldest record's time.
+  /// read under `signers` (walking any cached pivot LOTLs if the signer
+  /// rotated), and the others serve its pointers by location. Every
+  /// signature is verified again; when duplicate records exist for the
+  /// same location, the newest `fetchedAt` wins; the lists count as
+  /// fetched at the oldest record's time.
   ///
   /// Throws `TrustedListError.notFetched` without a record for the list
   /// of the lists; otherwise as `read`.
   public static func fromCache(_ records: [CachedList], signers: [Data]) throws -> Self {
-    guard let lotl = records.first(where: { $0.location == Self.listOfTheListsLocation }) else {
+    var latestByLocation: [String: CachedList] = [:]
+    for record in records {
+      if let existing = latestByLocation[record.location],
+        existing.fetchedAt > record.fetchedAt
+      {
+        continue
+      }
+      latestByLocation[record.location] = record
+    }
+    guard let lotl = latestByLocation[Self.listOfTheListsLocation] else {
       throw TrustedListError.notFetched
     }
-    let oldest = records.map(\.fetchedAt).min() ?? lotl.fetchedAt
+    let oldest = latestByLocation.values.map(\.fetchedAt).min() ?? lotl.fetchedAt
     return try Self.read(
       listOfTheLists: lotl.bytes,
       signers: signers,
-      national: { location in records.first { $0.location == location }?.bytes },
+      national: { location in latestByLocation[location]?.bytes },
       fetchedAt: oldest
     ).lists
   }

@@ -129,7 +129,7 @@
     }
 
     /// A self-signed list operator.
-    private static func makeOperator(
+    internal static func makeOperator(
       _ commonName: String,
       kind: CertificateRevocationListFixtures.SignatureKind
     ) throws -> Operator {
