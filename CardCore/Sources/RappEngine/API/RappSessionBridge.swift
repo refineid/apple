@@ -131,20 +131,12 @@ public final class RappSessionBridge: @unchecked Sendable {
   /// Moves from the handshake to `session.ready`: the custodian sends it,
   /// the requester verifies it.
   ///
-  /// For a forgotten record, deliver ``deliverRevocationNotice()`` instead.
-  ///
   /// - Throws: ``RappBindingError/WrongPhase`` before the handshake finished.
   public func enterAuthentication() throws {
     try locked {
       guard case .handshaking(let handshake) = phase else { throw RappBindingError.WrongPhase }
       phase = .authenticating(try Self.mapping { try handshake.intoAuthentication() })
     }
-  }
-
-  /// Whether the pairing was forgotten locally, so the session's first and
-  /// only message is the `pairing_revoked` close (§4.6 item 2).
-  public func revocationNoticePending() -> Bool {
-    pair.metadata().forgottenAtMs != nil
   }
 
   /// The custodian's `session.ready`: the exact session parameters with a
@@ -154,10 +146,9 @@ public final class RappSessionBridge: @unchecked Sendable {
   /// Then call ``enterEstablished()``.
   ///
   /// - Throws: ``RappBindingError/WrongPhase`` outside authentication, on a
-  /// requester, for a forgotten record, or on a second ready.
+  /// requester, or on a second ready.
   public func sendReady(nonce: Data, displayName: RappDisplayName) throws -> Data {
-    guard !revocationNoticePending() else { throw RappBindingError.WrongPhase }
-    return try locked {
+    try locked {
       guard case .authenticating(var authentication) = phase else {
         throw RappBindingError.WrongPhase
       }
@@ -179,11 +170,8 @@ public final class RappSessionBridge: @unchecked Sendable {
   /// `pairingRevoked`.
   ///
   /// - Throws: ``RappBindingError/WrongPhase`` outside authentication, on
-  /// the custodian, or for a forgotten record, which sends
-  /// ``deliverRevocationNotice()`` instead and never a `session.hello`.
+  /// the custodian, or for a revoked record.
   public func receiveReady(bytes: Data, displayName: RappDisplayName) throws -> RappReadyOutcome {
-    // The record is held, then the session (the one lock order), from the
-    // forgotten check to the hello, so no forget lands between them.
     let outcome = try pair.whileServing { try readReady(bytes: bytes, displayName: displayName) }
     guard let outcome else { throw RappBindingError.WrongPhase }
     return outcome
@@ -211,32 +199,6 @@ public final class RappSessionBridge: @unchecked Sendable {
         phase = .closed
       }
       return outcome
-    }
-  }
-
-  /// The first and only message of a session whose record was forgotten:
-  /// the sealed `session.close` with reason `pairing_revoked` (§4.6 item
-  /// 2), sent once ``enterAuthentication()`` ran and before anything else.
-  ///
-  /// No card session starts. Deliver the frame, wait for the peer's echo
-  /// with ``receiveCloseEcho(bytes:)`` within the bound (§7.1 item 7), drop
-  /// the link, then destroy the record with
-  /// ``RappPairRecord/revoke(vault:revokedAtMs:)``: a custodian once the
-  /// wait ended, a requester only on the echo, keeping the record in its
-  /// revocation backlog otherwise (§4.6 items 3 and 6).
-  ///
-  /// - Throws: ``RappBindingError/WrongPhase`` outside authentication, after
-  /// the custodian's `session.ready`, or for a record that is not
-  /// forgotten.
-  public func deliverRevocationNotice() throws -> Data {
-    guard revocationNoticePending() else { throw RappBindingError.WrongPhase }
-    return try locked {
-      guard case .authenticating(var authentication) = phase else {
-        throw RappBindingError.WrongPhase
-      }
-      let notice = try Self.mapping { try authentication.sendRevocationNotice() }
-      phase = .closing(authentication)
-      return notice
     }
   }
 

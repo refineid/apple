@@ -52,50 +52,41 @@ internal enum CardIdentityRemoval {
       let vault = RappDeviceVault()
       let catalog = RappPairCatalog(vault: vault)
       let pairs = (try? await catalog.activePairs()) ?? []
-      await endRemoteSessionsAndForgetPairs(pairs: pairs, catalog: catalog)
+      await endRemoteSessionsAndRevokePairs(pairs: pairs, catalog: catalog)
       try? vault.clearSelectedPair()
-      return await deleteNamespaceExcludingNotices()
+      return await deleteNamespace()
     }
 
-    private static func endRemoteSessionsAndForgetPairs(
+    private static func endRemoteSessionsAndRevokePairs(
       pairs: [RappPairingCoordinator.PairSummary],
       catalog: RappPairCatalog
     ) async {
       #if os(macOS)
-        let closing = PersistentTokenRegistry.shared.holderSession?.pairID
         let closes = PersistentTokenRegistry.shared.revokeHolderSession()
-        let told = await closes?.value ?? false
-        if told, let closing {
-          _ = try? await catalog.revoke(pairID: closing)
-        }
-        for pair in pairs where !told || pair.pairID != closing {
-          _ = try? await catalog.forget(pairID: pair.pairID)
+        _ = await closes?.value
+        for pair in pairs {
+          _ = try? await catalog.revoke(pairID: pair.pairID)
         }
         PersistentTokenRegistry.withdrawPublishedIdentity()
       #elseif os(iOS)
         #if REFINEID_LOCAL_CARD
           for pair in pairs {
-            let told = await PhonePersistentTokenRelay.shared.closeForRevocation(
-              pairID: pair.pairID)
-            if told {
-              _ = try? await catalog.revoke(pairID: pair.pairID)
-            } else {
-              _ = try? await catalog.forget(pairID: pair.pairID)
-            }
+            _ = await PhonePersistentTokenRelay.shared.closeForRevocation(pairID: pair.pairID)
+            _ = try? await catalog.revoke(pairID: pair.pairID)
           }
         #else
           for pair in pairs {
-            _ = try? await catalog.forget(pairID: pair.pairID)
+            _ = try? await catalog.revoke(pairID: pair.pairID)
           }
         #endif
         RemoteAccessServing.setEnabled(false)
       #endif
     }
 
-    private static func deleteNamespaceExcludingNotices() async -> ConfigurationRemoval {
+    private static func deleteNamespace() async -> ConfigurationRemoval {
       await Task.detached(priority: .userInitiated) {
         do {
-          _ = try RappDeviceVault().deleteServiceNamespace(excludingRevocationNotices: true)
+          _ = try RappDeviceVault().deleteServiceNamespace()
           return ConfigurationRemoval(succeeded: true, failures: [])
         } catch RappDeviceVault.Failure.unavailable(let status) {
           return ConfigurationRemoval(

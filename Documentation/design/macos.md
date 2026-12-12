@@ -147,47 +147,20 @@ reads it as a toggle.
   the phone's line returns.
 - **Turning off.** The click forgets the pairing (RAPP v26.11.8 §4.6
   item 6). The Mac stores the click first, with the pairings it holds
-  (`RemoteUseForgetting`). An open session closes with `pairing_revoked`,
-  and the Mac waits at most 1 second for the phone's echo of that close;
-  the echo destroys that pairing. Every other pairing, and that one
-  without the echo, is stored forgotten and joins the revocation backlog:
-  it serves nothing, offers no identity, is never selected, and keeps its
-  key only for the close. What the keychain does not let go stays under
-  the stored click, which turning on again and the next launch finish
-  first; while they cannot, remote use stays off. A second click off while
-  the first is still forgetting runs after it, and a quit waits for both.
-  A connection still being made closes without a notice. The phone's
-  identity is withdrawn at once, without its grace, and scanning for the
-  active pairing stops. The click asks for no confirmation. Turning remote
-  use on again asks for a new pairing code.
-- **The revocation backlog.** While a forgotten pairing waits, the Mac
-  browses for its phone's session record and scans passively for RAPP
-  Bluetooth peripherals, whatever the switch and the reader are
-  (`PersistentTokenRegistry+RevocationBacklog`,
-  `RappRevocationBacklogBrowser`, `RappBleAppearanceWatcher`). Each
-  appearance opens one session, by the route that appeared: the stream
-  when the pairing's session record appears, Bluetooth to that
-  peripheral when a RAPP peripheral comes into sight; it tries no other
-  route (`RappRevocationNotice`). The session sends the close as its
-  first message and waits for the echo; only the echo, or the phone's
-  own `pairing_revoked`, destroys the pairing and its key, and a crossing
-  close of another reason keeps it. A peripheral counts as in sight
-  until 30 seconds pass without its advertisement, so one that stays in
-  sight is dialed once. The record is read again right before each
-  session: one gone meanwhile sends nothing, and one whose idle expiry
-  passed is destroyed untold. Nothing is dialed on a timer, and both
-  scans stop once the backlog is empty. A pairing whose
-  phone does not appear goes 30 days after its last session, when its
-  idle expiry would have passed, and that phone forgets this computer by
-  its own idle expiry. Several forgotten pairings may wait at once, beside
-  the one active pairing. Pairing another phone forgets the old pairing
-  the same way.
+  (`RemoteUseForgetting`). An open session closes with a best-effort
+  `pairing_revoked` close, and every pairing is destroyed at once off the
+  main thread. What the keychain does not let go stays under the stored
+  click, which turning on again and the next launch finish first; while
+  they cannot, remote use stays off. A second click off while the first is
+  still forgetting runs after it, and a quit waits for both. A connection
+  still being made closes without a notice. The phone's identity is
+  withdrawn at once, without its grace, and scanning stops. The click asks
+  for no confirmation. Turning remote use on again asks for a new pairing
+  code. Pairing another phone destroys the replaced pairing the same way.
 - **The last pairing ends.** When the phone forgets this computer
-  (`pairing_revoked`) or the pairing expires after 30 days without a
-  session, remote use stays on: only the holder's click turns it off. A
-  phone that forgot this computer is named in "*phone* forgot this
-  computer." above the pairing prompt; an expired pairing leaves the
-  pairing prompt alone.
+  (`pairing_revoked`), remote use stays on: only the holder's click turns
+  it off. A phone that forgot this computer is named in "*phone* forgot
+  this computer." above the pairing prompt.
 - **Quitting.** Quitting while remote use is on withdraws
   (`QuitWithdrawal`): the session closes with `service_withdrawn` and the
   pairing is kept. The app exits once the close has left, written to the

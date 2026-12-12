@@ -49,13 +49,6 @@ extension RappModelTables {
     ),
     RappRule(
       from: .authenticating,
-      event: .handshakeCompleteWhileRevoking,
-      role: .both,
-      destination: .closing,
-      actions: [.deriveSessionIdentifiers, .sendClosePairingRevoked]
-    ),
-    RappRule(
-      from: .authenticating,
       event: .peerCloseReceived,
       role: .requester,
       destination: .closed,

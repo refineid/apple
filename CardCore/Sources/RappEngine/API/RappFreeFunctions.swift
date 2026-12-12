@@ -43,12 +43,6 @@ public func rappRedialWindowMs() -> UInt64 {
   RedialWindow.milliseconds
 }
 
-/// How long a pairing lives without an established session before it
-/// expires, in milliseconds (RAPP v26.11.8 §4.6 item 5).
-public func rappPairingIdleExpiryMs() -> UInt64 {
-  PairRecord.pairingIdleExpiryMilliseconds
-}
-
 /// The credential profiles the registry admits, in the order it registers
 /// them (RAPP v26.11.8 §9).
 public func rappCredentialProfiles() -> [String] {

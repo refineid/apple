@@ -49,29 +49,21 @@
       NotificationCenter.default.post(name: Self.pairingsDidChangeNotification, object: nil)
     }
 
-    /// Forgets one paired device through the vault the list is read from
-    /// (RAPP v26.11.8 §4.6).
+    /// Forgets one paired device through the vault the list is read from.
     ///
-    /// A session open over the pairing closes with `pairing_revoked` and,
-    /// once that close left, the record and its key go at once. Otherwise the
-    /// record is kept, forgotten, only to tell the peer on its next session.
-    /// Either way the row goes, and the name with it once the record is no
-    /// longer listed; a row that stays keeps its name.
+    /// A session open over the pairing closes with a best-effort
+    /// `pairing_revoked` close, and the record and its key are destroyed at
+    /// once.
     internal func forget(pairID: Data) async {
-      let told = await Self.closeSessionForRevocation(pairID: pairID)
-      forgetStored(pairID: pairID, told: told)
+      _ = await Self.closeSessionForRevocation(pairID: pairID)
+      forgetStored(pairID: pairID)
     }
 
-    private func forgetStored(pairID: Data, told: Bool) {
+    private func forgetStored(pairID: Data) {
       #if os(macOS) || os(iOS)
         let wasOffered = PersistentTokenRegistry.pairedPhoneID(in: vault) == pairID
       #endif
-      let ended: Bool =
-        if told {
-          (try? RappPairRevocation.revoke(pairID: pairID, in: vault, clock: clock)) != nil
-        } else {
-          (try? catalogForget(pairID: pairID)) != nil
-        }
+      let ended = (try? RappPairRevocation.revoke(pairID: pairID, in: vault, clock: clock)) != nil
       guard ended else {
         #if DEBUG
           DevErrorLog.report("pairing not forgotten: the vault refused", source: .app)
@@ -84,23 +76,13 @@
       }
       refresh()
       #if os(macOS) || os(iOS)
-        let usable = ((try? vault.activePairIDs()) ?? []).contains { remaining in
-          (try? RappPairRecord.loadFromVault(pairId: remaining, vault: vault))?.metadata()
-            .forgottenAtMs == nil
-        }
+        let usable = !((try? vault.activePairIDs()) ?? []).isEmpty
         if !usable || wasOffered {
           PersistentTokenRegistry.withdrawPublishedIdentity()
         }
         PersistentTokenRegistry.shared.restartWatchingPresence()
       #endif
       NotificationCenter.default.post(name: Self.pairingsDidChangeNotification, object: nil)
-    }
-
-    /// Marks the pairing forgotten: it serves nothing and keeps its key
-    /// only for the `pairing_revoked` close on its next session.
-    private func catalogForget(pairID: Data) throws {
-      try RappPairRevocation.forget(
-        try RappPairRecord.loadFromVault(pairId: pairID, vault: vault), in: vault, clock: clock)
     }
 
     /// Turns remote access off: this phone withdraws (RAPP v26.11.8 §4.5).

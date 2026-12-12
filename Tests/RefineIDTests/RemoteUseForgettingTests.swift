@@ -5,48 +5,32 @@ import RappRequester
 import Testing
 
 /// The holder's click turning remote use off, against a vault that keeps its
-/// pairings in memory: the click is stored before anything is forgotten, its
-/// pairings are marked forgotten at the click's time, a later pairing stays,
-/// and nothing is cleared that a failure or a later click should keep
-/// (RAPP v26.11.8 §4.6 item 6, STPA CC-100, CC-118).
+/// pairings in memory: the click is stored before anything is destroyed, its
+/// pairings are destroyed, a later pairing stays, and nothing is cleared that
+/// a failure or a later click should keep (STPA CC-100, CC-118).
 @Suite(.serialized)
 internal struct RemoteUseForgettingTests {
   /// A vault of records in memory, with the refusals a test asks for.
   internal final class FakeVault: PairingVault, @unchecked Sendable {
-    internal var records: [Data: (created: UInt64, forgotten: UInt64?)] = [:]
-    /// Records the vault holds but cannot read.
-    internal var unreadable: Set<Data> = []
+    internal var records: [Data: UInt64] = [:]
     internal var refusesListing = false
-    internal var refusesForget: Set<Data> = []
+    internal var refusesDestroy: Set<Data> = []
     internal private(set) var destroyed: [Data] = []
 
     internal func activePairIDs() throws -> [Data] {
       if refusesListing { throw PairingVaultError.unavailable }
-      return records.filter { record in record.value.forgotten == nil }
-        .map(\.key)
+      return records.keys
         .sorted { first, second in first.lexicographicallyPrecedes(second) }
     }
 
     internal func createdAtMs(of pairID: Data) throws -> UInt64? {
-      guard let record = records[pairID] else { throw PairingVaultError.notFound }
-      if unreadable.contains(pairID) { throw PairingVaultError.malformed }
-      return record.created
+      guard let created = records[pairID] else { throw PairingVaultError.notFound }
+      return created
     }
 
-    internal func forgottenAtMs(of pairID: Data) throws -> UInt64? {
-      guard let record = records[pairID] else { throw PairingVaultError.notFound }
-      if unreadable.contains(pairID) { throw PairingVaultError.malformed }
-      return record.forgotten
-    }
-
-    internal func forget(_ pairID: Data, at forgottenAtMs: UInt64) throws {
-      if refusesForget.contains(pairID) { throw PairingVaultError.unavailable }
-      guard let record = records[pairID] else { throw PairingVaultError.notFound }
-      records[pairID] = (created: record.created, forgotten: forgottenAtMs)
-    }
-
-    internal func destroy(_ pairID: Data) {
-      records[pairID] = nil
+    internal func destroy(_ pairID: Data) throws {
+      if refusesDestroy.contains(pairID) { throw PairingVaultError.unavailable }
+      guard records.removeValue(forKey: pairID) != nil else { throw PairingVaultError.notFound }
       destroyed.append(pairID)
     }
 
@@ -68,7 +52,7 @@ internal struct RemoteUseForgettingTests {
   internal static func vault(_ pairIDs: Data...) -> FakeVault {
     let vault = FakeVault()
     for pairID in pairIDs {
-      vault.records[pairID] = (created: click - 1, forgotten: nil)
+      vault.records[pairID] = click - 1
     }
     return vault
   }
@@ -84,11 +68,11 @@ internal struct RemoteUseForgettingTests {
     #expect(pending?.clickedAtMs ?? 0 == Self.click)
     #expect(pending?.pairIDs == [Self.first, Self.second])
     #expect(pending?.needsListing == false)
-    #expect(vault.records[Self.first]?.forgotten == nil)
+    #expect(vault.records[Self.first] != nil)
   }
 
   @Test
-  internal func finishingForgetsAtTheClicksTimeAndClears() {
+  internal func finishingDestroysAndClears() {
     let store = Self.store("fi.refineid.rapptests.forgetting.finish")
     let vault = Self.vault(Self.first, Self.second)
     RemoteUseForgetting.request(at: Self.click, listing: vault, in: store)
@@ -97,8 +81,9 @@ internal struct RemoteUseForgettingTests {
 
     #expect(outcome.failures == 0)
     #expect(outcome.forgotten == [Self.first, Self.second])
-    #expect(vault.records[Self.first]?.forgotten == Self.click)
-    #expect(vault.records[Self.second]?.forgotten == Self.click)
+    #expect(vault.records[Self.first] == nil)
+    #expect(vault.records[Self.second] == nil)
+    #expect(vault.destroyed == [Self.first, Self.second])
     #expect(RemoteUseForgetting.pending(in: store) == nil)
   }
 
@@ -107,12 +92,12 @@ internal struct RemoteUseForgettingTests {
     let store = Self.store("fi.refineid.rapptests.forgetting.later")
     let vault = Self.vault(Self.first)
     RemoteUseForgetting.request(at: Self.click, listing: vault, in: store)
-    vault.records[Self.second] = (created: Self.click + 1, forgotten: nil)
+    vault.records[Self.second] = Self.click + 1
 
     _ = RemoteUseForgetting.finish(in: vault, store: store)
 
-    #expect(vault.records[Self.first]?.forgotten == Self.click)
-    #expect(vault.records[Self.second]?.forgotten == nil)
+    #expect(vault.records[Self.first] == nil)
+    #expect(vault.records[Self.second] == Self.click + 1)
   }
 
   @Test
@@ -129,40 +114,26 @@ internal struct RemoteUseForgettingTests {
     let outcome = RemoteUseForgetting.finish(in: vault, store: store)
 
     #expect(outcome.forgotten == [Self.first])
-    #expect(vault.records[Self.first]?.forgotten == Self.click)
+    #expect(vault.records[Self.first] == nil)
     #expect(RemoteUseForgetting.pending(in: store) == nil)
   }
 
   @Test
-  internal func aRefusedForgetKeepsTheClickForTheNextAttempt() {
+  internal func aRefusedDestroyKeepsTheClickForTheNextAttempt() {
     let store = Self.store("fi.refineid.rapptests.forgetting.refused")
     let vault = Self.vault(Self.first)
     RemoteUseForgetting.request(at: Self.click, listing: vault, in: store)
-    vault.refusesForget.insert(Self.first)
+    vault.refusesDestroy.insert(Self.first)
 
     let outcome = RemoteUseForgetting.finish(in: vault, store: store)
 
     #expect(outcome.failures == 1)
     #expect(RemoteUseForgetting.pending(in: store) != nil)
 
-    vault.refusesForget.removeAll()
+    vault.refusesDestroy.removeAll()
     let retried = RemoteUseForgetting.finish(in: vault, store: store)
 
     #expect(retried.forgotten == [Self.first])
-    #expect(RemoteUseForgetting.pending(in: store) == nil)
-  }
-
-  @Test
-  internal func anUnreadableRecordIsDestroyed() {
-    let store = Self.store("fi.refineid.rapptests.forgetting.malformed")
-    let vault = Self.vault(Self.first, Self.second)
-    RemoteUseForgetting.request(at: Self.click, listing: vault, in: store)
-    vault.unreadable.insert(Self.second)
-
-    let outcome = RemoteUseForgetting.finish(in: vault, store: store)
-
-    #expect(outcome.forgotten == [Self.first, Self.second])
-    #expect(vault.destroyed == [Self.second])
     #expect(RemoteUseForgetting.pending(in: store) == nil)
   }
 
@@ -202,6 +173,6 @@ internal struct RemoteUseForgettingTests {
 
     #expect(outcome.failures == 0)
     #expect(RemoteUseForgetting.pending(in: store) == nil)
-    #expect(vault.records[Self.first]?.forgotten == Self.click)
+    #expect(vault.records[Self.first] == nil)
   }
 }

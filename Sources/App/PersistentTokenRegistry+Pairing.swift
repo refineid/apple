@@ -6,15 +6,11 @@
   import RappEngine
 
   extension PersistentTokenRegistry {
-    /// The paired phone's pairing in `vault`: the chosen usable pairing,
-    /// else the newest usable one; nil while no pairing is usable.
-    ///
-    /// A forgotten pairing serves nothing and stays only to deliver its
-    /// close (RAPP v26.11.8 §4.6 item 2), so it pairs no phone.
+    /// The paired phone's pairing in `vault`: the chosen pairing, else the
+    /// newest one; nil while no pairing exists.
     internal static func pairedPhoneID(in vault: RappDeviceVault) -> Data? {
       let usable = ((try? vault.activePairIDs()) ?? [])
         .compactMap { try? RappPairRecord.loadFromVault(pairId: $0, vault: vault).metadata() }
-        .filter { $0.forgottenAtMs == nil }
       if let selected = try? vault.selectedPairID(),
         usable.contains(where: { $0.pairId == selected })
       {

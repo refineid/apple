@@ -26,9 +26,8 @@
     /// Lists every active pair as a summary, in stable identifier order,
     /// refusing a vault that repeats a pair identifier.
     ///
-    /// A pairing this endpoint forgot serves nothing and is not listed (RAPP
-    /// v26.11.8 §4.6), nor is one whose storage the peer never confirmed
-    /// (§4.3 item 4).
+    /// A record whose storage the peer never confirmed (§4.3 item 4) is not
+    /// listed.
     public func activePairs() throws -> [RappPairingCoordinator.PairSummary] {
       var seen = Set<Data>()
       return try vault.activePairIDs()
@@ -36,7 +35,7 @@
         .compactMap { pairID in
           guard seen.insert(pairID).inserted else { return nil }
           guard let pair = try? RappPairRecord.loadFromVault(pairId: pairID, vault: vault),
-            pair.metadata().storageConfirmed, pair.metadata().forgottenAtMs == nil
+            pair.metadata().storageConfirmed
           else { return nil }
           return RappPairingCoordinator.PairSummary(pair.metadata())
         }
@@ -63,14 +62,6 @@
     /// Clears the selection without touching the pair itself.
     public func clearSelection() throws {
       try vault.clearSelectedPair()
-    }
-
-    /// Forgets the pairing while no session to its peer is open: it serves
-    /// nothing from now on and keeps its key only to tell the peer on the
-    /// next session (RAPP v26.11.8 §4.6 item 2).
-    @discardableResult
-    public func forget(pairID: Data) throws -> RappForgetOutcome {
-      try RappPairRevocation.forget(try load(pairID: pairID), in: vault, clock: clock)
     }
 
     /// Destroys the pair record and its key now.

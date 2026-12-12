@@ -24,14 +24,6 @@
       try record(pairID).metadata().createdAtMs
     }
 
-    internal func forgottenAtMs(of pairID: Data) throws -> UInt64? {
-      try record(pairID).metadata().forgottenAtMs
-    }
-
-    internal func forget(_ pairID: Data, at forgottenAtMs: UInt64) throws {
-      try RappPairRevocation.forget(try record(pairID), in: vault, at: forgottenAtMs)
-    }
-
     internal func destroy(_ pairID: Data) throws {
       try RappPairRevocation.revoke(pairID: pairID, in: vault, clock: RappPlatformClock())
     }

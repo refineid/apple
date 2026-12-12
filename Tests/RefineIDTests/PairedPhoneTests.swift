@@ -49,10 +49,10 @@
       try vault.selectPair(pairID: older.metadata().pairId)
       #expect(PersistentTokenRegistry.pairedPhoneID(in: vault) == older.metadata().pairId)
 
-      try RappPairRevocation.forget(older, in: vault, clock: RappPlatformClock())
+      try RappPairRevocation.revoke(older, in: vault, clock: RappPlatformClock())
       #expect(PersistentTokenRegistry.pairedPhoneID(in: vault) == newer.metadata().pairId)
 
-      try RappPairRevocation.forget(newer, in: vault, clock: RappPlatformClock())
+      try RappPairRevocation.revoke(newer, in: vault, clock: RappPlatformClock())
       #expect(PersistentTokenRegistry.pairedPhoneID(in: vault) == nil)
     }
 

@@ -13,33 +13,6 @@ import Testing
   extension RappIntegrationTests {
     // MARK: Static Functions
 
-    /// Runs one session over the fixture's pairing until both sides close
-    /// it, and answers with why each did.
-    private static func closesOfOneSession(
-      _ fixture: RappIntegrationFixtures.PairingFixture
-    ) async throws -> (
-      requester: RappConnectionCoordinator.CloseReason,
-      proxy: RappConnectionCoordinator.CloseReason
-    ) {
-      let connection = try await RappIntegrationConnectionSupport.makeConnection(fixture)
-      let requesterEvents = Task {
-        await RappIntegrationConnectionSupport.eventsUntilClosed(connection.requester)
-      }
-      let proxyEvents = Task {
-        await RappIntegrationConnectionSupport.eventsUntilClosed(connection.proxy)
-      }
-      defer {
-        requesterEvents.cancel()
-        proxyEvents.cancel()
-      }
-      await connection.proxy.start()
-      await connection.requester.start()
-      return (
-        requester: try closeReason(of: await requesterEvents.value),
-        proxy: try closeReason(of: await proxyEvents.value)
-      )
-    }
-
     private static func closeReason(
       of events: [RappConnectionCoordinator.Event]
     ) throws -> RappConnectionCoordinator.CloseReason {
@@ -90,48 +63,8 @@ import Testing
 
     // MARK: Functions
 
-    /// A requester that forgot the pairing with no session open tells the
-    /// custodian on the next session, in place of anything else; both
-    /// sides then destroy the record.
-    @Test
-    internal func aRequesterForgottenPairingIsDeliveredOnTheNextSession() async throws {
-      let fixture = try await RappIntegrationConnectionSupport.makePairedFixture()
-      defer { RappIntegrationConnectionSupport.deleteKeychainServices(for: fixture) }
-      let pairID = fixture.requesterSummary.pairID
-      let requesterCatalog = RappPairCatalog(vault: fixture.requesterVault)
-      try await requesterCatalog.forget(pairID: pairID)
-      #expect(try await requesterCatalog.activePairs().isEmpty)
-
-      let closes = try await Self.closesOfOneSession(fixture)
-
-      #expect(closes.requester == .handshake(.revocationNoticeDelivered))
-      #expect(closes.proxy == .operation(.pairRevoked))
-      #expect(closes.proxy.peerRevokedPairing)
-      try Self.revokeBothRecords(fixture)
-    }
-
-    /// A custodian that forgot the pairing with no session open answers
-    /// the next session with the `pairing_revoked` close in place of
-    /// `session.ready`.
-    @Test
-    internal func aCustodianForgottenPairingIsDeliveredInPlaceOfReady() async throws {
-      let fixture = try await RappIntegrationConnectionSupport.makePairedFixture()
-      defer { RappIntegrationConnectionSupport.deleteKeychainServices(for: fixture) }
-      let pairID = fixture.proxySummary.pairID
-      let proxyCatalog = RappPairCatalog(vault: fixture.proxyVault)
-      try await proxyCatalog.forget(pairID: pairID)
-      #expect(try await proxyCatalog.activePairs().isEmpty)
-
-      let closes = try await Self.closesOfOneSession(fixture)
-
-      #expect(closes.proxy == .handshake(.revocationNoticeDelivered))
-      #expect(closes.requester == .handshake(.pairRevoked))
-      #expect(closes.requester.peerRevokedPairing)
-      try Self.revokeBothRecords(fixture)
-    }
-
     /// Forgetting with a session open closes it with `pairing_revoked`;
-    /// the peer learns at once.
+    /// the peer learns at once and both sides can destroy their records.
     @Test
     internal func forgettingDuringASessionClosesItWithPairingRevoked() async throws {
       let fixture = try await RappIntegrationConnectionSupport.makePairedFixture()
@@ -153,6 +86,7 @@ import Testing
       #expect(
         await !connection.requester.closePairingRevoked(),
         "a closed connection tells the peer nothing")
+      try Self.revokeBothRecords(fixture)
     }
 
     /// A local close reports the operation that ended with the session, then
