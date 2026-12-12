@@ -21,8 +21,6 @@ internal enum PairingState: String, CaseIterable, Sendable {
   case storageConfirming = "storage_confirming"
   case pairedDisconnected = "paired_disconnected"
   case pairedConnected = "paired_connected"
-  /// Key kept for the pairing_revoked close.
-  case revoking = "revoking"
   case revoked = "revoked"
 }
 

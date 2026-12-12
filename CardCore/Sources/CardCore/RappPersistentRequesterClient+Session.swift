@@ -59,7 +59,6 @@
       switch event {
       case .established:
         state.withLock { $0.established = true }
-        recordSession()
         await beginOperation(on: coordinator)
 
       case .progress(_, let progressEvent):
@@ -130,9 +129,6 @@
     }
 
     private func handleClosed(_ reason: RappConnectionCoordinator.CloseReason) {
-      if state.withLock({ $0.established }) {
-        recordSession()
-      }
       RappRequesterNotices.post(RappRequesterNotices.cardWaitEnded)
       if reason.serviceWithdrawn {
         RappRequesterNotices.post(RappRequesterNotices.serviceWithdrawn)
@@ -146,33 +142,13 @@
       finish(error: .transport)
     }
 
-    /// Records the session in its pairing's stored record, as it is
-    /// established and as it ends, for idle expiry (RAPP v26.11.8 §4.6
-    /// item 5).
-    private func recordSession() {
-      guard let pairID = state.withLock({ $0.pairID }) else { return }
-      let recorded = RappPairIdleExpiry.recordSession(
-        pairID: pairID, in: vault, nowMilliseconds: RappPlatformClock().wallMilliseconds())
-      #if DEBUG
-        if !recorded {
-          Self.logger.error("[RappRequester] session time not stored")
-        }
-      #endif
-    }
-
-    /// Ends the pairing this request ran over when its session said so: the
-    /// custodian revoked it, or the custodian echoed this endpoint's close of
-    /// a pairing it forgot (RAPP v26.11.8 §4.6 items 2 to 4); a close without
-    /// its echo keeps the pairing forgotten in the revocation backlog.
+    /// Ends the pairing this request ran over when the custodian revoked it.
     private func endPairing(after reason: RappConnectionCoordinator.CloseReason) {
-      let revokedByPeer = reason.peerRevokedPairing
-      guard revokedByPeer || reason == .handshake(.revocationNoticeDelivered),
+      guard reason.peerRevokedPairing,
         let pairID = state.withLock({ $0.pairID })
       else { return }
       try? RappPairRevocation.revoke(pairID: pairID, in: vault, clock: RappPlatformClock())
-      if revokedByPeer {
-        RappRequesterNotices.post(RappRequesterNotices.pairingRevoked)
-      }
+      RappRequesterNotices.post(RappRequesterNotices.pairingRevoked)
     }
 
     /// Asks for the operation this request was made for, once.

@@ -4,18 +4,15 @@ import Foundation
 import os
 
 /// The holder's click turning remote use off, kept until every pairing it
-/// forgets is stored forgotten (RAPP v26.11.8 §4.6 item 6, STPA CC-100,
-/// CC-118).
+/// forgets is destroyed (STPA CC-100, CC-118).
 ///
 /// The click is stored with its wall-clock time and the pairings it forgets
-/// before anything else happens. Those pairings are then marked forgotten at
-/// the click's time: each serves nothing more and keeps its key only for the
-/// `pairing_revoked` close, in the revocation backlog, which destroys it on
-/// the phone's echo or at its idle expiry. A pairing made after the click
-/// stays. What the vault does not let go stays under the stored click, which
-/// turning remote use on and the next launch finish first, so no launch
-/// restores remote use on after the holder turned it off. A click is cleared
-/// only by the attempt that finished it, never one stored after it.
+/// before anything else happens. Those pairings are then destroyed at once.
+/// A pairing made after the click stays. What the vault does not let go
+/// stays under the stored click, which turning remote use on and the next
+/// launch finish first, so no launch restores remote use on after the
+/// holder turned it off. A click is cleared only by the attempt that
+/// finished it, never one stored after it.
 public enum RemoteUseForgetting {
   /// What one attempt to finish the forgetting did.
   public struct Outcome: Equatable, Sendable {
@@ -135,7 +132,7 @@ public enum RemoteUseForgetting {
       }
       request = updated
     }
-    let outcome = forget(request.pairIDs, at: request.clickedAtMs, in: vault)
+    let outcome = destroy(request.pairIDs, in: vault)
     if outcome.failures == 0 {
       clear(request, in: store)
     }
@@ -159,29 +156,16 @@ public enum RemoteUseForgetting {
     }
   }
 
-  /// Stores forgotten at `clickedAtMs` every pairing `pairIDs` names that
-  /// `vault` still holds; one already forgotten keeps its first time, and a
-  /// record the vault holds but cannot read, which can deliver no close, is
-  /// destroyed.
-  private static func forget(
+  /// Destroys every pairing `pairIDs` names that `vault` still holds.
+  private static func destroy(
     _ pairIDs: [Data],
-    at clickedAtMs: UInt64,
     in vault: any PairingVault
   ) -> Outcome {
     var outcome = Outcome()
     let held = Set((try? vault.activePairIDs()) ?? pairIDs)
     for pairID in pairIDs where held.contains(pairID) {
       do {
-        if try vault.forgottenAtMs(of: pairID) == nil {
-          try vault.forget(pairID, at: clickedAtMs)
-        }
-      } catch PairingVaultError.malformed {
-        do {
-          try vault.destroy(pairID)
-        } catch {
-          outcome.failures += 1
-          continue
-        }
+        try vault.destroy(pairID)
       } catch PairingVaultError.notFound {
         continue
       } catch {

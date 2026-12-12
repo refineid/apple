@@ -27,18 +27,8 @@
       /// closed with `protocol_violation`; the pairing stays (§10.1).
       case protocolViolation
       /// The peer revoked the pairing; revoke it here too and withdraw its
-      /// identity (§4.6 item 4).
+      /// identity (§4.6).
       case pairRevoked
-      /// This endpoint's pairing was forgotten, the session carried the
-      /// `pairing_revoked` close as its only message, and the peer echoed it;
-      /// destroy the record now (§4.6 items 2 and 3, §7.1 item 7).
-      case revocationNoticeDelivered
-      /// As ``revocationNoticeDelivered``, but the session ended without the
-      /// peer's echo: the close is not known to have arrived. A custodian
-      /// destroys the record all the same; a requester keeps it forgotten in
-      /// its revocation backlog for the custodian's next appearance (§4.6
-      /// items 3 and 6).
-      case revocationNoticeUnacknowledged
       /// The custodian closed the session in place of `session.ready` with
       /// another registered reason.
       case peerClosed(RappCloseReason)
@@ -126,11 +116,6 @@
       return .peerClosed(received)
     }
 
-    /// How a sent close ends a session whose echo did not come.
-    private static func unacknowledged(_ sent: CloseReason) -> CloseReason {
-      sent == .revocationNoticeDelivered ? .revocationNoticeUnacknowledged : sent
-    }
-
     /// Starts a fresh session.
     ///
     /// The requester emits the first Noise KK frame; the custodian waits for
@@ -173,9 +158,6 @@
             return failClosed()
           }
           try session.enterAuthentication()
-          if session.revocationNoticePending() {
-            return deliverRevocationNotice(after: [])
-          }
           state = .awaitingCustodianReady
           return []
 
@@ -211,23 +193,13 @@
       case .ignored:
         return []
 
-      case .acknowledged(let received) where reason != .revocationNoticeDelivered:
+      case .acknowledged(let received):
         closeSession()
         return [.closed(Self.closeReason(crossingReceived: received))]
 
-      case .acknowledged(let received) where received != .pairingRevoked:
-        // A close of another reason crossed the revocation close: it is not
-        // the echo, so the close is not known to have arrived.
-        closeSession()
-        return [.closed(.revocationNoticeUnacknowledged)]
-
-      case .acknowledged:
-        closeSession()
-        return [.closed(reason)]
-
       case .ended:
         closeSession()
-        return [.closed(Self.unacknowledged(reason))]
+        return [.closed(reason)]
       }
     }
 
@@ -252,7 +224,7 @@
     private func ending(as reason: CloseReason) -> [Command] {
       let ended: CloseReason
       if case .awaitingEcho(let sent) = state {
-        ended = Self.unacknowledged(sent)
+        ended = sent
       } else {
         ended = reason
       }
@@ -287,8 +259,7 @@
     }
 
     /// The custodian answers the requester's first handshake message: the
-    /// second, then `session.ready`, or the `pairing_revoked` close in its
-    /// place for a forgotten record.
+    /// second, then `session.ready`.
     private func answerHandshake(_ frame: Data) throws -> [Command] {
       try session.readHandshakeFrame(bytes: frame)
       let response = try session.writeHandshakeFrame()
@@ -296,9 +267,6 @@
         return failClosed()
       }
       try session.enterAuthentication()
-      if session.revocationNoticePending() {
-        return deliverRevocationNotice(after: [.send(response)])
-      }
       let ready = try session.sendReady(
         nonce: entropy.sessionReadyNonce(), displayName: displayName)
       try session.enterEstablished()
@@ -330,16 +298,6 @@
       case .integrityFailure:
         return failClosed()
       }
-    }
-
-    /// The close a forgotten record owes its peer, as the session's only
-    /// message; the wait for its echo follows (§7.1 item 7).
-    private func deliverRevocationNotice(after preceding: [Command]) -> [Command] {
-      guard let notice = try? session.deliverRevocationNotice() else {
-        return preceding + failClosed()
-      }
-      state = .awaitingEcho(.revocationNoticeDelivered)
-      return preceding + [.send(notice), .awaitCloseEcho]
     }
 
     private func failClosed() -> [Command] {

@@ -90,8 +90,6 @@ internal func expectedPairRecordValue() -> WireValue {
     "transport_parameters": .map(["endpoints": .array([.text(fixtureEndpoint)])]),
     "created_at_ms": .unsigned(fixtureRecordCreatedAtMilliseconds),
     "storage_confirmed": .boolean(true),
-    "forgotten_at_ms": .null,
-    "last_session_at_ms": .null,
     "peer_display_name": .text(fixturePeerDisplayName),
   ])
 }

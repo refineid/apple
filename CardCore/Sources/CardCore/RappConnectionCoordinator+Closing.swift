@@ -45,25 +45,13 @@
     }
 
     /// Ends the session with `pairing_revoked` because this endpoint's
-    /// user is forgetting the pairing (RAPP v26.11.8 §4.6 item 1), and
-    /// returns once the echo arrived or the wait for it ended (§7.1 item 7).
+    /// user is forgetting the pairing, and returns once the echo arrived or
+    /// the wait for it ended (§7.1 item 7).
     ///
-    /// Answers whether the close left on the transport. Only then may the
-    /// record and its key be destroyed (§4.6 item 3); otherwise a custodian
-    /// keeps the pairing forgotten so its next session delivers the close.
+    /// Answers whether the close left on the transport.
+    @discardableResult
     public func closePairingRevoked() async -> Bool {
       await closeWithNotice(.pairingRevoked)
-    }
-
-    /// Ends the session with `pairing_revoked` as a requester's user forgets
-    /// the pairing, and answers whether the custodian echoed it.
-    ///
-    /// Only the echo within the wait (RAPP v26.11.8 §7.1 item 7) lets a
-    /// requester destroy the record and its key; without it the pairing
-    /// stays forgotten in the revocation backlog (§4.6 item 6).
-    public func closePairingRevokedAwaitingEcho() async -> Bool {
-      guard await closePairingRevoked(), let operation else { return false }
-      return await operation.ownCloseEchoed
     }
 
     /// Ends the session with `service_withdrawn` because this endpoint

@@ -15,10 +15,7 @@ internal enum SessionEvent: String, CaseIterable, Sendable {
   case transportConnected = "transport_connected"
   case transportFailed = "transport_failed"
   case handshakeComplete = "handshake_complete"
-  /// The pairing is revoking: the close is the session's first message.
-  case handshakeCompleteWhileRevoking = "handshake_complete_while_revoking"
-  /// A received `session.close`; on the requester also a revoking
-  /// custodian's close in place of `session.ready`.
+  /// A received `session.close`.
   case peerCloseReceived = "peer_close_received"
   /// `session.ready` verified, with the custodian's current display name.
   case readyVerified = "ready_verified"

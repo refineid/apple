@@ -4,37 +4,12 @@
   import Foundation
   import RappEngine
 
-  /// Ending a pairing the way RAPP v26.11.8 §4.6 requires.
+  /// Ending a pairing by destroying its record and keys immediately.
   ///
-  /// With a session open the endpoint closes it with `pairing_revoked`,
-  /// waits for the echo within its bound, and revokes. Without one the
-  /// record is marked forgotten: it serves nothing and keeps its key only to
-  /// deliver that close, on a custodian on the next session for 30 days,
-  /// on a requester in its revocation backlog until the custodian echoes
-  /// the close or the pairing's idle expiry would have passed.
+  /// With a session open the endpoint sends a best-effort `pairing_revoked`
+  /// close and destroys the record immediately.
   public enum RappPairRevocation {
-    /// Forgets `pair` now: it leaves the selection, serves nothing, and keeps
-    /// its key only for the close.
-    @discardableResult
-    public static func forget(
-      _ pair: RappPairRecord, in vault: RappDeviceVault, clock: RappPlatformClock
-    ) throws -> RappForgetOutcome {
-      try forget(pair, in: vault, at: clock.wallMilliseconds())
-    }
-
-    /// Forgets `pair` as its user did at `forgottenAtMs`, milliseconds since
-    /// the Unix epoch.
-    @discardableResult
-    public static func forget(
-      _ pair: RappPairRecord, in vault: RappDeviceVault, at forgottenAtMs: UInt64
-    ) throws -> RappForgetOutcome {
-      let outcome = try pair.forget(vault: vault, forgottenAtMs: forgottenAtMs)
-      try clearSelection(of: pair.metadata().pairId, in: vault)
-      return outcome
-    }
-
-    /// Destroys `pair` and its key now: its close was delivered, the peer
-    /// revoked it, its 30 days ran out, or it was never confirmed.
+    /// Destroys `pair` and its key now.
     public static func revoke(
       _ pair: RappPairRecord, in vault: RappDeviceVault, clock: RappPlatformClock
     ) throws {
@@ -57,22 +32,6 @@
       } catch RappBindingError.InvalidInput {
         try vault.revokePair(pairID: pairID, revokedAtMilliseconds: clock.wallMilliseconds())
         try clearSelection(of: pairID, in: vault)
-      }
-    }
-
-    /// Destroys every forgotten record whose time ran out without its close
-    /// delivered: 30 days after the forget on a custodian, and on a
-    /// requester 30 days after the pairing's last established session
-    /// (§4.6 items 3 and 6).
-    public static func expireRevocationNotices(in vault: RappDeviceVault, clock: RappPlatformClock)
-    {
-      guard let pairIDs = try? vault.activePairIDs() else { return }
-      let now = clock.wallMilliseconds()
-      for pairID in pairIDs {
-        guard let pair = try? RappPairRecord.loadFromVault(pairId: pairID, vault: vault),
-          pair.revocationNoticeExpired(nowMs: now)
-        else { continue }
-        try? revoke(pair, in: vault, clock: clock)
       }
     }
 

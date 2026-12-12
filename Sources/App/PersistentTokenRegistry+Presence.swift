@@ -25,16 +25,12 @@
       Duration.seconds(advertisementLossHoldSeconds)
     }
 
-    /// The stored pairings that serve: a forgotten one is the revocation
-    /// backlog's alone, which delivers its close on a session of its own
-    /// (RAPP v26.11.8 §4.6 item 6), so this watcher neither follows nor
-    /// dials it.
+    /// The stored pairings that serve.
     private static func activeHolderPairings() -> [HolderPairing] {
       let vault = RappDeviceVault()
       let pairIDs = (try? vault.activePairIDs()) ?? []
       return pairIDs.compactMap { pairID -> HolderPairing? in
-        guard let pair = try? RappPairRecord.loadFromVault(pairId: pairID, vault: vault),
-          pair.metadata().forgottenAtMs == nil
+        guard let pair = try? RappPairRecord.loadFromVault(pairId: pairID, vault: vault)
         else { return nil }
         return HolderPairing(key: pairingKey(pairID), pairID: pairID, record: pair)
       }
@@ -166,7 +162,6 @@
     /// Restarts browsing for the currently selected holder, while remote
     /// use is on.
     internal func restartWatchingPresence() {
-      followRevocationBacklog()
       guard Self.followsPhone else { return }
       guard !CardPresence.shared.isReaderCardPresent else {
         stopWatchingPresence()
@@ -229,22 +224,6 @@
     internal func pairingEndNoticed(published pairID: Data?, in vault: RappDeviceVault) {
       guard let pairID, (try? vault.pairIsGone(pairID: pairID)) == true else { return }
       holderRevoked(pairID: pairID, in: vault)
-    }
-
-    /// The phone echoed this computer's close for a pairing it forgot (RAPP
-    /// v26.11.8 §4.6 items 3 and 6): the record and its key go now.
-    internal func revocationNoticeDelivered(pairID: Data) {
-      revocationNoticeDelivered(pairID: pairID, in: RappDeviceVault())
-    }
-
-    /// As ``revocationNoticeDelivered(pairID:)``, for a pairing in `vault`.
-    internal func revocationNoticeDelivered(pairID: Data, in vault: RappDeviceVault) {
-      try? RappPairRevocation.revoke(pairID: pairID, in: vault, clock: RappPlatformClock())
-      refreshPairing(in: vault)
-      followRevocationBacklog(in: vault)
-      restartWatchingPresence()
-      NotificationCenter.default.post(
-        name: RappPairingModel.pairingsDidChangeNotification, object: nil)
     }
 
     /// The holder announced that it stopped serving, in a withdrawn record
