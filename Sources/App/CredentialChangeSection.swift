@@ -51,15 +51,14 @@ internal struct CredentialChangeSection: View {
     private var controlActiveState
   #endif
 
+  /// The PIN target this section changes.
+  private var pinTarget: CredentialOperationConfirmation.PinTarget {
+    credential == .pin1 ? .pin1 : .pin2
+  }
+
   /// The role this section changes, as the card names it.
   private var role: CredentialRole {
-    switch credential {
-    case .pin1:
-      .pin1
-
-    case .pin2:
-      .pin2
-    }
+    pinTarget.role
   }
 
   /// The lengths the card accepts for this PIN.
@@ -171,7 +170,7 @@ internal struct CredentialChangeSection: View {
   private var changeButton: some View {
     Button {
       focus = nil
-      pending = .change(role)
+      pending = .change(pinTarget)
     } label: {
       Text(changeTitle)
         #if os(iOS)
@@ -292,7 +291,7 @@ internal struct CredentialChangeSection: View {
       // way to spend the wrong counter.
       if isComplete {
         focus = nil
-        pending = .change(role)
+        pending = .change(pinTarget)
       }
     }
   }

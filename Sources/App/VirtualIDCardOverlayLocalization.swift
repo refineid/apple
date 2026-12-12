@@ -70,7 +70,7 @@
 
     internal static func scenarioName(_ scenario: VirtualIDCard.Scenario) -> String {
       guard let entry = scenarioNames[scenario] else {
-        preconditionFailure("Missing scenario name")
+        return String(describing: scenario)
       }
       return localizedText(entry.key, defaultValue: entry.defaultValue)
     }

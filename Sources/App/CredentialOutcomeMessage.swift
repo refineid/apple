@@ -9,6 +9,11 @@ import SwiftUI
 /// owns the corresponding wording and typography so management, activation,
 /// authentication, and signing do not invent separate rejection messages.
 internal enum CredentialOutcomeMessage {
+  private enum PinRole {
+    case pin1
+    case pin2
+  }
+
   internal static func rejection(
     _ credential: PresentedCredential,
     remaining: RetryCount
@@ -53,9 +58,19 @@ internal enum CredentialOutcomeMessage {
   ) -> String {
     switch verdict {
     case .refuseLowAttempts:
-      guard role != .puk else { return otherSoftwareRecovery() }
+      let pinRole: PinRole
+      switch role {
+      case .pin1:
+        pinRole = .pin1
+
+      case .pin2:
+        pinRole = .pin2
+
+      case .puk:
+        return otherSoftwareRecovery()
+      }
       let detail = lowAttemptDetail(
-        role: role,
+        role: pinRole,
         remaining: remaining?.attemptsRemaining,
         estonian: isEstonian(numbering)
       )
@@ -63,7 +78,7 @@ internal enum CredentialOutcomeMessage {
         + "\n"
         + detail
         + "\n"
-        + resetWithPuk(role, numbering: numbering)
+        + resetWithPuk(pinRole, numbering: numbering)
 
     case .refuseUnreadable, .proceed:
       return String(localized: "The operation was not sent.")
@@ -85,22 +100,22 @@ internal enum CredentialOutcomeMessage {
     case (.pin1, true):
       return String(localized: "PIN 1 is blocked.")
         + "\n"
-        + resetWithPuk(role, numbering: numbering)
+        + resetWithPuk(.pin1, numbering: numbering)
 
     case (.pin2, true):
       return String(localized: "PIN 2 is blocked.")
         + "\n"
-        + resetWithPuk(role, numbering: numbering)
+        + resetWithPuk(.pin2, numbering: numbering)
 
     case (.pin1, false):
       return String(localized: "Basic PIN 1 is blocked.")
         + "\n"
-        + resetWithPuk(role, numbering: numbering)
+        + resetWithPuk(.pin1, numbering: numbering)
 
     case (.pin2, false):
       return String(localized: "Signature PIN 2 is blocked.")
         + "\n"
-        + resetWithPuk(role, numbering: numbering)
+        + resetWithPuk(.pin2, numbering: numbering)
 
     case (.puk, _):
       return pukBlockedByCard()
@@ -138,7 +153,7 @@ internal enum CredentialOutcomeMessage {
         + String(localized: "Reset Signature PIN 2 with the PUK, or use other software.")
 
     case (.puk, _):
-      preconditionFailure("PUK is the recovery credential, not a reset target")
+      return otherSoftwareRecovery()
     }
   }
 
@@ -187,7 +202,7 @@ internal enum CredentialOutcomeMessage {
   }
 
   private static func lowAttemptDetail(
-    role: CredentialRole,
+    role: PinRole,
     remaining: UInt8?,
     estonian: Bool
   ) -> String {
@@ -199,7 +214,7 @@ internal enum CredentialOutcomeMessage {
       : defaultLowAttemptDetail(role: role, count: count)
   }
 
-  private static func estonianLowAttemptDetail(role: CredentialRole, count: UInt8) -> String {
+  private static func estonianLowAttemptDetail(role: PinRole, count: UInt8) -> String {
     switch (role, count) {
     case (.pin1, 1):
       String(localized: "Only 1 attempt remains for PIN 1.")
@@ -212,13 +227,10 @@ internal enum CredentialOutcomeMessage {
 
     case (.pin2, _):
       String(localized: "Only \(count) attempts remain for PIN 2.")
-
-    case (.puk, _):
-      preconditionFailure("PUK is the recovery credential, not a reset target")
     }
   }
 
-  private static func defaultLowAttemptDetail(role: CredentialRole, count: UInt8) -> String {
+  private static func defaultLowAttemptDetail(role: PinRole, count: UInt8) -> String {
     switch (role, count) {
     case (.pin1, 1):
       String(localized: "Only 1 attempt remains for Basic PIN 1.")
@@ -231,14 +243,11 @@ internal enum CredentialOutcomeMessage {
 
     case (.pin2, _):
       String(localized: "Only \(count) attempts remain for Signature PIN 2.")
-
-    case (.puk, _):
-      preconditionFailure("PUK is the recovery credential, not a reset target")
     }
   }
 
   private static func resetWithPuk(
-    _ role: CredentialRole,
+    _ role: PinRole,
     numbering: CredentialReferenceSet?
   ) -> String {
     let estonian = isEstonian(numbering)
@@ -254,9 +263,6 @@ internal enum CredentialOutcomeMessage {
 
     case (.pin2, false):
       return String(localized: "Reset Signature PIN 2 with your PUK.")
-
-    case (.puk, _):
-      preconditionFailure("PUK is the recovery credential, not a reset target")
     }
   }
 

@@ -33,20 +33,16 @@
       ) { service in
         gathering.found(.stream(service))
       }
-      #if REFINEID_REMOTE_CARD
-        let scanner = RappBleAppearanceWatcher { peripheral in
-          guard peripheral != sessionPeer else { return }
-          gathering.found(.bluetooth(peripheral))
-        }
-      #endif
+      let scanner = RappBleAppearanceWatcher { peripheral in
+        guard peripheral != sessionPeer else { return }
+        gathering.found(.bluetooth(peripheral))
+      }
       browser.start()
       // A requester looks over Bluetooth only where it dials its sessions
       // over Bluetooth.
-      #if REFINEID_REMOTE_CARD
-        if PersistentTokenRegistry.dialsOverBluetooth {
-          scanner.start()
-        }
-      #endif
+      if PersistentTokenRegistry.dialsOverBluetooth {
+        scanner.start()
+      }
       let release = Task {
         guard (try? await Task.sleep(for: .milliseconds(gatherMilliseconds))) != nil else { return }
         gathering.release()
@@ -56,9 +52,7 @@
         {
           release.cancel()
           browser.cancel()
-          #if REFINEID_REMOTE_CARD
-            scanner.cancel()
-          #endif
+          scanner.cancel()
           sink.finish()
         }
       )
@@ -71,18 +65,13 @@
         return RappPairingConnection.stream(to: service)
 
       case .bluetooth(let peripheral):
-        #if REFINEID_REMOTE_CARD
-          return RappPairingConnection.bluetooth(to: peripheral) { step in
-            #if DEBUG
-              if case .ended(let failure) = step, failure != .cancelled, failure != .disconnected {
-                DevErrorLog.report("pairing over Bluetooth: \(step.line)", source: .app)
-              }
-            #endif
-          }
-        #else
-          _ = peripheral
-          preconditionFailure("Bluetooth endpoints never occur without the remote card")
-        #endif
+        return RappPairingConnection.bluetooth(to: peripheral) { step in
+          #if DEBUG
+            if case .ended(let failure) = step, failure != .cancelled, failure != .disconnected {
+              DevErrorLog.report("pairing over Bluetooth: \(step.line)", source: .app)
+            }
+          #endif
+        }
       }
     }
   }

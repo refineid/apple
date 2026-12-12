@@ -142,6 +142,8 @@ public enum WebEidValues {
       URLQueryItem(name: iosLaunchNonceQueryItem, value: nonce.uuidString)
     ]
     guard let url = components.url else {
+      // Invariant: static scheme ("refineid"), host ("web-eid"), query key,
+      // and RFC 4122 UUID string always form a valid RFC 3986 URL.
       preconditionFailure("Valid Web eID iOS handoff URL components must produce a URL")
     }
     return url

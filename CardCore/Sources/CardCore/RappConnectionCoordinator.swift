@@ -77,12 +77,9 @@
         clock: clock
       )
 
-      var capturedContinuation: AsyncStream<Event>.Continuation?
-      self.events = AsyncStream { capturedContinuation = $0 }
-      guard let capturedContinuation else {
-        preconditionFailure("AsyncStream did not provide a continuation")
-      }
-      self.continuation = capturedContinuation
+      let (eventStream, eventContinuation) = AsyncStream.makeStream(of: Event.self)
+      self.events = eventStream
+      self.continuation = eventContinuation
     }
 
     // MARK: Functions

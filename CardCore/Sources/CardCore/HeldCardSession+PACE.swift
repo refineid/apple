@@ -137,7 +137,7 @@ extension HeldCardSession {
       throw error
 
     case .idle, .running, .leased:
-      preconditionFailure("PACE preparation did not reach a terminal state")
+      throw CardOperationError.sessionUnavailable
     }
   }
 
