@@ -108,21 +108,6 @@ internal struct SessionAuthentication {
     return .verified(peerDisplayName: received.displayName, hello: hello)
   }
 
-  /// The first and only message of a session over a forgotten record: the
-  /// sealed `session.close` with reason `pairing_revoked`, in place of
-  /// `session.ready` on the custodian and before anything else on the
-  /// requester (§4.6 item 2).
-  ///
-  /// The channel stays open for the peer's echo (§7.1 item 7), read with
-  /// ``receiveCloseEcho(_:)``.
-  internal mutating func sendRevocationNotice() throws -> Data {
-    guard !ready, !awaitingEcho else { throw SessionError.duplicateReady }
-    let notice = try seal(
-      .sessionClose, body: ["reason": .text(CloseReasonName.pairingRevoked)])
-    awaitingEcho = true
-    return notice
-  }
-
   /// Reads one frame while this endpoint waits for the echo of its own
   /// close: a `session.close`, whatever its reason, is the echo or a close
   /// that crossed this endpoint's, and is never answered; anything else is

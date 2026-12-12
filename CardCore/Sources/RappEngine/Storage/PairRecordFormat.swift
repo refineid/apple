@@ -8,12 +8,12 @@ import Foundation
 /// A stored record carrying any other value is refused and dropped;
 /// nothing converts it.
 internal struct PairRecordFormat: Equatable, Sendable {
-  /// The year of RAPP v26.11.8, which set the current layout.
+  /// The year of the layout revision that dropped forgotten-record and idle-expiry fields.
   private static let layoutYear: UInt64 = 26
   /// Its month.
-  private static let layoutMonth: UInt64 = 11
+  private static let layoutMonth: UInt64 = 12
   /// Its day.
-  private static let layoutDay: UInt64 = 2
+  private static let layoutDay: UInt64 = 12
 
   /// The format every record is stored in and read back from.
   internal static let current = Self(year: layoutYear, month: layoutMonth, day: layoutDay)

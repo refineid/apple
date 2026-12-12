@@ -46,8 +46,6 @@
     internal var readerCard = ReaderCard()
     /// What each open session was last told in `card.status`.
     internal var cardReports = CardStatusReports<UUID>()
-    /// Sweeps the pairings for idle expiry while the app runs.
-    internal let idleSweep = PairingIdleSweep()
     /// The session listener, while the phone serves the stream.
     internal var sessionListener: StreamSessionListener?
     /// Takes the listener's events on the main actor, in order.
@@ -182,7 +180,6 @@
     private func sessionReported(_ session: ServedSession, _ report: ServedSession.Report) {
       switch report {
       case .established:
-        PersistentTokenRegistry.recordSession(pairID: session.pairID)
         // The custodian's first word on a session is which card it holds
         // and whether a reader is connected (§8.4); the requester offers
         // nothing before it.
@@ -219,9 +216,6 @@
       #endif
       guard sessions.removeValue(forKey: session.identifier) != nil else { return }
       cardReports.forget(session.identifier)
-      if session.isEstablished {
-        PersistentTokenRegistry.recordSession(pairID: session.pairID)
-      }
       endPairingIfOver(reason, pairID: session.pairID)
       if sessions.isEmpty {
         isActivelyConnected = false
@@ -249,35 +243,9 @@
       }
     }
 
-    /// Sweeps every pairing for idle expiry (RAPP v26.11.8 §4.6 item 5): a
-    /// computer a session is established with is recorded, and one with
-    /// none for 30 days expires silently and leaves the paired computers.
-    internal func sweepIdlePairings() {
-      let established = Set(
-        sessions.values.filter { $0.isEstablished && !$0.hasEnded }.map(\.pairID))
-      let sweep = RappPairIdleExpiry.sweep(
-        in: vault, nowMilliseconds: RappPlatformClock().wallMilliseconds(),
-        established: established)
-      #if DEBUG
-        if sweep.failures > 0 {
-          DevErrorLog.report(
-            "pairing idle expiry: \(sweep.failures) pairing(s) not swept", source: .app)
-        }
-      #endif
-      guard !sweep.expired.isEmpty else { return }
-      NotificationCenter.default.post(
-        name: RappPairingModel.pairingsDidChangeNotification, object: nil)
-    }
-
-    /// Destroys the pairing `pairID` when the session's close ended it: the
-    /// requester revoked it, or this phone sent the close of a pairing its
-    /// holder forgot and the wait for its echo ended (RAPP v26.11.8 §4.6
-    /// items 2 to 4).
+    /// Destroys the pairing `pairID` when the requester revoked it.
     private func endPairingIfOver(_ reason: RappConnectionCoordinator.CloseReason, pairID: Data) {
-      guard
-        reason.peerRevokedPairing || reason == .handshake(.revocationNoticeDelivered)
-          || reason == .handshake(.revocationNoticeUnacknowledged)
-      else {
+      guard reason.peerRevokedPairing else {
         return
       }
       try? RappPairRevocation.revoke(pairID: pairID, in: vault, clock: RappPlatformClock())

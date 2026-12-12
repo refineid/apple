@@ -20,12 +20,10 @@
       #expect(PhoneSessionEnd(.handshake(.peerClosed(.serviceWithdrawn))) == .withdrawn)
     }
 
-    @Test("A revocation close is a revocation, and a delivered notice its own end")
+    @Test("A revocation close is a revocation")
     internal func revocationIsItsOwnEnd() {
       #expect(PhoneSessionEnd(.operation(.pairRevoked)) == .pairingRevoked)
       #expect(PhoneSessionEnd(.handshake(.pairRevoked)) == .pairingRevoked)
-      #expect(
-        PhoneSessionEnd(.handshake(.revocationNoticeDelivered)) == .revocationNoticeDelivered)
     }
 
     @Test("A card_unavailable close drops the identity as a withdrawal does")

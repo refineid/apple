@@ -68,23 +68,21 @@
       internal func turnedOn(in vault: RappDeviceVault, store: RemoteUseForgetting.Store) {
         guard forgetting == nil else { return }
         guard RemoteUseForgetting.pending(in: store) == nil else {
-          finishForgetting(after: nil, closing: nil, in: vault, store: store)
+          finishForgetting(after: nil, in: vault, store: store)
           return
         }
         start()
       }
 
-      /// Forgets the pairing as the holder turns remote use off (RAPP
-      /// v26.11.8 §4.6 item 6, CC-100, CC-118).
+      /// Forgets the pairing as the holder turns remote use off (CC-100,
+      /// CC-118).
       ///
       /// The click is stored in `store` first, with the pairings `vault`
       /// holds (``RemoteUseForgetting``). The phone's identity leaves at
-      /// once and everything remote stops but the revocation backlog. An
-      /// open session closes with `pairing_revoked` and waits for its echo;
-      /// on the echo its pairing is destroyed. Every other pairing, and that
-      /// one without the echo, is stored forgotten, off the main thread so
-      /// a quit can wait on it, and waits in the backlog for its phone. A
-      /// click off while an earlier one is still forgetting follows it.
+      /// once and everything remote stops. An open session closes with a
+      /// best-effort `pairing_revoked` close, and every pairing is destroyed
+      /// off the main thread so a quit can wait on it. A click off while an
+      /// earlier one is still forgetting follows it.
       internal func forgetEveryPairing(
         in vault: RappDeviceVault, store: RemoteUseForgetting.Store
       ) {
@@ -92,18 +90,16 @@
           at: RappPlatformClock().wallMilliseconds(), listing: VaultPairingVault(vault: vault),
           in: store)
         phoneThatForgot = nil
-        let closing = holderSession?.pairID
         let closes = revokeHolderSession()
         withdraw()
-        finishForgetting(after: closes, closing: closing, in: vault, store: store)
+        finishForgetting(after: closes, in: vault, store: store)
       }
 
       /// Finishes the stored click off the main thread, and answers once the
       /// app followed.
       ///
-      /// It waits for `closes`, the `pairing_revoked` close of the session
-      /// over `closing`; a close the phone echoed destroys `closing`, and
-      /// the click then stores the rest forgotten.
+      /// It waits for `closes`, the best-effort `pairing_revoked` close of
+      /// any open session, then destroys every pairing the click named.
       ///
       /// One destruction runs at a time: this one starts once any still
       /// running has ended, and a quit waiting on the latest waits on all.
@@ -114,11 +110,9 @@
       @discardableResult
       internal func finishForgetting(
         after closes: Task<Bool, Never>?,
-        closing: Data?,
         in vault: RappDeviceVault,
         store: RemoteUseForgetting.Store
       ) -> Task<Void, Never> {
-        let clock = RappPlatformClock()
         let earlier = pairingDestruction
         forgettingGeneration += 1
         let generation = forgettingGeneration
@@ -126,8 +120,8 @@
           if let earlier {
             _ = await earlier.value
           }
-          if let closes, await closes.value, let closing {
-            try? RappPairRevocation.revoke(pairID: closing, in: vault, clock: clock)
+          if let closes {
+            _ = await closes.value
           }
           return RemoteUseForgetting.finish(in: VaultPairingVault(vault: vault), store: store)
         }
@@ -162,7 +156,6 @@
           }
         #endif
         refreshPairing(in: vault)
-        followRevocationBacklog(in: vault)
         NotificationCenter.default.post(
           name: RappPairingModel.pairingsDidChangeNotification, object: nil)
       }
@@ -216,10 +209,8 @@
     }
 
     /// Ends the open session with `pairing_revoked` when it runs over
-    /// `pairID`, as the pairing is forgotten (RAPP v26.11.8 §4.6 items 1
-    /// and 6), answering whether the phone echoed the close; false when no
-    /// session over `pairID` is open or no echo came, so the pairing is kept
-    /// forgotten in the revocation backlog for its next session.
+    /// `pairID`, as the pairing is forgotten, answering whether the close
+    /// left.
     internal func closeSessionForRevocation(pairID: Data) async -> Bool {
       guard let session = holderSession, session.pairID == pairID else { return false }
       redialTask?.cancel()
@@ -232,39 +223,24 @@
     }
 
     /// Forgets every pairing but `kept`, the one just made: a requester
-    /// holds one active pairing, and pairing another phone forgets the one
-    /// it replaces (RAPP v26.11.8 §4.6 item 6, CC-118).
-    ///
-    /// Each replaced pairing is stored forgotten at once, so it serves
-    /// nothing more. An open session over one closes with `pairing_revoked`
-    /// and waits for its echo, which destroys it; every other one waits in
-    /// the revocation backlog until its phone next appears and echoes the
-    /// close, or its idle expiry passes.
+    /// holds one active pairing, and pairing another phone destroys the one
+    /// it replaces (CC-118).
     internal func forgetReplacedPairings(keeping kept: Data, in vault: RappDeviceVault) {
       let replaced = ((try? vault.activePairIDs()) ?? []).filter { $0 != kept }
       guard !replaced.isEmpty else { return }
       let clock = RappPlatformClock()
-      let forgottenAt = clock.wallMilliseconds()
-      for pairID in replaced {
-        guard let pair = try? RappPairRecord.loadFromVault(pairId: pairID, vault: vault),
-          pair.metadata().forgottenAtMs == nil
-        else { continue }
-        do {
-          try RappPairRevocation.forget(pair, in: vault, at: forgottenAt)
-        } catch {
-          #if DEBUG
-            DevErrorLog.report("replaced pairing not forgotten: the vault refused", source: .app)
-          #endif
-        }
-      }
       Task { @MainActor [weak self] in
         for pairID in replaced {
-          let echoed = await self?.closeSessionForRevocation(pairID: pairID) == true
-          guard echoed else { continue }
-          try? RappPairRevocation.revoke(pairID: pairID, in: vault, clock: clock)
+          _ = await self?.closeSessionForRevocation(pairID: pairID)
+          do {
+            try RappPairRevocation.revoke(pairID: pairID, in: vault, clock: clock)
+          } catch {
+            #if DEBUG
+              DevErrorLog.report("replaced pairing not forgotten: the vault refused", source: .app)
+            #endif
+          }
         }
         self?.refreshPairing(in: vault)
-        self?.followRevocationBacklog(in: vault)
         NotificationCenter.default.post(
           name: RappPairingModel.pairingsDidChangeNotification, object: nil)
       }

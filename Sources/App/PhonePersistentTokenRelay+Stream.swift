@@ -52,9 +52,6 @@
 
     /// The session record for the pairings in `contexts`: their discovery
     /// hints (transport hierarchy §4.3).
-    ///
-    /// A pairing this holder forgot keeps its hint until its close reaches the
-    /// requester (RAPP v26.11.8 §4.6 item 2).
     private func sessionRecord(_ contexts: [PhoneStreamPairContext]) -> [String: String] {
       let now = Date()
       return StreamRendezvousName.sessionRecord(
@@ -69,7 +66,6 @@
     /// moved.
     internal func refreshSessionRecord() {
       guard let sessionListener else { return }
-      RappPairRevocation.expireRevocationNotices(in: vault, clock: RappPlatformClock())
       let contexts = PhoneStreamPairContext.resolveAll(vault: vault)
       sessionListener.updateTXTRecord(sessionRecord(contexts))
     }

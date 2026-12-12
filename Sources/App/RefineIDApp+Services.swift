@@ -144,9 +144,7 @@ extension RefineIDApp {
       PersistentTokenRegistry.shared.retryAfterLocalNetworkDenial()
     }
 
-    /// Sweeps the pairings for idle expiry (RAPP v26.11.8 §4.6 item 5),
-    /// then serves or follows from what remains, and sweeps again while the
-    /// app runs.
+    /// Serves or follows from the pairings the vault holds.
     ///
     /// On the Mac, a click off that did not finish forgetting is finished
     /// first, and remote use stays off while it cannot be (CC-100). Remote use is then
@@ -158,18 +156,15 @@ extension RefineIDApp {
     private static func startFromThePairings() {
       #if os(macOS)
         RemoteUseSwitch.shared.holdUntilLaunched()
-        PersistentTokenRegistry.shared.idleSweep.start {
-          PersistentTokenRegistry.shared.sweepIdlePairings()
-        }
         let store = RemoteUseForgetting.Store.standard
         // An earlier run's click off is finished as any forgetting is, so a
         // click off or a quit meanwhile follows it.
         let finishing = PersistentTokenRegistry.shared.finishForgetting(
-          after: nil, closing: nil, in: RappDeviceVault(), store: store)
+          after: nil, in: RappDeviceVault(), store: store)
         Task { @MainActor in
           await finishing.value
           let pairingRemains =
-            PersistentTokenRegistry.sweepIdlePairingsAtLaunch()
+            PersistentTokenRegistry.pairedPhoneID(in: RappDeviceVault()) != nil
             && RemoteUseForgetting.pending(in: store) == nil
           CardPresence.shared.afterInitialScan(atMost: readerScanBound) {
             RemoteUseSwitch.shared.start(
@@ -178,7 +173,6 @@ extension RefineIDApp {
           }
         }
       #else
-        PersistentTokenRegistry.sweepIdlePairingsAtLaunch()
         startServing()
       #endif
     }
@@ -190,15 +184,9 @@ extension RefineIDApp {
         #if REFINEID_LOCAL_CARD && os(iOS)
           HolderCardServing.availabilityChanged()
           PhonePersistentTokenRelay.shared.start()
-          PhonePersistentTokenRelay.shared.idleSweep.start {
-            PhonePersistentTokenRelay.shared.sweepIdlePairings()
-          }
           guard !SupportedCardTransports.offersNearField else { return }
         #endif
         PersistentTokenRegistry.shared.start()
-        PersistentTokenRegistry.shared.idleSweep.start {
-          PersistentTokenRegistry.shared.sweepIdlePairings()
-        }
       }
     #endif
   #endif

@@ -8,30 +8,21 @@ import Testing
 /// engine carries.
 @Suite("RAPP state invariants")
 internal struct StateInvariantTests {
-  /// The pairing events that may end a pairing: the local user forgetting it,
-  /// idle expiry, the close that tells the peer, the notice window, and the
-  /// peer's notice (§4.6).
+  /// The pairing events that may end a pairing: the local user forgetting it
+  /// and the peer's revocation notice (§4.6).
   private static let revokingEvents: Set<PairingEvent> = [
-    .forgetPairing, .idleExpired, .revocationNoticeSent, .noticeWindowExpired,
-    .peerRevocationNotice,
+    .forgetPairing, .peerRevocationNotice,
   ]
 
-  /// Actions that store, confirm, revoke or end a stored pairing; recording
-  /// a session's time is none of them.
+  /// Actions that store, confirm, revoke or end a stored pairing.
   private static let pairingChangingActions: Set<RappAction> = [
     .storePairRecordAtomically, .markRecordConfirmed, .revokeUnconfirmedPairRecord,
-    .markRecordRevoked, .sendClosePairingRevoked, .destroyPairKeys, .clearResidualPairRecord,
+    .sendClosePairingRevoked, .destroyPairKeys, .clearResidualPairRecord,
   ]
-
-  /// Whether `action` tells anyone anything: a user or the peer.
-  private static func isNotice(_ action: RappAction) -> Bool {
-    action.rawValue.hasPrefix("show_") || action.rawValue.hasPrefix("send_")
-  }
 
   @Test("No failure revokes a pairing (INV-08)")
   internal func noFailureRevokesAPairing() {
-    for rule in RappModelTables.pairing
-    where rule.destination == .revoked || rule.destination == .revoking {
+    for rule in RappModelTables.pairing where rule.destination == .revoked {
       #expect(Self.revokingEvents.contains(rule.event), "\(rule.event.rawValue)")
     }
     let failures: [SessionEvent] = [
@@ -40,7 +31,7 @@ internal struct StateInvariantTests {
     ]
     for rule in RappModelTables.session where failures.contains(rule.event) {
       #expect(
-        !rule.actions.contains(.markRecordRevoked) && !rule.actions.contains(.destroyPairKeys),
+        !rule.actions.contains(.destroyPairKeys),
         "\(rule.event.rawValue) leaves the pairing")
     }
   }
@@ -59,57 +50,15 @@ internal struct StateInvariantTests {
     }
   }
 
-  @Test("No pairing expires while a session to it is established (INV-15)")
-  internal func noPairingExpiresInSession() throws {
-    let expiries = RappModelTables.pairing.filter { $0.event == .idleExpired }
-    #expect(!expiries.isEmpty, "the tables name idle expiry")
-    for rule in expiries {
-      #expect(rule.from == [.pairedDisconnected], "only with no session established")
-      #expect(
-        rule.actions.allSatisfy { !Self.isNotice($0) }, "idle expiry is silent")
-    }
+  @Test("Forgetting destroys keys immediately for both roles (§4.6)")
+  internal func forgettingDestroysKeysImmediately() throws {
     for role in [EndpointRole.requester, .proxy] {
-      #expect(
-        PairingState.transition(from: .pairedDisconnected, on: .idleExpired, role: role) != nil,
-        "both endpoints expire a pairing")
-      #expect(PairingState.outcome(from: .pairedConnected, on: .idleExpired, role: role) == .noRule)
-      let check = try #require(
-        PairingState.transition(from: .pairedConnected, on: .expiryCheck, role: role))
-      #expect(check.state == .pairedConnected)
-      #expect(check.actions == [.recordLastSession])
-    }
-  }
-
-  @Test(
-    "A requester keeps every pairing its user forgot until the echo or its expiry (§4.6 item 6)")
-  internal func requesterForgetKeepsTheBacklog() throws {
-    for state in [PairingState.pairedDisconnected, .pairedConnected] {
-      let forgotten = try #require(
-        PairingState.transition(from: state, on: .forgetPairing, role: .requester))
-      #expect(forgotten.state == .revoking)
-      #expect(!forgotten.actions.contains(.destroyPairKeys))
-      #expect(forgotten.actions.contains(.withdrawIdentity))
-    }
-    for event in [PairingEvent.revocationNoticeSent, .noticeWindowExpired] {
-      let ended = try #require(
-        PairingState.transition(from: .revoking, on: event, role: .requester))
-      #expect(ended.state == .revoked && ended.actions == [.destroyPairKeys])
-    }
-    let custodian = try #require(
-      PairingState.transition(from: .pairedConnected, on: .forgetPairing, role: .proxy))
-    #expect(custodian.state == .revoked)
-    let expired = try #require(
-      PairingState.transition(from: .pairedDisconnected, on: .idleExpired, role: .requester))
-    #expect(expired.state == .revoked, "a requester's idle expiry sends nothing and keeps nothing")
-  }
-
-  @Test("Every session start and end records the last session")
-  internal func sessionsRecordTheLastSession() {
-    for event in [PairingEvent.sessionHealthy, .sessionClosed, .peerWithdrawalNotice] {
-      let rules = RappModelTables.pairing.filter { $0.event == event }
-      #expect(!rules.isEmpty, "\(event.rawValue)")
-      for rule in rules {
-        #expect(rule.actions.first == .recordLastSession, "\(event.rawValue)")
+      for state in [PairingState.pairedDisconnected, .pairedConnected] {
+        let forgotten = try #require(
+          PairingState.transition(from: state, on: .forgetPairing, role: role))
+        #expect(forgotten.state == .revoked)
+        #expect(forgotten.actions.contains(.destroyPairKeys))
+        #expect(forgotten.actions.contains(.withdrawIdentity))
       }
     }
   }
@@ -142,7 +91,7 @@ internal struct StateInvariantTests {
     let off = try #require(
       PairingState.transition(from: .pairedConnected, on: .peerWithdrawalNotice, role: .proxy))
     #expect(off.state == .pairedDisconnected)
-    #expect(off.actions == [.recordLastSession, .showPeerWithdrawn])
+    #expect(off.actions == [.showPeerWithdrawn])
     let back = try #require(
       PairingState.transition(from: off.state, on: .sessionHealthy, role: .proxy))
     #expect(back.state == .pairedConnected)

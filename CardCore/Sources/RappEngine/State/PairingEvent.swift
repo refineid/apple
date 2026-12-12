@@ -50,28 +50,11 @@ internal enum PairingEvent: String, CaseIterable, Sendable {
   case sessionHealthy = "session_healthy"
   /// Produced by the session machine entering closed.
   case sessionClosed = "session_closed"
-  /// The local user forgot the pairing; on a requester, by turning remote
-  /// use off or by pairing another phone, which forgets the pairing it
-  /// holds; the requester keeps the key in its revocation backlog until the
-  /// custodian echoes the close (§4.6 item 6).
+  /// The local user forgot the pairing; destroys the record and keys
+  /// immediately after a best-effort `pairing_revoked` close on any open
+  /// session.
   case forgetPairing = "forget_pairing"
-  /// The idle-expiry sweep, with a session to the pairing established or
-  /// with none and the pairing short of the idle limit (§4.6 item 5).
-  case expiryCheck = "expiry_check"
-  /// The idle-expiry sweep found no session established and the pairing
-  /// `pairing_idle_expiry_days` of wall-clock time past its latest recorded
-  /// session, or its creation (§4.6 item 5).
-  case idleExpired = "idle_expired"
-  /// Produced by the session that sent the close: on a custodian once the
-  /// peer echoed it or the wait for the echo ended, on a requester only on
-  /// the peer's echo.
-  case revocationNoticeSent = "revocation_notice_sent"
-  /// On a custodian `revocation_notice_days` after the revocation; on a
-  /// requester when the pairing's idle expiry would have passed (§4.6
-  /// item 3).
-  case noticeWindowExpired = "notice_window_expired"
-  /// `session.close` with reason `pairing_revoked`, also in place of
-  /// `session.ready`.
+  /// `session.close` with reason `pairing_revoked`.
   case peerRevocationNotice = "peer_revocation_notice"
   /// Produced in place of `session_closed` on a custodian whose session the
   /// requester closed with reason `service_withdrawn`: the computer withdrew

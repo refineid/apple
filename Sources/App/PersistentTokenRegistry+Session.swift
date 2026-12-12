@@ -41,16 +41,13 @@
 
     /// The pairing a session runs over.
     ///
-    /// It is the usable one whose hint the phone in sight carries; with none
-    /// in sight, the chosen usable pairing, else the newest. A forgotten
-    /// pairing is never the session's: the revocation backlog delivers its
-    /// close on a session of its own (RAPP v26.11.8 §4.6 item 6).
+    /// It is the active one whose hint the phone in sight carries; with none
+    /// in sight, the chosen pairing, else the newest.
     private static func sessionPair(in vault: RappDeviceVault, inSight: Data?) -> RappPairRecord? {
       let pairIDs = (try? vault.activePairIDs()) ?? []
       let usable = pairIDs.compactMap { pairID in
         try? RappPairRecord.loadFromVault(pairId: pairID, vault: vault)
       }
-      .filter { $0.metadata().forgottenAtMs == nil }
       if let inSight, let named = usable.first(where: { $0.metadata().pairId == inSight }) {
         return named
       }
@@ -73,9 +70,6 @@
     internal func openHolderSession() {
       guard Self.dialsPhones, holderSession == nil, let transport = transportPolicy.nextDial
       else { return }
-      // A forgotten pairing's close holds the Bluetooth link; the dial
-      // follows it.
-      if transport == .bluetooth, revokingOverBluetooth { return }
       guard sessionSlot.mayDial(at: .now) else {
         if redialTask == nil { scheduleRedial() }
         return
@@ -140,13 +134,8 @@
       confirmationLost()
     }
 
-    /// Clears what the registry knows of the session it let go; a session
-    /// that was established is recorded in its pairing as it ends (RAPP
-    /// v26.11.8 §4.6 item 5).
+    /// Clears what the registry knows of the session it let go.
     internal func forgetHeldSession() {
-      if sessionSlot.isEstablished, let pairID = holderSession?.pairID {
-        Self.recordSession(pairID: pairID)
-      }
       holderSession = nil
       holderSessionToken = nil
       sessionSlot.released()
@@ -188,9 +177,6 @@
     private func holderEstablished() {
       localNetworkDenied = false
       sessionSlot.established()
-      if let pairID = holderSession?.pairID {
-        Self.recordSession(pairID: pairID)
-      }
       holderOverBluetooth = sessionSlot.transport == .bluetooth
       if sessionSlot.transport == .stream {
         streamFailedInSight = false
@@ -294,9 +280,6 @@
         reportEnd(reason)
       #endif
       let ended = holderSession
-      // The peripheral the session held is free for the closes it held
-      // back (RAPP v26.11.8 §4.6 item 6).
-      let freed = holderOverBluetooth ? bluetoothPeers.preferred : nil
       if sessionSlot.transport == .stream, !sessionSlot.isEstablished, holderIsAdvertising {
         // The record is there and the phone did not answer: a suspended
         // app leaves its record behind, so the next dial tries Bluetooth
@@ -305,9 +288,6 @@
       }
       forgetHeldSession()
       holderCardStatus = nil
-      if let freed {
-        bluetoothPeripheralAppeared(freed, in: RappDeviceVault())
-      }
       let end = PhoneSessionEnd(reason)
       guard !concluded(by: end, pairID: ended?.pairID) else { return }
       sessionSlot.ended(at: .now)
@@ -327,9 +307,6 @@
       switch end {
       case .pairingRevoked:
         if let pairID { holderRevoked(pairID: pairID, in: RappDeviceVault()) }
-
-      case .revocationNoticeDelivered:
-        if let pairID { revocationNoticeDelivered(pairID: pairID) }
 
       case .withdrawn:
         // The phone's statement, not a fault: no back-off is recorded, and

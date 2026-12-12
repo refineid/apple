@@ -7,14 +7,6 @@ import Testing
 
 @Suite("RAPP pair record storage format")
 internal struct PairRecordTests {
-  /// When the fixture is forgotten, in milliseconds since the Unix epoch.
-  private let forgottenAtMilliseconds: UInt64 = 1_700_000_000_000
-  /// Days a forgotten record keeps its key (RAPP v26.11.8 §4.6 item 3).
-  private let revocationNoticeDays: UInt64 = 30
-  private let millisecondsPerDay: UInt64 = 86_400_000
-  /// The smallest step of the millisecond clock.
-  private let tick: UInt64 = 1
-
   /// A record encoded with the field named replaced by the given value, so a
   /// rejection is driven from a record that is otherwise valid.
   private func mutated(
@@ -87,59 +79,12 @@ internal struct PairRecordTests {
     }
   }
 
-  @Test("A forgotten record keeps the time it was forgotten")
-  internal func forgottenRecordRoundTrips() throws {
-    let forgotten = try makePairRecord().forgotten(at: forgottenAtMilliseconds)
-    let decoded = try PairRecord.decode(try forgotten.encoded())
-    #expect(decoded.forgottenAtMilliseconds == forgottenAtMilliseconds)
-    #expect(decoded == forgotten)
-  }
-
-  @Test("A forgotten record keeps its key for thirty days")
-  internal func revocationNoticeWindow() throws {
-    let record = try makePairRecord()
-    #expect(!record.revocationNoticeExpired(nowMilliseconds: .max))
-    let forgotten = record.forgotten(at: forgottenAtMilliseconds)
-    let window = revocationNoticeDays * millisecondsPerDay
-    #expect(!forgotten.revocationNoticeExpired(nowMilliseconds: forgottenAtMilliseconds))
-    #expect(
-      !forgotten.revocationNoticeExpired(
-        nowMilliseconds: forgottenAtMilliseconds + window - tick))
-    #expect(
-      forgotten.revocationNoticeExpired(nowMilliseconds: forgottenAtMilliseconds + window))
-  }
-
-  @Test("A requester's forgotten record keeps its key until 30 days after its last session")
-  internal func requesterBacklogExpiry() throws {
-    var record = try makePairRecord(role: .requester)
-    let sessionAt = record.createdAtMilliseconds + millisecondsPerDay
-    let forgottenAt = sessionAt + millisecondsPerDay
-    _ = try record.sweep(nowMilliseconds: sessionAt, sessionEstablished: true) { _ in
-      // The record in memory is all this test reads.
-    }
-    let forgotten = record.forgotten(at: forgottenAt)
-    let expiry = sessionAt + PairRecord.pairingIdleExpiryMilliseconds
-    #expect(!forgotten.revocationNoticeExpired(nowMilliseconds: forgottenAt))
-    #expect(!forgotten.revocationNoticeExpired(nowMilliseconds: expiry - tick))
-    #expect(
-      forgotten.revocationNoticeExpired(nowMilliseconds: expiry),
-      "counted from the last session, not from the forget")
-  }
-
   @Test("A new name replaces the peer's name in the record")
   internal func renamed() throws {
     let record = try makePairRecord()
     let renamed = record.renamed(DisplayNameFixture.requester)
     #expect(renamed.peerDisplayName == DisplayNameFixture.requester.text)
     #expect(try PairRecord.decode(try renamed.encoded()) == renamed)
-  }
-
-  @Test("Only a confirmed record is stored as forgotten")
-  internal func unconfirmedForgottenRecordIsRejected() throws {
-    let forgotten = try makePairRecord().forgotten(at: forgottenAtMilliseconds).encoded()
-    #expect(throws: (any Error).self) {
-      _ = try PairRecord.decode(try mutated(forgotten, "storage_confirmed", .boolean(false)))
-    }
   }
 
   @Test("Trailing bytes are rejected")

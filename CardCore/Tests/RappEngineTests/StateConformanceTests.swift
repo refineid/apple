@@ -8,7 +8,7 @@ import Testing
 @Suite("RAPP state tables against the vendored formal model")
 internal struct StateConformanceTests {
   /// Rule counts the model declares, per component machine.
-  private static let expectedRuleCounts = [("pairing", 38), ("session", 29), ("operation", 25)]
+  private static let expectedRuleCounts = [("pairing", 31), ("session", 28), ("operation", 25)]
 
   /// The model constants the engine holds as numbers, by name.
   private static let engineConstants: [String: UInt64] = [
@@ -16,8 +16,6 @@ internal struct StateConformanceTests {
     "offer_ttl_ms": OfferLimit.offerLifetimeMilliseconds,
     "liveness_ping_after_silence_ms": LivenessTracker.pingAfterSilenceMilliseconds,
     "session_silence_limit_ms": LivenessTracker.sessionSilenceLimitMilliseconds,
-    "revocation_notice_days": PairRecord.revocationNoticeDays,
-    "pairing_idle_expiry_days": PairRecord.pairingIdleExpiryDays,
     "identity_offer_grace_ms": IdentityOfferGrace.milliseconds,
     "quit_withdrawal_bound_ms": QuitWithdrawalBound.milliseconds,
     "redial_window_ms": RedialWindow.milliseconds,

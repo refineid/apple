@@ -7,11 +7,8 @@
   extension RappConnectionCoordinator.CloseReason {
     private static func devErrorName(handshake reason: RappSessionDriver.CloseReason) -> String? {
       switch reason {
-      case .localRequest, .pairRevoked, .revocationNoticeDelivered:
+      case .localRequest, .pairRevoked:
         nil
-
-      case .revocationNoticeUnacknowledged:
-        "the phone did not echo the close of a forgotten pairing"
 
       case .transportClosed:
         "transport closed before the session was up"

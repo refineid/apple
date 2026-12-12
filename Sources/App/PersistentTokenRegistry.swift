@@ -21,8 +21,7 @@
   /// another card, when the pairing is forgotten or revoked, when the
   /// phone announces it stopped serving, and when remote use is turned off;
   /// otherwise once no session has reported the card present for
-  /// ``RemoteIdentityOffer/grace``. A pairing idle for 30 days expires
-  /// silently (RAPP v26.11.8 §4.6 item 5).
+  /// ``RemoteIdentityOffer/grace``.
   @MainActor
   @Observable
   internal final class PersistentTokenRegistry {
@@ -231,34 +230,6 @@
       internal var forgettingGeneration = 0
     #endif
 
-    /// Sweeps the pairings for idle expiry while the app runs.
-    internal let idleSweep = PairingIdleSweep()
-
-    /// Browses for the phones of the pairings in the revocation backlog
-    /// while any waits (RAPP v26.11.8 §4.6 item 6); nil while none does.
-    internal var revocationBacklog: RappRevocationBacklogBrowser?
-
-    #if REFINEID_REMOTE_CARD
-      /// Scans for RAPP peripherals over Bluetooth while a forgotten pairing
-      /// waits, so a phone that appears only there hears its close too.
-      internal var revocationBluetoothWatch: RappBleAppearanceWatcher?
-    #endif
-
-    /// The forgotten pairings whose close a session is delivering now.
-    internal var revocationDeliveries: Set<Data> = []
-    /// Whether forgotten pairings' closes are being delivered over
-    /// Bluetooth now; the held session dials Bluetooth once they are done.
-    internal var revokingOverBluetooth = false
-
-    /// Opens the one session that delivers a forgotten pairing's close
-    /// along a route; a test puts a session of its own in its place.
-    internal var revocationDelivery:
-      @Sendable (
-        RappPairRecord, RappHeldRequesterSession.Route, RappRequesterPolicy
-      ) async -> RappRevocationNotice.Delivery = { pair, route, policy in
-        await RappRevocationNotice.deliver(pair, route: route, policy: policy)
-      }
-
     // MARK: Lifecycle
 
     private init() {
@@ -313,7 +284,6 @@
     /// While a click off is forgetting the pairings, following waits until
     /// they are gone (RAPP v26.11.8 §4.6 item 6).
     internal func start() {
-      followRevocationBacklog()
       #if os(macOS) && REFINEID_REMOTE_CARD
         guard forgetting == nil else { return }
       #endif

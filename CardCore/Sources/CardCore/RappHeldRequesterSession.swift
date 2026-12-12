@@ -307,7 +307,7 @@
     /// requester destroy the pairing.
     public func closePairingRevoked() async -> Bool {
       let coordinator = state.withLock { $0.coordinator }
-      let told = await coordinator?.closePairingRevokedAwaitingEcho() ?? false
+      let told = await coordinator?.closePairingRevoked() ?? false
       finish(.localRequest)
       return told
     }

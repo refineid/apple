@@ -19,10 +19,6 @@
       /// The phone forgot this computer: the pairing ends here too.
       case pairingRevoked
 
-      /// This computer's `pairing_revoked` close for a pairing it forgot
-      /// reached the phone: the record goes.
-      case revocationNoticeDelivered
-
       /// An authenticated protocol violation, the phone's close or one this
       /// computer detected: the pairing stays, the identity follows its
       /// grace, and nothing is dialled until the phone next appears or a
@@ -39,8 +35,6 @@
       internal init(_ reason: RappConnectionCoordinator.CloseReason) {
         if reason.peerRevokedPairing {
           self = .pairingRevoked
-        } else if reason == .handshake(.revocationNoticeDelivered) {
-          self = .revocationNoticeDelivered
         } else if reason.serviceWithdrawn || reason.cardUnavailable {
           self = .withdrawn
         } else if reason.protocolViolation {
