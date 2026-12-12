@@ -27,10 +27,10 @@ public enum Pkcs15Directory {
     /// The full file path inside the application, with any leading MF (`3F00`) stripped.
     public let path: [FileIdentifier]
 
-    /// Builds a certificate entry with a full path; ``file`` is the trailing EF.
-    public init(label: String, identifier: Data, path: [FileIdentifier]) {
+    /// Builds a certificate entry with a non-empty path; ``file`` is the trailing EF.
+    public init?(label: String, identifier: Data, path: [FileIdentifier]) {
       guard let trailing = path.last else {
-        preconditionFailure("certificate path must contain at least one file identifier")
+        return nil
       }
       self.label = label
       self.identifier = identifier

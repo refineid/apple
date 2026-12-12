@@ -21,15 +21,31 @@ import SwiftUI
 /// while the shared retry floor prevents a third. Cancel is the default
 /// and destroys every secret held by the form.
 internal struct CredentialOperationConfirmation: ViewModifier {
+  /// A PIN slot that can be changed or unblocked; PUK is never a target.
+  internal enum PinTarget: Equatable {
+    case pin1
+    case pin2
+
+    internal var role: CredentialRole {
+      switch self {
+      case .pin1:
+        .pin1
+
+      case .pin2:
+        .pin2
+      }
+    }
+  }
+
   /// What the holder is about to do.
   internal enum Operation: Equatable {
     /// Replace a PIN, which the card grants only after checking the
     /// current value of that same PIN.
-    case change(CredentialRole)
+    case change(PinTarget)
 
     /// Reset a blocked PIN, which the card grants only after checking
     /// the PUK.
-    case unblock(CredentialRole)
+    case unblock(PinTarget)
 
     /// Reset PIN 1 and PIN 2 together, which the card grants only after
     /// checking the PUK, once for each.
@@ -47,8 +63,8 @@ internal struct CredentialOperationConfirmation: ViewModifier {
     /// would be worse than naming none.
     internal var spends: CredentialRole? {
       switch self {
-      case .change(let role):
-        role
+      case .change(let target):
+        target.role
 
       case .unblock, .unblockBoth:
         .puk
@@ -88,9 +104,6 @@ internal struct CredentialOperationConfirmation: ViewModifier {
 
       case .unblock(.pin2):
         String(localized: "Confirm Signature PIN 2 reset?")
-
-      case .change(.puk), .unblock(.puk):
-        preconditionFailure("PUK is the recovery credential, not a change or reset target")
 
       case .unblockBoth:
         String(localized: "Change both PINs")
@@ -136,9 +149,6 @@ internal struct CredentialOperationConfirmation: ViewModifier {
           \(remaining) attempts remain.
           """
       )
-
-    case .change(.puk):
-      preconditionFailure("PUK is the recovery credential, not a change target")
 
     case .unblock, .unblockBoth:
       return String(

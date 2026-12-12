@@ -23,9 +23,9 @@ internal struct CredentialUnblockSection: View {
 
   internal let model: CardManagementModel
 
-  /// The credential this form unblocks, chosen before the form is
-  /// shown rather than inside it.
-  internal let target: CredentialRole
+  /// The PIN this form unblocks, chosen before the form is shown rather
+  /// than inside it.
+  internal let target: CredentialOperationConfirmation.PinTarget
 
   /// The PIN and PUK lengths of the card in session.
   internal let lengths: CardPinLengths
@@ -44,7 +44,7 @@ internal struct CredentialUnblockSection: View {
 
   /// The lengths the card accepts for the targeted PIN.
   private var targetLimits: PinEntryLimits {
-    PinEntryLimits(lengths, role: target)
+    PinEntryLimits(lengths, role: target.role)
   }
 
   /// The lengths the card accepts for the PUK.
@@ -175,11 +175,11 @@ internal struct CredentialUnblockSection: View {
       }
     )
     CredentialSecretField(
-      name: CredentialLabels.newPinField(for: target),
+      name: CredentialLabels.newPinField(for: target.role),
       text: $new,
       revealIdentifier: "managementReset\(identifierName)NewReveal",
       field: {
-        SecureField(CredentialLabels.newPinField(for: target), text: $new)
+        SecureField(CredentialLabels.newPinField(for: target.role), text: $new)
           .textContentType(.oneTimeCode)
           #if os(iOS)
             .keyboardType(.numberPad)
@@ -198,11 +198,11 @@ internal struct CredentialUnblockSection: View {
       }
     )
     CredentialSecretField(
-      name: CredentialLabels.repeatPinField(for: target),
+      name: CredentialLabels.repeatPinField(for: target.role),
       text: $repeated,
       revealIdentifier: "managementReset\(identifierName)RepeatReveal",
       field: {
-        SecureField(CredentialLabels.repeatPinField(for: target), text: $repeated)
+        SecureField(CredentialLabels.repeatPinField(for: target.role), text: $repeated)
           .textContentType(.oneTimeCode)
           #if os(iOS)
             .keyboardType(.numberPad)
@@ -245,7 +245,7 @@ internal struct CredentialUnblockSection: View {
   /// Runs the unblock and destroys every entry after the card responds.
   private func unblock() {
     guard isComplete, !model.cardOperationInProgress else { return }
-    let unblockTarget = target
+    let unblockTarget = target.role
     let pukEntry = puk
     let newEntry = new
     clearEntries()
