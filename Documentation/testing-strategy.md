@@ -122,7 +122,7 @@ saves only a long-term archival signature, so the gate requires:
   CRL at a numeric public address, and `DebugTimestampAuthority` for the
   configured timestamp authority), installed in each ephemeral session
   configuration for the test's duration. The CA is seeded into
-  `TrustRootsCache` as a card's issuer would be. The files land in the
+  `ChainMaterialCache` as a card's issuer would be. The files land in the
   test host's temporary directory, `RefineIDDssGate`.
 - **Judge**: `Scripts/dss-gate/DssGate.java` on DSS 6.5.1, which trusts
   only the exported CA and timestamp authority certificates, loads no

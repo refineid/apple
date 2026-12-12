@@ -3,13 +3,13 @@
 import Foundation
 import Security
 
-/// Accesses issuing CA certificates for card leaf certificates.
+/// Accesses card-cached issuing CA certificates for leaf certificates.
 ///
-/// Looks up intermediate or root CA certificates from the trust roots
-/// cache to complete certificate chains for verification and reporting.
+/// Looks up intermediate or root CA certificates from `ChainMaterialCache`
+/// as chain-building material only; never as trust anchors.
 public enum IssuerCertificate {
-  /// Returns the matching intermediate in DER form from the trust roots cache.
+  /// Returns the matching intermediate in DER form from the chain material cache.
   public static func der(matching leafDER: Data) -> Data? {
-    TrustRootsCache.shared.der(matching: leafDER)
+    ChainMaterialCache.shared.der(matching: leafDER)
   }
 }

@@ -14,10 +14,10 @@
     /// the evidence walk requires; a warm cache answers without asking
     /// the card again.
     @Suite(.serialized)
-    internal struct TrustRootsCacheCardAuthorityTests {
+    internal struct ChainMaterialCacheCardAuthorityTests {
       @Test
       internal func cardSuppliedIssuerResolvesAnAnchorlessLeaf() throws {
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
         let authority = try SignerCertificateFixtures.makeSigner(
           for: .rsaSha256,
@@ -45,7 +45,7 @@
 
       @Test
       internal func warmCacheAnswersWithoutCardAuthorities() throws {
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
         let authority = try SignerCertificateFixtures.makeSigner(
           for: .rsaSha256,
@@ -79,7 +79,7 @@
 
       @Test
       internal func persistedCaSurvivesAcrossCacheInstances() throws {
-        let cache1 = TrustRootsCache()
+        let cache1 = ChainMaterialCache()
         defer { cache1.reset() }
 
         let authority = try SignerCertificateFixtures.makeSigner(
@@ -96,13 +96,13 @@
         cache1.register(authority.certificate)
         #expect(cache1.der(matching: leaf.certificate) == authority.certificate)
 
-        let cache2 = TrustRootsCache()
+        let cache2 = ChainMaterialCache()
         #expect(cache2.der(matching: leaf.certificate) == authority.certificate)
       }
 
       @Test
       internal func expiredCaIsPrunedOnStartup() throws {
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
 
         let expiredAuthority = try SignerCertificateFixtures.makeSigner(
@@ -114,14 +114,14 @@
           account: "expired-authority"
         )
 
-        let reloaded = TrustRootsCache()
+        let reloaded = ChainMaterialCache()
         #expect(TestCredentialEnvironment.readTrustedCa(account: "expired-authority") == nil)
         #expect(reloaded.der(matching: expiredAuthority.certificate) == nil)
       }
 
       @Test
       internal func unauthenticCertIsNotPersisted() throws {
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
 
         let leaf = try SignerCertificateFixtures.makeSigner(for: .rsaSha256)
@@ -132,7 +132,7 @@
 
       @Test
       internal func forgetAllClearsBothMemoryAndPersistentStore() throws {
-        let cache = TrustRootsCache()
+        let cache = ChainMaterialCache()
         defer { cache.reset() }
 
         let authority = try SignerCertificateFixtures.makeSigner(

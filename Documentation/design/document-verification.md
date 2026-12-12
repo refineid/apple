@@ -36,7 +36,7 @@ and the validation process are core's.
 | Anchors and lists | `CardCore/Sources/CardCore/TrustAnchors.swift`, `TrustedLists.swift`, `TrustedList*.swift` |
 | List signers | `CardCore/Sources/CardCore/EuListOfTheListsSigners.swift`, `TrustedListSigners/` |
 | List reader | `Sources/App/TrustedListReader.swift`, `ShippedSignerTrustedListReader.swift` |
-| Card-read path candidates | `CardCore/Sources/CardCore/TrustRootsCache.swift`, `ValidationEvidence.swift` |
+| Card-read path candidates | `CardCore/Sources/CardCore/ChainMaterialCache.swift`, `ValidationEvidence.swift` |
 | Fetch and cache | `Sources/App/TrustedListStore.swift`, `TrustedListStore+Fetch.swift`, `TrustedListStore+Cache.swift` |
 | Verify model and screens | `Sources/App/VerifyDocumentModel.swift`, `VerifyDocumentView.swift`, `VerifyQueuedDocumentsView.swift`, `VerifyTrustedListsSection.swift` (`FEATURE_DOCUMENT_VERIFICATION` gates the UI entry points; off on macOS MVP, on for iPhone and iPad) |
 

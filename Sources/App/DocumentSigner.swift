@@ -220,7 +220,7 @@ internal enum DocumentSigner {
     Self.report(.card)
     let target = CardMaintenance.QualifiedTarget(
       expectedCertificate: stamp?.signerCertificate,
-      additionalSignerAnchors: await Self.fetchTrustedListIssuingAnchors()
+      trustedSignerAnchors: await Self.fetchTrustedListIssuingAnchors()
     )
     let answer = await CardMaintenance.qualifiedSignature(
       pin2: pin2,
