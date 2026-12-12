@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>fi</string>
+		<string>sv</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>fi.refineid.ReFineID.web-eid</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>refineid</string>
+			</array>
+		</dict>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NFCReaderUsageDescription</key>
+	<string>RefineID reads your identity card over NFC for authentication, document signing, activation, and PIN management.</string>
+	<!-- Outbound network contract. ATS stays open because an archival
+	     signature needs two things: the timestamp authority (now named below) and revocation endpoints (still unpredictable):
+	     the timestamp authority (the configured authority, or
+	     http://timestamp.sectigo.com/qualified until one is set) and the
+	     revocation endpoints published inside the validated certificates
+	     themselves (OCSP/CRL). Every such fetch goes through SigningNetwork,
+	     which admits public IPs only. See Documentation/decisions.md,
+	     2026-09-30. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>timestamp.sectigo.com</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_refineid-stream._tcp</string>
+	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>RefineID connects your phone and computer over Bluetooth while Remote Access is on.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>RefineID reads the access number printed on your card so you do not have to type it.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>RefineID connects your phone and computer over the local network while Remote Access is on.</string>
+	<!-- The phone serves its paired computers over Bluetooth from the
+	     background: the system wakes the app for each write a connected
+	     computer makes and relaunches it for them after it ended the
+	     process (Documentation/decisions.md, 2026-10-22). -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-peripheral</string>
+	</array>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>eyeglasses</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Demo Mode</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>fi.refineid.shortcut.demonstration</string>
+		</dict>
+	</array>
+	<key>com.apple.developer.nfc.readersession.iso7816.select-identifiers</key>
+	<array>
+		<string>A000000063504B43532D3135</string>
+		<string>A0000000181002030000000000000000</string>
+		<string>A000000018434D00</string>
+		<string>A000000151000000</string>
+		<string>A0000002471001</string>
+		<string>A000000308000010000100</string>
+		<string>A0000000181002030000000000000001</string>
+		<string>A000000077010800070000FE00000100</string>
+		<string>A000000077030C60000000FE00000500</string>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>PDF Document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>ASiC-E Container</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.etsi.asic-e</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>BDOC Container</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>ee.ria.bdoc</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.etsi.asic-e</string>
+			<key>UTTypeDescription</key>
+			<string>ASiC-E Container</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>asice</string>
+					<string>sce</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.etsi.asic-e+zip</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>ee.ria.bdoc</string>
+			<key>UTTypeDescription</key>
+			<string>BDOC Container</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>bdoc</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/vnd.bdoc-1.0</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<key>RefineIDBuildSource</key>
+	<string>$(REFINEID_BUILD_SOURCE)</string>
+</dict>
+</plist>
