@@ -42,6 +42,8 @@ internal enum TrustedListElement {
   internal static let schemeOperatorName = "SchemeOperatorName"
   internal static let name = "Name"
   internal static let schemeTerritory = "SchemeTerritory"
+  internal static let schemeInformationUri = "SchemeInformationURI"
+  internal static let uri = "URI"
   internal static let pointersToOtherTsl = "PointersToOtherTSL"
   internal static let otherTslPointer = "OtherTSLPointer"
   internal static let serviceDigitalIdentities = "ServiceDigitalIdentities"

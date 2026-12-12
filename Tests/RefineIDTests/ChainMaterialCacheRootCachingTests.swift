@@ -22,7 +22,7 @@
     @Suite(.serialized)
     internal struct ChainMaterialCacheRootCachingTests {
       @Test
-      internal func cardRootIsReadOnceThenAnsweredFromThePersistedCache() throws {
+      internal func cardRootIsCachedInMemoryOnlyAndNeverPersistedAcrossRestarts() throws {
         let chain = try CardAuthorityChainFixtures.make()
         let cache = ChainMaterialCache()
         defer { cache.reset() }
@@ -38,6 +38,7 @@
         #expect(issuerReads.calls == 1)
         #expect(rootReads.calls == 1)
         #expect(cache.rootCertificate == chain.root)
+        #expect(TestCredentialEnvironment.allTrustedCas().isEmpty)
 
         let restarted = ChainMaterialCache()
         let again = restarted.issuer(
@@ -46,8 +47,8 @@
           cardRoot: { rootReads.answer(chain.root) })
 
         #expect(again == chain.issuing)
-        #expect(issuerReads.calls == 1)
-        #expect(rootReads.calls == 1)
+        #expect(issuerReads.calls == 2)
+        #expect(rootReads.calls == 2)
       }
 
       @Test
@@ -129,16 +130,18 @@
       }
 
       @Test
-      internal func unexpiredRootIsKeptAcrossRestarts() throws {
+      internal func unexpiredRootIsHeldInMemoryOnlyAndNotPersistedAcrossRestarts() throws {
         let chain = try CardAuthorityChainFixtures.make()
         let cache = ChainMaterialCache()
         defer { cache.reset() }
         cache.cacheRoot(above: chain.issuing, cardRoot: { chain.root })
+        #expect(cache.rootCertificate == chain.root)
+        #expect(TestCredentialEnvironment.allTrustedCas().isEmpty)
 
         let restarted = ChainMaterialCache()
         restarted.dropExpired(at: Date())
 
-        #expect(restarted.rootCertificate == chain.root)
+        #expect(restarted.rootCertificate == nil)
       }
     }
   }

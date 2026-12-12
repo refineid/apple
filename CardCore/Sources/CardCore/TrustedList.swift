@@ -95,6 +95,12 @@ public struct TrustedList: Sendable, Equatable {
   /// The certificate that signed it, DER.
   public let signer: Data
 
+  /// The signer certificates published in this list's self-pointer to the
+  /// EU List of Trusted Lists, used to advance trust across LOTL pivots.
+  public var selfPointerSigners: [Data] {
+    pointers.filter(\.namesListOfTheLists).flatMap(\.signers)
+  }
+
   /// Reads and verifies one list: its signature must verify under one
   /// of `signers`, the certificates entitled to sign it.
   ///

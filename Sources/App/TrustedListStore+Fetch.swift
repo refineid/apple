@@ -53,12 +53,12 @@ extension TrustedListStore {
     return .success(settled.lists)
   }
 
-  /// Downloads and verifies the list of the lists and its national lists.
+  /// Downloads and verifies the list of the lists (walking pivot LOTLs when
+  /// the signer rotated) and its national lists.
   nonisolated private static func fetchAndReadLists(
     _ dependencies: Dependencies,
     fetchedAt: Date
   ) async -> Result<TrustedLists.Reading, RefreshFailure> {
-    let listOfTheLists: TrustedList
     let bytes: Data
     do {
       bytes = try await dependencies.fetch(TrustedLists.listOfTheListsLocation)
@@ -66,11 +66,15 @@ extension TrustedListStore {
       Self.reportFetchFailure("list of the lists", error)
       return .failure(SigningNetwork.isOffline(error) ? .offline : .unavailable)
     }
-    do {
-      listOfTheLists = try dependencies.reader.listOfTheLists(bytes)
-    } catch {
-      Self.reportFetchFailure("list of the lists", error)
-      return .failure(.unavailable)
+    let listOfTheLists: TrustedList
+    let fetchedPivots: [String: Data]
+    switch await Self.resolveListOfTheLists(bytes, dependencies: dependencies) {
+    case .success(let resolved):
+      listOfTheLists = resolved.list
+      fetchedPivots = resolved.pivots
+
+    case .failure(let failure):
+      return .failure(failure)
     }
     let locations = listOfTheLists.pointers.filter(\.namesNationalList).compactMap(\.location)
     let national = await Self.fetchNational(locations, dependencies)
@@ -78,7 +82,8 @@ extension TrustedListStore {
     do {
       reading = try await Task.detached(priority: .utility) {
         try dependencies.reader.lists(
-          listOfTheLists: bytes, national: { location in national[location] },
+          listOfTheLists: bytes,
+          national: { location in fetchedPivots[location] ?? national[location] },
           fetchedAt: fetchedAt)
       }.value
     } catch {
@@ -91,6 +96,44 @@ extension TrustedListStore {
       }
     }
     return .success(reading)
+  }
+
+  /// Verifies the LOTL directly, or fetches same-origin HTTPS `.xml` pivot
+  /// LOTLs until an anchor verifies under the pinned signers.
+  nonisolated private static func resolveListOfTheLists(
+    _ bytes: Data,
+    dependencies: Dependencies
+  ) async -> Result<(list: TrustedList, pivots: [String: Data]), RefreshFailure> {
+    do {
+      return .success((try dependencies.reader.listOfTheLists(bytes), [:]))
+    } catch TrustedListError.signerNotEntitled {
+      // Signer may have rotated; fetch candidate pivot LOTLs below.
+    } catch {
+      Self.reportFetchFailure("list of the lists", error)
+      return .failure(.unavailable)
+    }
+    let candidates = TrustedLists.candidatePivotLocations(in: bytes)
+    guard !candidates.isEmpty else {
+      Self.reportFetchFailure("list of the lists", TrustedListError.signerNotEntitled)
+      return .failure(.unavailable)
+    }
+    var fetchedPivots: [String: Data] = [:]
+    for location in candidates {
+      if Task.isCancelled { return .failure(.unavailable) }
+      guard let pivotBytes = try? await dependencies.fetch(location) else { continue }
+      fetchedPivots[location] = pivotBytes
+      if (try? dependencies.reader.listOfTheLists(pivotBytes)) != nil {
+        break
+      }
+    }
+    do {
+      let resolved = try dependencies.reader.listOfTheLists(
+        bytes, pivots: { location in fetchedPivots[location] })
+      return .success((resolved, fetchedPivots))
+    } catch {
+      Self.reportFetchFailure("list of the lists", error)
+      return .failure(.unavailable)
+    }
   }
 
   /// Drops stale or rolled-back national lists, keeping the previously cached

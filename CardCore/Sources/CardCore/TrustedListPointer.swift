@@ -40,6 +40,12 @@ public struct TrustedListPointer: Sendable, Equatable {
     kind == .euGeneric && format == .xml
   }
 
+  /// Whether this pointer names the EU List of Trusted Lists itself
+  /// (used for ETSI TS 119 612 pivot signer rotation).
+  public var namesListOfTheLists: Bool {
+    kind == .euListOfTheLists && format == .xml
+  }
+
   /// Exactly these fields.
   internal init(
     location: String?,
