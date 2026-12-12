@@ -144,7 +144,7 @@ internal final class TrustedListStore: ObservableObject {
           Self.cachedLists(environment)
         }.value
         guard let self, let lists else { return }
-        anchors = TrustAnchors(trustedLists: lists)
+        anchors = TrustAnchors(trustedLists: lists, at: environment.now())
       }
     }
     await cacheLoad?.value
@@ -176,7 +176,7 @@ internal final class TrustedListStore: ObservableObject {
         guard let self else { return }
         switch fetched {
         case .success(let lists):
-          anchors = TrustAnchors(trustedLists: lists)
+          anchors = TrustAnchors(trustedLists: lists, at: environment.now())
           lastRefreshFailure = nil
 
         case .failure(let failure):

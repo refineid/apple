@@ -250,13 +250,15 @@ public enum DocumentVerification {
     anchors: TrustAnchors,
     now: Date = Date()
   ) throws -> DocumentReport {
+    let effectiveAnchors = anchors.effective(at: now)
     if ZipReader.hasZipSignature(document) {
-      return try AsicVerification.verify(container: document, anchors: anchors, now: now)
+      return try AsicVerification.verify(container: document, anchors: effectiveAnchors, now: now)
     }
     if CmsSignedDataFile.isSignedData(document) {
-      return try Self.verifyCades(document, detachedContent: nil, anchors: anchors, now: now)
+      return try Self.verifyCades(
+        document, detachedContent: nil, anchors: effectiveAnchors, now: now)
     }
-    return try Self.verifyPdf(document, anchors: anchors, now: now)
+    return try Self.verifyPdf(document, anchors: effectiveAnchors, now: now)
   }
 
   /// Verifies a detached CAdES signature (`.p7s`) against its external
@@ -273,7 +275,7 @@ public enum DocumentVerification {
     return try Self.verifyCades(
       detachedSignature,
       detachedContent: content,
-      anchors: anchors,
+      anchors: anchors.effective(at: now),
       now: now
     )
   }

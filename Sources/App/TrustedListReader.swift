@@ -6,8 +6,12 @@ import Foundation
 /// Reads trusted lists for `TrustedListStore`: the live reader verifies
 /// them under the shipped signers, a test's reader supplies lists.
 internal protocol TrustedListReader: Sendable {
-  /// The list of the lists in `bytes`, verified.
+  /// The list of the lists in `bytes`, verified directly under pinned signers.
   func listOfTheLists(_ bytes: Data) throws -> TrustedList
+
+  /// The list of the lists in `bytes`, verified directly or by walking
+  /// ETSI TS 119 612 pivot LOTLs supplied by `pivots`.
+  func listOfTheLists(_ bytes: Data, pivots: (String) -> Data?) throws -> TrustedList
 
   /// The list of the lists and the national lists `national` supplies,
   /// verified.
@@ -19,4 +23,10 @@ internal protocol TrustedListReader: Sendable {
 
   /// The lists the cache records hold, verified again.
   func cached(_ records: [TrustedLists.CachedList]) throws -> TrustedLists
+}
+
+extension TrustedListReader {
+  internal func listOfTheLists(_ bytes: Data, pivots _: (String) -> Data?) throws -> TrustedList {
+    try listOfTheLists(bytes)
+  }
 }

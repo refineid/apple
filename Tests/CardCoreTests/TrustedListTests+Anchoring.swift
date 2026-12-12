@@ -91,6 +91,30 @@
       #expect(!report.chainVerified)
       #expect(!report.isValid)
     }
+
+    @Test
+    internal func staleListsWithholdAnchorsInTrustAnchorsAndVerification() throws {
+      let fixture = try TrustedListFixture()
+      let hierarchy = fixture.hierarchy
+      let lists = try fixture.reading().lists
+      let staleInstant = try TrustedListFixture.instant(TrustedListFixture.afterNextUpdate)
+
+      let anchorsAtStaleTime = TrustAnchors(trustedLists: lists, at: staleInstant)
+      #expect(anchorsAtStaleTime.anchors.isEmpty)
+      #expect(anchorsAtStaleTime.isStale(at: staleInstant))
+
+      // Even anchors built while fresh must be withheld when verification runs past NextUpdate.
+      let freshAnchors = try fixture.anchors()
+      #expect(!freshAnchors.anchors.isEmpty)
+      let report = try DocumentTrustFixture.report(
+        try hierarchy.document(.init(cmsCertificates: [hierarchy.issuing])),
+        anchors: freshAnchors,
+        now: staleInstant
+      )
+      #expect(report.signatureValid)
+      #expect(!report.chainVerified)
+      #expect(!report.isValid)
+    }
   }
 
 #endif

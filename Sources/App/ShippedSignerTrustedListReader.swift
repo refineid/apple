@@ -13,6 +13,10 @@ internal struct ShippedSignerTrustedListReader: TrustedListReader {
     try TrustedList.read(bytes, signers: signers)
   }
 
+  internal func listOfTheLists(_ bytes: Data, pivots: (String) -> Data?) throws -> TrustedList {
+    try TrustedLists.readListOfTheListsWithPivots(bytes, signers: signers, fetch: pivots).list
+  }
+
   internal func lists(
     listOfTheLists bytes: Data,
     national: (String) -> Data?,

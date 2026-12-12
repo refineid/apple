@@ -36,19 +36,43 @@ public struct TrustAnchors: Sendable, Equatable {
     self.listsValidUntil = listsValidUntil
   }
 
-  /// The anchors a relying party takes from `lists`: one per
-  /// certificate of every qualified certificate-issuing and
-  /// time-stamping service the national lists carry, granted for the
-  /// periods its status history grants (`TrustService.grantedPeriods`),
-  /// fetched at the lists' fetch time and valid until the earliest next
-  /// update.
-  public init(trustedLists lists: TrustedLists) {
-    let listed = lists.national.compactMap { list in try? list.outcome.get() }
+  /// The anchors a relying party takes from `lists` at `now`.
+  ///
+  /// Omits anchors from any list past its `NextUpdate` at `now`. When the
+  /// list of the lists itself is past its `NextUpdate` at `now`, no anchors
+  /// are returned and `listsValidUntil` carries the expired next-update
+  /// instant.
+  public init(trustedLists lists: TrustedLists, at now: Date) {
+    if lists.listOfTheLists.isStale(at: now) {
+      self.init(
+        anchors: [],
+        fetchedAt: lists.fetchedAt,
+        listsValidUntil: lists.listOfTheLists.nextUpdate
+      )
+      return
+    }
+    let freshNational = lists.national
+      .compactMap { list in try? list.outcome.get() }
+      .filter { list in !list.isStale(at: now) }
+    var validUntil = lists.listOfTheLists.nextUpdate
+    for list in freshNational {
+      if let due = list.nextUpdate {
+        validUntil = validUntil.map { current in min(current, due) } ?? due
+      }
+    }
     self.init(
-      anchors: listed.flatMap { list in list.services.flatMap(\.anchors) },
+      anchors: freshNational.flatMap { list in list.services.flatMap(\.anchors) },
       fetchedAt: lists.fetchedAt,
-      listsValidUntil: lists.validUntil
+      listsValidUntil: validUntil
     )
+  }
+
+  /// The anchors a relying party takes from `lists` at `lists.fetchedAt`.
+  ///
+  /// Callers verifying against a live clock should prefer
+  /// ``init(trustedLists:at:)``.
+  public init(trustedLists lists: TrustedLists) {
+    self.init(trustedLists: lists, at: lists.fetchedAt)
   }
 
   /// The certificates trusted for `role` at `instant`.
@@ -60,5 +84,13 @@ public struct TrustAnchors: Sendable, Equatable {
   /// `now` (TS 119 612 clause 5.3.15).
   public func isStale(at now: Date) -> Bool {
     listsValidUntil.map { until in until < now } ?? false
+  }
+
+  /// Returns these anchors when fresh at `now`, or an empty anchor set
+  /// (preserving `fetchedAt` and `listsValidUntil`) when `isStale(at: now)`.
+  public func effective(at now: Date) -> Self {
+    isStale(at: now)
+      ? Self(anchors: [], fetchedAt: fetchedAt, listsValidUntil: listsValidUntil)
+      : self
   }
 }

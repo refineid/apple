@@ -233,7 +233,8 @@ public enum AsicVerification {
     let xadesEntries = Self.signatureEntries(
       signatureFiles: xadesSignatureFiles,
       judgement: ContainerJudgement(
-        entries: entries, carriedFileNames: carriedFileNames, anchors: anchors, now: now)
+        entries: entries, carriedFileNames: carriedFileNames,
+        anchors: anchors.effective(at: now), now: now)
     )
 
     return DocumentVerification.DocumentReport(
