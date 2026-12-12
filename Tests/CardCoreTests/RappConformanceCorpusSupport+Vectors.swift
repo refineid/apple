@@ -1,0 +1,138 @@
+// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+
+import Foundation
+
+extension RappConformanceCorpusSupport {
+  // MARK: Nested Types
+
+  private enum CorpusKeys: String, CodingKey {
+    case deterministicCBOR = "deterministic_cbor"
+    case format = "format"
+    case grantsHash = "grants_hash"
+    case identifierDerivation = "identifier_derivation"
+    case protocolDocumentVersion = "protocol_document_version"
+    case rejectedCBOR = "rejected_cbor"
+  }
+
+  private enum CBORVectorKeys: String, CodingKey {
+    case encodedHex = "encoded_hex"
+    case name = "name"
+    case value = "value"
+  }
+
+  private enum IdentifierVectorKeys: String, CodingKey {
+    case handshakeHashHex = "handshake_hash_hex"
+    case name = "name"
+    case pairIDHex = "pair_id_hex"
+    case sessionIDHex = "session_id_hex"
+  }
+
+  private enum GrantsVectorKeys: String, CodingKey {
+    case canonicalCBORHex = "canonical_cbor_hex"
+    case name = "name"
+    case profiles = "profiles"
+    case sha256Hex = "sha256_hex"
+  }
+
+  private enum RejectedCBORVectorKeys: String, CodingKey {
+    case encodedHex = "encoded_hex"
+    case error = "error"
+    case name = "name"
+  }
+
+  internal struct Corpus: Decodable {
+    // MARK: Properties
+
+    internal let format: String
+    internal let protocolDocumentVersion: String
+    internal let deterministicCBOR: [CBORVector]
+    internal let identifierDerivation: [IdentifierVector]
+    internal let grantsHash: [GrantsVector]
+    internal let rejectedCBOR: [RejectedCBORVector]
+
+    // MARK: Lifecycle
+
+    internal init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CorpusKeys.self)
+      format = try container.decode(String.self, forKey: .format)
+      protocolDocumentVersion = try container.decode(String.self, forKey: .protocolDocumentVersion)
+      deterministicCBOR = try container.decode([CBORVector].self, forKey: .deterministicCBOR)
+      identifierDerivation = try container.decode(
+        [IdentifierVector].self, forKey: .identifierDerivation)
+      grantsHash = try container.decode([GrantsVector].self, forKey: .grantsHash)
+      rejectedCBOR = try container.decode([RejectedCBORVector].self, forKey: .rejectedCBOR)
+    }
+  }
+
+  internal struct CBORVector: Decodable {
+    // MARK: Properties
+
+    internal let name: String
+    internal let value: CorpusValue
+    internal let encodedHex: String
+
+    // MARK: Lifecycle
+
+    internal init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CBORVectorKeys.self)
+      name = try container.decode(String.self, forKey: .name)
+      value = try container.decode(CorpusValue.self, forKey: .value)
+      encodedHex = try container.decode(String.self, forKey: .encodedHex)
+    }
+  }
+
+  internal struct IdentifierVector: Decodable {
+    // MARK: Properties
+
+    internal let name: String
+    internal let handshakeHashHex: String
+    internal let pairIDHex: String
+    internal let sessionIDHex: String
+
+    // MARK: Lifecycle
+
+    internal init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: IdentifierVectorKeys.self)
+      name = try container.decode(String.self, forKey: .name)
+      handshakeHashHex = try container.decode(String.self, forKey: .handshakeHashHex)
+      pairIDHex = try container.decode(String.self, forKey: .pairIDHex)
+      sessionIDHex = try container.decode(String.self, forKey: .sessionIDHex)
+    }
+  }
+
+  internal struct GrantsVector: Decodable {
+    // MARK: Properties
+
+    internal let name: String
+    internal let profiles: [String]
+    internal let canonicalCBORHex: String
+    internal let sha256Hex: String
+
+    // MARK: Lifecycle
+
+    internal init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: GrantsVectorKeys.self)
+      name = try container.decode(String.self, forKey: .name)
+      profiles = try container.decode([String].self, forKey: .profiles)
+      canonicalCBORHex = try container.decode(String.self, forKey: .canonicalCBORHex)
+      sha256Hex = try container.decode(String.self, forKey: .sha256Hex)
+    }
+  }
+
+  internal struct RejectedCBORVector: Decodable {
+    // MARK: Properties
+
+    internal let name: String
+    internal let encodedHex: String
+    internal let error: String
+
+    // MARK: Lifecycle
+
+    internal init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: RejectedCBORVectorKeys.self)
+      name = try container.decode(String.self, forKey: .name)
+      encodedHex = try container.decode(String.self, forKey: .encodedHex)
+      error = try container.decode(String.self, forKey: .error)
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "extension_name": {
+    "message": "RefineID Web eID",
+    "description": "Safari-laajennuksen nimi"
+  },
+  "extension_description": {
+    "message": "Tunnistaudu ja allekirjoita asiakirjoja Web eID -sivustoilla henkilökortillasi RefineID:n avulla.",
+    "description": "Safari-laajennuksen kuvaus"
+  },
+  "handoff_title": {
+    "message": "Jatka RefineID-sovelluksessa",
+    "description": "iOS Safarin siirtokortin otsikko"
+  },
+  "handoff_open_button": {
+    "message": "Avaa RefineID",
+    "description": "Painike RefineID:n avaamiseen iOS Safarista"
+  },
+  "handoff_cancel_button": {
+    "message": "Peruuta",
+    "description": "Peruutuspainike iOS Safarin siirtokortissa"
+  }
+}

@@ -1,0 +1,303 @@
+// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+
+import CardCore
+import CryptoKit
+import Dispatch
+import Foundation
+import Security
+
+/// Signs one PDF at the archival level (PAdES-B-LTA).
+///
+/// The order is forced by what each step attests. The signature is
+/// prepared and taken first; its timestamp proves the signature
+/// existed; the validation material proves the chain was good; and
+/// the archive timestamp, taken last over everything, proves all of
+/// it existed before the algorithms or certificates age. A release
+/// build offers nothing below that level: a signature that cannot
+/// outlive its certificates is not what this is for. A development
+/// build keeps the level it reached (`SignatureLevelPolicy`).
+internal enum DocumentSigner {
+  // MARK: Nested Types
+
+  /// Why a document could not be signed.
+  internal enum Failure: Error {
+    /// The archive timestamp's signer path is not among the
+    /// certificates already written to the `/DSS`.
+    case archiveTimestampUncovered
+
+    /// The card refused, or its qualified slot is unusable.
+    case card(CardMaintenance.Outcome)
+
+    /// The document could not be prepared.
+    case document(PdfSigningError)
+
+    /// A network step an archival signature cannot omit failed.
+    case network(Error)
+
+    /// The paired phone's answer could not be used.
+    case remote(RemoteFailure)
+
+    /// A different card was present after the visible stamp was read.
+    case stampSignerChanged
+
+    /// Complete, authenticated LT evidence could not be collected.
+    case validation(Error)
+  }
+
+  /// Why a paired phone's answer could not become a signature.
+  internal enum RemoteFailure: Equatable, Sendable {
+    /// The answer was not a signature.
+    case noSignature
+
+    /// The certificate names no key this app signs with.
+    case unusableCertificate
+
+    /// The returned signature does not verify against the certificate.
+    case unverifiedSignature
+  }
+
+  /// A visible mark bound to the certificate identity it states.
+  internal struct VisibleStamp: Sendable {
+    /// What is drawn into the signed revision.
+    internal let mark: StampMark
+
+    /// The exact DER certificate whose subject is drawn in the mark.
+    internal let signerCertificate: Data
+  }
+
+  /// How one signing operation reaches the card and authorizes it.
+  internal struct SigningAccess {
+    /// The authorizing PIN2 in zeroizing storage, when the surface collected one.
+    internal let pin2: Pin2Entry?
+
+    /// The route the card session takes.
+    internal let transport: CardMaintenance.Transport
+
+    /// The card access number, when the route needs one.
+    internal let cardAccessNumber: String?
+  }
+
+  /// What one card session produced.
+  internal struct CardMaterial {
+    /// The prepared document and its reserved hole.
+    internal let placeholder: PdfSignaturePlaceholder
+
+    /// The exact attribute bytes the card signed.
+    internal let signedAttributes: Data
+
+    /// The locally verified signature value over them.
+    internal let signature: Data
+
+    /// The qualified certificate, for the CMS and the chain walk.
+    internal let certificate: Data
+
+    /// The certificate-bound card profile written to CMS.
+    internal let profile: CardKeyProfile
+  }
+
+  // MARK: Static Computed Properties
+
+  // MARK: Static Functions
+
+  /// Signs `document`, answering the finished bytes.
+  internal static func sign(
+    _ document: Data,
+    named name: String,
+    reason: String?,
+    location: String?,
+    access: SigningAccess
+  ) async throws -> Product {
+    try await Self.sign(
+      document,
+      named: name,
+      claim: PdfIncrementalSigner.SignatureClaim(
+        signedAt: Date(), reason: reason, location: location
+      ),
+      stamp: nil,
+      access: access
+    )
+  }
+
+  /// The same operation with one instant shared by the QR and PDF.
+  ///
+  /// A stamp's page is written in the signature's own revision, so it
+  /// is inside what the signature covers. Adding it afterwards would
+  /// leave a document that validators report as changed after
+  /// signing.
+  internal static func sign(
+    _ document: Data,
+    named name: String,
+    claim: PdfIncrementalSigner.SignatureClaim,
+    stamp: VisibleStamp?,
+    access: SigningAccess
+  ) async throws -> Product {
+    let material = try await Self.cardMaterial(
+      document: document,
+      named: name,
+      claim: claim,
+      stamp: stamp,
+      access: access
+    )
+    return try await TimestampClient.forOneDocument {
+      try await Self.completed(material)
+    }
+  }
+
+  /// Timestamps `material` and collects archival validation material under one
+  /// document session.
+  private static func completed(_ material: CardMaterial) async throws -> Product {
+    Self.report(.timestamp)
+    let verifiedTokens: [TimestampTokenVerifier.VerifiedToken]
+    do {
+      verifiedTokens = try await Self.timestamped(material.signature)
+    } catch {
+      #if DEBUG
+        if SignatureLevelPolicy.forBuild.keepsBelowLongTerm {
+          return try Self.basic(material)
+        }
+      #endif
+      throw error
+    }
+    let timestamped = try TimestampedSignature.verified(
+      TimestampedSignatureInput(
+        placeholder: material.placeholder,
+        signedAttributes: material.signedAttributes,
+        signatureValue: material.signature,
+        signerProfile: material.profile,
+        signerCertificate: material.certificate
+      ),
+      timestampTokens: verifiedTokens
+    )
+    do {
+      return try await Self.longTerm(
+        timestamped,
+        signerCertificate: material.certificate,
+        timestampTokens: verifiedTokens,
+        policy: .forBuild
+      )
+    } catch {
+      #if DEBUG
+        if SignatureLevelPolicy.forBuild.keepsBelowLongTerm {
+          return Self.timestampedOnly(timestamped, after: error)
+        }
+      #endif
+      throw error
+    }
+  }
+
+  /// Reads the qualified certificate, verifies PIN2 and signs, in
+  /// one exclusive card session.
+  private static func cardMaterial(
+    document: Data,
+    named name: String,
+    claim: PdfIncrementalSigner.SignatureClaim,
+    stamp: VisibleStamp?,
+    access: SigningAccess
+  ) async throws -> CardMaterial {
+    let prepared: PdfSignaturePlaceholder
+    let stampMark = Self.resolveStampMark(for: document, stamp: stamp)
+    do {
+      prepared = try PdfIncrementalSigner.prepare(
+        document, revision: .signature(claim), appending: stampMark
+      )
+    } catch let error as PdfSigningError {
+      throw Failure.document(error)
+    }
+    let digest = prepared.digest(QualifiedDocumentCms.signingDigestAlgorithm)
+    #if REFINEID_REMOTE_CARD
+      if await MainActor.run(body: { Self.usesRappSigning }) {
+        return try await Self.remoteCardMaterial(
+          prepared: prepared,
+          documentName: name,
+          byteRangeDigest: digest,
+          expectedCertificate: stamp?.signerCertificate
+        )
+      }
+    #endif
+    guard let pin2 = access.pin2 else {
+      throw Failure.card(.invalidEntry)
+    }
+    Self.report(.card)
+    let target = CardMaintenance.QualifiedTarget(
+      expectedCertificate: stamp?.signerCertificate,
+      additionalSignerAnchors: await Self.fetchTrustedListIssuingAnchors()
+    )
+    let answer = await CardMaintenance.qualifiedSignature(
+      pin2: pin2,
+      target: target,
+      transport: access.transport,
+      cardAccessNumber: access.cardAccessNumber
+    ) { certificate in
+      QualifiedDocumentCms.signedAttributes(
+        byteRangeDigest: digest, signerCertificate: certificate
+      )
+    }
+    return try Self.cardMaterial(from: answer, prepared: prepared)
+  }
+
+  private static func cardMaterial(
+    from answer: CardMaintenance.QualifiedAnswer,
+    prepared: PdfSignaturePlaceholder
+  ) throws -> CardMaterial {
+    switch answer {
+    case .signerCertificateMismatch:
+      throw Failure.stampSignerChanged
+
+    case .longTermUnavailable(let refusal):
+      throw Failure.validation(refusal)
+
+    case .signed(let product):
+      return CardMaterial(
+        placeholder: prepared,
+        signedAttributes: product.content,
+        signature: product.signature,
+        certificate: product.certificate,
+        profile: product.profile
+      )
+
+    case .refused(let outcome):
+      throw Failure.card(outcome)
+    }
+  }
+
+  /// One signature timestamp; an archival signature cannot skip it.
+  private static func timestamped(
+    _ signatureValue: Data
+  ) async throws -> [TimestampTokenVerifier.VerifiedToken] {
+    let imprint = try QualifiedDocumentCms.signatureTimestampDigest(
+      signatureValue: signatureValue
+    )
+    do {
+      return [
+        try await TimestampClient.token(over: imprint)
+      ]
+    } catch {
+      throw Failure.network(error)
+    }
+  }
+
+  /// Resolves the visible stamp mark for the document if the feature and preference allow.
+  private static func resolveStampMark(for document: Data, stamp: VisibleStamp?) -> StampMark? {
+    #if FEATURE_PDF_STAMP
+      guard StampStore.isEnabled() else { return nil }
+      if let stamp {
+        return stamp.mark
+      }
+      return Self.defaultStampMark(for: document)
+    #else
+      return nil
+    #endif
+  }
+
+  #if FEATURE_PDF_STAMP
+    /// Renders the default stamp advising verification and places it on the document.
+    private static func defaultStampMark(for document: Data) -> StampMark {
+      let rendered = PdfStampRenderer.stampMark()
+      #if os(macOS)
+        return StampPlacement.placed(rendered, on: document) ?? rendered
+      #else
+        return rendered
+      #endif
+    }
+  #endif
+}

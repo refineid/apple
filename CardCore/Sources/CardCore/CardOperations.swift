@@ -1,0 +1,374 @@
+// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+
+import Foundation
+
+/// The read-only card operations of the minimal driver, written against
+/// `CardChannel` so every flow is testable without hardware.
+///
+/// One value serves one exclusive card session. Every operation here is
+/// idempotent and credential-free; PIN-bearing flows are a separate,
+/// noncopyable path.
+public struct CardOperations {
+  /// Upper bound on GET RESPONSE continuations for one command; a card
+  /// announcing more is misbehaving.
+  private static let maximumContinuations = 128
+
+  /// Internal, not private: the credential-bearing extension in
+  /// CardOperations+Credentials.swift drives the same session.
+  internal let channel: any CardChannel
+
+  /// Which credential reference numbering this session's card uses.
+  ///
+  /// Filled by the first resolution and read by everything after it.
+  /// Internal, not private: the credential and signing extensions read
+  /// and feed the same memory.
+  internal let referenceMemo = CredentialReferenceMemo()
+
+  /// The PIN this session's PACE channel was opened with, nil for a plain
+  /// channel or one opened with the card access number.
+  ///
+  /// An organization card counts a completed PACE with a PIN as that PIN
+  /// verified (FINEID S1 v4.0, organizational cards, section 2.1): the key
+  /// it gates signs with no extra VERIFY, so this path skips re-verifying
+  /// the opening PIN inside the channel.
+  public let channelPin: CredentialRole?
+
+  /// The plain transport under a channel a credential opened, the one the
+  /// card's password states are read over (``credentialsAfterChannel()``).
+  internal let plainChannel: any CardChannel?
+
+  /// Full retry allowance of untouched credentials on the resolved card,
+  /// defaulting to the FINEID five-try allowance before resolution.
+  public var pristineRetryAllowance: UInt8 {
+    referenceMemo.resolved?.pristineRetryAllowance ?? RetryCount.pristineAllowance
+  }
+
+  /// The credential reference numbering resolved in this session, if known.
+  public var resolvedNumbering: CredentialReferenceSet? {
+    referenceMemo.resolved
+  }
+
+  /// Wraps one exclusive session's transport.
+  public init(channel: any CardChannel) {
+    self.channel = channel
+    self.channelPin = nil
+    self.plainChannel = nil
+  }
+
+  /// Wraps one exclusive session's transport with an already-known numbering
+  /// (for example, a primed EstEID 2018 card opened over NFC PACE).
+  public init(channel: any CardChannel, numbering: CredentialReferenceSet?) {
+    self.channel = channel
+    self.channelPin = nil
+    self.plainChannel = nil
+    referenceMemo.resolved = numbering
+  }
+
+  /// Wraps a secure channel PACE opened with an organization card's PIN.
+  ///
+  /// The PIN opened the channel under the organization numbering's
+  /// security-data-object reference (FINEID S4-2 v4.0 section 6), which
+  /// resolves the numbering for the session without a probe.
+  public init(
+    channel: any CardChannel,
+    openedWith pin: CredentialRole,
+    plainChannel: any CardChannel? = nil
+  ) {
+    self.channel = channel
+    self.channelPin = pin
+    self.plainChannel = plainChannel
+    referenceMemo.resolved = .organization
+  }
+
+  /// Selects the PKCS#15 eID application (`A000000063504B43532D3135`) alone,
+  /// without falling back to EstEID 2018 IAS-ECC root AIDs.
+  internal func selectPkcs15Application() throws {
+    let response = try transmit(.selectApplication(.fineidApplication))
+    guard response.statusWord == .success else {
+      throw CardOperationError.selectRejected(response.statusWord)
+    }
+  }
+
+  /// Selects a supported eID application on the card.
+  ///
+  /// Tries the PKCS#15 eID AID (`A000000063504B43532D3135`, shared by FINEID
+  /// and EstEID 2025) first. Only when the card answers `fileNotFound` does
+  /// it try the EstEID 2018 IAS-ECC root AIDs (Cosmo v8 and Cosmo X),
+  /// recording `.estonian2018` in the session memo when one answers.
+  public func selectCardApplication() throws {
+    if referenceMemo.resolved == .estonian2018 {
+      try selectEstonian2018Root()
+      return
+    }
+    let response = try transmit(
+      .selectApplication(.fineidApplication)
+    )
+    if response.statusWord == .success {
+      return
+    }
+    guard response.statusWord == .fileNotFound else {
+      throw CardOperationError.selectRejected(response.statusWord)
+    }
+    try selectEstonian2018Application()
+  }
+
+  /// Selects and reads one EF under the current DF to its end.
+  public func readElementaryFile(
+    _ file: FileIdentifier,
+    expectedLength: Int?
+  ) throws -> Data {
+    let selected = try transmit(.selectElementaryFile(file))
+    guard selected.statusWord == .success else {
+      throw CardOperationError.selectRejected(selected.statusWord)
+    }
+    var assembler = BinaryReadAssembler(
+      mode: .toEndOfFile,
+      expectedLength: expectedLength,
+      chunkLength: channel.readChunkLength
+    )
+    return try drive(&assembler)
+  }
+
+  /// Reads what the card's PKCS#15 directories say it carries.
+  ///
+  /// The application must already be selected. Each certificate is
+  /// paired with the key sharing its identifier, which is where the
+  /// key reference comes from; a certificate with no key is an
+  /// authority certificate the card files alongside the leaves.
+  public func readPkcs15Inventory() throws -> [Pkcs15Inventory.Entry] {
+    let directory = try readDirectoryFile(.objectDirectory)
+    let locations = Pkcs15Directory.locations(fromObjectDirectory: directory)
+    let certificates = try locations.certificates.map { file in
+      Pkcs15Directory.certificates(fromDirectory: try readDirectoryFile(file))
+    }
+    let keys = try locations.privateKeys.map { file in
+      Pkcs15Directory.privateKeys(fromDirectory: try readDirectoryFile(file))
+    }
+    return Pkcs15Inventory.pair(certificates: certificates ?? [], keys: keys ?? [])
+  }
+
+  /// Reads one directory file from wherever the card keeps it.
+  ///
+  /// The application directory reached by name is one home; the
+  /// signature directory is the other, which is where the certificate
+  /// leaves live on the cards that file them there. A directory read
+  /// after a certificate read cannot assume which is current, so each
+  /// attempt navigates first.
+  private func readDirectoryFile(_ file: FileIdentifier) throws -> Data {
+    var lastFailure: any Error?
+    for directory in [CertificateDirectory.pkcs15Application, .esignApplication] {
+      do {
+        try navigate(to: directory)
+        return try readElementaryFile(file, expectedLength: nil)
+      } catch {
+        lastFailure = error
+      }
+    }
+    throw lastFailure ?? CardOperationError.readFailed(.emptyFile)
+  }
+
+  /// Reads one certificate's DER bytes from its slot.
+  ///
+  /// Tries each of the slot's documented locations in order: navigates
+  /// to its directory, selects the certificate EF, and reads it to the
+  /// end. A refused SELECT moves on to the next location - that answer
+  /// is what distinguishes the citizen layout from the organization
+  /// one - and so does a refused read: the organization card answers
+  /// success to a select-by-identifier of a file it does not have,
+  /// then refuses READ BINARY with no current file, which is the same
+  /// "not here" answer wearing a select that lied. Returns the raw
+  /// DER: CardCore never parses X.509 - the platform does
+  /// (`SecCertificateCreateWithData`). A slot absent everywhere
+  /// answers its last failure, so callers can treat it as "not
+  /// provisioned".
+  public func readCertificate(_ slot: CertificateSlot) throws -> Data {
+    if referenceMemo.resolved == .estonian2018 {
+      return try readEstonian2018Certificate(slot)
+    }
+    if referenceMemo.resolved == .estonian2025 {
+      switch slot {
+      case .authentication, .qualifiedSignature:
+        return try readEstonian2025Certificate(slot)
+
+      case .issuing, .root, .secondAuthentication, .secondQualifiedSignature:
+        throw CardOperationError.selectRejected(.fileNotFound)
+      }
+    }
+    var lastRejection = StatusWord.other(0)
+    var lastReadFailure: BinaryReadFailure?
+    for location in slot.locations {
+      do {
+        try navigate(to: location.directory)
+        return try readSelectedFile(location.file)
+      } catch CardOperationError.selectRejected(let status) {
+        lastRejection = status
+      } catch CardOperationError.readFailed(let failure) {
+        lastReadFailure = failure
+      }
+    }
+    if slot == .authentication || slot == .qualifiedSignature,
+      lastRejection == .fileNotFound,
+      referenceMemo.resolved == .estonian2025
+        || (referenceMemo.resolved == nil && (try? resolveCredentialReferences()) == .estonian2025)
+    {
+      return try readEstonian2025Certificate(slot)
+    }
+    if let lastReadFailure {
+      throw CardOperationError.readFailed(lastReadFailure)
+    }
+    throw CardOperationError.selectRejected(lastRejection)
+  }
+
+  /// Makes the organization card's signature directory current.
+  ///
+  /// The card's qualified-signature service lives in DF.ESIGN
+  /// (FINEID S4-2 v4.0 §4.6.21): its certificate is filed there, and
+  /// the signature ceremony runs there. Public so a qualified sign
+  /// can enter the directory before verifying PIN2; the citizen card
+  /// has no such directory and never needs this.
+  public func selectEsignDirectory() throws {
+    try navigate(to: .esignApplication)
+  }
+
+  /// Makes a certificate location's directory current.
+  private func navigate(to directory: CertificateDirectory) throws {
+    switch directory {
+    case .pkcs15Application:
+      try selectCardApplication()
+
+    case .mainFile:
+      try selectMainFile()
+
+    case .esignApplication:
+      // By name first: the file-identifier variant can answer
+      // success without making the directory current, after which
+      // the certificate select misses and the read fails on a card
+      // that serves the same bytes happily under the named
+      // directory. The name is the S4-2 v4.0 §4.6.21 selector; the
+      // file-identifier form stays as the fallback for cards that
+      // refuse selection by name.
+      try selectMainFile()
+      try selectFirstThatSucceeds([
+        .selectApplication(.esignDirectory),
+        .selectFile(.esignDirectory, selectionP1: Iso7816Values.selectByFileIdP1),
+      ])
+    }
+  }
+
+  /// Reads and parses EF.CardAccess: what PACE variants and domain
+  /// parameters this card advertises.
+  ///
+  /// Runs on the plain channel from the main file, before any secure
+  /// channel exists -- the file is readable unauthenticated because a
+  /// terminal needs it to know how to open one. This is the diagnostic
+  /// report of every entry; the handshake reads ``readCardAccess()``.
+  ///
+  /// Empty when the file carries nothing this build can read, which is
+  /// not a card failure: a card is free to advertise protocols nobody
+  /// here parses. An absent file throws at selection, like any other
+  /// missing EF.
+  public func readCardAccessInfo() throws -> [CardAccessFile.SecurityInfo] {
+    try selectMainFile()
+    return CardAccessFile.parse(try readSelectedFile(.cardAccess))
+  }
+
+  /// Reads and parses EF.CardAccess from the main file.
+  ///
+  /// It runs on the plain channel, before any secure channel exists: the
+  /// file is readable unauthenticated because a terminal needs it to know
+  /// how to open one (BSI TR-03110-3 table 2). Every PACE run reads it first and takes its
+  /// suite from it, and leaves the card at the main file, where PACE
+  /// starts.
+  public func readCardAccess() throws -> CardAccess {
+    if referenceMemo.resolved != .estonian2018 {
+      try? selectMainFile()
+    }
+    return try CardAccess.parse(try readSelectedFile(.cardAccess))
+  }
+
+  /// Selects the EF then reads exactly its single DER object.
+  ///
+  /// The certificate slots hold one DER object. Reading to the
+  /// DER-declared length (not the padded file end) is required: the
+  /// card refuses a READ BINARY that overruns the file, so a whole-file
+  /// read truncates the certificate.
+  internal func readSelectedFile(_ file: FileIdentifier) throws -> Data {
+    try selectFirstThatSucceeds([
+      .selectElementaryFile(file),
+      .selectFile(file, selectionP1: Iso7816Values.selectByFileIdP1),
+    ])
+    var assembler = BinaryReadAssembler(
+      mode: .singleDerObject,
+      chunkLength: channel.readChunkLength
+    )
+    return try drive(&assembler)
+  }
+
+  /// Drives an assembler to completion over the transport.
+  internal func drive(_ assembler: inout BinaryReadAssembler) throws -> Data {
+    while case .transmit(let command) = assembler.nextStep {
+      assembler.accept(try transmit(command))
+    }
+    switch assembler.nextStep {
+    case .complete(let content):
+      return content
+
+    case .failed(let failure):
+      throw CardOperationError.readFailed(failure)
+
+    case .transmit:
+      throw CardOperationError.malformedResponse
+    }
+  }
+
+  /// Transmits each command until one answers success; throws
+  /// `selectRejected` with the last status if none do.
+  internal func selectFirstThatSucceeds(_ commands: [CommandApdu]) throws {
+    var lastStatus = StatusWord.other(0)
+    for command in commands {
+      let response = try transmit(command)
+      if response.statusWord == .success {
+        return
+      }
+      lastStatus = response.statusWord
+    }
+    throw CardOperationError.selectRejected(lastStatus)
+  }
+
+  /// Sends one idempotent command and runs the T=0 `61xx` GET RESPONSE
+  /// continuation to completion, bounded in rounds and total size.
+  ///
+  /// Automatic continuation is safe here precisely because only the
+  /// idempotent command class reaches this path; the credential-bearing
+  /// path is a separate type and never continues automatically
+  /// (Documentation/release-plan.md section 4.3). Internal, not
+  /// private: the signing extension in CardOperations+Signing.swift
+  /// drives the same session.
+  internal func transmit(_ command: CommandApdu) throws -> ResponseApdu {
+    var response = try transmitOnce(command.encoded)
+    var joined = response.payload
+    var rounds = 0
+    while case .responseAvailable(let count) = response.statusWord {
+      rounds += 1
+      guard
+        rounds <= Self.maximumContinuations,
+        joined.count <= BinaryReadAssembler.maximumTotalLength
+      else {
+        throw CardOperationError.malformedResponse
+      }
+      response = try transmitOnce(
+        CommandApdu.getResponse(announcedCount: count).encoded
+      )
+      joined.append(response.payload)
+    }
+    return ResponseApdu(payload: joined, statusWord: response.statusWord)
+  }
+
+  private func transmitOnce(_ payload: Data) throws -> ResponseApdu {
+    let raw = try channel.transmit(payload)
+    guard let response = ResponseApdu(raw: raw) else {
+      throw CardOperationError.malformedResponse
+    }
+    return response
+  }
+}

@@ -1,0 +1,49 @@
+# Copyright 2026 Petri Koistinen. SPDX-License-Identifier: Apache-2.0
+#
+# gitleaks configuration: the default rules, minus things that hold no
+# secret: the published RAPP conformance vectors, whose fields are example
+# values of the protocol; the Swift type annotations of keys the tests
+# generate at run time; the CPace domain-separation names the protocol
+# documents quote; the field names of the Noise test vectors; and the card
+# numbering case the signing path compares against a stored identity.
+# The history holds all of them, so each entry combines the narrowest
+# constraints that identify it: the rule, the path, and a line or value
+# pattern.
+
+title = "refineid-apple"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "published protocol conformance vectors"
+paths = ['''^Documentation/rapp-conformance/.*\.json$''']
+
+[[allowlists]]
+description = "type annotations of keys the tests generate"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^(CardCore/)?Tests/.*\.swift$''']
+regexes = ['''(?i)key: P(256|384)\.Signing\.PrivateKey''']
+
+[[allowlists]]
+description = "CPace domain-separation names quoted by the protocol documents"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^Documentation/protocol/.*\.md$''']
+regexes = ['''CPaceRistretto255(_ISK)?''']
+
+[[allowlists]]
+description = "card numbering case compared against a stored identity"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^Sources/TokenExtension/FieldSignature\.swift$''']
+regexes = ['''^\.estonian2018$''']
+
+[[allowlists]]
+description = "field names of the Noise test vectors"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^CardCore/Tests/RappEngineTests/NoiseVector\.swift$''']
+regexes = ['''case \w+KeyHex = "[a-z0-9_]+_hex"''']

@@ -1,0 +1,100 @@
+// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+
+import Foundation
+import Testing
+
+@testable import RefineIDTestHost
+
+/// Direct checks for bounded and safe redirect behavior.
+@Suite
+internal struct SigningNetworkRedirectTests {
+  /// Certificate-material redirects retain legitimate public hostname routing,
+  /// but never accept a special address, a non-HTTP(S) scheme, or a third hop.
+  @Test
+  internal func certificateMaterialRedirectPolicyIsBoundedAndPublic() {
+    guard
+      let initial = URL(string: "http://127.0.0.1/issuer"),
+      let loopback = URL(string: "http://127.0.0.2/issuer"),
+      let httpsHostname = URL(string: "https://issuer.example/issuer"),
+      let nonHttp = URL(string: "ftp://127.0.0.1/issuer")
+    else {
+      Issue.record("Test URL did not parse")
+      return
+    }
+    let initialRedirectCases: [(URL, SigningNetwork.RedirectDecision)] = [
+      (loopback, .refuse),
+      (httpsHostname, .follow),
+      (nonHttp, .refuse),
+    ]
+    for (target, expected) in initialRedirectCases {
+      #expect(
+        SigningNetwork.redirectDecision(
+          from: initial,
+          to: target,
+          endpoint: .certificateMaterial,
+          redirectsFollowed: 0
+        ) == expected
+      )
+    }
+    #expect(
+      SigningNetwork.redirectDecision(
+        from: initial,
+        to: httpsHostname,
+        endpoint: .certificateMaterial,
+        redirectsFollowed: 1
+      ) == .follow
+    )
+    #expect(
+      SigningNetwork.redirectDecision(
+        from: initial,
+        to: httpsHostname,
+        endpoint: .certificateMaterial,
+        redirectsFollowed: 2
+      ) == .refuse
+    )
+  }
+
+  /// A relative redirect from an HTTP-pinned request must retain its logical
+  /// Host, while an absolute CDN hostname uses the newly protected Host.
+  @Test
+  internal func pinnedHttpRedirectsUseTheCorrectHostHeader() {
+    guard
+      let initialUrl = URL(string: "http://127.0.0.1/issuer"),
+      let relativeTarget = URL(string: "http://127.0.0.1/next"),
+      let cdnTarget = URL(string: "http://cdn.example/next"),
+      let pinnedHttpUrl = URL(string: "http://127.0.0.1/next"),
+      let httpsTarget = URL(string: "https://cdn.example/next")
+    else {
+      Issue.record("Test URL did not parse")
+      return
+    }
+    var initial = URLRequest(url: initialUrl)
+    initial.setValue("issuer.example", forHTTPHeaderField: "Host")
+    var relative = URLRequest(url: relativeTarget)
+    relative.setValue(nil, forHTTPHeaderField: "Host")
+    let retained = SigningNetwork.retainingPinnedHostHeader(
+      in: relative,
+      from: initial,
+      originalTarget: relativeTarget
+    )
+    #expect(retained.value(forHTTPHeaderField: "Host") == "issuer.example")
+
+    var protectedCdn = URLRequest(url: pinnedHttpUrl)
+    protectedCdn.setValue("cdn.example", forHTTPHeaderField: "Host")
+    let cdn = SigningNetwork.retainingPinnedHostHeader(
+      in: protectedCdn,
+      from: initial,
+      originalTarget: cdnTarget
+    )
+    #expect(cdn.value(forHTTPHeaderField: "Host") == "cdn.example")
+
+    var https = URLRequest(url: httpsTarget)
+    https.setValue("issuer.example", forHTTPHeaderField: "Host")
+    let normalizedHttps = SigningNetwork.retainingPinnedHostHeader(
+      in: https,
+      from: initial,
+      originalTarget: httpsTarget
+    )
+    #expect(normalizedHttps.value(forHTTPHeaderField: "Host") == nil)
+  }
+}
