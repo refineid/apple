@@ -86,25 +86,22 @@ Platform versions carry their own release notes (`whatsNew.macos` and
 #### English
 
 ```text
-• Universal binary for Apple Silicon and Intel Macs
+• Support for Intel Macs alongside Apple Silicon
 • Estonian ID card support with Safari Web eID authentication
-• Card activation, PIN code management, and PDF and ASiC-E document signing
 ```
 
 #### Suomi
 
 ```text
-• Universaali versio Apple Silicon- ja Intel-Maceille
+• Tuki Intel-Maceille Apple Silicon -Macien rinnalla
 • Viron henkilökortin tuki ja Safari Web eID -tunnistautuminen
-• Kortin aktivointi, tunnuslukujen hallinta sekä PDF- ja ASiC-E-asiakirjojen allekirjoitus
 ```
 
 #### Svenska
 
 ```text
-• Universell version för Apple Silicon- och Intel-Macar
+• Stöd för Intel-Macar vid sidan av Apple Silicon
 • Stöd för estniska identitetskort med Web eID-autentisering i Safari
-• Aktivering av kort, hantering av PIN-koder samt underskrift av PDF- och ASiC-E-dokument
 ```
 
 ### iOS
@@ -113,24 +110,18 @@ Platform versions carry their own release notes (`whatsNew.macos` and
 
 ```text
 • Estonian ID card support with Safari Web eID authentication
-• Card activation and PIN code management
-• Improved document handling
 ```
 
 #### Suomi
 
 ```text
 • Viron henkilökortin tuki ja Safari Web eID -tunnistautuminen
-• Kortin aktivointi ja tunnuslukujen hallinta
-• Parannettu asiakirjojen käsittely
 ```
 
 #### Svenska
 
 ```text
 • Stöd för estniska identitetskort med Web eID-autentisering i Safari
-• Aktivering av kort och hantering av PIN-koder
-• Förbättrad dokumenthantering
 ```
 
 ## iOS description

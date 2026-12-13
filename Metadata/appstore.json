@@ -37,8 +37,8 @@
         "ios": "Sign in to e-services in Safari and sign documents with your identity card."
       },
       "whatsNew": {
-        "macos": "• Universal binary for Apple Silicon and Intel Macs\n• Estonian ID card support with Safari Web eID authentication\n• Card activation, PIN code management, and PDF and ASiC-E document signing",
-        "ios": "• Estonian ID card support with Safari Web eID authentication\n• Card activation and PIN code management\n• Improved document handling"
+        "macos": "• Support for Intel Macs alongside Apple Silicon\n• Estonian ID card support with Safari Web eID authentication",
+        "ios": "• Estonian ID card support with Safari Web eID authentication"
       },
       "description": {
         "macos": "Identity card reader and signing tool for Finnish and Estonian identity cards.\n\nInsert your identity card into a USB smart-card reader and sign in to e-services directly in Safari with the certificate on your card, including Web eID authentication for Estonian cards. Runs natively on both Apple Silicon and Intel Macs.\n\n• Sign in to online services: Authenticate to Finnish and Estonian e-services in Safari.\n• Sign documents: Create qualified electronic signatures in PDF and ASiC-E formats.\n• Card and certificate management: Card activation and PIN code management.\n• Privacy: No ads or tracking, open source: github.com/refineid",
@@ -59,8 +59,8 @@
         "ios": "Kirjaudu sähköisiin palveluihin Safarissa ja allekirjoita asiakirjoja henkilökortilla."
       },
       "whatsNew": {
-        "macos": "• Universaali versio Apple Silicon- ja Intel-Maceille\n• Viron henkilökortin tuki ja Safari Web eID -tunnistautuminen\n• Kortin aktivointi, tunnuslukujen hallinta sekä PDF- ja ASiC-E-asiakirjojen allekirjoitus",
-        "ios": "• Viron henkilökortin tuki ja Safari Web eID -tunnistautuminen\n• Kortin aktivointi ja tunnuslukujen hallinta\n• Parannettu asiakirjojen käsittely"
+        "macos": "• Tuki Intel-Maceille Apple Silicon -Macien rinnalla\n• Viron henkilökortin tuki ja Safari Web eID -tunnistautuminen",
+        "ios": "• Viron henkilökortin tuki ja Safari Web eID -tunnistautuminen"
       },
       "description": {
         "macos": "Henkilökortinlukija ja allekirjoitustyökalu suomalaisille ja virolaisille henkilökorteille.\n\nAseta henkilökortti USB-kortinlukijaan ja kirjaudu sähköisiin palveluihin suoraan Safarissa kortin varmenteella, mukaan lukien virolaisten korttien Web eID -tunnistautuminen. Toimii natiivisti sekä Apple Silicon- että Intel-Maceissa.\n\n• Kirjaudu verkkopalveluihin: Tunnistaudu suomalaisiin ja virolaisiin sähköisiin asiointipalveluihin Safarissa.\n• Allekirjoita asiakirjoja: Tee hyväksyttyjä sähköisiä allekirjoituksia PDF- ja ASiC-E-muodoissa.\n• Kortin ja varmenteiden hallinta: Kortin aktivointi ja tunnuslukujen hallinta.\n• Yksityisyys: Ei mainoksia tai seurantaa, avointa lähdekoodia: github.com/refineid",
@@ -81,8 +81,8 @@
         "ios": "Logga in på e-tjänster i Safari och underteckna dokument med identitetskortet."
       },
       "whatsNew": {
-        "macos": "• Universell version för Apple Silicon- och Intel-Macar\n• Stöd för estniska identitetskort med Web eID-autentisering i Safari\n• Aktivering av kort, hantering av PIN-koder samt underskrift av PDF- och ASiC-E-dokument",
-        "ios": "• Stöd för estniska identitetskort med Web eID-autentisering i Safari\n• Aktivering av kort och hantering av PIN-koder\n• Förbättrad dokumenthantering"
+        "macos": "• Stöd för Intel-Macar vid sidan av Apple Silicon\n• Stöd för estniska identitetskort med Web eID-autentisering i Safari",
+        "ios": "• Stöd för estniska identitetskort med Web eID-autentisering i Safari"
       },
       "description": {
         "macos": "Identitetskortläsare och underskriftsverktyg för finländska och estniska identitetskort.\n\nSätt identitetskortet i en USB-kortläsare och logga in på e-tjänster direkt i Safari med kortets certifikat, inklusive Web eID-autentisering för estniska kort. Körs nativt på både Apple Silicon- och Intel-Macar.\n\n• Logga in på e-tjänster: Identifiera dig i finländska och estniska e-tjänster i Safari.\n• Underteckna dokument: Skapa kvalificerade elektroniska underskrifter i PDF- och ASiC-E-format.\n• Hantering av kort och certifikat: Aktivering av kort och hantering av PIN-koder.\n• Integritet: Ingen reklam eller spårning, öppen källkod: github.com/refineid",
