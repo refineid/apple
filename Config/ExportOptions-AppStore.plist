@@ -13,11 +13,12 @@
 
      manageAppVersionAndBuildNumber is false because Xcode otherwise
      picks the build number itself at export, and this project does not
-     let it. CFBundleVersion is the ten-minute bucket of Helsinki local
-     time the build was cut in (release-plan.md, "Calendar versioning"),
-     which is a statement about when the artifact came into existence.
-     A number Xcode invented at export time says nothing, and worse, it
-     would disagree with the tag naming the same commit.
+     let it. CFBundleVersion is the UTC Unix timestamp in seconds
+     (release-plan.md, "Calendar versioning"), which is monotonically
+     increasing across releases on macOS and iOS and identifies when
+     the artifact was cut. A number Xcode invented at export time says
+     nothing, and worse, it would disagree with the tag naming the same
+     commit.
 
      uploadSymbols is true so Apple can symbolicate crash reports. That
      is not telemetry and adds nothing to the app: the dSYMs travel with

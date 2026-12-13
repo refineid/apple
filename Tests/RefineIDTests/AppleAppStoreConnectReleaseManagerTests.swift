@@ -86,4 +86,20 @@ internal struct AppleAppStoreConnectReleaseManagerTests {
     let source = try Self.managerSource()
     #expect(source.contains(#"expectedArchitectures: ["arm64", "x86_64"]"#))
   }
+
+  @Test("Release manager uses monotonic UTC epoch builds, safe profile sync, and beta-groups")
+  internal func releaseManagerSafetyAndCliContracts() throws {
+    let source = try Self.managerSource()
+    #expect(source.contains("Int(now.timeIntervalSince1970)"))
+    #expect(source.contains(#"case ("beta-groups", _):"#))
+    #expect(source.contains(#"case ("preflight", _):"#))
+    // Profile synchronization must never delete profiles on the Apple team.
+    #expect(!source.contains(#"api("DELETE", "/v1/profiles/"#))
+    // Group lookup must precede What-to-Test mutation in distribute.
+    let distributeBody = try #require(source.components(separatedBy: "func distribute(").last)
+    let groupLookup = try #require(
+      distributeBody.range(of: "releaseFindBetaGroup(named: groupName)"))
+    let whatToTest = try #require(distributeBody.range(of: "pushWhatToTest(platformName, buildID)"))
+    #expect(groupLookup.lowerBound < whatToTest.lowerBound)
+  }
 }

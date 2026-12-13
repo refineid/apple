@@ -158,6 +158,14 @@ private func main() {
   defer { try? FileManager.default.removeItem(at: directory) }
 
   let binary = compileBuilder(into: directory)
+  let help = run(binary.path, ["--help"], directory: repositoryRoot)
+  guard help.status == 0,
+    help.output.contains("Usage: swift Scripts/macos-notarized-dmg-builder.swift")
+  else {
+    fail("FAIL: --help exited \(help.status), output:\n\(help.output)")
+  }
+  print("ok: help runs without credentials")
+
   let cases = rejectionCases()
   var failures = 0
 
