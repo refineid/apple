@@ -11,6 +11,8 @@ Available on the [Apple App Store](https://apps.apple.com/fi/app/refineid/id6796
 
 ### macOS
 
+- Universal macOS 26.0 build (`arm64` + `x86_64`) for Apple Silicon and Intel
+  Macs.
 - Contact USB smart-card readers for CryptoTokenKit authentication, card
   activation, PIN management (PIN 1, PIN 2, PUK unblock), and local PDF
   (PAdES) and container (ASiC-E) signing.
