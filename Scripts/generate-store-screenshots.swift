@@ -14,6 +14,7 @@
 // Usage:
 //   swift Scripts/generate-store-screenshots.swift [--platform <macos|ios|ipad|all>] [--locale <fi|en-US|sv|all>]
 
+import AVFoundation
 import Cocoa
 
 struct SlideData {
@@ -158,10 +159,14 @@ let ipadCatalog: [String: [SlideData]] = [
   ],
 ]
 
-func parseArgs() -> (locales: [String], platforms: [String]) {
+func parseArgs() -> (
+  locales: [String], platforms: [String], outputDir: URL?, wallpaperPath: String?
+) {
   var locales = ["fi"]
   var platforms = ["macos", "ios", "ipad"]
   var explicitPlatform = false
+  var outputDir: URL?
+  var wallpaperPath = ProcessInfo.processInfo.environment["STORE_SCREENSHOT_WALLPAPER"]
 
   let args = CommandLine.arguments
   var i = 1
@@ -174,6 +179,9 @@ func parseArgs() -> (locales: [String], platforms: [String]) {
         Options:
           --platform <macos|ios|ipad|all>   Target platform (default: all)
           --locale <fi|en-US|sv|all>        Target locale (default: fi, or all if --locale all)
+          --output-dir <path>               Directory holding assets/ and composed outputs
+                                            (default: build/store-screenshots/output)
+          --wallpaper <path>                Override background image or .mov aerial path
           -h, --help                        Show this help message
         """)
       exit(0)
@@ -186,6 +194,12 @@ func parseArgs() -> (locales: [String], platforms: [String]) {
       platforms = (plat == "all") ? ["macos", "ios", "ipad"] : [plat]
       explicitPlatform = true
       i += 2
+    } else if args[i] == "--output-dir" && i + 1 < args.count {
+      outputDir = URL(fileURLWithPath: args[i + 1])
+      i += 2
+    } else if args[i] == "--wallpaper" && i + 1 < args.count {
+      wallpaperPath = args[i + 1]
+      i += 2
     } else {
       i += 1
     }
@@ -196,29 +210,74 @@ func parseArgs() -> (locales: [String], platforms: [String]) {
     platforms = ["macos", "ios", "ipad"]
   }
 
-  return (locales, platforms)
+  return (locales, platforms, outputDir, wallpaperPath)
 }
 
-let (locales, platforms) = parseArgs()
+func extractVideoFrame(from videoURL: URL) -> NSImage? {
+  let asset = AVURLAsset(url: videoURL)
+  let generator = AVAssetImageGenerator(asset: asset)
+  generator.appliesPreferredTrackTransform = true
+  generator.requestedTimeToleranceBefore = .zero
+  generator.requestedTimeToleranceAfter = .zero
+  let semaphore = DispatchSemaphore(value: 0)
+  var extracted: CGImage?
+  generator.generateCGImageAsynchronously(for: CMTime(seconds: 0, preferredTimescale: 600)) {
+    cgImage, _, _ in
+    extracted = cgImage
+    semaphore.signal()
+  }
+  semaphore.wait()
+  guard let cgImage = extracted else { return nil }
+  return NSImage(
+    cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+}
+
+func loadWallpaper(explicitPath: String?, assetsDir: URL) -> NSImage? {
+  let fileManager = FileManager.default
+  let aerialsDir = fileManager.homeDirectoryForCurrentUser.appendingPathComponent(
+    "Library/Application Support/com.apple.wallpaper/aerials/videos")
+  var candidates: [URL] = []
+  if let explicitPath, !explicitPath.isEmpty {
+    candidates.append(URL(fileURLWithPath: explicitPath))
+  }
+  candidates.append(contentsOf: [
+    assetsDir.appendingPathComponent("golden-gate-dark.png"),
+    aerialsDir.appendingPathComponent("C6AECFD2-A365-4504-9E2C-F86343F9421F.mov"),
+    aerialsDir.appendingPathComponent("731140AB-82EF-47B5-B62C-285BA7E112FD.mov"),
+    URL(fileURLWithPath: "/System/Library/Desktop Pictures/Sonoma.heic"),
+  ])
+  for candidate in candidates {
+    guard fileManager.fileExists(atPath: candidate.path) else { continue }
+    let ext = candidate.pathExtension.lowercased()
+    if ext == "mov" || ext == "mp4" {
+      if let image = extractVideoFrame(from: candidate) {
+        return image
+      }
+    } else if let image = NSImage(contentsOf: candidate) {
+      return image
+    }
+  }
+  return nil
+}
+
+let (locales, platforms, customOutputDir, wallpaperOverride) = parseArgs()
 let scriptURL = URL(fileURLWithPath: CommandLine.arguments[0])
 let repoRoot = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
-let assetsDir = repoRoot.appendingPathComponent("Metadata/screenshots/assets")
-let goldenGatePNGURL = assetsDir.appendingPathComponent("golden-gate-dark.png")
+let outputRoot =
+  customOutputDir ?? repoRoot.appendingPathComponent("build/store-screenshots/output")
+let assetsDir = outputRoot.appendingPathComponent("assets")
 
 guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
   FileHandle.standardError.write(Data("Error: Failed to obtain sRGB color space.\n".utf8))
   exit(1)
 }
 
-let wallpaperImage =
-  FileManager.default.fileExists(atPath: goldenGatePNGURL.path)
-  ? NSImage(contentsOf: goldenGatePNGURL)
-  : nil
+let wallpaperImage = loadWallpaper(explicitPath: wallpaperOverride, assetsDir: assetsDir)
 
 func renderMacOS(locale: String, slide: SlideData) {
   let width = 2880
   let height = 1800
-  let targetDir = repoRoot.appendingPathComponent("Metadata/screenshots/\(locale)/APP_DESKTOP")
+  let targetDir = outputRoot.appendingPathComponent("\(locale)/APP_DESKTOP")
   try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
 
   guard
@@ -336,7 +395,7 @@ func renderMacOS(locale: String, slide: SlideData) {
 func renderIOS(locale: String, slide: SlideData) {
   let width = 1290
   let height = 2796
-  let targetDir = repoRoot.appendingPathComponent("Metadata/screenshots/\(locale)/APP_IPHONE_67")
+  let targetDir = outputRoot.appendingPathComponent("\(locale)/APP_IPHONE_67")
   try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
 
   guard
@@ -512,8 +571,7 @@ func renderIOS(locale: String, slide: SlideData) {
 func renderIPad(locale: String, slide: SlideData) {
   let width = 2048
   let height = 2732
-  let targetDir = repoRoot.appendingPathComponent(
-    "Metadata/screenshots/\(locale)/APP_IPAD_PRO_3GEN_129")
+  let targetDir = outputRoot.appendingPathComponent("\(locale)/APP_IPAD_PRO_3GEN_129")
   try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
 
   guard

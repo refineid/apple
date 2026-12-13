@@ -34,7 +34,7 @@
 //   apple-app-store-connect-release-manager.swift capture-screenshots
 //       [--platform macos|ios|ipad|all] [--locale fi|en-US|sv|all]
 //       Captures every App Store screen from a demonstration launch and composes
-//       Metadata/screenshots/<locale>/<DISPLAY_TYPE>/. See Metadata/screenshots/README.md.
+//       build/store-screenshots/output/<locale>/<DISPLAY_TYPE>/. See Metadata/screenshots/README.md.
 //   apple-app-store-connect-release-manager.swift get <path>
 //   apple-app-store-connect-release-manager.swift api <METHOD> <path> [json|-]
 //   apple-app-store-connect-release-manager.swift app-id
@@ -1893,9 +1893,9 @@ private enum StorePlatform: String, CaseIterable {
 }
 
 private let storeScope = "capture-screenshots"
-private let storeScreenshots = releaseRepositoryRoot.appendingPathComponent("Metadata/screenshots")
-private let storeAssets = storeScreenshots.appendingPathComponent("assets")
 private let storeBuildRoot = releaseRepositoryRoot.appendingPathComponent("build/store-screenshots")
+private let storeScreenshots = storeBuildRoot.appendingPathComponent("output")
+private let storeAssets = storeScreenshots.appendingPathComponent("assets")
 private let storeComposer = releaseRepositoryRoot.appendingPathComponent(
   "Scripts/generate-store-screenshots.swift")
 private let storeVirtualCardArgument = "--virtual-card"
@@ -2461,7 +2461,7 @@ private func storeVerify(_ platforms: [StorePlatform], _ locales: [StoreLocale])
 
 /// `capture-screenshots`: launches the app in a demonstration state for
 /// every chosen platform, screen and locale, captures the raw screens into
-/// Metadata/screenshots/assets, composes the store images and checks them.
+/// build/store-screenshots/output/assets, composes the store images and checks them.
 private func releaseCaptureScreenshots(_ arguments: [String]) {
   var platformChoice = "all"
   var localeChoice = "all"
@@ -4688,16 +4688,21 @@ func platform(_ platformName: String, shows folderName: String) -> Bool {
   }
 }
 
-// Uploads every PNG under Metadata/screenshots/<locale>/<DISPLAY_TYPE>/
+// Uploads every PNG under build/store-screenshots/output/<locale>/<DISPLAY_TYPE>/
 // for a platform's version, one screenshot set per display type.
 func pushScreenshots(_ platformName: String, _ version: String) {
   print("Uploading App Store version screenshots; TestFlight invitations use the latest approved")
   print("Ready for Distribution version. Draft screenshots do not update TestFlight invitations.")
+  let root = storeScreenshots
+  let fileManager = releaseFileManager
+  guard fileManager.fileExists(atPath: root.path) else {
+    releaseFail(
+      "No generated screenshots found at \(root.path). Run `Scripts/apple-app-store-connect-release-manager.swift capture-screenshots` first."
+    )
+  }
   let versionID = ensureVersion(platformName, version)
   let versionLocalizations = existingLocalizations(
     "/v1/appStoreVersions/\(versionID)/appStoreVersionLocalizations?limit=50")
-  let root = releaseRepositoryRoot.appendingPathComponent("Metadata/screenshots")
-  let fileManager = releaseFileManager
   for (locale, localizationID) in versionLocalizations.sorted(by: { $0.key < $1.key }) {
     let localeDir = root.appendingPathComponent(locale)
     guard

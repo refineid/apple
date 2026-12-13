@@ -25,7 +25,7 @@ RefineID employs a **framed marketing presentation model**:
 
 ## 2. Technical Specifications & Gate Invariants
 
-Every file generated under `Metadata/screenshots/` must strictly pass App Store Connect submission requirements:
+Every file generated under `build/store-screenshots/output/` must strictly pass App Store Connect submission requirements:
 
 | Invariant | Specification | Verification Method |
 | :--- | :--- | :--- |
@@ -98,10 +98,10 @@ Scripts/apple-app-store-connect-release-manager.swift capture-screenshots
 flowchart TD
     A["Application UI Changed"] --> B["<code>capture-screenshots</code>"]
     B --> C["Mac window and iPhone and iPad simulator captures<br/>(demonstration state, synthetic identity, every locale)"]
-    C --> D["Raw captures in <code>Metadata/screenshots/assets/</code>"]
-    D --> E["Composition by <code>Scripts/generate-store-screenshots.swift</code>"]
+    C --> D["Raw captures in <code>build/store-screenshots/output/assets/</code>"]
+    D --> E["Composition by <code>Scripts/generate-store-screenshots.swift</code><br/>(wallpaper extracted from macOS dark aerial)"]
     E --> F["Size, alpha and count checks"]
-    F --> G["Commit & Push PR to Main"]
+    F --> G["Upload directly via <code>screenshots</code> command (not committed to Git)"]
 ```
 
 [`Metadata/screenshots/README.md`](../Metadata/screenshots/README.md) lists the
