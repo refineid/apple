@@ -162,7 +162,7 @@ internal struct MacosNotarizedDmgBuilderTests {
   internal func supersededArtifactsAreRemoved() throws {
     let source = try Self.builderSource()
     #expect(source.contains("pruneSupersededArtifacts(in: outputDirectory, keeping: dmg)"))
-    #expect(source.contains("name.hasPrefix(managedPrefix)"))
+    #expect(source.contains("NSRegularExpression.escapedPattern(for: appPrefix)"))
     #expect(source.contains("values?.isRegularFile == true"))
     #expect(source.contains("publishStagedDmg(dmg, to: finalDmg, overwrite: options.overwrite)"))
     let checksum = try #require(source.range(of: "writeChecksumFile(for: dmg)"))

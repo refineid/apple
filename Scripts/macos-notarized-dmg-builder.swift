@@ -50,7 +50,13 @@ private func versionConfigPath() -> URL {
   repositoryRoot.appendingPathComponent("Version.xcconfig")
 }
 
+nonisolated(unsafe) private var activeStagedWorkDir: URL?
+
 private func fail(_ message: String) -> Never {
+  if let staged = activeStagedWorkDir {
+    try? FileManager.default.removeItem(at: staged)
+    activeStagedWorkDir = nil
+  }
   FileHandle.standardError.write(Data("ERROR: \(message)\n".utf8))
   exit(1)
 }
@@ -325,7 +331,7 @@ private func printUsage() {
       --configuration <Release|Debug>  Build configuration (default: Release)
       --app-name <name>          Application bundle name (default: RefineID)
       --team-id <id>             Signing team override (default: DEVELOPMENT_TEAM)
-      --output-directory <dir>   Output directory (default: dist)
+      --output-directory <dir>   Output directory (default: build/macos-notarized-dmg)
       --notary-profile <name>    notarytool keychain profile (default: RefineID-notary)
       --signing-identity <name>  Developer ID Application signing identity override
       --force-rebuild            Ignore cached app and rebuild unconditionally
@@ -650,6 +656,12 @@ private func buildApp(
 
   guard FileManager.default.fileExists(atPath: products.path) else {
     fail("build did not produce \(products.path)")
+  }
+  let builtSource = embeddedBuildSource(in: products)
+  guard builtSource == identity.buildSource else {
+    fail(
+      "built app recorded RefineIDBuildSource '\(builtSource ?? "none")' "
+        + "(expected '\(identity.buildSource)')")
   }
 
   recordBuildInputDate(derivedData: derivedData, configuration: configuration)
@@ -1167,17 +1179,21 @@ private func writeChecksumFile(for dmg: URL) {
 private func pruneSupersededArtifacts(in directory: URL, keeping dmg: URL) {
   let kept: Set<String> = [dmg.lastPathComponent, dmg.lastPathComponent + ".checksums"]
   guard let tagMarker = dmg.lastPathComponent.range(of: "-v") else { return }
-  let managedPrefix = String(dmg.lastPathComponent[..<tagMarker.upperBound])
-  let dmgSuffix = "-\(releaseChannel).dmg"
-  let checksumSuffix = "-\(releaseChannel).dmg.checksums"
+  let appPrefix = String(dmg.lastPathComponent[..<tagMarker.lowerBound])
+  let escapedApp = NSRegularExpression.escapedPattern(for: appPrefix)
+  let escapedChannel = NSRegularExpression.escapedPattern(for: releaseChannel)
+  let pattern =
+    "^\(escapedApp)-v[0-9]+\\.[0-9]+\\.[0-9]+-[0-9]+-\(escapedChannel)\\.dmg(\\.checksums)?$"
+  guard let regex = try? NSRegularExpression(pattern: pattern) else {
+    fail("could not compile artifact pruning pattern")
+  }
   guard let entries = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else {
     fail("could not list \(directory.path)")
   }
 
-  for name in entries.sorted()
-  where name.hasPrefix(managedPrefix)
-    && (name.hasSuffix(dmgSuffix) || name.hasSuffix(checksumSuffix))
-  {
+  for name in entries.sorted() {
+    let range = NSRange(name.startIndex..., in: name)
+    guard regex.firstMatch(in: name, range: range) != nil else { continue }
     guard !kept.contains(name) else { continue }
     let path = directory.appendingPathComponent(name)
     let values = try? path.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
@@ -1191,22 +1207,31 @@ private func pruneSupersededArtifacts(in directory: URL, keeping dmg: URL) {
   }
 }
 
-private func publishStagedDmg(_ stagedDmg: URL, to finalDmg: URL, overwrite: Bool) {
-  if FileManager.default.fileExists(atPath: finalDmg.path) {
+private func publishStagedFile(_ stagedFile: URL, to finalFile: URL, overwrite: Bool) {
+  if FileManager.default.fileExists(atPath: finalFile.path) {
     guard overwrite else {
-      fail("\(finalDmg.path) already exists; pass --overwrite to replace it")
+      fail("\(finalFile.path) already exists; pass --overwrite to replace it")
     }
     do {
-      _ = try FileManager.default.replaceItemAt(finalDmg, withItemAt: stagedDmg)
+      _ = try FileManager.default.replaceItemAt(finalFile, withItemAt: stagedFile)
       return
     } catch {
-      fail("could not replace \(finalDmg.path): \(error.localizedDescription)")
+      fail("could not replace \(finalFile.path): \(error.localizedDescription)")
     }
   }
   do {
-    try FileManager.default.moveItem(at: stagedDmg, to: finalDmg)
+    try FileManager.default.moveItem(at: stagedFile, to: finalFile)
   } catch {
-    fail("could not move \(stagedDmg.path) to \(finalDmg.path): \(error.localizedDescription)")
+    fail("could not move \(stagedFile.path) to \(finalFile.path): \(error.localizedDescription)")
+  }
+}
+
+private func publishStagedDmg(_ stagedDmg: URL, to finalDmg: URL, overwrite: Bool) {
+  let stagedChecksum = URL(fileURLWithPath: stagedDmg.path + ".checksums")
+  let finalChecksum = URL(fileURLWithPath: finalDmg.path + ".checksums")
+  publishStagedFile(stagedDmg, to: finalDmg, overwrite: overwrite)
+  if FileManager.default.fileExists(atPath: stagedChecksum.path) {
+    publishStagedFile(stagedChecksum, to: finalChecksum, overwrite: true)
   }
 }
 
@@ -1261,7 +1286,11 @@ private func main() {
   } catch {
     fail("could not create \(stagedWorkDir.path): \(error.localizedDescription)")
   }
-  defer { try? FileManager.default.removeItem(at: stagedWorkDir) }
+  activeStagedWorkDir = stagedWorkDir
+  defer {
+    try? FileManager.default.removeItem(at: stagedWorkDir)
+    activeStagedWorkDir = nil
+  }
 
   var dmg = stagedWorkDir.appendingPathComponent(finalDmg.lastPathComponent)
   createDmg(
@@ -1275,9 +1304,9 @@ private func main() {
   stapleDmg(dmg: dmg)
   validateDmg(dmg: dmg)
   assessDmg(dmg: dmg)
+  writeChecksumFile(for: dmg)
   publishStagedDmg(dmg, to: finalDmg, overwrite: options.overwrite)
   dmg = finalDmg
-  writeChecksumFile(for: dmg)
   pruneSupersededArtifacts(in: outputDirectory, keeping: dmg)
 
   note("done: \(dmg.path) from \(identity.buildSource)")

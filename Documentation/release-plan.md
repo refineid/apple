@@ -246,9 +246,10 @@ Guidelines and is built from owned source artwork.
 - **Build number (`CFBundleVersion`):** the UTC Unix timestamp in seconds
   (`date -u +%s`, for example `1797192951`). Apple requires macOS App Store
   build numbers to increase strictly monotonically across all marketing
-  versions forever (not only within one marketing version), so a UTC Unix
-  timestamp stays stateless, never repeats on daylight-saving fall-back or
-  midnight UTC rollover, and supports multiple cuts per minute.
+  versions (not only within one marketing version), so a UTC Unix timestamp
+  stays stateless, avoids midnight UTC rollovers and daylight-saving
+  fall-back collisions, and is checked against App Store Connect build
+  history by `preflight` before archiving.
 - TestFlight and App Store Connect display the pair as `26.12.13 (1797192951)`.
 
 The release manager owns candidate archiving, inspection, export, and upload. The repository contains no certificate

@@ -12,9 +12,9 @@
 //
 //   CURRENT_PROJECT_VERSION (CFBundleVersion) = UTC Unix timestamp (`date -u +%s`)
 //       What App Store Connect orders builds by. Seconds since the Unix
-//       epoch in UTC, so build numbers increase monotonically forever
-//       across days, months, and marketing versions on both macOS and iOS
-//       without needing external counter state.
+//       epoch in UTC, so build numbers increase monotonically across days,
+//       months, and marketing versions on both macOS and iOS (verified by
+//       pre-upload preflight against App Store Connect history).
 //
 // The release manager's stamp rewrites the two settings below and nothing
 // else. The Swift release manager's candidate command overrides both on the

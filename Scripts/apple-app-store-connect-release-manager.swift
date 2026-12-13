@@ -1511,13 +1511,22 @@ private func releaseHighestUploadedBuild(
     guard let attributes = entry["attributes"] as? [String: Any],
       let buildString = attributes["version"] as? String,
       let parts = releaseParseVersionComponents(buildString)
-    else { continue }
+    else {
+      let id = entry["id"] as? String ?? "unknown"
+      releaseFail(
+        "preflight could not parse build version for \(platform.rawValue) build \(id)")
+    }
     if platform == .ios {
       let relationship =
         ((entry["relationships"] as? [String: Any])?["preReleaseVersion"]
         as? [String: Any])?["data"] as? [String: Any]
       let recordID = relationship?["id"] as? String ?? ""
-      guard marketingByRecord[recordID] == marketingVersion else { continue }
+      guard let entryMarketing = marketingByRecord[recordID] else {
+        let id = entry["id"] as? String ?? "unknown"
+        releaseFail(
+          "preflight could not resolve marketing version for iOS build \(buildString) (\(id))")
+      }
+      guard entryMarketing == marketingVersion else { continue }
     }
     if let current = highest {
       if releaseCompareVersions(parts, current.parts) > 0 {
@@ -1640,10 +1649,12 @@ private func releaseEnsureProfiles(
     let content: String
   }
   var existing: [String: StoredProfile] = [:]
+  var usedProfileNames = Set<String>()
   for entry in profileEntries {
     let attributes = entry["attributes"] as? [String: Any] ?? [:]
     let state = attributes["profileState"] as? String ?? ""
     let name = attributes["name"] as? String ?? ""
+    if !name.isEmpty { usedProfileNames.insert(name) }
     let uuid = attributes["uuid"] as? String ?? ""
     let content = attributes["profileContent"] as? String ?? ""
     let relationship =
@@ -1710,7 +1721,12 @@ private func releaseEnsureProfiles(
       continue
     }
     let record = ensureBundleRecord(identifier)
-    let profileName = "RefineID \(platform == .ios ? "iOS" : "Mac") App Store \(identifier)"
+    let baseName = "RefineID \(platform == .ios ? "iOS" : "Mac") App Store \(identifier)"
+    let profileName =
+      usedProfileNames.contains(baseName)
+      ? "\(baseName) \(Int(Date().timeIntervalSince1970))"
+      : baseName
+    usedProfileNames.insert(profileName)
     let created = api(
       "POST", "/v1/profiles",
       body: [
@@ -3119,7 +3135,13 @@ private func installRemoveStrayCopies(keeping built: URL) {
     "/tmp/refineid-ios-", "/private/tmp/refineid-ios-",
     "/tmp/refineid-ipad-sim/", "/private/tmp/refineid-ipad-sim/",
   ]
+  let managedDeleteRoots = Set(roots).map {
+    let resolved = URL(fileURLWithPath: $0).resolvingSymlinksInPath().path
+    return resolved.hasSuffix("/") ? resolved : resolved + "/"
+  }
+  let hiddenSet = Set(hidden.stdout.split(separator: "\n").map(String.init))
   var removed = 0
+  var unregisteredOnly = 0
   for path in candidates.sorted() {
     let stray = URL(fileURLWithPath: path)
     let resolved = stray.resolvingSymlinksInPath().path
@@ -3137,6 +3159,14 @@ private func installRemoveStrayCopies(keeping built: URL) {
       plist["CFBundleIdentifier"] as? String == "fi.refineid.ReFineID"
     else { continue }
     installUnregister(stray)
+    let inManagedRoot =
+      hiddenSet.contains(path)
+      || managedDeleteRoots.contains(where: { resolved.hasPrefix($0) })
+    guard inManagedRoot else {
+      installNote("install-macos", "unregistered external copy (left untouched): \(path)")
+      unregisteredOnly += 1
+      continue
+    }
     do {
       try releaseFileManager.removeItem(at: stray)
       installNote("install-macos", "removed stray copy: \(path)")
@@ -3147,30 +3177,41 @@ private func installRemoveStrayCopies(keeping built: URL) {
         "could not remove stray copy \(path): \(error.localizedDescription)")
     }
   }
-  if removed == 0 { installNote("install-macos", "no stray copies found") }
+  if removed == 0, unregisteredOnly == 0 {
+    installNote("install-macos", "no stray copies found")
+  }
 }
 
 /// Build trees older than a week in the temporary directory, which are
 /// scratch and not history.
 ///
-/// Only directories matching known RefineID scratch prefixes are eligible;
-/// ordinary files, the tree this run uses, and every git worktree are spared.
+/// Only directories matching known RefineID scratch prefixes with build
+/// directory markers are eligible; ordinary files, the tree this run uses,
+/// and every git worktree are spared.
 private func installRemoveStaleBuildTrees(sparing current: URL) {
+  let worktreeQuery = releaseRun(
+    "/usr/bin/git", ["worktree", "list", "--porcelain"],
+    currentDirectory: releaseRepositoryRoot, capture: true, allowFailure: true)
+  guard worktreeQuery.status == 0 else {
+    installNote("install-macos", "skipping stale build tree cleanup (could not list git worktrees)")
+    return
+  }
   let worktrees = Set(
-    releaseRun(
-      "/usr/bin/git", ["worktree", "list", "--porcelain"],
-      currentDirectory: releaseRepositoryRoot, capture: true, allowFailure: true
-    ).stdout.split(separator: "\n")
+    worktreeQuery.stdout.split(separator: "\n")
       .filter { $0.hasPrefix("worktree ") }
-      .map { String($0.dropFirst("worktree ".count)) })
+      .map {
+        URL(fileURLWithPath: String($0.dropFirst("worktree ".count)))
+          .resolvingSymlinksInPath().path
+      })
+  let currentResolved = current.resolvingSymlinksInPath().path
   let managedPrefixes = [
     "refineid-install-",
     "refineid-ios-",
     "refineid-ipad-sim",
-    "refineid-build-",
     "refineid-deriveddata",
     "refineid-apple-cache-",
   ]
+  let buildMarkers = ["Build", "ModuleCache.noindex", "Logs", "SourcePackages", "Index.noindex"]
   let found = releaseRun(
     "/usr/bin/find",
     [
@@ -3180,9 +3221,19 @@ private func installRemoveStaleBuildTrees(sparing current: URL) {
     capture: true, allowFailure: true)
   var removed = 0
   for path in found.stdout.split(separator: "\n").map(String.init).sorted() {
-    let name = URL(fileURLWithPath: path).lastPathComponent.lowercased()
+    let url = URL(fileURLWithPath: path)
+    let resolved = url.resolvingSymlinksInPath().path
+    let name = url.lastPathComponent.lowercased()
+    let hasMarker = buildMarkers.contains {
+      releaseFileManager.fileExists(atPath: url.appendingPathComponent($0).path)
+    }
+    let touchesWorktree = worktrees.contains {
+      resolved == $0 || resolved.hasPrefix($0 + "/") || $0.hasPrefix(resolved + "/")
+    }
     guard managedPrefixes.contains(where: { name.hasPrefix($0) }),
-      path != current.path, path != "/private" + current.path, !worktrees.contains(path)
+      hasMarker,
+      resolved != currentResolved,
+      !touchesWorktree
     else { continue }
     do {
       try releaseFileManager.removeItem(atPath: path)
@@ -4134,10 +4185,8 @@ private func attachBuild(_ platformName: String, _ version: String, _ numberOrID
       as? [String: Any])?["data"] as? [String: Any]
     let recordID = relationship?["id"] as? String ?? ""
     let marketing = marketingByRecord[recordID]
-    if id == numberOrID {
-      return marketing == nil || marketing == version
-    }
-    return buildVersion == numberOrID && marketing == version
+    guard marketing == version else { return false }
+    return id == numberOrID || buildVersion == numberOrID
   }
   guard matches.count == 1, let build = matches.first, let buildID = build["id"] as? String else {
     if matches.isEmpty {
