@@ -152,7 +152,7 @@ custom_rules:
     message: >
       Hex literals are allowed only inside named protocol-value definitions
       in dedicated files or provenance-marked test-vector files. Give the
-      value a named, documented home. See Documentation/release-plan.md section 4.4.
+      value a named, documented home. See Documentation/typing-discipline.md.
     severity: error
 
   no_nuclear_lint_suppression:

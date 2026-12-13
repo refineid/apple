@@ -341,7 +341,7 @@ public struct CardOperations {
   /// Automatic continuation is safe here precisely because only the
   /// idempotent command class reaches this path; the credential-bearing
   /// path is a separate type and never continues automatically
-  /// (Documentation/release-plan.md section 4.3). Internal, not
+  /// (Documentation/typing-discipline.md). Internal, not
   /// private: the signing extension in CardOperations+Signing.swift
   /// drives the same session.
   internal func transmit(_ command: CommandApdu) throws -> ResponseApdu {

@@ -6,8 +6,8 @@ retry counters, and credential storage across macOS and iOS.
 ## Core rules
 
 The rules below follow [AGENTS.md](../../AGENTS.md) and the shared custody
-contract in `refineid-core`
-([credential-custody.md](https://github.com/refineid/refineid-core/blob/main/doc/security/credential-custody.md)).
+contract in `refineid/core`
+([credential-custody.md](https://github.com/refineid/core/blob/main/doc/security/credential-custody.md)).
 
 1. **PIN codes never travel over any network.**
    - PIN 1 and PIN 2 never leave the device where the card or reader is
@@ -50,6 +50,11 @@ CryptoTokenKit and Web eID authentication in supported browsers).
 - **Recovery of custody.** A subsequent successful interactive PIN 1
   presentation against the card resets the card's native hardware counter back
   to its full limit, at which point memory caching can resume.
+- **CTK exposes PIN 1 authentication only.** `TokenExtension` publishes only
+  the PIN 1 authentication identity to CryptoTokenKit and excludes the PIN 2
+  qualified signing key. Exposing both causes Safari and WebKit to present
+  both certificates or attempt TLS client authentication with PIN 2. PIN 2
+  stays strictly inside explicit in-app document signing.
 
 ## PIN 2: Qualified electronic signatures
 
@@ -89,10 +94,16 @@ the card's non-repudiation key.
 - **Holder-visible access number.** The Card Access Number (CAN) is printed on
   the physical card. On iOS, the camera scanner reads it via OCR so the user
   does not have to type it manually, with manual typing entry always available.
-- **Retention across activation.** Once PACE establishes a secure messaging
-  channel with the CAN, the number is stored in the keychain under service
+- **Retention and keychain accessibility.** Once PACE establishes a secure
+  messaging channel with the CAN, `CardCredentialStore` stores it in the
+  shared keychain group `fi.refineid.ReFineID` under service
   `fi.refineid.credentials` (account `can`), even if the card is awaiting
-  activation.
+  activation. Items use `AfterFirstUnlockThisDeviceOnly`, non-synchronizable,
+  with **no** `SecAccessControl` biometric gate because `TokenExtension`
+  reads them during background Safari requests where no UI is available for a
+  biometric prompt. Writes update-or-add (handling `errSecDuplicateItem`),
+  and `delete` never sets `kSecUseAuthenticationUISkip` (skipping UI lets
+  protected items survive deletion and causes duplicate-item errors).
 - **Candidate management and PACE refusal.** A contactless card reveals no
   chip serial or identifier before PACE, so software cannot determine which card
   is present on the antenna prior to establishing secure messaging. When a card
@@ -110,5 +121,11 @@ the card's non-repudiation key.
   offered to a browser or over RAPP.
 - **Personal cards only.** Organization cards (FINEID Organization Card,
   AIDs `A0000000181002030000000000000000` and `A000000018434D00`) are
-  explicitly gated off in all builds (`FEATURE_ORGANIZATION_CARD`). The software
-  operates exclusively on personal citizen identity cards.
+  explicitly gated off in all builds (`FEATURE_ORGANIZATION_CARD`). Both the
+  app and `TokenExtension` compile `OrganizationCardSupport` under this
+  single flag so targets cannot disagree; any previously stored organization
+  settings/primes are left untouched and never reinterpreted as personal.
+  *(Known RAPP limitation: `read_identity` in RAPP v26.11.8 §9.1 carries no
+  `card_kind` field, so an Apple requester cannot reliably distinguish a
+  remote organization card served by a non-Apple custodian; an Apple
+  custodian never serves one while gated off.)*

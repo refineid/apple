@@ -44,12 +44,25 @@ Xcode test plans, test-host isolation, and `.xcresult` artifacts apply to both
 frameworks. `RefineIDTests` runs in `RefineIDTestHost`, not the installed app.
 UI automation stays in its separate plan and runs inside a headless guest.
 
+### Source layout and project structure
+
+- `CardCore/` is a platform-independent local SwiftPM package (no UI).
+- `Tests/CardCoreTests/` is a native Xcode unit-test target (testing public
+  API only) alongside the SwiftPM package tests so one committed Xcode scheme
+  runs identically locally and in Xcode Cloud without relying on SwiftPM
+  `@testable` resolution.
+- `RefineID.xcodeproj` is hand-maintained (`objectVersion 77`,
+  folder-synchronized groups) with no project generator.
+
 ## Bounded Apple test processes
 
 `Scripts/RunAppleTests.py` runs only `xcodebuild test`; it is not a build,
 signing, archive, or installation entry point. The existing test selectors,
-plans, and destinations are passed through unchanged. Derived data remains
-inside the current checkout, normally `build/DerivedData`.
+plans, and destinations are passed through unchanged. By default
+`Scripts/test.py` places DerivedData and SwiftPM scratch caches under
+`$TMPDIR/refineid-apple-cache-<uid>/{DerivedData,spm}` (overridable via
+`REFINEID_APPLE_DERIVED_DATA` and `REFINEID_APPLE_SPM_CACHE`; `repeat` mode
+uses `build/spm/<package>`).
 
 Each supervised test process has a 15-minute execution deadline, including its build,
 runner initialization, and result finalization. Completion and cancellation
@@ -74,9 +87,9 @@ fixtures during the commit and push tiers.
 | Tier | When | Gate / Tool | Scope & Objectives |
 | --- | --- | --- | --- |
 | **1. Commit** | Every local commit | `Scripts/test.py commit` (`pre-commit`) | Checks staged whitespace, exercises the quality receipt gate when its files change, runs the testing-tool suites with the framework-policy gate, and runs lint against the exact staged Git tree. |
-| **2. Push / PR** | Every local push / PR update | `Scripts/test.py pr` (`pre-push`) | Requires a clean checkout and checks local gate behavior, lint, CardCore and PKCS11Bridge Swift packages, iOS compilation, `RefineIDTests` on macOS and the iOS simulator, and `CardCoreTests` with `RappIntegrationTests` in its own invocation. |
-| **3. TestFlight** | Staging candidate builds | `Scripts/apple-app-store-connect-release-manager.swift candidate` | Verifies archive export, provisioning profiles, entitlements, and diagnostic exclusions. Real-device smoke tests on iPhone (NFC card priming) and Mac (USB CCID reader). |
-| **4. App Store** | Public release production | `Scripts/test.py pr` + `inspect-archive` | Runs the PR floor. macOS UI and device compliance checks remain separate gates. |
+| **2. Push / PR** | Every local push / PR update | `Scripts/test.py pr` (`pre-push`) | Requires a clean checkout and runs gate/tooling tests (`TestQualityReceipt.py`, `TestTestGate.py`, `TestDocumentationGate.py`, `TestSafariContentScript.mjs`), lint, `CardCore` and `PKCS11Bridge` Swift packages, generic iOS build, and macOS `RefineIDTests`. |
+| **3. Release / Full** | Before TestFlight / App Store & major changes | `Scripts/test.py release` + `candidate` | Runs all `pr` steps plus iOS simulator `RefineIDTests`, `CardCoreTests`, `RappIntegrationTests`, simulator BLE/offer-handoff tests, `Scripts/dss-gate.py`, and release-manager CLI tests; `candidate` verifies archive export, entitlements, and zero-log exclusions. |
+| **4. App Store** | Public release production | `Scripts/test.py release` + `inspect-archive` | Runs the full release floor plus `Scripts/test.py macos-mvp` (Tart headless UI) and real-device smoke checks on iPhone and Mac. |
 
 ---
 
@@ -88,18 +101,17 @@ fixtures during the commit and push tiers.
 - **Lint Snapshot**: `Scripts/QualityReceipt.py lint-index` materializes Git blobs from the staged tree and runs `Scripts/lint.py` (`swift-format`, SwiftLint, `ruff format --check`, `ruff check`, `mypy --strict`, `swiftc -typecheck -warnings-as-errors` of every Swift script under `Scripts/`, and the suppression register) in that snapshot. A successful local receipt can skip the same lint run at push when the tree and toolchain still match. Receipts are a local speed optimization, never proof accepted by GitHub.
 - **Rule**: Diffs must remain focused and minimal. Zero noise diffs or accidental whitespace reformats across unrelated lines. Xcode builds rewrite the string catalogs: commit only the real extracted keys and discard junk diffs (empty keys, stale marks).
 
-## 2. Push & PR Tier (Functional Verification)
+## 2. Push, PR, and Release Tiers (Functional Verification)
 
-- **Script**: `Scripts/test.py pr` (automatically driven by `Scripts/githooks/pre-push`).
-- **Verification Steps**:
-  1. **Gate Tests**: `python3 -B Scripts/TestQualityReceipt.py` checks exact snapshots, tool changes, failures, corrupted receipts, and concurrent callers.
-  2. **Lint Gate**: `Scripts/QualityReceipt.py lint-head` runs `Scripts/lint.py` against the clean `HEAD` tree. The receipt includes the tree and the selected toolchain. GitHub build and test verification is manual-only; it is not repeated on pushes or pull requests.
-  3. **Package Build & Tests**: Runs `swift build --package-path CardCore --scratch-path build/spm/CardCore --build-tests`, `swift test --package-path CardCore --scratch-path build/spm/CardCore`, and `swift test --package-path PKCS11Bridge --scratch-path build/spm/PKCS11Bridge`.
-  4. **Multi-Platform Build**: Verifies iOS compilation using the generic iOS destination.
-  5. **App Unit Tests**: Executes `RefineIDTests` via `python3 Scripts/RunAppleTests.py -scheme RefineID -destination 'platform=macOS' -only-testing:RefineIDTests`.
-  6. **Core Tests**: Executes `CardCoreTests` without `RappIntegrationTests`, then `CardCoreTests/RappIntegrationTests` alone, each in its own supervised `xcodebuild test` invocation on macOS.
-  7. **Independent Validation**: `Scripts/dss-gate.py` has the EU DSS validator judge what the Swift signers write (see [Independent validation gate](#independent-validation-gate)).
-  8. **Checkout Integrity**: Requires every updated push ref to name `HEAD`, rejects dirty trees, and rechecks the commit after all steps.
+- **PR gate (`Scripts/test.py pr`, driven by `Scripts/githooks/pre-push`):**
+  1. **Gate & helper tests:** `TestQualityReceipt.py`, `TestTestGate.py`, `TestDocumentationGate.py`, and `TestSafariContentScript.mjs`.
+  2. **Lint gate:** `Scripts/QualityReceipt.py lint-head` runs `Scripts/lint.py` against the clean `HEAD` tree (GitHub Swift workflow is manual-only).
+  3. **Package build & tests:** `CardCore` and `PKCS11Bridge` via `swift build`/`swift test` (scratch under `$TMPDIR/refineid-apple-cache-<uid>/spm`).
+  4. **Multi-platform build:** Generic iOS compilation check.
+  5. **macOS app unit tests:** `RefineIDTests` via `Scripts/RunAppleTests.py`.
+  6. **Checkout integrity:** Rejects dirty trees and verifies pushed refs match `HEAD`.
+- **Full release gate (`Scripts/test.py release`):** Runs all `pr` steps plus iOS simulator `RefineIDTests`, `CardCoreTests` (excluding `RappIntegrationTests`), `CardCoreTests/RappIntegrationTests` in its own invocation, simulator Bluetooth/offer-handoff tests, `Scripts/dss-gate.py`, and DMG/App Store Connect release-manager CLI tests.
+- **Focused modes:** `Scripts/test.py nfc-signing` runs deterministic retained-field and PACE tests ([nfc-signing-diagnostics.md](process/nfc-signing-diagnostics.md)); `Scripts/test.py repeat` repeats SwiftPM package suites to catch flakes.
 
 ### Independent validation gate
 
@@ -113,7 +125,7 @@ saves only a long-term archival signature, so the gate requires:
 | `swift-pades.pdf` | `PAdES-BASELINE-LTA` | `TOTAL_PASSED` | none |
 | `swift-asic-e.asice` | `XAdES-BASELINE-LTA` | `TOTAL_PASSED` | `ASiC-E` |
 
-- **Run**: `Scripts/dss-gate.py`. Step 11 of `Scripts/test.py pr` runs it.
+- **Run**: `Scripts/dss-gate.py` (included in `Scripts/test.py release`).
 - **Export**: `RefineIDTests/DssGateExportTests` stands in only for the
   card, with a generated RSA-2048 key. From the card's answer on it runs
   the app's own stages: `TimestampClient`, `DocumentSigner.longTerm` and
@@ -131,7 +143,7 @@ saves only a long-term archival signature, so the gate requires:
   into `~/.cache/refineid/dss-gate` (or `REFINEID_DSS_CACHE`); after that
   the gate runs offline. It needs a JDK 17 or later (`JAVA_HOME`,
   `/usr/libexec/java_home`, or Homebrew's `openjdk`). The validator and
-  the pins are refineid-core's (`tools/dss-gate/`), and the two
+  the pins are `refineid/core`'s (`tools/dss-gate/`), and the two
   repositories move to a new DSS release together.
 - **A failure** prints DSS's whole report for the document. Do not lower
   an expectation to make the gate pass; the signer is what is wrong.
@@ -157,9 +169,9 @@ saves only a long-term archival signature, so the gate requires:
 
 ## 4. App Store Public Release Tier (Exhaustive Assurance)
 
-- **CLI**: `Scripts/test.py pr` and `Scripts/apple-app-store-connect-release-manager.swift inspect-archive`.
+- **CLI**: `Scripts/test.py release` and `Scripts/apple-app-store-connect-release-manager.swift inspect-archive`.
 - **Focus**:
-  - The PR tier: package tests, the iOS build, `RefineIDTests`, and `CardCoreTests` with the RAPP loopback suite in its own invocation.
+  - The full release tier: package tests, iOS build, `RefineIDTests` (macOS & iOS simulator), `CardCoreTests` with `RappIntegrationTests` isolated, and EU DSS validation.
   - macOS UI checks run through `Scripts/test.py macos-mvp`; device checks run through the documented hardware workflow.
   - Strict hardware protocol testing:
     - PACE establishment with CAN, anti-tamper penalty delay recovery (`FIA_AFL.1/PACE`).
@@ -171,7 +183,7 @@ saves only a long-term archival signature, so the gate requires:
 
 - **Fast-Loop Headless Testing (Default)**: `RefineID.xctestplan`, the scheme's default test plan, holds `CardCoreTests` and `RefineIDTests` only. Running tests via `xcodebuild test -scheme RefineID` or pressing ⌘U in Xcode executes in-memory unit and integration tests without opening windows, stealing focus, or interrupting workstation tasks.
 - **UI test plan**: `RefineIDUITests.xctestplan` holds `RefineIDUITests`. `Scripts/test.py macos-mvp` selects its Mac MVP suite through the headless Tart workflow on the `macos-ci` VM; a differently named VM needs a direct `Scripts/test-ui-tart.py` call. UI tests open windows and take the keyboard and mouse, so they never run on the workstation's screen. Direct UI selection through the supervisor requires the internal guest marker described below.
-- **Gate scope**: the pre-commit hook runs `Scripts/test.py commit` (staged lint and fast gate-tooling checks) and the pre-push hook runs `Scripts/test.py pr` (lint, CardCore and PKCS11Bridge package tests, the iOS build, `RefineIDTests` on macOS and on the iOS simulator, and the DSS gate). Neither runs a UI test. The simulator step fails with a named message when no iPhone simulator is installed instead of a parser error.
+- **Gate scope**: `pre-commit` runs `Scripts/test.py commit` (staged lint and fast gate-tooling checks), `pre-push` runs `Scripts/test.py pr`, and `Scripts/test.py release` adds the iOS simulator, `CardCoreTests`, and DSS gate. None runs a UI test. The simulator step fails with a named message when no iPhone simulator is installed instead of a parser error.
 - **iPad hardware**: a physical iPad cannot be test-driven under the project's Xcode. Build for it and install and launch with `ios-deploy`; never plan a hardware-iPad UI test. Simulator iPad UI tests are unaffected.
 - **Isolated Headless UI Tests with Tart**: When full end-to-end `RefineIDUITests` must be verified locally without screen-stealing, run them inside a headless macOS virtual machine using Tart:
   ```bash

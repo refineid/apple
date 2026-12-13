@@ -67,9 +67,11 @@ timestamping, revocation, and trust lists routes through `SigningNetwork`.
   canonical host hops in national trusted lists). Redirects are intercepted and
   re-vetted before following; any redirect changing to a non-public IP or
   leaving HTTP(S) fails with `Failure.unsafeRedirect`.
-- **Response size limits.** Responses are strictly capped: 64 KB for timestamp
-  tokens, OCSP responses, and AIA `caIssuers` certificate fetches, and 1 MB
-  for certificate revocation lists (CRLs) and EU trust lists.
+- **Response size limits.** Responses are strictly capped: 64 KiB
+  (`SigningNetwork.maximumResponseBytes`) for timestamp tokens, OCSP
+  responses, and AIA `caIssuers` certificate fetches; 1 MiB
+  (`SigningNetwork.maximumListBytes`) for certificate revocation lists
+  (CRLs); and 16 MiB (`TrustedList.maximumBytes`) for EU Trusted Lists.
 
 ### App Transport Security (ATS)
 
@@ -133,16 +135,9 @@ Both `Config/RefineID-Store-Info.plist` (macOS) and
 
 ### iOS
 
-- **Remote Access Peripheral (RAPP).** When Remote Access (served over RAPP)
-  is enabled on the phone, the device serves paired computers over local
-  network and Bluetooth.
-- **Bonjour.** Declares `_refineid-stream._tcp` in `NSBonjourServices` and
-  describes usage in `NSLocalNetworkUsageDescription`. Serves stream
-  connections while the app is active.
-- **Bluetooth.** Declares `NSBluetoothAlwaysUsageDescription` and
-  `bluetooth-peripheral` in `UIBackgroundModes` to serve paired computers from
-  the background.
-- **PIN isolation.** PIN 1 is supplied locally to the card on the phone;
-  verification happens on-card. PIN 2 prompts appear strictly on the phone's
-  physical screen. PIN codes never travel over Bluetooth or the local network
-  ([pin-and-credentials.md](pin-and-credentials.md)).
+- **Remote Access Peripheral (RAPP).** When Remote Access is enabled on the
+  phone, the device serves paired computers over local network
+  (`_refineid-stream._tcp`, `NSLocalNetworkUsageDescription`) and Bluetooth
+  (`NSBluetoothAlwaysUsageDescription`, `UIBackgroundModes: bluetooth-peripheral`).
+  Full transport, background lifecycle, and privacy rules live in
+  [rapp.md](rapp.md) and [pin-and-credentials.md](pin-and-credentials.md).

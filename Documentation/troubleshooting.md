@@ -190,7 +190,25 @@ certificate request entirely, so reloading the page cannot recover.
 **What to do.**
 1. In Safari, close inactive mTLS tabs when finished and turn off **"Preload Top Hit"** in iOS Settings > Safari.
 2. In Mail, ensure S/MIME Signing is turned off unless actively needed.
-3. If you only use RefineID for Mac pairing (RAPP) or in-app signing, tap **Reset / Unregister Safari Identities** in the app to remove the global `ctkd` hook without deleting your stored card data (`PrimeStore`).
+3. If you do not want iOS Safari to prompt for the NFC identity, tap
+   **Remove identity from phone** in the app (`CardIdentitySection`). This
+   unregisters the global `ctkd` token, clears `PrimeStore`, and revokes
+   phone pairings while keeping the stored CAN so re-setup takes one tap.
+
+**Developer rule (never enumerate `com.apple.token`):** Broad
+`SecItemCopyMatching` queries against `com.apple.token` are active on iOS
+even with `kSecUseAuthenticationUISkip` and wake `ctkd` to show the "Ready
+to Scan" sheet. Status and diagnostics must observe published tokens
+passively via `TKTokenWatcher` and query only a specific live token by
+`tokenIdentifier` (`PublishedIdentityName.name(ofTokenIdentifier:)`). Note
+also that `SecIdentitySetPreferred` is unavailable on iOS and
+`registerSmartCard` offers no domain or bundle filter.
+
+**iOS Token Access denial gotcha:** Once the user denies Token Access for a
+CTK provider on iOS, attribute queries can still see the identity while
+Apple's exact certificate-reference query returns none, and iOS exposes no
+API or Settings control to inspect or reset that decision. Changing an
+extension bundle ID is not a runtime recovery mechanism.
 
 ## Uninstalling, and what a trashed app leaves behind
 
@@ -205,28 +223,24 @@ stay:
 
 - `~/Library/Containers/fi.refineid.ReFineID`
 - `~/Library/Containers/fi.refineid.ReFineID.token`
+- `~/Library/Containers/fi.refineid.ReFineID.safari-extension`
+- `~/Library/Group Containers/group.fi.refineid.RefineID`
 - `~/Library/Application Scripts/fi.refineid.ReFineID`
 - `~/Library/Application Scripts/fi.refineid.ReFineID.token`
+- `~/Library/Application Scripts/fi.refineid.ReFineID.safari-extension`
 
-The containers hold preferences and the extension's working area; the
-Application Scripts directories are where a sandboxed app may keep
-user automation scripts, and stay empty because this app ships none.
-None is a stored secret, but a complete removal deletes all four:
+The containers hold preferences, the extension working areas, and the Safari
+Web eID app-group bridge; the Application Scripts directories stay empty
+because this app ships no user scripts. None holds stored secrets, and a
+complete removal deletes all of them:
 
     rm -rf ~/Library/Containers/fi.refineid.ReFineID \
            ~/Library/Containers/fi.refineid.ReFineID.token \
+           ~/Library/Containers/fi.refineid.ReFineID.safari-extension \
+           ~/Library/Group\ Containers/group.fi.refineid.RefineID \
            ~/Library/Application\ Scripts/fi.refineid.ReFineID \
-           ~/Library/Application\ Scripts/fi.refineid.ReFineID.token
-
-The shipped MVP creates nothing under `~/Library/Group Containers` or
-a `4ZJC3SFJR2.fi.refineid` group directory: those belong to the
-contactless access-number channel, and contactless reading
-(`FEATURE_CONTACTLESS`) is out of the first release with its
-`application-groups` entitlement removed, so macOS creates neither the
-group container nor its Application Scripts directory. A build with
-contactless enabled would also leave
-`~/Library/Group Containers/4ZJC3SFJR2.fi.refineid` and
-`~/Library/Application Scripts/4ZJC3SFJR2.fi.refineid` to delete.
+           ~/Library/Application\ Scripts/fi.refineid.ReFineID.token \
+           ~/Library/Application\ Scripts/fi.refineid.ReFineID.safari-extension
 
 To confirm the driver is gone, either of these should name nothing:
 
@@ -241,13 +255,13 @@ the system in time. It is not a driver registration; `pluginkit` and
 the smart-card system above are the authorities on that.
 
 **A build with the SCS enabled leaves one more thing.** The Signature
-Creation Service, which the first App Store release does not ship
-(`Documentation/decisions.md`, 2026-08-11), trusts a `127.0.0.1`
+Creation Service, which the App Store release compiles out behind
+`FEATURE_SCS` ([feature-gates.md](feature-gates.md)), trusts a `127.0.0.1`
 certificate so the browser can reach its loopback server. A removal of
 such a build should also delete that certificate in Keychain Access
 (search `127.0.0.1`), which clears its trust with it. The shipped MVP
-creates no such certificate, so its uninstall is the three directories
-above and nothing more.
+creates no such certificate, so its uninstall is the directories above and
+nothing more.
 
 ## The keychain reports zero matches for a token Safari uses
 

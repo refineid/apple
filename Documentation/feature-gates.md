@@ -26,12 +26,15 @@ Changing one without the others is a broken gate.
    `!os(macOS)` gate lifted off the Bluetooth types, and re-enabling
    `FEATURE_CONTACTLESS` on macOS similarly lifts `!os(macOS)` off the
    `CardCanOffer` and `CardCredentialStore` candidate readers.
-   `RappRequester` carries the phone's decisions on every platform,
-   because leaving them out of macOS is what would make a flag-on macOS
-   build fail there too. No test suite carries the flag either: the
+   `RappRequester` carries the requester's decisions on every platform
+   and **must depend on `RappEngine` alone (never `CardCore`)** because
+   adding a `CardCore` dependency causes Xcode to place the
+   `CardCore_CardCore` resource bundle (`TrustedListSigners`) where
+   `CardCoreTests` cannot resolve it. The app bridges `CardCore` via
+   `RemoteUseSetting` (`RemoteUseGateSetting`) and `PairingVault`
+   (`VaultPairingVault`). No test suite carries the flag either: the
    switch's decisions and the forgetting run against doubles in the
-   package, and the suites that needed the registry, the browse and the
-   vault together are gone with the Mac requester they tested.
+   package.
 2. Packaging. `RefineID.xcodeproj/project.pbxproj` assigns
    per-SDK entitlements and Info.plist files and places extensions and
    single-platform resources (`Sources/Settings.bundle`) in copy phases
@@ -59,7 +62,7 @@ that machine only. There is no other override mechanism.
 | `FEATURE_DOCUMENT_VERIFICATION` | Off on macOS in every configuration; on for iPhone and iPad | Signed document verification UI: the Verify action, sheet, and verify-only drop state on macOS, and the Verify routes on iPhone and iPad; the verifier and trusted-list store beneath stay built and tested on both platforms |
 | `FEATURE_TIMESTAMP_CONFIG` | Off on macOS in every configuration; set for iPhone and iPad, whose Settings app holds the address | The Time Stamp Settings pane on macOS; off, the macOS store ignores a stored address and every signature asks the shipped service |
 | `FEATURE_PDF_STAMP` | Off on macOS in every configuration; on for iPhone and iPad | The visible stamp; off means invisible signatures |
-| `FEATURE_SCS` | Off, set by no configuration | The loopback HTTPS signing service and its Settings pane |
+| `FEATURE_SCS` | Off, set by no configuration | The loopback HTTPS signing service and its Settings pane. Compiled out rather than shipped off-by-default because loopback HTTPS requires minting a localhost CA and calling `SecTrustSettingsSetTrustSettings`, creating App Review risk if reachable in the binary. |
 | `FEATURE_ORGANIZATION_CARD` | Off, set by no configuration | Organization cards end to end |
 
 The macOS MVP compiles out every Settings pane, so the app has no
@@ -77,7 +80,7 @@ and the keychain groups serve every configuration.
 | Feature | Entitlements | Plist keys | Embeds |
 |---|---|---|---|
 | Remote card | `device.bluetooth` (Mac app, only when on), time-sensitive notifications (iOS app) | `NSBonjourServices` (`_refineid-stream._tcp`), `NSLocalNetworkUsageDescription`, `NSBluetoothAlwaysUsageDescription` | RAPP extension, iOS only |
-| Local card | `smartcard` (Mac app and token extension), NFC `readersession.formats` (iOS app) | `NFCReaderUsageDescription` (iOS) | Token extension, both platforms; discovery extension, iOS only and ungated |
+| Local card | `smartcard` (Mac app and token extension), NFC `readersession.formats` (iOS app) | `NFCReaderUsageDescription` (iOS) | Token extension and Safari Web eID extension (`RefineIDSafariExtension.appex`), both platforms; discovery extension, iOS only and ungated |
 | Document verification | None beyond shared outbound network | `CFBundleDocumentTypes` (`com.adobe.pdf`, `org.etsi.asic-e`, `ee.ria.bdoc`), `ee.ria.bdoc` in `UTImportedTypeDeclarations` (`org.etsi.asic-e` stays on macOS so the save panel can write `.asice` containers) | None |
 | SCS | `network.server` when enabled, granted nowhere in shipping configurations | None | None |
 | Contactless macOS | None beyond shared infrastructure | None | None |
@@ -103,13 +106,48 @@ configuration, with `sdk=macosx*` overrides:
 
 | Bundle | iOS | macOS |
 |---|---|---|
-| App entitlements | `Config/RefineID-iOS.entitlements` (NFC TAG, time-sensitive notifications, keychain) | `Config/RefineID-Store.entitlements` (sandbox, user-selected files, network client, smartcard, app group, keychain; no Bluetooth, no server) |
+| App entitlements | `Config/RefineID-iOS.entitlements` (NFC TAG, time-sensitive notifications, app group `group.fi.refineid.RefineID`, keychain) | `Config/RefineID-Store.entitlements` (sandbox, user-selected files, network client, smartcard, app group `group.fi.refineid.RefineID`, keychain; no Bluetooth, no server) |
 | App plist | `Config/RefineID-iOS-Info.plist` (NFC, Bluetooth, Bonjour, local-network, document-viewer, and ASiC-E/BDOC declarations) | `Config/RefineID-Store-Info.plist` (none of the RAPP keys, no `CFBundleDocumentTypes`, no `ee.ria.bdoc`; keeps `org.etsi.asic-e` for ASiC-E signing) |
-| Token extension entitlements | `Config/TokenExtension-iOS.entitlements` (keychain) | `Config/TokenExtension.entitlements` (sandbox, smartcard, app group, keychain; no network) |
+| Token extension entitlements | `Config/TokenExtension-iOS.entitlements` (app group `group.fi.refineid.RefineID`, keychain) | `Config/TokenExtension.entitlements` (sandbox, smartcard, app group `group.fi.refineid.RefineID`, keychain; no network) |
+| Safari extension entitlements | `Config/SafariExtension-iOS.entitlements` (app group) | `Config/SafariExtension.entitlements` (sandbox, app group) |
 | RAPP extension entitlements | `Config/RappTokenExtension-iOS.entitlements` (keychain) | `Config/RappTokenExtension.entitlements` (sandbox, network client, app group, keychain; no smartcard) — unused while the embed is iOS-only |
 | Discovery extension entitlements | `Config/DiscoveryExtension-iOS.entitlements` (keychain) | `Config/DiscoveryExtension.entitlements` — unused while the embed is iOS-only |
 | Settings bundle | `Sources/Settings.bundle` (copy phase, `platformFilter = ios`) | None |
-| Embeds | Token, RAPP, discovery | Token only |
+| Embeds | Token, RAPP, discovery, Safari | Token, Safari |
+
+### Identifiers, keychain group ordering, and zero-log shipping builds
+
+- **Canonical bundle IDs & `ReFineID` spelling:** Product display strings,
+  docs, and the app group (`group.fi.refineid.RefineID`) use `RefineID`.
+  Bundle IDs (`fi.refineid.ReFineID`, `.token`, `.discovery`, `.rapp-token`,
+  `.safari-extension`), CryptoTokenKit class IDs (kept equal to extension
+  bundle IDs by `RappShippingConfigurationTests`), and the shared keychain
+  group (`$(AppIdentifierPrefix)fi.refineid.ReFineID`) deliberately retain
+  the shipped capital `F` spelling (`ReFineID`) so updates preserve the App
+  Store SKU and existing keychain items.
+- **Keychain group ordering invariant:** `$(AppIdentifierPrefix)fi.refineid.ReFineID`
+  must remain the **first** entry in `keychain-access-groups` in
+  `Config/RefineID-iOS.entitlements` (ahead of `com.apple.token`), because
+  keychain writes without an explicit `kSecAttrAccessGroup` land in the
+  caller's first group; reordering silently hides app writes from
+  extensions (`inspect-archive` enforces this).
+- **Zero logs and zero diagnostics in shipped builds:**
+  - `TestFlight` and `Release` emit zero logs (`os.Logger`, file, or
+    keychain trace) and exclude diagnostics views, `CardCapabilityProbe`,
+    `DevErrorLog`, and `ExtensionTrace` at file level via
+    `EXCLUDED_SOURCE_FILE_NAMES` in `RefineID.xcodeproj/project.pbxproj` (in
+    addition to `#if DEBUG`, defined only in `Debug` and `Profile`).
+  - Because Xcode compiles local SwiftPM packages (`CardCore`) with
+    `-DSWIFT_PACKAGE` alone (no `-DDEBUG`), `ExtensionTrace` lives as an
+    app-side source compiled into the app and extensions and excluded in
+    `TestFlight`/`Release`.
+  - Log/trace sinks must accept `@autoclosure () -> String`—plain `String`
+    parameters retain interpolated string literals in optimized binaries
+    even with empty `@inline(always)` bodies. (In scopes consuming a
+    noncopyable value, bind a copyable local before forming the
+    `@autoclosure`.)
+  - `inspect-archive` scans shipped binaries with `strings` and fails if
+    diagnostic or trace literals reappear.
 
 Only the files above take part in the build. Other files under
 `Config/` that no configuration references are not read; do not
@@ -131,9 +169,11 @@ edit them expecting a behavior change.
 
 ## Verification
 
-- `Scripts/test.py pr` — lint, package tests, iOS build,
-  RefineIDTests on macOS and the iOS simulator, CardCoreTests,
-  simulator Bluetooth and offer-handoff tests, DSS gate.
+- `Scripts/test.py pr` — gate tests, lint, CardCore & PKCS11Bridge Swift
+  package tests, iOS build, and macOS `RefineIDTests`.
+- `Scripts/test.py release` — everything in `pr` plus iOS simulator
+  `RefineIDTests`, `CardCoreTests`, `RappIntegrationTests`, simulator
+  Bluetooth/offer-handoff tests, EU DSS gate, and release-manager CLI tests.
 - `Scripts/apple-app-store-connect-release-manager.swift
   inspect-archive <path-to-xcarchive>` — every reviewed archive
   gate without uploading or changing App Store state.

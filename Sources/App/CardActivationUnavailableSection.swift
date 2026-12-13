@@ -11,7 +11,7 @@
   /// gate changes is the answer waiting there. A dead end would describe
   /// the app as broken rather than the version as limited, so the section
   /// names what the card needs and says plainly that this version does
-  /// not provide it (Documentation/decisions.md, 2026-08-21).
+  /// not provide it.
   internal struct CardActivationUnavailableSection: View {
     internal var body: some View {
       Section {

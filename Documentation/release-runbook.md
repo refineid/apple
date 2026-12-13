@@ -295,8 +295,8 @@ extensions and their entitlements.
 The Mac configurations in `Config/Features.xcconfig` disable SCS and remote
 card use. The Mac candidate has the expected client entitlements and omits the
 network server, Bluetooth, and local-network declarations. Verify that saved
-preferences cannot enable SCS or remote card use. iOS scope follows the
-[iOS product plan](ios-product-plan.md).
+preferences cannot enable SCS or remote card use. iOS scope follows
+[design/ios.md](design/ios.md).
 
 ### Internal and external testing
 
@@ -472,9 +472,9 @@ Versions release automatically on App Review approval (owner decision
 
    ```sh
    git tag -a <tag> <commit> -m "<app> <version> (<build>)"
-   git worktree add --detach ../wt/refineid-apple-tag-<version> <commit>
-   git -C ../wt/refineid-apple-tag-<version> push origin <tag>
-   git worktree remove ../wt/refineid-apple-tag-<version>
+   git worktree add --detach ../wt/apple-tag-<version> <commit>
+   git -C ../wt/apple-tag-<version> push origin <tag>
+   git worktree remove ../wt/apple-tag-<version>
    ```
 
    Do not use `stamp --tag`; its current tag command is for the iOS

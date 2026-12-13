@@ -5,9 +5,8 @@ implements, and the exact text submitted. Written so a later submission
 says the same thing as this one, and so a reviewer asking "why did you
 answer that" gets an answer rather than a shrug.
 
-The declaration itself is recorded in `Documentation/decisions.md`
-("Export compliance is declared as non-exempt"). This file is the
-supporting detail.
+This document records RefineID's export-compliance position, implemented
+cryptography, and the submitted ANSSI declaration details.
 
 ## What is declared
 
@@ -66,19 +65,20 @@ Swift, in `CardCore`, because no Apple framework speaks them:
 
 | Primitive | Where | Why it exists |
 |---|---|---|
-| ECDH on brainpoolP384r1 | `BrainpoolP384r1Values`, `PaceEstablishment` | The PACE key agreement. The curve is fixed by the card. |
+| ECDH on brainpoolP384r1, NIST P-384, NIST P-256 | `BrainpoolP384r1Values`, `PaceDomain`, `CardAccess`, `PaceEstablishment` | PACE key agreement; `CardAccess` parses `EF.CardAccess` and selects the preferred standardized domain (`nistP384`, `brainpoolP384r1`, `nistP256`). |
 | AES-256 CBC | `SecureMessagingChannel` | Confidentiality of every APDU after PACE. |
 | AES-CMAC | `AesCmacValues`, `SecureMessagingChannel` | Integrity of every APDU after PACE. |
 | SHA-256 | `PaceKeyDerivation`, via CryptoKit | Deriving the PACE session keys. |
-| SHA-224, SHA-256, SHA-384, SHA-512 | `SigningHash`, `SigningAlgorithmResolver` | Digests for the signatures the card makes; which one is the calling service's choice. |
-| ECDSA P-384 | `EcdsaSignature` | Verifying what the card signed; the card holds the private key. |
-| RSA-2048/3072 PKCS#1 v1.5 | `CardKeyProfile`, `SignRequest`, `QualifiedDocumentCms`, `RsaPkcs1Sha256EncodedMessage` | Authentication and SHA-384 qualified document signatures for RSA card generations. |
-| RSA-2048/3072 PSS | `SigningAlgorithmResolver` | The shape TLS 1.3 asks for from an RSA card; the card computes it. |
+| SHA-224, SHA-256, SHA-384, SHA-512 | `SigningHash`, `SigningAlgorithmResolver` | Digests for card signatures and Web eID (`WebEidCrypto`). |
+| ECDSA P-256 / P-384 | `EcdsaSignature`, `WebEidCrypto` | Verifying card signatures; the card holds the private key. |
+| RSA-2048/3072 PKCS#1 v1.5 & PSS | `CardKeyProfile`, `SignRequest`, `QualifiedDocumentCms`, `RsaPkcs1Sha256EncodedMessage`, `SigningAlgorithmResolver` | Authentication, TLS 1.3 PSS, and qualified document signatures for RSA card generations. |
+| X25519, Ristretto255 (CPace KC2), ChaCha20-Poly1305, SHA-512, HKDF | `RappEngine/Noise`, `RappEngine/Rapp` (via CryptoKit) | RAPP pairing and authenticated encrypted sessions (compiled on iOS/iPadOS; gated off on macOS MVP via `REFINEID_REMOTE_CARD`). |
+| JWE / ECDH P-256 | `ScsJsonWebEncryption` | Compile-gated out of all shipping builds (`FEATURE_SCS` off). |
 
-The suite PACE runs is
-`id-PACE-ECDH-GM-AES-CBC-CMAC-256` over brainpoolP384r1, which the card
-advertises in EF.CardAccess and which this build sends without
-negotiating (`Documentation/decisions.md`, "The PACE suite stays fixed").
+The PACE handshake parses `EF.CardAccess` (`CardAccess.swift`) and runs
+`id-PACE-ECDH-GM-AES-CBC-CMAC-256` over the card's preferred standardized
+domain (`brainpoolP384r1` on citizen FINEID cards; NIST P-384 / P-256 on
+EstEID 2025 and organization cards).
 
 None of it is proprietary. Every algorithm is published: PACE and secure
 messaging in ICAO 9303-11 and BSI TR-03110, brainpoolP384r1 in RFC 5639,
