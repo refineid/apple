@@ -465,7 +465,11 @@ private func releaseSafariExtensionConfigurationIsValid(in plist: [String: Any])
   return true
 }
 
-private func inspectReleaseArchive(_ archive: URL) {
+private func inspectReleaseArchive(
+  _ archive: URL,
+  expectedMarketingVersion: String? = nil,
+  expectedBuildNumber: String? = nil
+) {
   let layout = releaseArchiveLayout(at: archive)
   releaseNote("archive is \(layout.platform)")
 
@@ -896,6 +900,20 @@ private func inspectReleaseArchive(_ archive: URL) {
     let appBuild = appPlist["CFBundleVersion"] as? String
   else {
     releaseFail("app version or build is missing from \(layout.appPlist.path)")
+  }
+  guard releaseParseVersionComponents(appVersion) != nil else {
+    releaseFail("invalid CFBundleShortVersionString '\(appVersion)' in \(layout.appPlist.path)")
+  }
+  guard releaseParseVersionComponents(appBuild) != nil else {
+    releaseFail("invalid CFBundleVersion '\(appBuild)' in \(layout.appPlist.path)")
+  }
+  if let expectedMarketingVersion, appVersion != expectedMarketingVersion {
+    releaseFail(
+      "archive version mismatch: expected \(expectedMarketingVersion), found \(appVersion)")
+  }
+  if let expectedBuildNumber, appBuild != expectedBuildNumber {
+    releaseFail(
+      "archive build mismatch: expected \(expectedBuildNumber), found \(appBuild)")
   }
   for plistURL in extensionPlists {
     let plist = releasePlist(at: plistURL)
@@ -1406,6 +1424,145 @@ private func api(
   return response.body
 }
 
+/// Follows App Store Connect `links.next` pagination so build and profile
+/// lookups never silently stop at the first page.
+private func apiAllPages(
+  _ initialPath: String,
+  credentials: ReleaseUploadCredentials? = nil,
+  maxPages: Int = 100
+) -> (data: [[String: Any]], included: [[String: Any]]) {
+  var nextPath: String? = initialPath
+  var allData: [[String: Any]] = []
+  var allIncluded: [[String: Any]] = []
+  var pages = 0
+  while let currentPath = nextPath {
+    pages += 1
+    guard pages <= maxPages else {
+      releaseFail("App Store Connect pagination exceeded \(maxPages) pages on \(initialPath)")
+    }
+    let page = api("GET", currentPath, credentials: credentials)
+    guard let pageData = page["data"] as? [[String: Any]] else {
+      releaseFail("unexpected App Store Connect collection shape on \(currentPath)")
+    }
+    allData.append(contentsOf: pageData)
+    if let pageIncluded = page["included"] as? [[String: Any]] {
+      allIncluded.append(contentsOf: pageIncluded)
+    }
+    nextPath = (page["links"] as? [String: Any])?["next"] as? String
+  }
+  return (allData, allIncluded)
+}
+
+/// Parses a `CFBundleShortVersionString` or `CFBundleVersion`:
+/// 1 to 3 dot-separated non-negative ASCII integers, at most 18 characters,
+/// with no leading zeros on multi-digit components.
+private func releaseParseVersionComponents(_ value: String) -> [Int]? {
+  guard !value.isEmpty, value.count <= 18 else { return nil }
+  let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+  guard (1...3).contains(parts.count) else { return nil }
+  var result: [Int] = []
+  for part in parts {
+    guard !part.isEmpty, part.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+    if part.count > 1, part.first == "0" { return nil }
+    guard let number = Int(part) else { return nil }
+    result.append(number)
+  }
+  return result
+}
+
+/// Compares two parsed Apple version tuples (trailing omitted components
+/// are treated as zero, matching App Store Connect comparison rules).
+private func releaseCompareVersions(_ lhs: [Int], _ rhs: [Int]) -> Int {
+  let count = max(lhs.count, rhs.count)
+  for index in 0..<count {
+    let left = index < lhs.count ? lhs[index] : 0
+    let right = index < rhs.count ? rhs[index] : 0
+    if left != right {
+      return left < right ? -1 : 1
+    }
+  }
+  return 0
+}
+
+private func releaseHighestUploadedBuild(
+  platform: ReleaseCandidatePlatform,
+  marketingVersion: String,
+  credentials: ReleaseUploadCredentials?
+) -> (build: String, parts: [Int])? {
+  let targetPlatform = platform == .ios ? "IOS" : "MAC_OS"
+  let path =
+    "/v1/builds?filter[app]=\(appID())"
+    + "&filter[preReleaseVersion.platform]=\(targetPlatform)"
+    + "&include=preReleaseVersion"
+    + "&fields[builds]=version,preReleaseVersion"
+    + "&fields[preReleaseVersions]=version"
+    + "&limit=200"
+  let (builds, included) = apiAllPages(path, credentials: credentials)
+  var marketingByRecord: [String: String] = [:]
+  for entry in included where entry["type"] as? String == "preReleaseVersions" {
+    if let id = entry["id"] as? String,
+      let version = (entry["attributes"] as? [String: Any])?["version"] as? String
+    {
+      marketingByRecord[id] = version
+    }
+  }
+  var highest: (build: String, parts: [Int])?
+  for entry in builds {
+    guard let attributes = entry["attributes"] as? [String: Any],
+      let buildString = attributes["version"] as? String,
+      let parts = releaseParseVersionComponents(buildString)
+    else { continue }
+    if platform == .ios {
+      let relationship =
+        ((entry["relationships"] as? [String: Any])?["preReleaseVersion"]
+        as? [String: Any])?["data"] as? [String: Any]
+      let recordID = relationship?["id"] as? String ?? ""
+      guard marketingByRecord[recordID] == marketingVersion else { continue }
+    }
+    if let current = highest {
+      if releaseCompareVersions(parts, current.parts) > 0 {
+        highest = (buildString, parts)
+      }
+    } else {
+      highest = (buildString, parts)
+    }
+  }
+  return highest
+}
+
+private func releasePreflightCandidate(
+  platforms: [ReleaseCandidatePlatform],
+  marketingVersion: String,
+  buildNumber: String,
+  credentials: ReleaseUploadCredentials?
+) {
+  guard releaseParseVersionComponents(marketingVersion) != nil else {
+    releaseFail("invalid marketing version: '\(marketingVersion)'")
+  }
+  guard let requestedParts = releaseParseVersionComponents(buildNumber) else {
+    releaseFail(
+      "invalid build number '\(buildNumber)': expected 1-3 dot-separated integers (<= 18 chars)")
+  }
+  for platform in platforms {
+    if let highest = releaseHighestUploadedBuild(
+      platform: platform, marketingVersion: marketingVersion, credentials: credentials)
+    {
+      guard releaseCompareVersions(requestedParts, highest.parts) > 0 else {
+        releaseFail(
+          "preflight failed for \(platform.rawValue): build \(buildNumber) is not higher than "
+            + "previously uploaded build \(highest.build)")
+      }
+      releaseNote(
+        "preflight \(platform.rawValue): \(marketingVersion) (\(buildNumber)) > "
+          + "highest uploaded \(highest.build)")
+    } else {
+      releaseNote(
+        "preflight \(platform.rawValue): \(marketingVersion) (\(buildNumber)) "
+          + "(no prior builds constraining this train)")
+    }
+  }
+}
+
 /// The app's and every embedded extension's bundle identifier.
 private func releaseBundleIdentifiers(inArchive archive: URL) -> [String] {
   let layout = releaseArchiveLayout(at: archive)
@@ -1458,9 +1615,9 @@ private func releaseEnsureProfiles(
   credentials: ReleaseUploadCredentials
 ) -> [String: String] {
   let identifiers = releaseBundleIdentifiers(inArchive: archive)
+  let archiveIdentifiers = Set(identifiers)
   let profileType = platform == .ios ? "IOS_APP_STORE" : "MAC_APP_STORE"
-  let listing = api(
-    "GET",
+  let (profileEntries, includedEntries) = apiAllPages(
     "/v1/profiles?filter[profileType]=\(profileType)&include=bundleId"
       + "&fields[bundleIds]=identifier"
       // bundleId must be listed as a field: naming any fields
@@ -1469,7 +1626,7 @@ private func releaseEnsureProfiles(
       + "&limit=200",
     credentials: credentials)
   var identifierByRecord: [String: String] = [:]
-  for entry in listing["included"] as? [[String: Any]] ?? []
+  for entry in includedEntries
   where entry["type"] as? String == "bundleIds" {
     if let id = entry["id"] as? String,
       let identifier = (entry["attributes"] as? [String: Any])?["identifier"] as? String
@@ -1483,9 +1640,8 @@ private func releaseEnsureProfiles(
     let content: String
   }
   var existing: [String: StoredProfile] = [:]
-  for entry in listing["data"] as? [[String: Any]] ?? [] {
+  for entry in profileEntries {
     let attributes = entry["attributes"] as? [String: Any] ?? [:]
-    let profileID = entry["id"] as? String ?? ""
     let state = attributes["profileState"] as? String ?? ""
     let name = attributes["name"] as? String ?? ""
     let uuid = attributes["uuid"] as? String ?? ""
@@ -1494,13 +1650,11 @@ private func releaseEnsureProfiles(
       ((entry["relationships"] as? [String: Any])?["bundleId"]
       as? [String: Any])?["data"] as? [String: Any]
     let record = relationship?["id"] as? String ?? ""
-    let identifier = identifierByRecord[record]
-    if state == "ACTIVE", let identifier, !uuid.isEmpty, !content.isEmpty {
-      existing[identifier] = StoredProfile(name: name, uuid: uuid, content: content)
-    } else if !profileID.isEmpty {
-      api("DELETE", "/v1/profiles/\(profileID)", credentials: credentials)
-      releaseNote("deleted stale/invalid profile \(name) (\(profileID))")
-    }
+    guard let identifier = identifierByRecord[record],
+      archiveIdentifiers.contains(identifier),
+      state == "ACTIVE", !uuid.isEmpty, !content.isEmpty
+    else { continue }
+    existing[identifier] = StoredProfile(name: name, uuid: uuid, content: content)
   }
 
   var certificateID: String?
@@ -1628,26 +1782,92 @@ private func releaseWriteExportOptions(
   }
 }
 
-private func releaseCandidate(_ arguments: [String]) {
+private func releasePreflightCommand(_ arguments: [String]) {
   var selection = "all"
   var sawSelection = false
-  var upload = false
-  for argument in arguments {
+  var buildOverride: String?
+  var index = 0
+  while index < arguments.count {
+    let argument = arguments[index]
+    switch argument {
+    case "ios", "macos", "all":
+      guard !sawSelection else {
+        releaseFail("preflight accepts one of ios, macos, or all")
+      }
+      selection = argument
+      sawSelection = true
+      index += 1
+    case "--build-number":
+      let next = index + 1
+      guard next < arguments.count else {
+        releaseFail("missing value for --build-number")
+      }
+      buildOverride = arguments[next]
+      index += 2
+    default:
+      releaseFail("unknown preflight argument: \(argument)")
+    }
+  }
+  let version = releaseCalendarVersion()
+  let buildNumber = buildOverride ?? version.build
+  let platforms: [ReleaseCandidatePlatform] =
+    switch selection {
+    case "ios": [.ios]
+    case "macos": [.macos]
+    default: [.ios, .macos]
+    }
+  let credentials = releaseUploadCredentials()
+  releasePreflightCandidate(
+    platforms: platforms,
+    marketingVersion: version.marketing,
+    buildNumber: buildNumber,
+    credentials: credentials)
+}
+
+private func releaseCandidate(_ arguments: [String]) {
+  enum CandidateUploadMode {
+    case localOnly
+    case upload
+  }
+  var selection = "all"
+  var sawSelection = false
+  var uploadMode: CandidateUploadMode?
+  var buildOverride: String?
+  var index = 0
+  while index < arguments.count {
+    let argument = arguments[index]
     switch argument {
     case "--upload":
-      upload = true
+      guard uploadMode != .localOnly else {
+        releaseFail("cannot combine --upload and --no-upload")
+      }
+      uploadMode = .upload
+      index += 1
     case "--no-upload":
-      upload = false
+      guard uploadMode != .upload else {
+        releaseFail("cannot combine --upload and --no-upload")
+      }
+      uploadMode = .localOnly
+      index += 1
+    case "--build-number":
+      let next = index + 1
+      guard next < arguments.count else {
+        releaseFail("missing value for --build-number")
+      }
+      buildOverride = arguments[next]
+      index += 2
     case "ios", "macos", "all":
       guard !sawSelection else {
         releaseFail("candidate accepts one of ios, macos, or all")
       }
       selection = argument
       sawSelection = true
+      index += 1
     default:
       releaseFail("unknown candidate argument: \(argument)")
     }
   }
+  let upload = uploadMode == .upload
 
   let status = releaseRun(
     "/usr/bin/git",
@@ -1659,7 +1879,13 @@ private func releaseCandidate(_ arguments: [String]) {
     releaseFail("the working tree is dirty; commit the exact release candidate first")
   }
 
-  let (marketingVersion, buildNumber) = releaseCalendarVersion()
+  let version = releaseCalendarVersion()
+  let marketingVersion = version.marketing
+  let buildNumber = buildOverride ?? version.build
+  guard releaseParseVersionComponents(buildNumber) != nil else {
+    releaseFail(
+      "invalid build number '\(buildNumber)': expected 1-3 dot-separated integers (<= 18 chars)")
+  }
   let commit = releaseRun(
     "/usr/bin/git",
     ["rev-parse", "--short", "HEAD"],
@@ -1680,6 +1906,13 @@ private func releaseCandidate(_ arguments: [String]) {
     upload
     ? releaseUploadCredentials()
     : releaseUploadCredentialsIfAvailable()
+  if let credentials {
+    releasePreflightCandidate(
+      platforms: platforms,
+      marketingVersion: marketingVersion,
+      buildNumber: buildNumber,
+      credentials: credentials)
+  }
   let outputRoot = releaseRepositoryRoot.appendingPathComponent("build/testflight")
   do {
     try releaseFileManager.createDirectory(
@@ -1731,7 +1964,10 @@ private func releaseCandidate(_ arguments: [String]) {
       currentDirectory: releaseRepositoryRoot
     )
 
-    inspectReleaseArchive(archive)
+    inspectReleaseArchive(
+      archive,
+      expectedMarketingVersion: marketingVersion,
+      expectedBuildNumber: buildNumber)
     var provisioningProfiles: [String: String]?
     if let credentials {
       provisioningProfiles = releaseEnsureProfiles(
@@ -2500,18 +2736,22 @@ private func releaseCaptureScreenshots(_ arguments: [String]) {
 
 // MARK: - Version stamp
 
-/// The calendar version of a build cut now: YY.M.D and the UTC time of
-/// day as HHMM, hour times one hundred plus the minute.
-///
-/// UTC, so it is
-/// monotonic across machines and never repeats an hour at the
-/// daylight-saving fall-back.
-private func releaseCalendarVersion() -> (marketing: String, build: Int) {
+private struct ReleaseVersion {
+  let marketing: String
+  let build: String
+  let moduleStamp: String
+}
+
+/// The calendar version of a build cut now: UTC `YY.M.D` for marketing,
+/// UTC Unix timestamp (`date -u +%s`) for `CFBundleVersion` so macOS and
+/// iOS build numbers increase monotonically forever across days and
+/// releases, and `YY.M.D.HHMM` for the PKCS#11 2-byte firmware encoding.
+private func releaseCalendarVersion(now: Date = Date()) -> ReleaseVersion {
   var calendar = Calendar(identifier: .gregorian)
   calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
   let components = calendar.dateComponents(
     [.year, .month, .day, .hour, .minute],
-    from: Date()
+    from: now
   )
   guard let year = components.year,
     let month = components.month,
@@ -2521,7 +2761,13 @@ private func releaseCalendarVersion() -> (marketing: String, build: Int) {
   else {
     releaseFail("could not derive the UTC release version")
   }
-  return (String(format: "%02d.%d.%d", year % 100, month, day), hour * 100 + minute)
+  let marketing = String(format: "%02d.%d.%d", year % 100, month, day)
+  let epochSeconds = Int(now.timeIntervalSince1970)
+  let moduleStamp = "\(marketing).\(hour * 100 + minute)"
+  return ReleaseVersion(
+    marketing: marketing,
+    build: String(epochSeconds),
+    moduleStamp: moduleStamp)
 }
 
 private let releaseVersionConfig = releaseRepositoryRoot.appendingPathComponent(
@@ -2564,23 +2810,37 @@ private func releaseReplaceLine(
 /// Writes the version into both files that carry it: the build settings
 /// every target inherits, and the PKCS#11 module's compile-time constant,
 /// which it reports through the C API and cannot read from a bundle.
-private func releaseStampFiles(marketing: String, build: Int) {
+private func releaseStampFiles(_ version: ReleaseVersion) {
   let config = releaseReplaceLine(
     in: releaseReplaceLine(
       in: releaseRead(releaseVersionConfig),
       pattern: "^MARKETING_VERSION = .*$",
-      with: "MARKETING_VERSION = \(marketing)",
+      with: "MARKETING_VERSION = \(version.marketing)",
       file: releaseVersionConfig),
     pattern: "^CURRENT_PROJECT_VERSION = .*$",
-    with: "CURRENT_PROJECT_VERSION = \(build)",
+    with: "CURRENT_PROJECT_VERSION = \(version.build)",
     file: releaseVersionConfig)
   let module = releaseReplaceLine(
     in: releaseRead(releaseModuleVersion),
     pattern: "^(\\s*internal static let text = )\".*\"$",
-    with: "  internal static let text = \"\(marketing).\(build)\"",
+    with: "  internal static let text = \"\(version.moduleStamp)\"",
     file: releaseModuleVersion)
   releaseWrite(config, to: releaseVersionConfig)
   releaseWrite(module, to: releaseModuleVersion)
+}
+
+private func releaseReadCommittedVersion() -> (marketing: String, build: String) {
+  let text = releaseRead(releaseVersionConfig)
+  func extract(_ key: String) -> String {
+    for rawLine in text.split(whereSeparator: \.isNewline) {
+      let line = rawLine.trimmingCharacters(in: .whitespaces)
+      guard line.hasPrefix("\(key) =") else { continue }
+      let value = line.dropFirst("\(key) =".count).trimmingCharacters(in: .whitespaces)
+      if !value.isEmpty { return value }
+    }
+    releaseFail("\(key) not found in \(releaseVersionConfig.path)")
+  }
+  return (extract("MARKETING_VERSION"), extract("CURRENT_PROJECT_VERSION"))
 }
 
 /// Install stamps are scoped to the operation and restored before every
@@ -2612,7 +2872,7 @@ private func releaseRestoreStamp() -> Bool {
   return restored
 }
 
-private func releaseStampForInstall() -> (marketing: String, build: Int) {
+private func releaseStampForInstall() -> ReleaseVersion {
   releaseStampLock.lock()
   defer { releaseStampLock.unlock() }
   let version = releaseCalendarVersion()
@@ -2641,12 +2901,12 @@ private func releaseStampForInstall() -> (marketing: String, build: Int) {
       releaseStampSignals.append(source)
     }
   }
-  releaseStampFiles(marketing: version.marketing, build: version.build)
+  releaseStampFiles(version)
   return version
 }
 
 private func releaseWithInstallStamp(
-  _ operation: ((marketing: String, build: Int)) -> Void
+  _ operation: (ReleaseVersion) -> Void
 ) {
   let version = releaseStampForInstall()
   defer {
@@ -2661,13 +2921,14 @@ private func releaseWithInstallStamp(
 /// Tagging is opt-in: a stamp only sets a build number, a tag asserts a
 /// commit is a release for a named channel.
 private func releaseStamp(_ arguments: [String]) {
-  let version = releaseCalendarVersion()
   switch arguments {
   case ["--dry-run"]:
+    let version = releaseCalendarVersion()
     print("would stamp \(version.marketing) (\(version.build))")
 
   case []:
-    releaseStampFiles(marketing: version.marketing, build: version.build)
+    let version = releaseCalendarVersion()
+    releaseStampFiles(version)
     print(
       "stamped \(version.marketing) (\(version.build)). Next: review the diff, commit, "
         + "then \(toolName).swift stamp --tag <dev|beta|rc>")
@@ -2677,21 +2938,24 @@ private func releaseStamp(_ arguments: [String]) {
     guard ["dev", "beta", "rc"].contains(channel) else {
       releaseFail("--tag needs a channel: dev, beta or rc")
     }
-    releaseStampFiles(marketing: version.marketing, build: version.build)
-    let diff = releaseRun(
-      "/usr/bin/git", ["diff", "--quiet", "--", "Version.xcconfig"],
-      currentDirectory: releaseRepositoryRoot, allowFailure: true)
-    guard diff.status == 0 else {
+    let status = releaseRun(
+      "/usr/bin/git", ["status", "--porcelain"],
+      currentDirectory: releaseRepositoryRoot, capture: true
+    ).stdout
+    guard status.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
       releaseFail(
-        "stamped \(version.marketing) (\(version.build)), NOT tagged: "
-          + "commit the stamp first, then run this again")
+        "working tree is dirty; commit the stamped version first, then run --tag")
     }
-    let tag = "ios-v\(version.marketing)-\(channel).\(version.build)"
+    let committed = releaseReadCommittedVersion()
+    let tag = "ios-v\(committed.marketing)-\(channel).\(committed.build)"
     releaseRun(
       "/usr/bin/git",
-      ["tag", "-a", tag, "-m", "RefineID \(version.marketing) (\(version.build)), \(channel)"],
+      [
+        "tag", "-a", tag, "-m",
+        "RefineID \(committed.marketing) (\(committed.build)), \(channel)",
+      ],
       currentDirectory: releaseRepositoryRoot)
-    print("stamped and tagged \(tag). Push it with: git push origin \(tag)")
+    print("tagged \(tag). Push it with: git push origin \(tag)")
 
   default:
     releaseFail("usage: stamp [--dry-run | --tag <dev|beta|rc>]")
@@ -2863,10 +3127,25 @@ private func installRemoveStrayCopies(keeping built: URL) {
       resolved != keep,
       !activeScratchPrefixes.contains(where: { path.hasPrefix($0) || resolved.hasPrefix($0) })
     else { continue }
+    let plistURL =
+      releaseIsDirectory(stray.appendingPathComponent("Contents"))
+      ? stray.appendingPathComponent("Contents/Info.plist")
+      : stray.appendingPathComponent("Info.plist")
+    guard let plistData = try? Data(contentsOf: plistURL),
+      let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil)
+        as? [String: Any],
+      plist["CFBundleIdentifier"] as? String == "fi.refineid.ReFineID"
+    else { continue }
     installUnregister(stray)
-    installNote("install-macos", "removing stray copy: \(path)")
-    try? releaseFileManager.removeItem(at: stray)
-    removed += 1
+    do {
+      try releaseFileManager.removeItem(at: stray)
+      installNote("install-macos", "removed stray copy: \(path)")
+      removed += 1
+    } catch {
+      installNote(
+        "install-macos",
+        "could not remove stray copy \(path): \(error.localizedDescription)")
+    }
   }
   if removed == 0 { installNote("install-macos", "no stray copies found") }
 }
@@ -2874,8 +3153,8 @@ private func installRemoveStrayCopies(keeping built: URL) {
 /// Build trees older than a week in the temporary directory, which are
 /// scratch and not history.
 ///
-/// Age is the only evidence a tree is nobody's;
-/// the tree this run uses and every git worktree are spared.
+/// Only directories matching known RefineID scratch prefixes are eligible;
+/// ordinary files, the tree this run uses, and every git worktree are spared.
 private func installRemoveStaleBuildTrees(sparing current: URL) {
   let worktrees = Set(
     releaseRun(
@@ -2884,20 +3163,36 @@ private func installRemoveStaleBuildTrees(sparing current: URL) {
     ).stdout.split(separator: "\n")
       .filter { $0.hasPrefix("worktree ") }
       .map { String($0.dropFirst("worktree ".count)) })
+  let managedPrefixes = [
+    "refineid-install-",
+    "refineid-ios-",
+    "refineid-ipad-sim",
+    "refineid-build-",
+    "refineid-deriveddata",
+    "refineid-apple-cache-",
+  ]
   let found = releaseRun(
     "/usr/bin/find",
     [
-      "/private/tmp", "-maxdepth", "1", "-mindepth", "1", "-iname", "refineid*",
+      "/private/tmp", "-maxdepth", "1", "-mindepth", "1", "-type", "d", "-iname", "refineid*",
       "-mmin", "+\(7 * 24 * 60)",
     ],
     capture: true, allowFailure: true)
   var removed = 0
   for path in found.stdout.split(separator: "\n").map(String.init).sorted() {
-    guard path != current.path, path != "/private" + current.path, !worktrees.contains(path)
+    let name = URL(fileURLWithPath: path).lastPathComponent.lowercased()
+    guard managedPrefixes.contains(where: { name.hasPrefix($0) }),
+      path != current.path, path != "/private" + current.path, !worktrees.contains(path)
     else { continue }
-    installNote("install-macos", "removing stale build tree: \(path)")
-    try? releaseFileManager.removeItem(atPath: path)
-    removed += 1
+    do {
+      try releaseFileManager.removeItem(atPath: path)
+      installNote("install-macos", "removed stale build tree: \(path)")
+      removed += 1
+    } catch {
+      installNote(
+        "install-macos",
+        "could not remove stale build tree \(path): \(error.localizedDescription)")
+    }
   }
   if removed == 0 { installNote("install-macos", "no stale build trees found") }
 }
@@ -3360,7 +3655,7 @@ private func installSourceTag() -> String {
 /// The version goes on the command line, which wins over
 /// Version.xcconfig, so the device build edits no file.
 private func installIOS(
-  on device: InstallDevice, version: (marketing: String, build: Int), primeMockCard: Bool
+  on device: InstallDevice, version: ReleaseVersion, primeMockCard: Bool
 ) {
   let scope = "install-ios \(device.name)"
   let configuration = "Profile"
@@ -3684,8 +3979,10 @@ private func printReleaseManagerUsage() {
           Installs stamp for the build and restore both files afterwards.
 
     Local release commands:
-      candidate [ios|macos|all] [--upload]
+      candidate [ios|macos|all] [--upload|--no-upload] [--build-number <n>]
           Archive, inspect, and export a clean-tree candidate. Upload is opt-in.
+      preflight [ios|macos|all] [--build-number <n>]
+          Verify the candidate build number against App Store Connect history.
       inspect-archive <path-to-xcarchive>
           Apply every reviewed archive gate without uploading or changing App Store state.
       capture-screenshots [--platform macos|ios|ipad|all] [--locale fi|en-US|sv|all]
@@ -3693,12 +3990,21 @@ private func printReleaseManagerUsage() {
           iPhone and iPad simulators) and compose the store images. Default: all.
 
     App Store Connect commands:
-      distribute <ios|macos> <group> [build-id]
-          Distribute a processed TestFlight build; internal groups need no beta review.
-      get, api, app-id, state, builds, add-tester, remove-tester, invite
-      ensure-version, attach-build, metadata, app-info, review-contact
-      screenshots, asset-library, prune-assets [--dry-run], age-rating,
-      export-compliance, pricing, submissions, submit
+      beta-groups [--json]
+          List TestFlight groups with IDs and distribution flags.
+      builds <ios|macos>
+          List recent TestFlight/App Store builds with version, build number, state, and ID.
+      distribute <ios|macos> [<group>] [<build-id>]
+          Distribute a processed TestFlight build (default group: Beta).
+      beta-info
+          Push the app-level TestFlight beta description from Metadata/appstore.json.
+      state | submissions | app-id | version <ios|macos> <version>
+      get <path> | api <METHOD> <path> [<json-or-file>]
+      add-tester <email> [<group>] | remove-tester <email> [<group>] | invite <email>
+      ensure-version <ios|macos> <version> | attach-build <ios|macos> <version> <build-or-id>
+      metadata <ios|macos> <version> | app-info | review-contact <ios|macos> <version>
+      screenshots <ios|macos> <version> | asset-library | prune-assets [--dry-run]
+      age-rating | export-compliance <build-id> | pricing | submit <ios|macos> <version>
 
     Screenshot visibility:
       screenshots updates App Store version assets, not beta build assets.
@@ -3802,18 +4108,57 @@ private func ensureVersion(_ platformName: String, _ version: String) -> String 
   return id
 }
 
-private func attachBuild(_ platformName: String, _ version: String, _ number: String) {
+private func attachBuild(_ platformName: String, _ version: String, _ numberOrID: String) {
   let platform = apiPlatform(platformName)
-  let versionID = ensureVersion(platformName, version)
   let path =
-    "/v1/builds?filter[app]=\(appID())&filter[version]=\(number)&filter[preReleaseVersion.platform]=\(platform)&limit=1"
-  guard let build = dataArray(api("GET", path)).first, let buildID = build["id"] as? String else {
-    releaseFail("build \(number) for \(platformName) not found; has it finished processing?")
+    "/v1/builds?filter[app]=\(appID())&filter[preReleaseVersion.platform]=\(platform)"
+    + "&include=preReleaseVersion"
+    + "&fields[builds]=version,processingState,expired,preReleaseVersion"
+    + "&fields[preReleaseVersions]=version"
+    + "&limit=200"
+  let (builds, included) = apiAllPages(path)
+  var marketingByRecord: [String: String] = [:]
+  for entry in included where entry["type"] as? String == "preReleaseVersions" {
+    if let id = entry["id"] as? String,
+      let marketing = (entry["attributes"] as? [String: Any])?["version"] as? String
+    {
+      marketingByRecord[id] = marketing
+    }
   }
+  let matches = builds.filter { entry in
+    let id = entry["id"] as? String ?? ""
+    let attributes = entry["attributes"] as? [String: Any] ?? [:]
+    let buildVersion = attributes["version"] as? String ?? ""
+    let relationship =
+      ((entry["relationships"] as? [String: Any])?["preReleaseVersion"]
+      as? [String: Any])?["data"] as? [String: Any]
+    let recordID = relationship?["id"] as? String ?? ""
+    let marketing = marketingByRecord[recordID]
+    if id == numberOrID {
+      return marketing == nil || marketing == version
+    }
+    return buildVersion == numberOrID && marketing == version
+  }
+  guard matches.count == 1, let build = matches.first, let buildID = build["id"] as? String else {
+    if matches.isEmpty {
+      releaseFail(
+        "build \(numberOrID) for \(platformName) \(version) not found; has it finished processing?")
+    }
+    releaseFail(
+      "multiple builds matched \(numberOrID) for \(platformName) \(version); pass the build ID")
+  }
+  let attributes = build["attributes"] as? [String: Any] ?? [:]
+  guard attributes["processingState"] as? String == "VALID",
+    attributes["expired"] as? Bool != true
+  else {
+    releaseFail("build \(numberOrID) (\(buildID)) is not VALID or has expired")
+  }
+  let versionID = ensureVersion(platformName, version)
   api(
     "PATCH", "/v1/appStoreVersions/\(versionID)/relationships/build",
     body: ["data": ["type": "builds", "id": buildID]])
-  print("attached build \(number) to \(platformName) \(version)")
+  let buildLabel = attributes["version"] as? String ?? numberOrID
+  print("attached build \(buildLabel) (\(buildID)) to \(platformName) \(version)")
 }
 
 // The submission details, defined in one place - Metadata/appstore.json
@@ -4749,6 +5094,7 @@ func builds(_ platformName: String) {
     return included["\(type)/\(id)"]
   }
   for build in dataArray(response) {
+    let buildID = build["id"] as? String ?? "-"
     let attributes = build["attributes"] as? [String: Any] ?? [:]
     let marketing =
       related(build, "preReleaseVersion", "preReleaseVersions")?["version"]
@@ -4757,14 +5103,70 @@ func builds(_ platformName: String) {
       related(build, "betaAppReviewSubmission", "betaAppReviewSubmissions")?[
         "betaReviewState"] as? String ?? "none"
     let expired = (attributes["expired"] as? Bool ?? false) ? " expired" : ""
+    let buildString = attributes["version"] as? String ?? "-"
+    let paddedBuild =
+      buildString.count < 10
+      ? buildString.padding(toLength: 10, withPad: " ", startingAt: 0)
+      : buildString
     print(
       String(
-        format: "  %@ build %@ %@ beta=%@%@",
+        format: "  %@ build %@ %@ beta=%@%@ id=%@",
         marketing.padding(toLength: 10, withPad: " ", startingAt: 0),
-        (attributes["version"] as? String ?? "").padding(toLength: 5, withPad: " ", startingAt: 0),
+        paddedBuild,
         (attributes["processingState"] as? String ?? "").padding(
           toLength: 10, withPad: " ", startingAt: 0),
-        review, expired))
+        review, expired, buildID))
+  }
+}
+
+private func releaseBetaGroups() -> [[String: Any]] {
+  let path =
+    "/v1/apps/\(appID())/betaGroups"
+    + "?fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds,publicLinkEnabled"
+    + "&limit=200"
+  return apiAllPages(path).data
+}
+
+private func releaseFindBetaGroup(named groupName: String) -> [String: Any] {
+  let groups = releaseBetaGroups()
+  guard
+    let group = groups.first(where: {
+      ($0["attributes"] as? [String: Any])?["name"] as? String == groupName
+        || $0["id"] as? String == groupName
+    })
+  else {
+    let available =
+      groups.compactMap { ($0["attributes"] as? [String: Any])?["name"] as? String }.sorted()
+    let hint = available.isEmpty ? "" : " (available: \(available.joined(separator: ", ")))"
+    releaseFail("no beta group named '\(groupName)'\(hint)")
+  }
+  return group
+}
+
+private func betaGroupsCommand(_ arguments: [String]) {
+  let asJSON: Bool
+  switch arguments {
+  case []: asJSON = false
+  case ["--json"]: asJSON = true
+  default: releaseFail("usage: beta-groups [--json]")
+  }
+  let groups = releaseBetaGroups()
+  if asJSON {
+    printJSON(["data": groups])
+    return
+  }
+  for group in groups {
+    let id = group["id"] as? String ?? "-"
+    let attributes = group["attributes"] as? [String: Any] ?? [:]
+    let name = attributes["name"] as? String ?? "-"
+    let kind = (attributes["isInternalGroup"] as? Bool == true) ? "internal" : "external"
+    let allBuilds =
+      (attributes["hasAccessToAllBuilds"] as? Bool == true) ? "all-builds=yes" : "all-builds=no"
+    let publicLink =
+      (attributes["publicLinkEnabled"] as? Bool == true) ? "public-link=yes" : "public-link=no"
+    let paddedName =
+      name.count < 16 ? name.padding(toLength: 16, withPad: " ", startingAt: 0) : name
+    print("  \(paddedName) \(kind)  \(allBuilds)  \(publicLink)  id=\(id)")
   }
 }
 
@@ -4773,6 +5175,12 @@ func builds(_ platformName: String) {
 // App Store build attachment is a separate command.
 func distribute(_ platformName: String, _ groupName: String, _ candidateID: String? = nil) {
   let targetPlatform = apiPlatform(platformName)
+  // Validate the target group before any mutation (including What to Test).
+  let group = releaseFindBetaGroup(named: groupName)
+  guard let groupID = group["id"] as? String else {
+    releaseFail("beta group '\(groupName)' has no identifier")
+  }
+  let groupAttributes = group["attributes"] as? [String: Any] ?? [:]
   let buildsPath =
     "/v1/builds?filter[app]=\(appID())"
     + "&filter[preReleaseVersion.platform]=\(targetPlatform)&sort=-uploadedDate&limit=100"
@@ -4787,13 +5195,6 @@ func distribute(_ platformName: String, _ groupName: String, _ candidateID: Stri
     attributes["expired"] as? Bool != true
   else { releaseFail("candidate must finish processing and must not be expired") }
   pushWhatToTest(platformName, buildID)
-  let groups = dataArray(api("GET", "/v1/apps/\(appID())/betaGroups?limit=50"))
-  guard
-    let group = groups.first(where: {
-      ($0["attributes"] as? [String: Any])?["name"] as? String == groupName
-    }), let groupID = group["id"] as? String
-  else { releaseFail("no beta group named '\(groupName)'") }
-  let groupAttributes = group["attributes"] as? [String: Any] ?? [:]
   // An internal group with access to all builds takes every build that
   // finished processing; App Store Connect refuses adding one by hand.
   if groupAttributes["hasAccessToAllBuilds"] as? Bool == true {
@@ -4901,12 +5302,10 @@ let anotherBuildInReview = "ENTITY_UNPROCESSABLE.ANOTHER_BUILD_IN_REVIEW"
 // what makes App Store Connect send the TestFlight invitation email, so
 // this is the whole "invite a new tester" flow; `invite` merely resends.
 func addTester(_ email: String, _ groupName: String) {
-  let groups = dataArray(api("GET", "/v1/apps/\(appID())/betaGroups?limit=50"))
-  guard
-    let groupID = groups.first(where: {
-      ($0["attributes"] as? [String: Any])?["name"] as? String == groupName
-    })?["id"] as? String
-  else { releaseFail("no beta group named '\(groupName)'") }
+  let group = releaseFindBetaGroup(named: groupName)
+  guard let groupID = group["id"] as? String else {
+    releaseFail("beta group '\(groupName)' has no identifier")
+  }
   api(
     "POST", "/v1/betaTesters",
     body: [
@@ -4923,12 +5322,10 @@ func addTester(_ email: String, _ groupName: String) {
 
 // Removes a beta tester from a beta group.
 func removeTester(_ email: String, _ groupName: String) {
-  let groups = dataArray(api("GET", "/v1/apps/\(appID())/betaGroups?limit=50"))
-  guard
-    let groupID = groups.first(where: {
-      ($0["attributes"] as? [String: Any])?["name"] as? String == groupName
-    })?["id"] as? String
-  else { releaseFail("no beta group named '\(groupName)'") }
+  let group = releaseFindBetaGroup(named: groupName)
+  guard let groupID = group["id"] as? String else {
+    releaseFail("beta group '\(groupName)' has no identifier")
+  }
   let testers = dataArray(api("GET", "/v1/betaTesters?filter[email]=\(email)"))
   guard let testerID = testers.first?["id"] as? String else {
     releaseFail("no beta tester with email \(email)")
@@ -5022,6 +5419,8 @@ case ("stamp", _):
   releaseStamp(rest)
 case ("candidate", _):
   releaseCandidate(rest)
+case ("preflight", _):
+  releasePreflightCommand(rest)
 case ("inspect-archive", 1):
   inspectReleaseArchive(URL(fileURLWithPath: rest[0]))
 case ("capture-screenshots", _):
@@ -5034,6 +5433,7 @@ case ("api", 3):
   printJSON(api(rest[0].uppercased(), rest[1], body: readBody(rest[2])))
 case ("app-id", 0): print(appID())
 case ("state", 0): state()
+case ("beta-groups", _): betaGroupsCommand(rest)
 case ("builds", 1): builds(rest[0])
 case ("version", 2): versionReport(rest[0], rest[1])
 case ("distribute", 1): distribute(rest[0], "Beta")

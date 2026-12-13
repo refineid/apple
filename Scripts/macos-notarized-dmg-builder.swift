@@ -315,6 +315,26 @@ private func applyOption(name: String, value: String, to options: inout Options)
   }
 }
 
+private func printUsage() {
+  print(
+    """
+    Usage: swift Scripts/macos-notarized-dmg-builder.swift --tag <vVERSION-BUILD-dev> [options]
+
+    Options:
+      --tag <tag>                Required annotated tag pointing at HEAD
+      --configuration <Release|Debug>  Build configuration (default: Release)
+      --app-name <name>          Application bundle name (default: RefineID)
+      --team-id <id>             Signing team override (default: DEVELOPMENT_TEAM)
+      --output-directory <dir>   Output directory (default: dist)
+      --notary-profile <name>    notarytool keychain profile (default: RefineID-notary)
+      --signing-identity <name>  Developer ID Application signing identity override
+      --force-rebuild            Ignore cached app and rebuild unconditionally
+      --overwrite                Replace an existing DMG of the same name atomically
+      --help, -h                 Show this usage message
+    """
+  )
+}
+
 private func parseOptions(from args: [String]) -> Options {
   var options = Options()
   var index = 0
@@ -322,6 +342,9 @@ private func parseOptions(from args: [String]) -> Options {
   while index < args.count {
     let name = args[index]
     switch name {
+    case "--help", "-h":
+      printUsage()
+      exit(0)
     case "--force-rebuild":
       options.forceRebuild = true
       index += flagArgumentWidth
@@ -408,13 +431,24 @@ private func newestBuildInputDate() -> Date? {
   return newest
 }
 
+private func stampDirectory(
+  derivedData: URL,
+  configuration: BuildConfiguration
+) -> URL {
+  derivedData.appendingPathComponent("stamps-\(configuration.rawValue)")
+}
+
 /// The newest build-input time recorded by the last successful build.
 ///
 /// Comparing inputs against this record, rather than against the product's own
 /// modification time, keeps the answer stable: xcodebuild leaves an unchanged
 /// bundle untouched, while a checkout or a rebase moves every input.
-private func recordedBuildInputDate(derivedData: URL) -> Date? {
-  let stampFile = derivedData.appendingPathComponent(buildStampFileName)
+private func recordedBuildInputDate(
+  derivedData: URL,
+  configuration: BuildConfiguration
+) -> Date? {
+  let stampFile = stampDirectory(derivedData: derivedData, configuration: configuration)
+    .appendingPathComponent(buildStampFileName)
   guard let text = try? String(contentsOf: stampFile, encoding: .utf8) else { return nil }
   guard let seconds = TimeInterval(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
     return nil
@@ -427,36 +461,74 @@ private func recordedBuildInputDate(derivedData: URL) -> Date? {
 /// A tag does not change any build input's modification time, so this record,
 /// not the input stamp, decides whether a cached app still belongs to the tag
 /// being built.
-private func recordedBuildSource(derivedData: URL) -> String? {
-  let stampFile = derivedData.appendingPathComponent(buildSourceFileName)
+private func recordedBuildSource(
+  derivedData: URL,
+  configuration: BuildConfiguration
+) -> String? {
+  let stampFile = stampDirectory(derivedData: derivedData, configuration: configuration)
+    .appendingPathComponent(buildSourceFileName)
   guard let text = try? String(contentsOf: stampFile, encoding: .utf8) else { return nil }
   let source = text.trimmingCharacters(in: .whitespacesAndNewlines)
   return source.isEmpty ? nil : source
 }
 
-private func recordBuildSource(_ source: String, derivedData: URL) {
-  let stampFile = derivedData.appendingPathComponent(buildSourceFileName)
+private func embeddedBuildSource(in app: URL) -> String? {
+  let plistURL = app.appendingPathComponent("Contents/Info.plist")
+  guard let data = try? Data(contentsOf: plistURL),
+    let plist = try? PropertyListSerialization.propertyList(from: data, format: nil)
+      as? [String: Any],
+    let value = plist["RefineIDBuildSource"] as? String
+  else { return nil }
+  let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+  return trimmed.isEmpty ? nil : trimmed
+}
+
+private func recordBuildSource(
+  _ source: String,
+  derivedData: URL,
+  configuration: BuildConfiguration
+) {
+  let directory = stampDirectory(derivedData: derivedData, configuration: configuration)
   do {
-    try source.write(to: stampFile, atomically: true, encoding: .utf8)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try source.write(
+      to: directory.appendingPathComponent(buildSourceFileName),
+      atomically: true,
+      encoding: .utf8)
   } catch {
-    fail("could not write \(stampFile.path): \(error.localizedDescription)")
+    fail(
+      "could not write \(buildSourceFileName) in \(directory.path): \(error.localizedDescription)")
   }
 }
 
-private func recordBuildInputDate(derivedData: URL) {
+private func recordBuildInputDate(
+  derivedData: URL,
+  configuration: BuildConfiguration
+) {
   guard let newest = newestBuildInputDate() else { return }
-  let stampFile = derivedData.appendingPathComponent(buildStampFileName)
+  let directory = stampDirectory(derivedData: derivedData, configuration: configuration)
   do {
-    try String(newest.timeIntervalSince1970).write(to: stampFile, atomically: true, encoding: .utf8)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    try String(newest.timeIntervalSince1970).write(
+      to: directory.appendingPathComponent(buildStampFileName),
+      atomically: true,
+      encoding: .utf8)
   } catch {
-    fail("could not write \(stampFile.path): \(error.localizedDescription)")
+    fail(
+      "could not write \(buildStampFileName) in \(directory.path): \(error.localizedDescription)")
   }
 }
 
 /// True when a build input changed after the recorded build, so reusing the
 /// cache would package a binary that no longer matches the tree.
-private func cachedAppIsStale(derivedData: URL) -> Bool {
-  guard let recorded = recordedBuildInputDate(derivedData: derivedData) else { return true }
+private func cachedAppIsStale(
+  derivedData: URL,
+  configuration: BuildConfiguration
+) -> Bool {
+  guard
+    let recorded = recordedBuildInputDate(
+      derivedData: derivedData, configuration: configuration)
+  else { return true }
   guard let newest = newestBuildInputDate() else { return false }
   return newest > recorded
 }
@@ -519,10 +591,15 @@ private func buildApp(
     .appendingPathComponent("\(appName).app")
 
   let cached = FileManager.default.fileExists(atPath: products.path)
-  let cachedSource = recordedBuildSource(derivedData: derivedData)
+  let cachedSource = recordedBuildSource(
+    derivedData: derivedData, configuration: configuration)
+  let embeddedSource = cached ? embeddedBuildSource(in: products) : nil
   let cachedUniversal = cached && hasExpectedArchitectures(in: products, appName: appName)
-  if cached, !forceRebuild, !cachedAppIsStale(derivedData: derivedData),
-    cachedSource == identity.buildSource, cachedUniversal
+  if cached, !forceRebuild,
+    !cachedAppIsStale(derivedData: derivedData, configuration: configuration),
+    cachedSource == identity.buildSource,
+    embeddedSource == identity.buildSource,
+    cachedUniversal
   {
     note("using cached \(products.lastPathComponent) built from \(identity.tag)")
     return products
@@ -531,10 +608,10 @@ private func buildApp(
     let reason: String
     if forceRebuild {
       reason = "--force-rebuild"
-    } else if cachedSource != identity.buildSource {
+    } else if cachedSource != identity.buildSource || embeddedSource != identity.buildSource {
       // A new tag moves no file, so the input stamp alone would reuse an app
       // stamped with the previous source.
-      reason = "the cached app records \(cachedSource ?? "no source")"
+      reason = "the cached app records \(embeddedSource ?? cachedSource ?? "no source")"
     } else if !cachedUniversal {
       let expected = expectedArchitectures.sorted().joined(separator: " ")
       reason = "the cached app does not carry \(expected)"
@@ -575,8 +652,8 @@ private func buildApp(
     fail("build did not produce \(products.path)")
   }
 
-  recordBuildInputDate(derivedData: derivedData)
-  recordBuildSource(identity.buildSource, derivedData: derivedData)
+  recordBuildInputDate(derivedData: derivedData, configuration: configuration)
+  recordBuildSource(identity.buildSource, derivedData: derivedData, configuration: configuration)
 
   return products
 }
@@ -827,8 +904,8 @@ private func createDmg(
   }
 
   let stagingDmg = outputDmg.deletingLastPathComponent()
-    .appendingPathComponent("staging.dmg")
-  try? FileManager.default.removeItem(at: stagingDmg)
+    .appendingPathComponent("staging-\(UUID().uuidString).dmg")
+  defer { try? FileManager.default.removeItem(at: stagingDmg) }
   if FileManager.default.fileExists(atPath: outputDmg.path) {
     try? FileManager.default.removeItem(at: outputDmg)
   }
@@ -1082,26 +1159,54 @@ private func writeChecksumFile(for dmg: URL) {
   note("wrote \(checksumFile)")
 }
 
-/// Removes the artifacts this run supersedes.
+/// Removes older direct-download DMGs for the same app and channel only.
 ///
 /// The output directory is where a person picks the image to publish, so it
-/// holds the newest DMG and its checksum only; an older file beside them is the
-/// one taken by mistake.
+/// holds the newest DMG and its checksum only; unrelated files, directories,
+/// and other products' images are untouched.
 private func pruneSupersededArtifacts(in directory: URL, keeping dmg: URL) {
   let kept: Set<String> = [dmg.lastPathComponent, dmg.lastPathComponent + ".checksums"]
+  guard let tagMarker = dmg.lastPathComponent.range(of: "-v") else { return }
+  let managedPrefix = String(dmg.lastPathComponent[..<tagMarker.upperBound])
+  let dmgSuffix = "-\(releaseChannel).dmg"
+  let checksumSuffix = "-\(releaseChannel).dmg.checksums"
   guard let entries = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else {
     fail("could not list \(directory.path)")
   }
 
-  for name in entries.sorted() where name.hasSuffix(".dmg") || name.hasSuffix(".dmg.checksums") {
+  for name in entries.sorted()
+  where name.hasPrefix(managedPrefix)
+    && (name.hasSuffix(dmgSuffix) || name.hasSuffix(checksumSuffix))
+  {
     guard !kept.contains(name) else { continue }
     let path = directory.appendingPathComponent(name)
+    let values = try? path.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+    guard values?.isRegularFile == true, values?.isSymbolicLink != true else { continue }
     do {
       try FileManager.default.removeItem(at: path)
     } catch {
       fail("could not remove \(path.path): \(error.localizedDescription)")
     }
     note("removed superseded \(name)")
+  }
+}
+
+private func publishStagedDmg(_ stagedDmg: URL, to finalDmg: URL, overwrite: Bool) {
+  if FileManager.default.fileExists(atPath: finalDmg.path) {
+    guard overwrite else {
+      fail("\(finalDmg.path) already exists; pass --overwrite to replace it")
+    }
+    do {
+      _ = try FileManager.default.replaceItemAt(finalDmg, withItemAt: stagedDmg)
+      return
+    } catch {
+      fail("could not replace \(finalDmg.path): \(error.localizedDescription)")
+    }
+  }
+  do {
+    try FileManager.default.moveItem(at: stagedDmg, to: finalDmg)
+  } catch {
+    fail("could not move \(stagedDmg.path) to \(finalDmg.path): \(error.localizedDescription)")
   }
 }
 
@@ -1141,21 +1246,37 @@ private func main() {
     fail("could not create \(outputDirectory.path): \(error.localizedDescription)")
   }
 
-  let dmg = outputDirectory.appendingPathComponent(
+  let finalDmg = outputDirectory.appendingPathComponent(
     dmgFileName(appName: options.appName, tag: identity.tag)
   )
+  if FileManager.default.fileExists(atPath: finalDmg.path), !options.overwrite {
+    fail("\(finalDmg.path) already exists; pass --overwrite to replace it")
+  }
 
+  let stagedWorkDir = outputDirectory.appendingPathComponent(
+    ".dmg-work-\(UUID().uuidString)", isDirectory: true
+  )
+  do {
+    try FileManager.default.createDirectory(at: stagedWorkDir, withIntermediateDirectories: true)
+  } catch {
+    fail("could not create \(stagedWorkDir.path): \(error.localizedDescription)")
+  }
+  defer { try? FileManager.default.removeItem(at: stagedWorkDir) }
+
+  var dmg = stagedWorkDir.appendingPathComponent(finalDmg.lastPathComponent)
   createDmg(
     sourceApp: app,
     outputDmg: dmg,
     volumeName: options.appName,
-    overwrite: options.overwrite
+    overwrite: true
   )
   signDmg(dmg: dmg, signingIdentity: signingIdentity, teamId: teamId)
   notarizeDmg(dmg: dmg, notaryProfile: options.notaryProfile, notarytool: notarytool)
   stapleDmg(dmg: dmg)
   validateDmg(dmg: dmg)
   assessDmg(dmg: dmg)
+  publishStagedDmg(dmg, to: finalDmg, overwrite: options.overwrite)
+  dmg = finalDmg
   writeChecksumFile(for: dmg)
   pruneSupersededArtifacts(in: outputDirectory, keeping: dmg)
 

@@ -176,6 +176,42 @@ private func commandCases() -> [CommandCase] {
       expectedOutput: { _ in "FAIL: unknown candidate argument: --not-a-flag" }
     ),
     CommandCase(
+      name: "contradictory candidate upload flags fail cleanly",
+      arguments: ["candidate", "--upload", "--no-upload"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: cannot combine --upload and --no-upload" }
+    ),
+    CommandCase(
+      name: "preflight missing build number fails cleanly",
+      arguments: ["preflight", "--build-number"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: missing value for --build-number" }
+    ),
+    CommandCase(
+      name: "beta-groups rejects unknown flag cleanly",
+      arguments: ["beta-groups", "--bad-flag"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: usage: beta-groups [--json]" }
+    ),
+    CommandCase(
+      name: "beta-groups reports missing credentials cleanly",
+      arguments: ["beta-groups"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: ASC_KEY_ID is not set" }
+    ),
+    CommandCase(
       name: "invalid JSON body fails before credentials",
       arguments: ["api", "POST", "/v1/apps", "not-json"],
       envFile: nil,
@@ -324,7 +360,8 @@ private let lifecycleDriver = #"""
   case "stamp-success":
     releaseWithInstallStamp { version in
       guard releaseRead(releaseVersionConfig).contains(version.marketing),
-        releaseRead(releaseModuleVersion).contains("\(version.marketing).\(version.build)")
+        releaseRead(releaseVersionConfig).contains("CURRENT_PROJECT_VERSION = \(version.build)"),
+        releaseRead(releaseModuleVersion).contains(version.moduleStamp)
       else { releaseFail("synthetic stamp did not apply") }
       print("synthetic-stamp-active")
     }
