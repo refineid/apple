@@ -57,7 +57,7 @@
       if case .result(let signature) = outcome {
         do {
           #if DEBUG
-            HolderTrace.say("answering with \(signature.count) bytes")
+            HolderTrace.say(session: traceOrdinal, "answering with \(signature.count) bytes")
           #endif
           try await coordinator.completeSignature(
             operationID: operationID,
@@ -65,11 +65,12 @@
           )
           OperationPhaseTrace.mark("result-sent")
           #if DEBUG
-            HolderTrace.say("answer accepted")
+            HolderTrace.say(session: traceOrdinal, "answer accepted")
           #endif
         } catch {
           #if DEBUG
-            HolderTrace.say("answer refused: \(String(describing: error))")
+            HolderTrace.say(
+              session: traceOrdinal, "answer refused: \(String(describing: error))")
             DevErrorLog.report(
               "signature not delivered: \(DevErrorLog.reason(error))", source: .app)
           #endif
@@ -135,7 +136,7 @@
       coordinator: RappConnectionCoordinator
     ) async {
       #if DEBUG
-        HolderTrace.say("finishFailure: outcome=\(outcome)")
+        HolderTrace.say(session: traceOrdinal, "finishFailure: outcome=\(outcome)")
         Self.reportFailure(outcome)
       #endif
       switch outcome {
@@ -235,7 +236,7 @@
 
     internal func cancel(_ operationID: RappOperationIdentifier) async {
       #if DEBUG
-        HolderTrace.say("cancel: one operation")
+        HolderTrace.say(session: traceOrdinal, "cancel: one operation")
       #endif
       pin1ByOperation.removeValue(forKey: operationID)
       pin2ByOperation.removeValue(forKey: operationID)

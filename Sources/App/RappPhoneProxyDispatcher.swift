@@ -22,6 +22,8 @@
     internal let requesterName: String
     /// The session this dispatcher serves.
     internal let session: UUID
+    /// Process-local ordinal (`1`, `2`, ...) written to ``HolderTrace``.
+    internal let traceOrdinal: Int
     /// Holds credential actions while the phone is locked.
     internal let unlockGate: CustodianUnlockGate<ServedSession.Turn>
     /// PIN 1 for each browser authentication, typed or held, until the card
@@ -46,12 +48,14 @@
       pairID: Data,
       requesterName: String,
       session: UUID,
+      traceOrdinal: Int,
       unlockGate: CustodianUnlockGate<ServedSession.Turn>
     ) {
       self.inbox = inbox
       self.pairID = pairID
       self.requesterName = requesterName
       self.session = session
+      self.traceOrdinal = traceOrdinal
       self.unlockGate = unlockGate
     }
 

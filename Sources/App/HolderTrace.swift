@@ -26,12 +26,33 @@ internal enum HolderTrace {
   /// Writes one line, stamped with the seconds since the process began.
   internal static func say(_ line: @autoclosure () -> String) {
     #if DEBUG
-      let elapsed = Date().timeIntervalSince(started)
-      let formatted = String(format: "[stream-holder %7.3f] %@", elapsed, line())
+      emit(format(elapsed: Date().timeIntervalSince(started), session: nil, line: line()))
+    #endif
+  }
+
+  /// Writes one session-scoped line, tagged with the process-local session
+  /// ordinal (`#1`, `#2`, ...) so traces with multiple paired computers stay
+  /// distinguishable without logging any device or pairing identifier.
+  internal static func say(session: Int, _ line: @autoclosure () -> String) {
+    #if DEBUG
+      emit(format(elapsed: Date().timeIntervalSince(started), session: session, line: line()))
+    #endif
+  }
+
+  #if DEBUG
+    internal static func format(elapsed: TimeInterval, session: Int?, line: String) -> String {
+      if let session {
+        String(format: "[stream-holder %7.3f] #%d %@", elapsed, session, line)
+      } else {
+        String(format: "[stream-holder %7.3f] %@", elapsed, line)
+      }
+    }
+
+    private static func emit(_ formatted: String) {
       print(formatted)
       fflush(stdout)
       logger.notice("\(formatted, privacy: .private)")
       AppTrace.append(formatted)
-    #endif
-  }
+    }
+  #endif
 }
