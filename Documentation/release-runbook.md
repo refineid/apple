@@ -72,7 +72,7 @@ Details that matter when running it:
 
 - The DMG holds `RefineID.app` and an `Applications` link, so installing is a
 drag onto `/Applications` and removing the app is a delete from there.
-- The build is arm64 only. There is no universal or Intel artifact.
+- The build is a universal macOS binary (`arm64` and `x86_64`).
 - The builder signs the disk image itself, not only the app inside it, so
   Gatekeeper accepts a downloaded DMG before it is mounted
   (`spctl -a -t open --context context:primary-signature`). The image signature

@@ -202,11 +202,15 @@ internal struct MacosNotarizedDmgBuilderTests {
 
   @Test("The runbook names both release CLIs and the artifact scope")
   internal func runbookNamesBothEntryPoints() throws {
+    let source = try Self.builderSource()
+    #expect(source.contains(#""-destination", "generic/platform=macOS""#))
+    #expect(source.contains(#""ONLY_ACTIVE_ARCH=NO""#))
+    #expect(!source.contains(#""platform=macOS,arch=arm64""#))
     let runbook = try Self.text("Documentation/release-runbook.md")
     #expect(runbook.contains(Self.builderPath))
     #expect(runbook.contains("is the public release CLI for the"))
     #expect(runbook.contains("direct-download DMG only"))
-    #expect(runbook.contains("The build is arm64 only."))
+    #expect(runbook.contains("The build is a universal macOS binary (`arm64` and `x86_64`)."))
     #expect(runbook.contains("`Applications` link"))
     #expect(runbook.contains("build-input-stamp"))
     #expect(runbook.contains("--team-id"))
