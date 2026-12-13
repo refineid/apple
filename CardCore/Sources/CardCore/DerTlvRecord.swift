@@ -8,7 +8,7 @@ import Foundation
 /// sequential records, single-byte tags, short-form and bounded
 /// long-form lengths, no recursion beyond the caller's own descent.
 /// Malformed input yields nil, never a partial record
-/// (Documentation/release-plan.md section 4.4).
+/// (Documentation/typing-discipline.md).
 ///
 /// The same subset is what the PACE `7C` template, its context data
 /// objects and the secure-messaging data objects need, so descending

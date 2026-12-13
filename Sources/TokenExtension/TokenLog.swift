@@ -16,7 +16,7 @@
 ///     --domain-type appDataContainer --domain-identifier fi.refineid.ReFineID.token \
 ///     --source tmp/refineid-token-extension.log --destination /tmp/trace.log
 /// No PIN, PUK, full serial, or certificate content is ever logged - only
-/// lengths, status words, and control flow (release plan section 4.3).
+/// APDU lengths, status words, and control flow (Documentation/design/pin-and-credentials.md).
 ///
 /// Debug and Profile builds only. A shipped build says nothing at all:
 /// TestFlight and Release define no `DEBUG`, so every function here is

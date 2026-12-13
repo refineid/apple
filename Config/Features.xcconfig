@@ -12,8 +12,8 @@
 //   FEATURE_CONTACTLESS
 //       Contactless card reading on macOS: the CAN entry.
 //       The app and local token extension share the access number through
-//       their app-group container. On iPhone, built-in NFC is required
-//       and is not gated by this flag.
+//       their shared keychain access group (fi.refineid.ReFineID). On iPhone,
+//       built-in NFC is required and is not gated by this flag.
 //
 //   FEATURE_DOCUMENT_VERIFICATION
 //       Signed document verification UI: the Verify action, sheet, and

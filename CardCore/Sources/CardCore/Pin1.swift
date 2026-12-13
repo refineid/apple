@@ -7,7 +7,7 @@
 /// noncopyable: sending it to the card requires consuming it through
 /// `consumeForSingleTransmission()`, so one user submission can cause at
 /// most one credential-bearing command - the compiler, not review,
-/// enforces at-most-once transport (Documentation/release-plan.md section 4.3).
+/// enforces at-most-once transport (Documentation/typing-discipline.md).
 ///
 /// The type is deliberately not `CustomStringConvertible`, not `Codable`,
 /// and not copyable; its digits live in a zeroizing store.

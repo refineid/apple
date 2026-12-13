@@ -15,9 +15,13 @@ The rules every RefineID screen follows, on the Mac, iPhone and iPad.
   prose above it does not. That never leaves a state blank: a row value
   states its state in explicit words ("None", "Unproven"), never a
   blank or a dash.
-- **No confirmation dialogs.** A chosen action happens. "Are you sure?" is
-  not asked. The one exception is the save panel after signing on the
-  Mac, whose Cancel asks keep-or-throw-away (macos.md).
+- **No confirmation dialogs (and `.alert` when iOS must confirm).** A chosen
+  action happens immediately without asking `"Are you sure?"`—including
+  cancelling the Mac save panel after signing, which discards unwritten
+  signatures immediately (`SignDocumentModel+Discard.swift`). Whenever iOS
+  genuinely requires an explicit confirmation, use `.alert` rather than
+  `.confirmationDialog`, because `.confirmationDialog` presents as a popover
+  on iOS that drops the Cancel action and mis-anchors.
 - **No recovery buttons.** No "paused" state waits for a "resume". Back-offs
   stay silent and clear themselves.
 - **Red and orange mean errors.** Only an error takes red or orange. Normal
@@ -38,27 +42,14 @@ The rules every RefineID screen follows, on the Mac, iPhone and iPad.
   card's card access number, are typed into the six-box field
   (`CodeBoxesField`), never into a plain text field. The field has a
   VoiceOver label.
-- **The iPhone's setup credential.** The Organization Card setting
-  selects either "Card Access Number (CAN)" for a personal card or
-  "Basic PIN 1" for an organization card. The entry stays hidden unless
-  the holder reveals it. CAN has the camera scanner and completes at
-  six digits; PIN 1 has an explicit start button. The selected kind is
-  bound before NFC opens, and no card response reinterprets the entry.
-  PIN 1 is never stored or shown as a card access number.
-- **Device names.** A device introduces itself in a pairing by the name
-  every peer then shows. A computer names its system and its host name,
-  "macOS - Mac mini". A phone or a tablet names only itself, "iPhone 15
-  Pro Max", since the device already says which system it runs. Until
-  Apple grants the user-assigned device name entitlement, iOS reports
-  every phone as "iPhone", so an iPhone or iPad sends its model name from
-  the table `Scripts/generate-device-models.py` writes, or "iPhone" or
-  "iPad" for a model the table lacks. Once the entitlement is in
-  `Config/RefineID-iOS.entitlements`, the one switch
-  `readsUserAssignedDeviceName` in `RappLocalName` (CardCore) turns on and the
-  name the owner gave the device is sent instead. The name is sent again
-  on every session, so a renamed device reaches its peer with its next
-  session, and a name over 256 bytes is shortened at a character
-  boundary.
+- **The iPhone's setup credential.** Personal cards use `"Card Access Number
+  (CAN)"` (six digits, hidden unless revealed, with on-device camera OCR).
+  When `FEATURE_ORGANIZATION_CARD` is off (all current builds), no
+  Organization Card setting is shown. PIN 1 is never stored or shown as a
+  card access number.
+- **Device names.** See [rapp.md](rapp.md) for `RappLocalName` formatting,
+  `Scripts/generate-device-models.py` model fallbacks, and the
+  `readsUserAssignedDeviceName` switch.
 - **Finnish vocabulary.** Pairing is *yhdistäminen*, and its code is the
   *yhdistämiskoodi*. *Paritus*, *pariliitos* and *laitepari* are not used.
   Revocation-list evidence is labelled *sulkulista*; a revoked state is
@@ -124,7 +115,7 @@ The rules every RefineID screen follows, on the Mac, iPhone and iPad.
   it holds. "Basic PIN 1" (Finnish "Perustunnusluku 1", Swedish "Grund PIN 1", Estonian "Põhi-PIN 1")
   and "Signature PIN 2" ("Allekirjoitustunnusluku 2", "Signaturkod 2", "Allkirja-PIN 2") are
   also the credential names the PIN prompts take and the token label
-  Safari and the system show, without parentheses, as refineid-core's
+  Safari and the system show, without parentheses, as `refineid/core`'s
   PKCS#11 module writes them.
 - **Activation PIN.** The credential in DVV's activation letter takes
   DVV's official name from the letters: "Activation PIN", Finnish

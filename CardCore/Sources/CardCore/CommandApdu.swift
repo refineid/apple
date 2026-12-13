@@ -8,7 +8,7 @@ import Foundation
 /// credential and has no side effect on retry counters. Credential-
 /// bearing commands are a different, noncopyable type
 /// (`CredentialBearingCommand`), so the safety class of every command is
-/// part of its type (Documentation/release-plan.md section 5).
+/// part of its type (Documentation/typing-discipline.md).
 public struct CommandApdu: Equatable, Sendable {
   /// A short case-4 command split for CryptoTokenKit's structured API.
   ///

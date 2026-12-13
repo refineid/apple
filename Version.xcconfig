@@ -41,10 +41,10 @@ IPHONEOS_DEPLOYMENT_TARGET = 26.0
 MACOSX_DEPLOYMENT_TARGET = 26.0
 
 // What the store artifact demands matches the tree. Every
-// configuration builds universal: the iPhone reads its own NFC
-// slot or a USB reader, and an iPad on 26 reads a USB reader or
-// requests over RAPP. The store offers the iOS build to iPhones
-// only, through the NFC device requirement no iPad satisfies.
+// configuration builds universal (TARGETED_DEVICE_FAMILY = 1,2, requiring
+// arm64, with no NFC hardware requirement in UIRequiredDeviceCapabilities):
+// an iPhone reads its own NFC slot or a USB reader (runtime isNFCSupported),
+// and an iPad on 26 reads a USB reader or requests over RAPP.
 // The archive inspector holds a candidate to the deployment
 // targets and the device family below, so a wrongly cut artifact
 // fails before it is uploaded.

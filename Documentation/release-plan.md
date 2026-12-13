@@ -1,6 +1,6 @@
 # macOS App Store release plan
 
-Last reviewed: 2026-10-10
+Last reviewed: 2026-12-13
 
 This document defines the product, security, validation, and distribution gates
 for the Swift macOS RefineID release. [TASKS.md](../TASKS.md) is the
@@ -15,8 +15,7 @@ executes it.
 This document's iOS and NFC exclusions apply only to the macOS artifact. They
 must not be applied to iPhone: built-in NFC is a required production transport
 in its TestFlight and App Store builds. Its scope is controlled by
-`Documentation/ios-product-plan.md` and
-`Documentation/card-transports.md`.
+[design/ios.md](design/ios.md) and [card-transports.md](card-transports.md).
 
 ## Release objective
 
@@ -29,12 +28,13 @@ first Mac App Store release. The development installer registers Chrome and
 Firefox separately. The Store and TestFlight installation flows use the bundled
 Safari extension.
 
-The first candidate goes to internal TestFlight for clean-install testing.
-After that check passes, submit the same build for external TestFlight review.
-Public App Store submission is a separate release action. The App Store and
-TestFlight are the main distribution channels. Xcode Cloud comes later, and
-the notarized DMG and Homebrew cask are produced on request. iOS scope is set
-by the [iOS product plan](ios-product-plan.md).
+The App Store and TestFlight are the main distribution channels (first public
+macOS App Store release: `26.11.20 (658)`; see
+[releases/26.11.20.md](releases/26.11.20.md)). Every subsequent candidate goes
+to internal TestFlight for clean-install testing, then external TestFlight as
+needed, and finally App Store submission as a separate action. Xcode Cloud
+comes later, and the notarized DMG and Homebrew cask are produced on request.
+iOS scope is set by [design/ios.md](design/ios.md).
 
 On a clean Mac, insert a supported card in a USB reader and check its identity
 and retry state in RefineID. Finnish cardholders can authenticate through a
@@ -122,8 +122,9 @@ hardware or interoperability matrix is required by this reconciliation.
 
 Established evidence includes the Mac screenshot pipeline in
 [App Store screenshots](app-store-screenshots.md), the macOS Virtual ID Card
-and its UI test suites, retry-policy unit tests, RAPP lifecycle/conformance tests,
-and the [September 11 cross-platform qualification decision](decisions.md#2026-09-11-6-digit-pairing-standard-cross-platform-qualification-and-macos-store-gates).
+and its UI test suites, retry-policy unit tests, RAPP lifecycle/conformance
+tests ([design/rapp.md](design/rapp.md)), and the shipped `26.11.20` release
+record ([releases/26.11.20.md](releases/26.11.20.md)).
 Earlier owner-observed physical testing is recorded in
 [the August 16 release](releases/26.8.16.md). These sources establish implemented
 capabilities and recorded observations; they do not assert that every current
@@ -172,10 +173,10 @@ exclusive card transaction. Authentication reads PIN1 only. It never reads PIN2
 or PUK; those counters belong to qualified-signature and recovery operations
 and remain available to the explicit status display.
 
-The system-driven iPhone NFC field is the measured exception. Its deadline does
-not leave room for a diagnostic APDU before VERIFY and the signature, so it uses
-only the PIN1 the holder explicitly stored. A confirmed rejection immediately
-revokes that automatic identity. It still never probes PIN2 or PUK.
+The system-driven iPhone NFC field does not leave room for an extra
+diagnostic probe before VERIFY on slow cards; it still never probes PIN2 or
+PUK, and PIN1 is held in volatile process memory only (never written to
+storage).
 
 - Two or more attempts remaining (within the card profile's retry limit):
   the CTK operation may proceed.
@@ -195,10 +196,12 @@ revokes that automatic identity. It still never probes PIN2 or PUK.
   holder's hand.
 - CTK has no expert override.
 
-If a wrong PIN1 sent at three attempts leaves two attempts, clear positive PIN1
-state and refuse every later authentication operation. CTK must never consume
-the last attempt and never sends PIN1 when only one or two attempts remain.
-Read-only status and certificate inspection remain available when safe.
+CTK must never consume the last attempt and never sends PIN1 when only one
+attempt remains (`RetryFloor.minimumAttemptsToProceed = 2`). If a wrong PIN1
+drops the counter below the card profile's full allowance, held PIN1 memory is
+cleared immediately; interactive entry remains allowed down to two attempts
+remaining, and read-only status and certificate inspection remain available
+when safe.
 
 ### Accepted PIN1 memory
 
