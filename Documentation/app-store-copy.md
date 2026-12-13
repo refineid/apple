@@ -14,6 +14,11 @@ Character limits:
  * promotional text 170
  * description 4000.
 
+Possessive convention across store and beta copy:
+ * English uses `your` (`your identity card`, `your iPhone`, `your Mac`).
+ * Finnish uses the bare form (`henkilökortti`, `kortin varmenteella`) without possessive suffixes.
+ * Swedish uses the definite form (`identitetskortet`, `kortets certifikat`).
+
 ## Name
 
 RefineID (all languages). Carried as the top-level `name` in
@@ -23,18 +28,18 @@ RefineID (all languages). Carried as the top-level `name` in
 ## Subtitle (<=30 characters)
 - en (English): `Authenticate and sign`
 - fi (Suomi): `Tunnistaudu ja allekirjoita`
-- sv (Svenska): `Identifiera och underteckna`
+- sv (Svenska): `Identifiera och underteckna` (omits `dig` to fit the 30-character limit; `Identifiera dig och underteckna` is 31 characters)
 
 ## Promotional text (<=170 characters)
 - en (English)
-  - `macos`: `Authenticate and sign with your identity card.`
-  - `ios`: `Authenticate and sign with your identity card.`
+  - `macos`: `Sign in to e-services in Safari and sign documents with your identity card.`
+  - `ios`: `Sign in to e-services in Safari and sign documents with your identity card.`
 - fi (Suomi)
-  - `macos`: `Tunnistaudu ja allekirjoita henkilökortilla.`
-  - `ios`: `Tunnistaudu ja allekirjoita henkilökortilla.`
+  - `macos`: `Kirjaudu sähköisiin palveluihin Safarissa ja allekirjoita asiakirjoja henkilökortilla.`
+  - `ios`: `Kirjaudu sähköisiin palveluihin Safarissa ja allekirjoita asiakirjoja henkilökortilla.`
 - sv (Svenska)
-  - `macos`: `Identifiera dig och underteckna med identitetskortet.`
-  - `ios`: `Identifiera dig och underteckna med identitetskortet.`
+  - `macos`: `Logga in på e-tjänster i Safari och underteckna dokument med identitetskortet.`
+  - `ios`: `Logga in på e-tjänster i Safari och underteckna dokument med identitetskortet.`
 
 Each platform carries its own promotional text field. Both are quoted, so a
 divergence would show.
@@ -46,7 +51,7 @@ divergence would show.
 ```text
 RefineID brings the Finnish identity card to your Mac and iPhone.
 
-Attach a USB smart-card reader, insert your identity card, and sign in to e-services directly in Safari with the certificate on your card.
+Use iPhone NFC or a USB smart-card reader to sign in to e-services directly in Safari with the certificate on your card, and sign documents.
 
 RefineID is open source.
 ```
@@ -56,7 +61,7 @@ RefineID is open source.
 ```text
 RefineID tuo suomalaisen henkilökortin Maciin ja iPhoneen.
 
-Liitä USB-kortinlukija, aseta henkilökortti lukijaan ja kirjaudu sähköisiin palveluihin suoraan Safarissa kortillasi.
+Käytä iPhonen NFC-lukijaa tai USB-kortinlukijaa kirjautuaksesi sähköisiin palveluihin suoraan Safarissa kortin varmenteella ja allekirjoittaaksesi asiakirjoja.
 
 RefineID on avointa lähdekoodia.
 ```
@@ -66,7 +71,7 @@ RefineID on avointa lähdekoodia.
 ```text
 RefineID tar det finländska identitetskortet till Mac och iPhone.
 
-Anslut en USB-kortläsare, sätt i ditt identitetskort och logga in på e-tjänster direkt i Safari med certifikatet på ditt kort.
+Använd iPhone med NFC eller en USB-kortläsare för att logga in på e-tjänster direkt i Safari med kortets certifikat och underteckna dokument.
 
 RefineID är öppen källkod.
 ```
@@ -90,7 +95,7 @@ RefineID är öppen källkod.
 ### Svenska
 
 ```text
-• Aktivering av kort och hantering av koder
+• Aktivering av kort och hantering av PIN-koder
 • Förbättrad dokumenthantering
 ```
 
@@ -100,14 +105,14 @@ only when a live version exists.
 ## iOS description
 
 Platform versions carry their own description in App Store Connect. This one
-names the phone and its wireless reader.
+names both iPhone NFC wireless reading and USB-C smart-card readers.
 
 ### English
 
 ```text
 Identity card reader and signing tool.
 
-You can also use your phone wirelessly as a card reader.
+Use your iPhone as a wireless NFC card reader, or connect a USB-C smart-card reader to sign in to e-services directly in Safari with the certificate on your card.
 
 • Sign in to online services: Authenticate to e-services.
 • Sign and verify documents: Create a qualified electronic signature and verify signed documents.
@@ -120,7 +125,7 @@ You can also use your phone wirelessly as a card reader.
 ```text
 Henkilökortinlukija ja allekirjoitustyökalu.
 
-Voit käyttää myös puhelinta langattomasti kortinlukijana.
+Käytä iPhonea langattomana NFC-kortinlukijana tai liitä USB-C-kortinlukija ja kirjaudu sähköisiin palveluihin suoraan Safarissa kortin varmenteella.
 
 • Kirjaudu verkkopalveluihin: Tunnistaudu sähköisiin asiointipalveluihin.
 • Allekirjoita ja tarkasta asiakirjoja: Tee asiakirjoihin hyväksytty sähköinen allekirjoitus ja tarkasta allekirjoitukset.
@@ -133,11 +138,11 @@ Voit käyttää myös puhelinta langattomasti kortinlukijana.
 ```text
 Identitetskortläsare och underskriftsverktyg.
 
-Du kan även använda telefonen trådlöst som kortläsare.
+Använd iPhone som trådlös NFC-kortläsare eller anslut en USB-C-kortläsare och logga in på e-tjänster direkt i Safari med kortets certifikat.
 
 • Logga in på e-tjänster: Identifiera dig i e-tjänster.
 • Underteckna och granska dokument: Skapa en kvalificerad elektronisk underskrift och granska dokument.
-• Hantering av kort och certifikat: Aktivering av kort och hantering av koder.
+• Hantering av kort och certifikat: Aktivering av kort och hantering av PIN-koder.
 • Integritet: Ingen reklam eller spårning, öppen källkod: github.com/refineid
 ```
 
@@ -181,7 +186,7 @@ Sätt identitetskortet i en USB-kortläsare och logga in på e-tjänster direkt 
 
 • Logga in på e-tjänster: Identifiera dig i e-tjänster.
 • Underteckna dokument: Skapa en kvalificerad elektronisk underskrift.
-• Hantering av kort och certifikat: Aktivering av kort och hantering av koder.
+• Hantering av kort och certifikat: Aktivering av kort och hantering av PIN-koder.
 • Integritet: Ingen reklam eller spårning, öppen källkod: github.com/refineid
 ```
 
