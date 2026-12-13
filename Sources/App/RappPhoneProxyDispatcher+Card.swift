@@ -104,7 +104,7 @@
       }
 
       #if DEBUG
-        HolderTrace.say("fulfillCertificateRead outcome: \(outcome)")
+        HolderTrace.say(session: traceOrdinal, "fulfillCertificateRead outcome: \(outcome)")
       #endif
       await finishRead(outcome, operationID: operationID, coordinator: coordinator)
     }
@@ -143,7 +143,8 @@
         return
       }
       #if DEBUG
-        HolderTrace.say("card read starting: \(operation.kind), isReader: \(isReader)")
+        HolderTrace.say(
+          session: traceOrdinal, "card read starting: \(operation.kind), isReader: \(isReader)")
       #endif
       while true {
         guard
@@ -151,13 +152,13 @@
             operationID: operationID, operation: operation, accessNumber: accessNumber)
         else {
           #if DEBUG
-            HolderTrace.say("signingOutcome returned nil")
+            HolderTrace.say(session: traceOrdinal, "signingOutcome returned nil")
           #endif
           await invalid(operationID, coordinator: coordinator)
           return
         }
         #if DEBUG
-          HolderTrace.say("card read outcome: \(outcome)")
+          HolderTrace.say(session: traceOrdinal, "card read outcome: \(outcome)")
         #endif
         switch await askAgainAfterRefusedPin(
           outcome, operationID: operationID, operation: operation, coordinator: coordinator)
@@ -335,13 +336,16 @@
       let source: HolderAttention.CardSource = isReader ? .reader : .nearField
       let needed = HolderAttention.needed(for: source, app: app, fieldWarm: fieldWarm)
       #if DEBUG
-        HolderTrace.say("holder attention: \(needed), app \(app), field warm \(fieldWarm)")
+        HolderTrace.say(
+          session: traceOrdinal,
+          "holder attention: \(needed), app \(app), field warm \(fieldWarm)")
       #endif
       guard needed == .summon else {
         return true
       }
       #if DEBUG
-        HolderTrace.say("card wanted in the background: summoning the holder")
+        HolderTrace.say(
+          session: traceOrdinal, "card wanted in the background: summoning the holder")
       #endif
       try? await coordinator.reportProgress(operationID: operationID, event: .waitingForCard)
       guard await HolderSummons.shared.summon(requester: requesterName, owner: session) else {

@@ -23,9 +23,10 @@
       let wait = RappUnlockWait(
         requestID: requestID(for: operationID), requester: requesterName, action: action)
       let inbox = inbox
-      return await unlockGate.pass(turn) {
+      return await unlockGate.pass(turn) { [traceOrdinal] in
         #if DEBUG
-          HolderTrace.say("phone locked: the credential action waits for the unlock")
+          HolderTrace.say(
+            session: traceOrdinal, "phone locked: the credential action waits for the unlock")
         #endif
         try? await coordinator.reportProgress(operationID: operationID, event: .waitingForUnlock)
         await inbox.showUnlockWait(wait)

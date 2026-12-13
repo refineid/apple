@@ -50,7 +50,8 @@
     ) async {
       guard let action = action(for: operation.kind) else {
         #if DEBUG
-          HolderTrace.say("handleApproval: no PIN defined for \(operation.kind)")
+          HolderTrace.say(
+            session: traceOrdinal, "handleApproval: no PIN defined for \(operation.kind)")
         #endif
         await invalid(operationID, coordinator: coordinator)
         return
@@ -63,13 +64,15 @@
         return
       }
       #if DEBUG
-        HolderTrace.say("handleApproval: asking holder for the PIN for \(operation.kind)")
+        HolderTrace.say(
+          session: traceOrdinal, "handleApproval: asking holder for the PIN for \(operation.kind)")
       #endif
       let decision = await ask(
         operationID: operationID, operation: operation, action: action, notice: nil,
         coordinator: coordinator)
       #if DEBUG
-        HolderTrace.say("handleApproval: holder decided \(decision.summary)")
+        HolderTrace.say(
+          session: traceOrdinal, "handleApproval: holder decided \(decision.summary)")
       #endif
       await resolveApprovalDecision(
         decision,
@@ -127,7 +130,7 @@
         })
       else { return false }
       #if DEBUG
-        HolderTrace.say("handleApproval: using held PIN 1")
+        HolderTrace.say(session: traceOrdinal, "handleApproval: using held PIN 1")
       #endif
       pin1ByOperation[operationID] = .heldPin1(held)
       return true

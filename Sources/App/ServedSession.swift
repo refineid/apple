@@ -49,10 +49,19 @@
       var stepsRunning = 0
     }
 
+    // MARK: Static Properties
+
+    /// Monotonic process-local session number for ``HolderTrace`` lines.
+    ///
+    /// Carries no device or pairing identifier.
+    private static var lastTraceOrdinal = 0
+
     // MARK: Properties
 
     /// Names this session apart from every other the phone served.
     internal let identifier = UUID()
+    /// Process-local ordinal (`1`, `2`, ...) written to ``HolderTrace``.
+    internal let traceOrdinal: Int
     /// The connection the session runs over.
     internal let transport: ServedTransport
     /// The pairing the session runs over.
@@ -97,6 +106,9 @@
       unlockGate: CustodianUnlockGate<Turn>,
       report: @escaping (ServedSession, Report) -> Void
     ) {
+      Self.lastTraceOrdinal += 1
+      let ordinal = Self.lastTraceOrdinal
+      traceOrdinal = ordinal
       self.transport = transport
       pairID = pair.pairId
       self.coordinator = coordinator
@@ -105,7 +117,8 @@
       self.report = report
       dispatcher = RappPhoneProxyDispatcher(
         inbox: RappAuthorizationInbox.shared, pairID: pair.pairId,
-        requesterName: pair.peerDisplayName, session: identifier, unlockGate: unlockGate)
+        requesterName: pair.peerDisplayName, session: identifier, traceOrdinal: ordinal,
+        unlockGate: unlockGate)
     }
 
     // MARK: Functions
@@ -156,7 +169,7 @@
 
     private func receive(_ event: RappConnectionCoordinator.Event) {
       #if DEBUG
-        HolderTrace.say("session event \(eventCaseName(event))")
+        HolderTrace.say(session: traceOrdinal, "session event \(eventCaseName(event))")
       #endif
       switch event {
       case .established:
@@ -227,9 +240,9 @@
     private func takeCard(for operationID: RappOperationIdentifier) async -> Bool {
       guard runs[operationID]?.isOver == false else { return false }
       let turn = Turn(session: identifier, operation: operationID)
-      let granted = await cardQueue.take(turn) { [coordinator] in
+      let granted = await cardQueue.take(turn) { [coordinator, traceOrdinal] in
         #if DEBUG
-          HolderTrace.say("operation queued behind another session's")
+          HolderTrace.say(session: traceOrdinal, "operation queued behind another session's")
         #endif
         try? await coordinator.reportProgress(operationID: operationID, event: .queued)
       }
