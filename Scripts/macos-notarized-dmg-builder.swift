@@ -33,6 +33,7 @@ private let flagArgumentWidth = 1
 private let valuedArgumentWidth = 2
 private let buildStampFileName = "build-input-stamp"
 private let buildSourceFileName = "build-source-stamp"
+private let expectedArchitectures: Set<String> = ["arm64", "x86_64"]
 
 /// The channel a direct-download image carries.
 ///
@@ -519,8 +520,9 @@ private func buildApp(
 
   let cached = FileManager.default.fileExists(atPath: products.path)
   let cachedSource = recordedBuildSource(derivedData: derivedData)
+  let cachedUniversal = cached && hasExpectedArchitectures(in: products, appName: appName)
   if cached, !forceRebuild, !cachedAppIsStale(derivedData: derivedData),
-    cachedSource == identity.buildSource
+    cachedSource == identity.buildSource, cachedUniversal
   {
     note("using cached \(products.lastPathComponent) built from \(identity.tag)")
     return products
@@ -533,6 +535,9 @@ private func buildApp(
       // A new tag moves no file, so the input stamp alone would reuse an app
       // stamped with the previous source.
       reason = "the cached app records \(cachedSource ?? "no source")"
+    } else if !cachedUniversal {
+      let expected = expectedArchitectures.sorted().joined(separator: " ")
+      reason = "the cached app does not carry \(expected)"
     } else {
       reason = "build input is newer than the cached app"
     }
@@ -547,7 +552,8 @@ private func buildApp(
       "-project", "RefineID.xcodeproj",
       "-scheme", "RefineID",
       "-configuration", configuration.rawValue,
-      "-destination", "platform=macOS,arch=arm64",
+      "-destination", "generic/platform=macOS",
+      "ONLY_ACTIVE_ARCH=NO",
       "-derivedDataPath", derivedData.path,
       "CODE_SIGN_IDENTITY=",
       "CODE_SIGNING_REQUIRED=NO",
@@ -573,6 +579,53 @@ private func buildApp(
   recordBuildSource(identity.buildSource, derivedData: derivedData)
 
   return products
+}
+
+private func appExecutables(in app: URL, appName: String) -> [URL] {
+  [
+    app.appendingPathComponent("Contents/MacOS/\(appName)"),
+    app.appendingPathComponent(
+      "Contents/PlugIns/RefineIDTokenExtension.appex/Contents/MacOS/RefineIDTokenExtension"
+    ),
+    app.appendingPathComponent(
+      "Contents/PlugIns/RefineIDSafariExtension.appex/Contents/MacOS/RefineIDSafariExtension"
+    ),
+  ]
+}
+
+private func architectures(of executable: URL) -> Set<String>? {
+  guard FileManager.default.fileExists(atPath: executable.path) else {
+    return nil
+  }
+  let result = run(
+    "/usr/bin/lipo",
+    ["-archs", executable.path],
+    directory: executable.deletingLastPathComponent()
+  )
+  guard !result.failed else {
+    return nil
+  }
+  return Set(result.stdout.split(whereSeparator: \.isWhitespace).map(String.init))
+}
+
+private func hasExpectedArchitectures(in app: URL, appName: String) -> Bool {
+  appExecutables(in: app, appName: appName).allSatisfy {
+    architectures(of: $0) == expectedArchitectures
+  }
+}
+
+private func verifyUniversalArchitectures(in app: URL, appName: String) {
+  let expected = expectedArchitectures.sorted().joined(separator: " ")
+  for executable in appExecutables(in: app, appName: appName) {
+    guard let found = architectures(of: executable) else {
+      fail("could not read architectures of \(executable.path)")
+    }
+    guard found == expectedArchitectures else {
+      let actual = found.sorted().joined(separator: " ")
+      fail("\(executable.path) architectures: '\(actual)' (expected \(expected))")
+    }
+  }
+  note("all binaries are \(expected)")
 }
 
 private func resolvedEntitlements(templatePath: String, teamId: String) -> URL? {
@@ -1072,6 +1125,8 @@ private func main() {
     identity: identity,
     forceRebuild: options.forceRebuild
   )
+
+  verifyUniversalArchitectures(in: app, appName: options.appName)
 
   signApp(
     app: app,

@@ -8,7 +8,8 @@ shipping candidates by `inspect-archive` in
 
 - **iOS / iPadOS:** 26.0 (first release with the required CryptoTokenKit NFC
   smart-card slot APIs; universal build `TARGETED_DEVICE_FAMILY = 1,2`)
-- **macOS:** 26.0 (matching the verified hardware matrix)
+- **macOS:** 26.0 (universal `arm64` + `x86_64` binary; matching the verified
+  hardware matrix)
 
 Lowering a deployment floor later is straightforward; raising it after
 release is disruptive. macOS 26 is also the last macOS release supporting

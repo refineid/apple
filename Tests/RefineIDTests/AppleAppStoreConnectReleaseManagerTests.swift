@@ -80,4 +80,10 @@ internal struct AppleAppStoreConnectReleaseManagerTests {
     let gate = try Self.text("Scripts/test.py")
     #expect(gate.contains(Self.managerTestsPath))
   }
+
+  @Test("macOS App Store archive inspection requires universal arm64 and x86_64 binaries")
+  internal func macosArchiveInspectionRequiresUniversalArchitectures() throws {
+    let source = try Self.managerSource()
+    #expect(source.contains(#"expectedArchitectures: ["arm64", "x86_64"]"#))
+  }
 }
