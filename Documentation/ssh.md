@@ -124,7 +124,9 @@ Sharing takes `vnc://<host>.local:5900`, and a host that announces
 - **`ssh-keygen -D` lists nothing**: check the reader, and that
   `security list-smartcards` shows the token. A listed token that
   enumerates slowly and empty means the token daemon holds a stale
-  extension handle; `killall ctkd`.
+  extension handle; restart it with
+  `sudo killall -9 ctkd ctkbind ctkahp com.apple.ctkpcscd` (see
+  [troubleshooting.md](troubleshooting.md)).
 - **`agent refused operation`**: empty PIN, or a module path outside
   the agent's allowlist.
 - **Reinserted card, or reinstalled module**: `ssh-pkcs11-helper`

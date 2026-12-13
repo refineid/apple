@@ -19,12 +19,13 @@ Available on the [Apple App Store](https://apps.apple.com/fi/app/refineid/id6796
 
 ### iPhone and iPad
 
-- Built-in NFC on iPhone and USB-C smart-card readers for CryptoTokenKit
-  authentication, Safari Web eID, card activation, PIN management, document
-  signing (including visible PDF stamps and a configurable timestamp
-  authority), signed document verification, and RAPP remote-card use.
-- The App Store build currently targets iPhone (iPad ships in a later
-  release; see the [iOS product plan](Documentation/ios-product-plan.md)).
+- Built-in NFC on iPhone and USB-C smart-card readers on iPhone and iPad for
+  CryptoTokenKit authentication, Safari Web eID, card activation, PIN
+  management, qualified document signing (with visible PDF stamps and a
+  configurable timestamp authority), signed document verification, and RAPP
+  remote-card use (iPhone custodian, iPad requester).
+- Universal iOS/iPadOS 26.0 build (`TARGETED_DEVICE_FAMILY = 1,2`); NFC
+  availability is detected at runtime (see [iOS design](Documentation/design/ios.md)).
 
 ### Architecture
 
@@ -32,13 +33,18 @@ The card and RAPP engines are pure-Swift implementations in
 [CardCore](CardCore/Package.swift), verified against conformance vectors
 shared with `refineid/core` (the Apple apps do not bind to Rust). Platform
 build flags are defined in [Features.xcconfig](Config/Features.xcconfig) and
-[feature-gates.md](Documentation/feature-gates.md). Design details live in:
+[feature-gates.md](Documentation/feature-gates.md). Design documents live in
+`Documentation/design/`:
 
+- [Electronic signatures (signing & verification)](Documentation/design/electronic-signatures.md)
+- [Remote Access (RAPP)](Documentation/design/rapp.md)
 - [macOS](Documentation/design/macos.md)
-- [iOS](Documentation/design/ios.md)
-- [Document verification](Documentation/design/document-verification.md)
+- [iOS and iPadOS](Documentation/design/ios.md)
 - [PIN codes and credentials](Documentation/design/pin-and-credentials.md)
-- [Card transports](Documentation/card-transports.md)
+- [Network contract](Documentation/design/network-contract.md)
+- [UI principles](Documentation/design/ui.md)
+- [Platform deployment floor](Documentation/design/platform-floor.md)
+- [Local card transports](Documentation/card-transports.md)
 
 ## Development
 

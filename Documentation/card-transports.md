@@ -1,41 +1,41 @@
-# Card transports: contact reader, iPhone NFC, and RAPP remote proxy
+# Card transports: contact reader and iPhone NFC
 
-RefineID reaches a Finnish identity card over three operational transports.
-They terminate in the same place -- a CryptoTokenKit token extension that
-publishes the card's certificate and key to the keychain, so Safari,
-`URLSession`, and any other system consumer use the card as an ordinary
-client-certificate identity.
+RefineID reaches Finnish (FINEID) and Estonian (EstEID 2018 and 2025)
+identity cards over local physical transports (and remotely via RAPP; see
+[rapp.md](design/rapp.md)). All transports terminate in a CryptoTokenKit
+token extension that publishes the card's PIN 1 authentication identity to
+the keychain so Safari, `URLSession`, and other system consumers use the
+card as an ordinary client-certificate identity.
 
 | Transport | Platforms | Card interface | Access control |
 |---|---|---|---|
-| Contact / PC-SC reader | macOS, iPadOS, iOS (USB-C) | contact | PIN1 |
-| Phone antenna (NFC) | iOS 26+, iPadOS 26+ | contactless | CAN, then PIN1 |
-| Remote proxy (RAPP) | iPadOS (requester) via iOS 26+ (proxy); not on macOS | contact or contactless on phone | PIN1 prompted natively on phone |
+| Contact / PC-SC reader | macOS, iPadOS, iOS (USB-C / Lightning) | contact | PIN 1 |
+| Phone antenna (NFC) | iOS 26+ (runtime `isNFCSupported()`) | contactless | CAN, then PIN 1 |
+| Remote proxy (RAPP) | iPhone custodian ↔ iPad / post-MVP macOS requester | contact or contactless on phone | PIN 1 / PIN 2 strictly on phone ([rapp.md](design/rapp.md)) |
 
-Both local transports are production features on iPhone. Its TestFlight and App
-Store builds must include the built-in NFC path. NFC is not a diagnostic
-facility or future roadmap item, and a bug in automatic activation must be
-fixed without disabling that path. Remote proxy (RAPP) enables a Mac to use
-a card held by an iPhone without physical card reader hardware on the Mac.
+Both local transports are production features on iPhone: TestFlight and App
+Store builds must include built-in NFC.
 
-macOS has no NFC smart-card slot at all: `TKSmartCardSlotManager`'s NFC
-surface is `API_UNAVAILABLE(macos)`. Every NFC path in this repository is
-therefore behind `#if canImport(CoreNFC)` plus an iOS 26 availability
-check. The app and extension derive the usable transport from what the
-platform actually presents; there is no separate preference to become
-stale.
+macOS has no NFC smart-card slot (`API_UNAVAILABLE(macos)`), so NFC paths
+live behind `#if canImport(CoreNFC)`. Because iPadOS also imports `CoreNFC`
+and runs version 26 on hardware without an NFC antenna, near-field
+availability is checked at runtime via
+`TKSmartCardSlotManager.isNFCSupported()` (`SupportedCardTransports.swift`),
+never at compile time alone. Devices without NFC offer USB-C contact
+readers (and RAPP requester on iPad) only.
 
 ## Why the contactless interface needs a CAN
 
-A FINEID card seals its PKCS#15 application on the contactless
-interface: every read is refused with `SW=6982` ("security status not
-satisfied") until **PACE** has run. PACE is a password-authenticated key
-agreement -- on a personal card over brainpoolP384r1, keyed by the
-six-digit **CAN** printed on the card -- that both proves proximity and
-establishes a secure-messaging channel for all later APDUs. An
-organization card has no printed CAN: it answers `SW=6985` until PACE
-with PIN 1 or PIN 2 as the password (FINEID S1 v4.0, organizational
-cards, section 2.1).
+A contactless citizen card seals its PKCS#15 application until **PACE** has
+run (`SW=6982` before PACE). PACE is a password-authenticated key agreement
+keyed by the six-digit **CAN** printed on the card that proves proximity
+and establishes AES-CBC/CMAC secure messaging for all later APDUs. The
+handshake parses `EF.CardAccess` (`CardAccess.swift`) and selects the
+preferred standardized domain parameter from `PaceDomain.preference`
+(`nistP384`, `brainpoolP384r1`, `nistP256`—citizen FINEID cards advertise
+`brainpoolP384r1`; EstEID 2025 and organization cards advertise NIST curves).
+An organization card has no printed CAN and requires PIN 1 / PIN 2 as the
+PACE password (gated off by `FEATURE_ORGANIZATION_CARD`).
 
 So the contactless flow has one extra step and one extra secret compared
 to contact:
@@ -76,40 +76,56 @@ touched.
 ## The NFC architecture on iOS 26
 
 iOS 26 added `TKSmartCardSlotManager.createNFCSlot(message:)` and
-`TKSmartCardTokenRegistrationManager`. The shape that works, proven on
-device (see `Documentation/ios-native-nfc-safari.md`):
+`TKSmartCardTokenRegistrationManager`. The architecture:
 
 1. **Prime, once per card, in one field.** The app opens an NFC slot,
    runs PACE with the CAN, reads the authentication certificate (`EF.4331`)
-   and card serial, checks activation state with counter-safe probes (the
-   reference numbering, the PIN changed flag and the retry counters), stores
-   them plus the CAN in a keychain item shared with the extension as soon as
-   they are read, so the extension's mint overlaps the rest of the hold, and
-   registers the token -- all inside the same hold. The qualified signature
-   certificate (`EF.4332`) is not read at setup: the first signature that
-   needs it reads it in its own card session and caches it in the prime of
-   the card whose CAN opened that session. Issuing and root CA certificates
-   come from the persisted CA cache; the card's issuing CA is read only when
-   no cached one matches the leaf's issuer, and its root only when no cached
-   root issued that CA. A card root is admitted only when it is self-signed,
-   a CA within its validity and the verified issuer of the issuing CA. A
-   cached CA is retired only by its own expiry. The card is identified by a
-   hash of its ATR. Two bridges make the
-   single field work: a registration mark, written before the slot opens, tells
-   the extension to publish without taking the card session; and the extension's
-   mint waits briefly for the prime (`TokenDriver.awaitPrime`), because `ctkd`
-   asks for the token the moment the card arrives, while PACE is still running.
-   An already-primed card skips the card I/O and the whole hold is the
-   registration.
-2. **Login.** The app opens an NFC slot; ctkd asks the driver for a
-   token; the driver materializes it from the stored prime (no card I/O
-   is possible before PACE, so it must not try). The app waits for
-   publication with `TKTokenWatcher`, then materializes a `SecIdentity`
-   from the `com.apple.token` keychain group, passing PIN1 in an
-   `LAContext` so no separate prompt is needed.
-3. **Handshake.** The identity answers the client-certificate challenge.
-   The extension runs PACE, verifies PIN1, and performs the on-card
-   signature -- reaching the card through the slot the app is holding.
+   and card serial, checks activation state with counter-safe probes, stores
+   them plus the CAN in the shared keychain group (`PrimeStore` /
+   `CardCredentialStore`) as soon as they are read so the extension's mint
+   overlaps the rest of the hold, and registers the token inside the same
+   hold. The qualified signature certificate (`EF.4332`) is read on demand
+   when first signing and cached in the prime. Issuing/CA certificates are
+   kept only in memory (`ChainMaterialCache`, never persisted to Keychain or
+   used as trust anchors). Two bridges make the single field work: a
+   registration mark written before opening the slot tells the extension to
+   publish without taking the card session, and `TokenDriver.awaitPrime`
+   waits up to 12 seconds (`48 * 0.25s`) for the prime because `ctkd`
+   requests the token while PACE is still running.
+2. **Card-family guard before PACE (`PrimeLookupIdentifier`).** Personal
+   primes are keyed by `SHA-256(ATR)`. Presenting a different card family
+   misses the prime and fails with `tokenNotFound` sending zero APDUs—never
+   starting PACE or sending the stored CAN to the wrong family. Because
+   same-model cards share an ATR and unique serials are unreadable before
+   PACE, this is strictly a **card-family guard**, not proof of a unique
+   physical card; code and UI claims must preserve that distinction.
+3. **Two-extension split (`RefineIDDiscoveryExtension` vs `RefineIDTokenExtension`).**
+   `ctkd` polls contactless cards using `com.apple.ctk.aid` (without it,
+   Ready-to-Scan waits forever), but declaring `com.apple.ctk.aid` on the
+   minting driver causes `ctkd` to stop invoking it for the registered slot
+   (`registerSmartCard` fails). Roles are therefore split on iOS:
+   - `RefineIDTokenExtension` (`fi.refineid.ReFineID.token`) — declares no
+     `com.apple.ctk.aid` and mints tokens.
+   - `RefineIDDiscoveryExtension` (`fi.refineid.ReFineID.discovery`, iOS-only)
+     — declares pre-PACE contactless AIDs (ICAO eMRTD LDS `A0000002471001`
+     and EstEID AIDs), refuses every `createToken` with `tokenNotFound`,
+     and uses separate entitlements (`Config/DiscoveryExtension-iOS.entitlements`).
+     `inspect-archive` fails if `com.apple.ctk.aid` appears on the wrong
+     extension.
+4. **Ended NFC field maps to `TKError(.tokenNotFound)` (`-7`).** In
+   `TokenSession+FieldSigning.swift`, absent-field and pre-PIN transport
+   failures (`CardOperationError.sessionUnavailable`, pre-PIN
+   `responseTimedOut`, generic transport failure) map to
+   `TKError(.tokenNotFound)` so `ctkd` retries with a fresh NFC field (for
+   example, when Safari's certificate-consent sheet outlasts the first
+   ~2-second field). Secure-messaging integrity or protocol errors
+   (`SecureMessagingChannel.Failure`) and other `CardOperationError`s fail
+   closed (`corruptedData` / `communicationError`) and never trigger a
+   fresh-field retry.
+5. **Login & handshake.** On a live slot, the driver materializes the token
+   from the stored prime (zero card I/O before PACE), then runs PACE,
+   verifies PIN 1 (volatile memory only—never stored in Keychain), and
+   computes the on-card signature while the slot remains held.
 
 ### Four rules that the implementation must not violate
 
@@ -136,55 +152,12 @@ A cross-process token use also raises a one-time system "Token Access
 Request" dialog. Until the user grants it, identity queries block for
 roughly 25 seconds and then return `errSecItemNotFound`.
 
-## The Remote Authorization Proxy Protocol (RAPP) transport
+## Remote Access (RAPP)
 
-RAPP bridges macOS (and iPad requesters) to an iPhone authorizer over an
-end-to-end encrypted Noise channel (`Noise_KK` for sessions). This allows
-Mac Safari and system TLS clients to authenticate using a citizen card
-held on the phone without requiring a smart card slot or USB reader on the Mac.
-
-1. **Card interface on the proxy.** The iPhone proxy can reach the card
-   through its built-in NFC antenna or through an attached physical CCID reader
-   (Lightning or USB-C). When a physical reader is connected, it takes immediate
-   priority over contactless NFC presence.
-2. **Strict credential boundary.** PIN 1 and PIN 2 never leave the iPhone.
-   When the Mac initiates web authentication, the iPhone raises an interactive
-   native PIN 1 sheet. The PIN is presented directly to the attached card or
-   contactless chip on the phone. Only the resulting cryptographic signature is
-   returned across the encrypted RAPP channel.
-3. **Reader PIN 1 volatility.** Unlike NFC where PIN 1 may be stored in the
-   local keychain if explicitly configured by the holder, a physical reader card's
-   PIN 1 exists only in volatile memory during the physical insertion. The moment
-   the card is disconnected or the reader unplugged, cached PIN 1 state is
-   immediately zeroized.
-4. **Opt-in serving on iPhone.** Remote serving is off by default: a fresh
-   install never advertises, browses, or asks for notification permission
-   until the holder turns Remote Access on or enters a pairing code shown
-   on the requesting computer. Pairings stay stored while serving is off,
-   so turning it back on reconnects without a new code.
-5. **Permissions asked only when undecided.** Turning Remote Access on
-   shows no alert of the app's own. The system prompts are the only
-   questions, and only while a permission is undecided. Local network
-   access is probed until it has been seen once; only a real denial turns
-   the switch back off with a Settings redirect. Declined notifications
-   show as a row with Settings on the Remote Access screen.
-6. **Card requests are Time Sensitive.** A paired computer that needs the
-   card needs it now, so the request notification uses the Time Sensitive
-   interruption level and can break through a Focus and notification
-   summaries. The holder can still turn Time Sensitive off for any Focus.
-   The notification is removed when the request ends, and requests left
-   from an earlier run are cleared when the app becomes active.
-7. **The holder name travels as the card states it.** Whenever the
-   iPhone sends the card holder's name to a computer, it sends the
-   certificate's name exactly as the card carries it, in the card's case
-   and order, with the trailing personal identifier removed, for example
-   `MEIKÄLÄINEN MATTI`. Nothing recases or reorders it on the wire; a
-   display that wants another casing applies it locally.
-8. **Encrypted in-band card departure.** When a card is disconnected during an
-   active proxy session, the proxy immediately transmits an encrypted in-band
-   `session.close(card_unavailable)` message. This unblocks the Mac browser
-   prompt instantly without exposing card presence transitions to passive network
-   eavesdroppers.
+Remote proxy architecture, custodian serving on iPhone, requester behavior
+on iPad / post-MVP macOS, and private in-band `card.status` departure
+signaling live in [design/rapp.md](design/rapp.md). On iPhone, an attached
+physical contact reader always takes operational priority over built-in NFC.
 
 ## What is still open
 
@@ -206,13 +179,11 @@ The token extension makes the same decision from the slot that caused
 CryptoTokenKit to invoke it. macOS offers only contact slots; iOS can
 offer contact or built-in NFC.
 
-On iOS, a successful connected-reader mint removes every stored RefineID
-NFC prime and persistent RefineID smart-card registration. Connecting a
-reader and inserting a usable card is the holder's global transport
-choice within RefineID, even when the reader card and a previously primed
-NFC card have different serials or key profiles. Apple and third-party
-identities are untouched. The live reader token is then the sole RefineID
-transport until the holder deliberately mints an NFC identity again.
+On iOS, inserting a card into a connected reader does **not** revoke stored
+contactless NFC identities (`Sources/TokenExtension/Token+ReaderMint.swift`
+is an intentional no-op): the reader card takes immediate operational
+priority while connected, and stored contactless identities remain valid
+when the reader is detached.
 
 When several readers contain supported cards, CryptoTokenKit still mints
 and keeps one live token for every card. Every live token publishes its

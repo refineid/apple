@@ -7,7 +7,7 @@ import Testing
 ///
 /// New traffic-capable code, a changed Bluetooth declaration, or a
 /// changed ATS shape fails here on purpose: update the contract in
-/// `Documentation/decisions.md` (2026-09-30, 2026-10-09, 2026-10-22)
+/// `Documentation/design/network-contract.md` (and `Documentation/design/rapp.md`)
 /// first, then this list.
 @Suite
 internal struct NetworkContractTests {
@@ -95,11 +95,11 @@ internal struct NetworkContractTests {
     ]
     #expect(
       actual == expected,
-      "New network code needs a contract entry in Documentation/decisions.md first."
+      "New network code needs a contract entry in Documentation/design/network-contract.md first."
     )
   }
 
-  /// A Mac never listens (decisions 2026-10-10).
+  /// A Mac never listens (Documentation/design/network-contract.md).
   ///
   /// The MVP carries no remote card; when the remote card returns, the
   /// Mac is always its requester and dials the paired phone. Every
@@ -124,7 +124,7 @@ internal struct NetworkContractTests {
     ]
     #expect(
       actual == expected,
-      "A new listener needs a contract entry in Documentation/decisions.md first."
+      "A new listener needs a contract entry in Documentation/design/network-contract.md first."
     )
     let gates: [String: String] = [
       // Phone-only sources.
@@ -163,7 +163,7 @@ internal struct NetworkContractTests {
         "CardCore/Sources/CardCore/StreamSessionListener.swift",
         "Sources/App/LocalNetworkAccessDetector.swift",
       ],
-      "A new advertisement needs a contract entry in Documentation/decisions.md first."
+      "A new advertisement needs a contract entry in Documentation/design/network-contract.md first."
     )
     for file in advertisers {
       let text = try String(contentsOf: Self.root.appending(path: file), encoding: .utf8)
@@ -189,14 +189,14 @@ internal struct NetworkContractTests {
     ]
     #expect(
       actual == expected,
-      "Wiring Bluetooth needs a contract entry in Documentation/decisions.md first."
+      "Wiring Bluetooth needs a contract entry in Documentation/design/network-contract.md first."
     )
   }
 
   /// The `fi.refineid.rapp.ble` GATT link serves sessions and the pairing
   /// offer on the phone, and dials sessions from the requester's held
-  /// session and pairing connections from its pairing search (decisions
-  /// 2026-10-22, 2026-11-08).
+  /// session and pairing connections from its pairing search
+  /// (`Documentation/design/rapp.md`).
   @Test
   internal func bleGattProfileIsWiredWhereTheDecisionSays() throws {
     let actual = try Self.files(containingAny: ["RappBleGattPeripheral", "RappBleGattCentral"])

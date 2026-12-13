@@ -160,8 +160,8 @@ extension VirtualIDCard {
 
   /// What the software refuses before presenting a credential.
   ///
-  /// Only one or two tries left refuse. None left goes to the card,
-  /// which answers blocked itself and spends nothing.
+  /// Only one try left (`RetryCount.lowAttemptCeiling`) refuses. None left
+  /// goes to the card, which answers blocked itself and spends nothing.
   internal func lastTriesRefusal(_ remaining: UInt8) -> CredentialOutcome? {
     switch remaining {
     case 1...RetryCount.lowAttemptCeiling:

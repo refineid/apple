@@ -57,11 +57,12 @@ Device state contains:
 - Whether the virtual token is registered.
 - Whether a signing request is pending.
 
-Missing stored CAN means only that this device is not configured. A successful
-connection determines whether the card is activated. An already activated card
-stores the virtual CAN immediately. A factory card keeps only a session
-connection and stores the virtual CAN after both required activation writes
-succeed.
+Missing stored CAN means only that this device is not configured. Any
+successful near-field connection stores the virtual CAN immediately
+(`VirtualIDCard.swift`, matching
+[pin-and-credentials.md](design/pin-and-credentials.md)), even while the
+card still awaits activation, so PACE can reconnect across NFC holds without
+re-prompting.
 
 ## Operation contract
 
@@ -79,8 +80,9 @@ The retry-floor policy is shared in behavior with the product:
 
 - 0 means blocked. A blocked credential is presented to the card, which
   answers blocked itself and spends nothing.
-- 1 or 2 is refused without transmitting a credential.
-- 3, 4, and 5 may operate.
+- 1 (the last attempt, `RetryCount.lowAttemptCeiling = 1`) is refused
+  without transmitting a credential.
+- 2, 3, 4, and 5 (within the card profile's limit) may operate.
 - A wrong transmitted credential decrements only the credential the card checks.
 - A correct change or reset restores the target allowance.
 
@@ -163,7 +165,8 @@ delay, and tests do not synchronize by sleeping.
 
 The editor has its own string catalog because none of its copy is product card
 data. Every entry has English, Finnish, and Swedish localizations. A catalog
-gate compares every `virtualCardLocalized` key used by code with the catalog
+gate compares every `VirtualIDCardOverlayLocalization.localizedText` key used
+by code with the catalog
 and rejects a missing key or locale. XCUITest also launches the real app in
 Finnish and Swedish and proves that localized accessibility labels reach the
 running process. A separate full accessibility audit covers the editor's

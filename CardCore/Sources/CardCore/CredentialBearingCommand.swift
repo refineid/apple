@@ -9,7 +9,7 @@ import Foundation
 /// transmission -> this command -> one transport payload is linear and
 /// compiler-enforced end to end: no step can be repeated, so a credential
 /// can never be replayed after a timeout, reset, reconnect, or length
-/// correction (Documentation/release-plan.md section 4.3).
+/// correction (Documentation/typing-discipline.md).
 ///
 /// Every builder takes the resolved reference numbering: it selects both
 /// the reference byte and the credential block shape. The citizen card

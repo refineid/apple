@@ -47,8 +47,10 @@ reference implementation of the card stack and RAPP.
   code/APIs in the same change.
 - **Style & docs:** PascalCase, ASCII-only source, `Copyright YEAR Petri Koistinen`
   on new files. Comments describe present behavior only; record lasting
-  architectural or security rationale in short topic files under `Documentation/`
-  (do not append to the legacy `Documentation/decisions.md`). Cite primary specs
+  architectural or security rationale in the matching short topic doc under
+  `Documentation/design/` (`electronic-signatures.md`, `rapp.md`, `ios.md`,
+  `macos.md`, `pin-and-credentials.md`, `network-contract.md`, `ui.md`,
+  `platform-floor.md`). Cite primary specs
   ([references.md](Documentation/references.md)).
 
 ## Workflow and review

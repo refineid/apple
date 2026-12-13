@@ -7,8 +7,8 @@ import Foundation
 ///
 /// The long-term level is the archival one for every format:
 /// PAdES-B-LTA for a PDF and XAdES-B-LTA for an ASiC-E container. The build fixes the policy at compile time through
-/// `forBuild`; nothing at run time selects it. Decision record in
-/// `Documentation/decisions.md`.
+/// `forBuild`; nothing at run time selects it. Policy recorded in
+/// `Documentation/design/electronic-signatures.md`.
 internal enum SignatureLevelPolicy: Equatable, Sendable {
   /// Only a long-term signature leaves the signer. Anything less is
   /// refused with its reason, and nothing is saved.

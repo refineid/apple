@@ -82,7 +82,7 @@ and two custom rules encode this document:
   domain type's own validating initializer / byte accessor, registered in
   the rule's exception list.
 - **`unexplained_hex`** - every protocol value has a meaningful named
-  definition (release plan section 4.4). No unexplained hex literal in
+  definition. No unexplained hex literal in
   production or test source. Wire fixtures live in dedicated,
   provenance-marked test-vector files.
 

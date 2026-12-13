@@ -1,6 +1,6 @@
 # Apple release task list
 
-Last reviewed: 2026-11-17. This file holds only outcomes still required for
+Last reviewed: 2026-12-13. This file holds only outcomes still required for
 the next App Store submission or protocol milestone; completed work is
 removed. The steps every submission takes, from the hardware smoke check of
 the exact candidate to metadata and review notes, are in the
@@ -17,13 +17,12 @@ the exact candidate to metadata and review notes, are in the
   end-to-end UI journey suites (`MacActivationJourneyUITests`,
   `MacPinManagementJourneyUITests`, `MacSigningJourneyUITests`,
   `MacDemoModeJourneyUITests`, `AccessibilityAuditUITests`, and
-  `KeyboardOperationUITests`) are wired in `RefineIDUITests`. See the
-  [September 30 assessment](Documentation/macos-accessibility-assessment-2026-09-30.md)
-  for background and remaining live VoiceOver evaluation criteria.
+  `KeyboardOperationUITests`) are wired in `RefineIDUITests`. Live VoiceOver
+  checks cover spoken focus order, completion/error announcements, and
+  keyboard-only operation on the shipping build.
 
 ## Engineering references
 
 The [release plan](Documentation/release-plan.md#release-evidence-reconciliation)
-records established release evidence. The
-[RAPP handoff](Documentation/rapp-implementation-handoff.md) retains protocol
-architecture and verification details.
+records established release evidence. Apple RAPP architecture and conformance
+details live in [design/rapp.md](Documentation/design/rapp.md).

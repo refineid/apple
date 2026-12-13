@@ -31,8 +31,37 @@ a log is a method name, not a failed exchange. Match the installed
 build to its source before correlating either with a build from another
 channel.
 
-In development builds, collect the extension trace from the app's Diagnostics
-screen after reproduction. Token-to-hold-to-channel links use ephemeral random
+In development builds (`Debug` and `Profile` only; excluded from
+`TestFlight`/`Release` via `EXCLUDED_SOURCE_FILE_NAMES`), collect the
+extension trace from the app's Diagnostics screen after reproduction.
+
+### Where `ExtensionTrace` lives and redaction rules
+
+Because iOS 26 removed `log stream --device`, `log collect` fails, and
+extension containers are unreadable cross-process, `ExtensionTrace` writes
+to one bounded (20,000-byte, oldest-half-dropped) data-protection keychain
+item (`fi.refineid.trace`, `WhenUnlockedThisDeviceOnly`, non-synchronizable)
+in the shared access group `fi.refineid.ReFineID`. `record` buffers in
+memory during a live NFC field and `append`/`flush` writes to Keychain only
+at boundaries so per-APDU keychain round trips never consume the ~2-second
+field. `Config/DiscoveryExtension-iOS.entitlements` carries the shared
+keychain group solely so `DiscoveryTokenDriver` can write one deduplicated
+line proving `ctkd` polled our AID. Strict redaction: only sizes, INS bytes,
+status words, timings, typed reasons, and SHA-256 digests are written—never
+PINs, CANs, serials, holder names, or `VERIFY` lengths.
+
+### Measured Safari `ctkd` NFC field budget
+
+Safari populates its client-certificate picker by enumerating live
+`SecIdentity` objects (which exist only while the token is minted on a live
+card—registered token attributes alone are ignored by Safari). A first-time
+site login therefore uses two fields: a ~2.1 s selection field that expires
+while the holder reads Safari's consent sheet (returning `TKError(.tokenNotFound)`
+`-7`), followed by a replacement signing field (~1.8–2.45 s observed; PACE
+alone takes ~1.3 s on brainpoolP384r1 + ~390 ms for PSO:CDS). Once Safari
+remembers the site choice, repeat logins sign inside the first field.
+
+Token-to-hold-to-channel links use ephemeral random
 identifiers. Held events carry monotonic age; PACE phase events carry elapsed
 time from establishment. Release events distinguish activity timeout, slot
 missing, card removal, sign failure, revocation, and token destruction. Pending
