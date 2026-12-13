@@ -531,10 +531,8 @@ private func cachedAppIsStale(
   derivedData: URL,
   configuration: BuildConfiguration
 ) -> Bool {
-  guard
-    let recorded = recordedBuildInputDate(
-      derivedData: derivedData, configuration: configuration)
-  else { return true }
+  let recordedDate = recordedBuildInputDate(derivedData: derivedData, configuration: configuration)
+  guard let recorded = recordedDate else { return true }
   guard let newest = newestBuildInputDate() else { return false }
   return newest > recorded
 }
@@ -597,8 +595,7 @@ private func buildApp(
     .appendingPathComponent("\(appName).app")
 
   let cached = FileManager.default.fileExists(atPath: products.path)
-  let cachedSource = recordedBuildSource(
-    derivedData: derivedData, configuration: configuration)
+  let cachedSource = recordedBuildSource(derivedData: derivedData, configuration: configuration)
   let embeddedSource = cached ? embeddedBuildSource(in: products) : nil
   let cachedUniversal = cached && hasExpectedArchitectures(in: products, appName: appName)
   if cached, !forceRebuild,
