@@ -33,57 +33,57 @@
       "privacyPolicyUrl": "https://www.refineid.fi/privacy-policy/",
       "keywords": "identity card",
       "promotionalText": {
-        "macos": "Authenticate and sign with your identity card.",
-        "ios": "Authenticate and sign with your identity card."
+        "macos": "Sign in to e-services in Safari and sign documents with your identity card.",
+        "ios": "Sign in to e-services in Safari and sign documents with your identity card."
       },
       "whatsNew": "• Card activation and PIN code management\n• Improved document handling",
       "description": {
         "macos": "Identity card reader and signing tool.\n\nInsert your identity card into a USB smart-card reader and sign in to e-services directly in Safari with the certificate on your card.\n\n• Sign in to online services: Authenticate to e-services.\n• Sign documents: Create a qualified electronic signature.\n• Card and certificate management: Card activation and PIN code management.\n• Privacy: No ads or tracking, open source: github.com/refineid",
-        "ios": "Identity card reader and signing tool.\n\nYou can also use your phone wirelessly as a card reader.\n\n• Sign in to online services: Authenticate to e-services.\n• Sign and verify documents: Create a qualified electronic signature and verify signed documents.\n• Card and certificate management: Card activation and PIN code management.\n• Privacy: No ads or tracking, open source: github.com/refineid"
+        "ios": "Identity card reader and signing tool.\n\nUse your iPhone as a wireless NFC card reader, or connect a USB-C smart-card reader to sign in to e-services directly in Safari with the certificate on your card.\n\n• Sign in to online services: Authenticate to e-services.\n• Sign and verify documents: Create a qualified electronic signature and verify signed documents.\n• Card and certificate management: Card activation and PIN code management.\n• Privacy: No ads or tracking, open source: github.com/refineid"
       },
       "whatToTest": {
         "ios": "• Set up a card over NFC: check that the app keeps the CAN and retries after a missed scan. Check that an incorrect CAN returns to entry and Cancel stops scanning.\n• Check the shorter QR reader title in English, Finnish and Swedish.\n• Sign and verify documents, and use the card from a paired iPad.",
         "macos": "• On a clean Mac, connect a USB smart-card reader and enable RefineID in Safari Settings under Extensions. Sign in to Eesti.ee with an EstEID 2025 card.\n• Start a fresh login, cancel the RefineID prompt, and check that the login ends. Remove the card and check that a new login cannot proceed.\n• If you have an EstEID 2018 card, try the same login and report the card generation and reader model. Try signing a PDF and an ASiC-E container in RefineID."
       },
-      "betaDescription": "RefineID brings the Finnish identity card to your Mac and iPhone.\n\nAttach a USB smart-card reader, insert your identity card, and sign in to e-services directly in Safari with the certificate on your card.\n\nRefineID is open source."
+      "betaDescription": "RefineID brings the Finnish identity card to your Mac and iPhone.\n\nUse iPhone NFC or a USB smart-card reader to sign in to e-services directly in Safari with the certificate on your card, and sign documents.\n\nRefineID is open source."
     },
     "fi": {
       "subtitle": "Tunnistaudu ja allekirjoita",
       "privacyPolicyUrl": "https://www.refineid.fi/tietosuojaseloste/",
       "keywords": "henkilökortti",
       "promotionalText": {
-        "macos": "Tunnistaudu ja allekirjoita henkilökortilla.",
-        "ios": "Tunnistaudu ja allekirjoita henkilökortilla."
+        "macos": "Kirjaudu sähköisiin palveluihin Safarissa ja allekirjoita asiakirjoja henkilökortilla.",
+        "ios": "Kirjaudu sähköisiin palveluihin Safarissa ja allekirjoita asiakirjoja henkilökortilla."
       },
       "whatsNew": "• Kortin aktivointi ja tunnuslukujen hallinta\n• Parannettu asiakirjojen käsittely",
       "description": {
         "macos": "Henkilökortinlukija ja allekirjoitustyökalu.\n\nAseta henkilökortti USB-kortinlukijaan ja kirjaudu sähköisiin palveluihin suoraan Safarissa kortin varmenteella.\n\n• Kirjaudu verkkopalveluihin: Tunnistaudu sähköisiin asiointipalveluihin.\n• Allekirjoita asiakirjoja: Tee asiakirjoihin hyväksytty sähköinen allekirjoitus.\n• Kortin ja varmenteiden hallinta: Kortin aktivointi ja tunnuslukujen hallinta.\n• Yksityisyys: Ei mainoksia tai seurantaa, avointa lähdekoodia: github.com/refineid",
-        "ios": "Henkilökortinlukija ja allekirjoitustyökalu.\n\nVoit käyttää myös puhelinta langattomasti kortinlukijana.\n\n• Kirjaudu verkkopalveluihin: Tunnistaudu sähköisiin asiointipalveluihin.\n• Allekirjoita ja tarkasta asiakirjoja: Tee asiakirjoihin hyväksytty sähköinen allekirjoitus ja tarkasta allekirjoitukset.\n• Kortin ja varmenteiden hallinta: Kortin aktivointi ja tunnuslukujen hallinta.\n• Yksityisyys: Ei mainoksia tai seurantaa, avointa lähdekoodia: github.com/refineid"
+        "ios": "Henkilökortinlukija ja allekirjoitustyökalu.\n\nKäytä iPhonea langattomana NFC-kortinlukijana tai liitä USB-C-kortinlukija ja kirjaudu sähköisiin palveluihin suoraan Safarissa kortin varmenteella.\n\n• Kirjaudu verkkopalveluihin: Tunnistaudu sähköisiin asiointipalveluihin.\n• Allekirjoita ja tarkasta asiakirjoja: Tee asiakirjoihin hyväksytty sähköinen allekirjoitus ja tarkasta allekirjoitukset.\n• Kortin ja varmenteiden hallinta: Kortin aktivointi ja tunnuslukujen hallinta.\n• Yksityisyys: Ei mainoksia tai seurantaa, avointa lähdekoodia: github.com/refineid"
       },
       "whatToTest": {
         "ios": "• Ota kortti käyttöön NFC:llä: tarkista, että sovellus säilyttää CAN-koodin ja yrittää uudelleen, jos lukeminen ei onnistu. Väärän CAN-koodin pitää palauttaa koodin syöttöön ja Peruuta-painikkeen lopettaa lukeminen.\n• Tarkista QR-lukijan lyhyt otsikko suomeksi, ruotsiksi ja englanniksi.\n• Allekirjoita ja tarkista asiakirjoja sekä käytä korttia yhdistetystä iPadista.",
         "macos": "• Liitä puhtaaseen Maciin USB-kortinlukija ja ota RefineID käyttöön Safarin asetusten Laajennukset-välilehdellä. Kirjaudu Eesti.ee-palveluun EstEID 2025 -kortilla.\n• Aloita uusi kirjautuminen, peruuta pyyntö RefineIDissä ja tarkista, että kirjautuminen keskeytyy. Poista kortti ja tarkista, ettei uusi kirjautuminen onnistu.\n• Jos sinulla on EstEID 2018 -kortti, kokeile samaa kirjautumista ja kerro kortin sukupolvi ja lukijan malli. Kokeile PDF-asiakirjan ja ASiC-E-säiliön allekirjoittamista RefineIDillä."
       },
-      "betaDescription": "RefineID tuo suomalaisen henkilökortin Maciin ja iPhoneen.\n\nLiitä USB-kortinlukija, aseta henkilökortti lukijaan ja kirjaudu sähköisiin palveluihin suoraan Safarissa kortillasi.\n\nRefineID on avointa lähdekoodia."
+      "betaDescription": "RefineID tuo suomalaisen henkilökortin Maciin ja iPhoneen.\n\nKäytä iPhonen NFC-lukijaa tai USB-kortinlukijaa kirjautuaksesi sähköisiin palveluihin suoraan Safarissa kortin varmenteella ja allekirjoittaaksesi asiakirjoja.\n\nRefineID on avointa lähdekoodia."
     },
     "sv": {
       "subtitle": "Identifiera och underteckna",
       "privacyPolicyUrl": "https://www.refineid.fi/integritetspolicy/",
       "keywords": "identitetskort",
       "promotionalText": {
-        "macos": "Identifiera dig och underteckna med identitetskortet.",
-        "ios": "Identifiera dig och underteckna med identitetskortet."
+        "macos": "Logga in på e-tjänster i Safari och underteckna dokument med identitetskortet.",
+        "ios": "Logga in på e-tjänster i Safari och underteckna dokument med identitetskortet."
       },
-      "whatsNew": "• Aktivering av kort och hantering av koder\n• Förbättrad dokumenthantering",
+      "whatsNew": "• Aktivering av kort och hantering av PIN-koder\n• Förbättrad dokumenthantering",
       "description": {
-        "macos": "Identitetskortläsare och underskriftsverktyg.\n\nSätt identitetskortet i en USB-kortläsare och logga in på e-tjänster direkt i Safari med kortets certifikat.\n\n• Logga in på e-tjänster: Identifiera dig i e-tjänster.\n• Underteckna dokument: Skapa en kvalificerad elektronisk underskrift.\n• Hantering av kort och certifikat: Aktivering av kort och hantering av koder.\n• Integritet: Ingen reklam eller spårning, öppen källkod: github.com/refineid",
-        "ios": "Identitetskortläsare och underskriftsverktyg.\n\nDu kan även använda telefonen trådlöst som kortläsare.\n\n• Logga in på e-tjänster: Identifiera dig i e-tjänster.\n• Underteckna och granska dokument: Skapa en kvalificerad elektronisk underskrift och granska dokument.\n• Hantering av kort och certifikat: Aktivering av kort och hantering av koder.\n• Integritet: Ingen reklam eller spårning, öppen källkod: github.com/refineid"
+        "macos": "Identitetskortläsare och underskriftsverktyg.\n\nSätt identitetskortet i en USB-kortläsare och logga in på e-tjänster direkt i Safari med kortets certifikat.\n\n• Logga in på e-tjänster: Identifiera dig i e-tjänster.\n• Underteckna dokument: Skapa en kvalificerad elektronisk underskrift.\n• Hantering av kort och certifikat: Aktivering av kort och hantering av PIN-koder.\n• Integritet: Ingen reklam eller spårning, öppen källkod: github.com/refineid",
+        "ios": "Identitetskortläsare och underskriftsverktyg.\n\nAnvänd iPhone som trådlös NFC-kortläsare eller anslut en USB-C-kortläsare och logga in på e-tjänster direkt i Safari med kortets certifikat.\n\n• Logga in på e-tjänster: Identifiera dig i e-tjänster.\n• Underteckna och granska dokument: Skapa en kvalificerad elektronisk underskrift och granska dokument.\n• Hantering av kort och certifikat: Aktivering av kort och hantering av PIN-koder.\n• Integritet: Ingen reklam eller spårning, öppen källkod: github.com/refineid"
       },
       "whatToTest": {
         "ios": "• Ställ in kortet med NFC: kontrollera att appen behåller CAN-koden och försöker igen om läsningen misslyckas. Kontrollera att fel CAN öppnar inmatningen och att Avbryt stoppar läsningen.\n• Kontrollera QR-läsarens kortare rubrik på engelska, finska och svenska.\n• Underteckna och granska dokument och använd kortet från en parkopplad iPad.",
         "macos": "• Anslut en USB-kortläsare på en ren Mac och aktivera RefineID under Tillägg i Safaris inställningar. Logga in på Eesti.ee med ett EstEID 2025-kort.\n• Starta en ny inloggning, avbryt begäran i RefineID och kontrollera att inloggningen avbryts. Ta ut kortet och kontrollera att en ny inloggning inte kan fortsätta.\n• Om du har ett EstEID 2018-kort kan du prova samma inloggning och ange kortgeneration och läsarmodell i din feedback. Prova att underteckna ett PDF-dokument och en ASiC-E-behållare i RefineID."
       },
-      "betaDescription": "RefineID tar det finländska identitetskortet till Mac och iPhone.\n\nAnslut en USB-kortläsare, sätt i ditt identitetskort och logga in på e-tjänster direkt i Safari med certifikatet på ditt kort.\n\nRefineID är öppen källkod."
+      "betaDescription": "RefineID tar det finländska identitetskortet till Mac och iPhone.\n\nAnvänd iPhone med NFC eller en USB-kortläsare för att logga in på e-tjänster direkt i Safari med kortets certifikat och underteckna dokument.\n\nRefineID är öppen källkod."
     }
   }
 }
