@@ -46,8 +46,9 @@ reference implementation of the card stack and RAPP.
   (no magic numbers), size STPA to the change, and delete replaced
   code/APIs in the same change.
 - **Style & docs:** PascalCase, ASCII-only source, `Copyright YEAR Petri Koistinen`
-  on new files. Comments describe present behavior only; `Documentation/decisions.md`
-  holds lasting architectural/security rationale only. Cite primary specs
+  on new files. Comments describe present behavior only; record lasting
+  architectural or security rationale in short topic files under `Documentation/`
+  (do not append to the legacy `Documentation/decisions.md`). Cite primary specs
   ([references.md](Documentation/references.md)).
 
 ## Workflow and review
