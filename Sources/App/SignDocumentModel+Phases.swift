@@ -12,7 +12,7 @@
       for model: SignDocumentModel
     ) -> @Sendable (DocumentSigningPhase) -> Void {
       { [weak model] step in
-        Task { @MainActor in model?.show(step) }
+        DispatchQueue.main.async { [weak model] in model?.show(step) }
       }
     }
 

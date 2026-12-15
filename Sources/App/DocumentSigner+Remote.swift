@@ -125,11 +125,11 @@ extension DocumentSigner {
       expectedCertificate: Data?,
       content: @escaping @Sendable (Data) -> Data
     ) async throws -> CardMaintenance.QualifiedProduct {
-      Self.report(.phone)
       let certificate: Data
       if let expectedCertificate {
         certificate = expectedCertificate
       } else {
+        Self.report(.phone)
         certificate = try await Self.remoteSignatureCertificate()
       }
       guard
@@ -142,6 +142,7 @@ extension DocumentSigner {
       // Judged before the phone is asked, so its PIN 2 prompt never
       // appears for a signature this build would refuse.
       let trustedAnchors = await Self.fetchTrustedListIssuingAnchors()
+      Self.report(.checkingCertificate)
       if let refusal = Self.signerRefusal(certificate, trustedAnchors: trustedAnchors) {
         throw Failure.validation(refusal)
       }
@@ -186,6 +187,7 @@ extension DocumentSigner {
         throw Failure.remote(.unusableCertificate)
       }
 
+      Self.report(.phone)
       let signature = try await Self.executeRemoteDocumentSigning(
         documentName: documentName,
         containedFiles: containedFiles,

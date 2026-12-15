@@ -262,7 +262,7 @@ extension AsicSigner {
     case .reached(let reached):
       evidence = reached
     }
-    DocumentSigner.report(.timestamp)
+    DocumentSigner.report(.archiveTimestamp)
     switch try await draft.archiveTimestamp(signatureTimestamp: token, evidence: evidence) {
     case .kept(let product):
       return product

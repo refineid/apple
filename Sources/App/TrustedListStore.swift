@@ -130,7 +130,13 @@ internal final class TrustedListStore: ObservableObject {
   /// The anchors to timestamp a signature under: absent or stale lists
   /// are fetched first, and a failed fetch leaves the cache usable.
   internal func signingAnchors() async -> Result<TrustAnchors, RefreshFailure> {
-    await refreshIfNeeded()
+    await signingAnchors(onRefresh: nil)
+  }
+
+  internal func signingAnchors(
+    onRefresh: (@Sendable () -> Void)?
+  ) async -> Result<TrustAnchors, RefreshFailure> {
+    await refreshIfNeeded(onRefresh: onRefresh)
     guard let anchors else { return .failure(lastRefreshFailure ?? .unavailable) }
     return .success(anchors)
   }
@@ -154,6 +160,10 @@ internal final class TrustedListStore: ObservableObject {
   /// cached holds no anchors, a list is past its next update, or the
   /// fetch is older than `maximumAge`.
   internal func refreshIfNeeded() async {
+    await refreshIfNeeded(onRefresh: nil)
+  }
+
+  private func refreshIfNeeded(onRefresh: (@Sendable () -> Void)?) async {
     await loadCache()
     let now = dependencies.now()
     let aged = anchors?.fetchedAt.map { fetched in
@@ -162,6 +172,7 @@ internal final class TrustedListStore: ObservableObject {
     if anchors == nil || anchors?.anchors.isEmpty == true || anchors?.isStale(at: now) == true
       || aged != false
     {
+      onRefresh?()
       await refreshNow()
     }
   }

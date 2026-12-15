@@ -2013,35 +2013,6 @@
         }
       }
     },
-    "signing.progress" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signing"
-          }
-        },
-        "et" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allkirjastamine"
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allekirjoitetaan"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Undertecknar"
-          }
-        }
-      }
-    },
     "signing.remove" : {
       "extractionState" : "stale",
       "localizations" : {

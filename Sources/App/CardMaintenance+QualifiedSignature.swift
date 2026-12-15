@@ -85,6 +85,8 @@ extension CardMaintenance {
       expectedCertificate: target.expectedCertificate,
       trustedSignerAnchors: target.trustedSignerAnchors
     )
+    let observer = DocumentSigner.phaseObserver
+    DocumentSigner.report(.readingCard)
     let result = await onCard(
       transport: transport,
       opener: .pin(.pin2Entry(pin2), cardAccessNumber: cardAccessNumber) { outcome, _ in
@@ -93,12 +95,14 @@ extension CardMaintenance {
       operation: .signature,
       failedStep: Self.failedStep(of:)
     ) { operations in
-      Self.qualifiedInSession(
-        operations,
-        pin2: pin2,
-        context: context,
-        builder: contentBuilder
-      )
+      DocumentSigner.$phaseObserver.withValue(observer) {
+        Self.qualifiedInSession(
+          operations,
+          pin2: pin2,
+          context: context,
+          builder: contentBuilder
+        )
+      }
     }
     if case .signed(let product)? = result, cached == nil, let primedAccessNumber {
       PrimeStore.updateSignatureCertificate(
@@ -155,6 +159,7 @@ extension CardMaintenance {
     else {
       return .signerCertificateMismatch
     }
+    DocumentSigner.report(.checkingCertificate)
     if let refusal = DocumentSigner.signerRefusal(
       identity.certificate,
       trustedAnchors: context.trustedSignerAnchors
@@ -167,6 +172,7 @@ extension CardMaintenance {
       }
       return .refused(.pin2ChangeRequired)
     }
+    DocumentSigner.report(.card)
     if let refusal = Self.authorization(operations, pin2: pin2, openedByPin2: openedByPin2) {
       return refusal
     }

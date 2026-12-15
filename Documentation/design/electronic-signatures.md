@@ -129,6 +129,12 @@ cache; signing still contacts the TSA and revocation endpoints.
      and `RevocationValues` digesting the signed files and exclusively
      canonicalized XML properties in place.
 
+The signing display names document preparation, trusted-list checks and
+downloads, card reading, signer-certificate checks, signing, signature
+timestamping, evidence collection, and the archive timestamp. On a paired
+phone route, the Mac prompts the holder to continue on the phone when it
+requests a certificate or signature.
+
 ### Build policy: `SignatureLevelPolicy`
 
 Production builds create archival signatures only; development builds may

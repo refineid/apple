@@ -98,6 +98,7 @@ internal enum AsicSigner {
     // Asked before the card is touched. A set that cannot be carried
     // is refused while a refusal is still free; discovering it after
     // signing would have spent a PIN attempt on nothing.
+    DocumentSigner.report(.preparing)
     guard !objects.isEmpty, AsicContainer.areNamesUsable(objects) else {
       throw Failure.unusableName
     }
@@ -110,7 +111,6 @@ internal enum AsicSigner {
       throw DocumentSigner.Failure.card(.invalidEntry)
     }
     let signedAt = Date()
-    DocumentSigner.report(.card)
     let target = CardMaintenance.QualifiedTarget(
       expectedCertificate: nil,
       trustedSignerAnchors: await DocumentSigner.fetchTrustedListIssuingAnchors()

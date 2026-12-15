@@ -263,7 +263,7 @@
     /// Starts the signature of one document within an attempt and
     /// captures its card appearance.
     internal func beginDocument() -> Int {
-      phase = DocumentSigner.usesRappSigning ? .phone : .card
+      phase = .preparing
       failure = nil
       releaseAcknowledgement()
       notice = nil

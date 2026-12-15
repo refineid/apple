@@ -23,6 +23,7 @@
     @Binding internal var cardAccessNumber: String
     @Binding internal var importsDocuments: Bool
     internal let isSigning: Bool
+    internal let signingPhase: DocumentSigningPhase
     internal let canSign: Bool
     internal let pin2IsValid: Bool
     internal let cardAccessNumberIsValid: Bool
@@ -188,12 +189,13 @@
             if isSigning { ProgressView() }
             Text(
               isSigning
-                ? text("signing.progress", "Signing")
+                ? signingPhase.note
                 : inputs.count == 1
                   ? text("signing.commitOne", "Sign document")
                   : text("signing.commit", "Sign documents")
             )
             .bold()
+            .fixedSize(horizontal: false, vertical: true)
             Spacer()
           }
         }

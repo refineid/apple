@@ -26,7 +26,7 @@ extension DocumentSigner {
     let withEvidence = try PdfValidationStore.appended(
       to: timestamped.bytes, material: evidence
     )
-    Self.report(.timestamp)
+    Self.report(.archiveTimestamp)
     let archived: Data
     do {
       archived = try await Self.archiveTimestamped(withEvidence, coveredBy: evidence)
@@ -126,13 +126,17 @@ extension DocumentSigner {
   /// Fetches currently valid EU Trusted List certificate-issuing anchors for
   /// pre-PIN2 signer-anchor checks.
   internal static func fetchTrustedListIssuingAnchors() async -> Set<Data> {
+    Self.report(.trustLists)
     let now = Date()
     #if DEBUG
       if let resolver = ValidationMaterialCollector.signerAnchorResolver {
         return await resolver(now)
       }
     #endif
-    let trustedLists = try? await TrustedListStore.shared.signingAnchors().get()
+    let anchors = await TrustedListStore.shared.signingAnchors {
+      Self.report(.updatingTrustLists)
+    }
+    let trustedLists = try? anchors.get()
     return Set(trustedLists?.certificates(for: .certificateIssuing, at: now) ?? [])
   }
 

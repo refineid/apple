@@ -194,6 +194,7 @@ internal enum DocumentSigner {
     stamp: VisibleStamp?,
     access: SigningAccess
   ) async throws -> CardMaterial {
+    Self.report(.preparing)
     let prepared: PdfSignaturePlaceholder
     let stampMark = Self.resolveStampMark(for: document, stamp: stamp)
     do {
@@ -217,7 +218,6 @@ internal enum DocumentSigner {
     guard let pin2 = access.pin2 else {
       throw Failure.card(.invalidEntry)
     }
-    Self.report(.card)
     let target = CardMaintenance.QualifiedTarget(
       expectedCertificate: stamp?.signerCertificate,
       trustedSignerAnchors: await Self.fetchTrustedListIssuingAnchors()
