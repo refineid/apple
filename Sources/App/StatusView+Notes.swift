@@ -166,7 +166,9 @@
     /// time the card is touched.
     internal static func progressNote(_ signing: SignDocumentModel) -> String? {
       if signing.working {
-        let step = signing.phase?.note ?? String(localized: "Signing document…")
+        guard let phase = signing.readingStamp ? DocumentSigningPhase.readingCard : signing.phase
+        else { return nil }
+        let step = phase.note
         if signing.signingPile, let source = signing.pending {
           let label = step.reversed().drop(while: { $0 == "." || $0 == "\u{2026}" }).reversed()
           return "\(String(label)): \(source.lastPathComponent)..."

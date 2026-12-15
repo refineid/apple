@@ -5,21 +5,38 @@ import OSLog
 
 /// The step a signature in flight is on.
 internal enum DocumentSigningPhase: Equatable, Sendable {
-  /// The card in this Mac's reader is signing.
+  case archiveTimestamp
   case card
-
-  /// The paired phone holds the request until the holder answers it there.
+  case checkingCertificate
   case phone
-
-  /// An authority is timestamping the signature.
+  case preparing
+  case readingCard
   case timestamp
-
-  /// Certificate status is being collected for the archival signature.
+  case trustLists
+  case updatingTrustLists
   case validation
 
   /// One short line naming the step.
   internal var note: String {
     switch self {
+    case .preparing:
+      String(localized: "Preparing document…")
+
+    case .trustLists:
+      String(localized: "Checking trusted lists…")
+
+    case .updatingTrustLists:
+      String(localized: "Updating trusted lists…")
+
+    case .readingCard:
+      String(localized: "Reading the card…")
+
+    case .checkingCertificate:
+      String(localized: "Checking signing certificate…")
+
+    case .archiveTimestamp:
+      String(localized: "Applying archive timestamp…")
+
     case .card:
       String(localized: "Signing document…")
 

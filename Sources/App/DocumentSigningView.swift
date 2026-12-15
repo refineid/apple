@@ -36,6 +36,7 @@
     @State private var importsDocuments = false
     @State private var exportsDocument = false
     @State private var isSigning = false
+    @State private var signingPhase = DocumentSigningPhase.preparing
     @State private var output: Output?
     @State private var message: String?
     @State private var messageTone: CredentialOutcomeText.Tone = .failure
@@ -54,6 +55,7 @@
           cardAccessNumber: $cardAccessNumberEntry,
           importsDocuments: $importsDocuments,
           isSigning: isSigning,
+          signingPhase: signingPhase,
           canSign: canSign,
           pin2IsValid: pin2IsValid,
           cardAccessNumberIsValid: localCardAccessNumberIsValid,
@@ -173,6 +175,7 @@
 
     private func sign() async {
       guard canSign else { return }
+      signingPhase = .preparing
       isSigning = true
       message = nil
       #if DEBUG
@@ -227,29 +230,19 @@
     private func signedDocument(pin2: Pin2Entry?, cardAccessNumber: String?) async throws
       -> SignedDocument
     {
-      if format == .pades, let input = inputs.first {
-        let product = try await DocumentSigner.sign(
-          input.data,
-          named: input.name,
-          reason: nil,
-          location: nil,
+      let observe: @Sendable (DocumentSigningPhase) -> Void = { phase in
+        DispatchQueue.main.async {
+          if isSigning { signingPhase = phase }
+        }
+      }
+      return try await DocumentSigner.$phaseObserver.withValue(observe) {
+        try await Self.makeSignedDocument(
+          inputs: inputs,
+          format: format,
           access: DocumentSigner.SigningAccess(
-            pin2: pin2,
-            transport: transport,
-            cardAccessNumber: cardAccessNumber
-          )
+            pin2: pin2, transport: transport, cardAccessNumber: cardAccessNumber)
         )
-        return SignedDocument(product)
       }
-      let objects = inputs.map { input in
-        AsicSigner.dataObject(input.data, named: input.name)
-      }
-      let product = try await AsicSigner.sign(
-        objects,
-        pin2: pin2,
-        transport: transport,
-        cardAccessNumber: cardAccessNumber)
-      return SignedDocument(product)
     }
 
     private func seedVirtualRequestIfNeeded() {

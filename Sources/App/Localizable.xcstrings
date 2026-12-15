@@ -750,6 +750,28 @@
         }
       }
     },
+    "Applying archive timestamp…": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arhiiviajatempli lisamine…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lisätään arkistoaikaleimaa…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lägger till arkivtidsstämpel…"
+          }
+        }
+      }
+    },
     "ASiC-E": {
       "localizations": {
         "et": {
@@ -2448,6 +2470,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kontrollera adressen och testa igen."
+          }
+        }
+      }
+    },
+    "Checking signing certificate…": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allkirjastamissertifikaadi kontrollimine…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarkistetaan allekirjoitusvarmennetta…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrollerar underskriftscertifikatet…"
+          }
+        }
+      }
+    },
+    "Checking trusted lists…": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usaldusnimekirjade kontrollimine…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarkistetaan luottamusluetteloita…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrollerar betrodda listor…"
           }
         }
       }
@@ -6491,6 +6557,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "PIN-kod avvisad (1 försök kvar)"
+          }
+        }
+      }
+    },
+    "Preparing document…": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dokumendi ettevalmistamine…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Valmistellaan asiakirjaa…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Förbereder dokumentet…"
           }
         }
       }
@@ -11029,6 +11117,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Två kort väntar på aktivering. Ta bort det ena."
+          }
+        }
+      }
+    },
+    "Updating trusted lists…": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usaldusnimekirjade uuendamine…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Päivitetään luottamusluetteloita…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uppdaterar betrodda listor…"
           }
         }
       }
