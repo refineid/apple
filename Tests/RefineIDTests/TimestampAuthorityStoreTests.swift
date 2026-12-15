@@ -167,7 +167,7 @@
     @Test
     internal func bareAddressResolvesToTheSameHttpService() throws {
       let defaults = try Self.freshDefaults()
-      defaults.set("tsa.example.com/tsa", forKey: TimestampAuthorityStore.key)
+      TimestampAuthorityStore.store("tsa.example.com/tsa", in: defaults)
       #expect(TimestampAuthorityStore.load(from: defaults) == "http://tsa.example.com/tsa")
       #expect(TimestampAuthorityStore.isUsable("tsa.example.com/tsa"))
     }

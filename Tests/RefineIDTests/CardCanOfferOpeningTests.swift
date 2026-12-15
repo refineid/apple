@@ -43,7 +43,12 @@ internal struct CardCanOfferOpeningTests {
         defer { Self.cleanupOpening() }
         #expect(CardCredentialStore.save(cardAccessNumber: Self.libraryDigits) == errSecSuccess)
 
-        #expect(CardMaintenance.offeredAccessNumber(nil)?.digits == Self.libraryDigits)
+        let actual = CardMaintenance.offeredAccessNumber(nil)?.number
+        let expected = CardAccessNumber(digits: Self.libraryDigits)
+        let matches =
+          actual?.derivedPasswordKeyStore().bytes
+          == expected?.derivedPasswordKeyStore().bytes
+        #expect(matches)
       }
     #endif
 
