@@ -64,9 +64,7 @@ internal struct CardCanOfferTests {
 
       let candidates = CardCredentialStore.cardAccessNumberCandidates()
       #expect(candidates.count == 1)
-      #expect(
-        candidates.first?.number.derivedPasswordKey()
-          == CardAccessNumber(digits: "111111")?.derivedPasswordKey())
+      #expect(candidates.first?.digits == "111111")
     }
   #endif
 
