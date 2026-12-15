@@ -13,13 +13,35 @@ internal final class SettleDeadline {
   internal private(set) var hasExpired = false
 
   private let limit: Duration
+  private let recoveryDelay: Duration?
+  private let onRecover: (@MainActor () -> Void)?
   private let onChange: @MainActor (Bool) -> Void
   private var pending: Task<Void, Never>?
+  private var pendingRecovery: Task<Void, Never>?
 
   // MARK: Lifecycle
 
-  internal init(limit: Duration, onChange: @escaping @MainActor (Bool) -> Void) {
+  internal convenience init(
+    limit: Duration,
+    onChange: @escaping @MainActor (Bool) -> Void
+  ) {
+    self.init(
+      limit: limit,
+      recoveryDelay: nil,
+      onRecover: nil,
+      onChange: onChange
+    )
+  }
+
+  internal init(
+    limit: Duration,
+    recoveryDelay: Duration?,
+    onRecover: (@MainActor () -> Void)?,
+    onChange: @escaping @MainActor (Bool) -> Void
+  ) {
     self.limit = limit
+    self.recoveryDelay = recoveryDelay
+    self.onRecover = onRecover
     self.onChange = onChange
   }
 
@@ -29,9 +51,18 @@ internal final class SettleDeadline {
   internal func cardWithoutIdentity(_ waiting: Bool) {
     pending?.cancel()
     pending = nil
+    pendingRecovery?.cancel()
+    pendingRecovery = nil
     guard waiting else {
       set(false)
       return
+    }
+    if let recoveryDelay, let onRecover, recoveryDelay < limit {
+      pendingRecovery = Task { @MainActor in
+        try? await Task.sleep(for: recoveryDelay)
+        guard !Task.isCancelled else { return }
+        onRecover()
+      }
     }
     let delay = limit
     pending = Task { @MainActor [weak self] in

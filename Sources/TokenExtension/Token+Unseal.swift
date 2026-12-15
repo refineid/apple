@@ -352,9 +352,11 @@ extension Token {
     let signLeaf =
       (try? operations.readCertificate(.qualifiedSignature))
       ?? (try? operations.readCertificate(.secondQualifiedSignature))
-    if operations.resolvedNumbering != .estonian2018 {
-      reportInventory(read: operations)
-    }
+    #if DEBUG
+      if operations.resolvedNumbering != .estonian2018 {
+        reportInventory(read: operations)
+      }
+    #endif
     TokenLog.info("readIdentity: sign leaf \(signLeaf?.count ?? -1) bytes")
     return PublishedIdentity(
       leafDER: leaf,

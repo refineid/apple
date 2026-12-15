@@ -28,6 +28,13 @@
     internal static let shared = ActivationWatch()
 
     /// Seconds a card may stay present without an identity before the
+    /// app requests one software slot reset so `ctkd` re-evaluates it.
+    private static let recoverySeconds = 4
+
+    /// How long a card may wait before one automatic slot reset.
+    internal static let recoveryLimit: Duration = .seconds(recoverySeconds)
+
+    /// Seconds a card may stay present without an identity before the
     /// row warns.
     private static let settleSeconds = 10
 
@@ -45,10 +52,16 @@
     /// without an identity.
     private var settled = false
 
-    @ObservationIgnored private lazy var settle = SettleDeadline(limit: Self.settleLimit) {
-      [weak self] expired in
-      self?.settled = expired
-    }
+    @ObservationIgnored private lazy var settle = SettleDeadline(
+      limit: Self.settleLimit,
+      recoveryDelay: Self.recoveryLimit,
+      onRecover: { [weak self] in
+        self?.recoverStalledCard()
+      },
+      onChange: { [weak self] expired in
+        self?.settled = expired
+      }
+    )
 
     @ObservationIgnored private var latestAvailability = IdentityAvailability.noCard
 
@@ -218,6 +231,21 @@
       managementRefreshID += 1
       managementRefresh?.cancel()
       managementRefresh = nil
+    }
+
+    /// Resets any unclaimed contact card once when a present card has
+    /// stalled without an identity, so `ctkd` re-evaluates it after cold
+    /// extension discovery or a transient CCID hiccup.
+    private func recoverStalledCard() {
+      guard state == .reading, !paused, !DemoMode.shared.isActive else { return }
+      let claimedSlots = Set(
+        (tokenWatcher?.tokenIDs ?? []).compactMap { tokenID in
+          tokenWatcher?.tokenInfo(forTokenID: tokenID)?.slotName
+        }
+      )
+      Task.detached(priority: .utility) {
+        _ = SlotCardReset.resetUnclaimedContactCards(excludingSlotNames: claimedSlots)
+      }
     }
 
     /// Has the system read the just-activated card again, so its

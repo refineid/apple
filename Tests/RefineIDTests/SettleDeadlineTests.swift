@@ -10,7 +10,8 @@ import Testing
 @MainActor
 internal struct SettleDeadlineTests {
   private enum Fixture {
-    static let limit: Duration = .milliseconds(80)
+    static let recovery: Duration = .milliseconds(40)
+    static let limit: Duration = .milliseconds(100)
     static let poll: Duration = .milliseconds(10)
     static let patience = 100
   }
@@ -58,5 +59,62 @@ internal struct SettleDeadlineTests {
     deadline.cardWithoutIdentity(false)
     #expect(!deadline.hasExpired)
     #expect(changes.values == [true, false])
+  }
+
+  /// Recovery runs once before the warning when a card stalls.
+  @Test
+  internal func recoversOnceBeforeWarning() async throws {
+    let changes = Changes()
+    var recoveries = 0
+    let deadline = SettleDeadline(
+      limit: Fixture.limit,
+      recoveryDelay: Fixture.recovery,
+      onRecover: { recoveries += 1 },
+      onChange: { changes.values.append($0) }
+    )
+    deadline.cardWithoutIdentity(true)
+    try await Self.wait { recoveries == 1 }
+    #expect(!deadline.hasExpired)
+    try await Self.wait { deadline.hasExpired }
+    #expect(recoveries == 1)
+    #expect(changes.values == [true])
+  }
+
+  /// Settling after recovery cancels the warning.
+  @Test
+  internal func settlingAfterRecoveryCancelsWarning() async throws {
+    let changes = Changes()
+    var recoveries = 0
+    let deadline = SettleDeadline(
+      limit: Fixture.limit,
+      recoveryDelay: Fixture.recovery,
+      onRecover: { recoveries += 1 },
+      onChange: { changes.values.append($0) }
+    )
+    deadline.cardWithoutIdentity(true)
+    try await Self.wait { recoveries == 1 }
+    deadline.cardWithoutIdentity(false)
+    try await Task.sleep(for: Fixture.limit * 2)
+    #expect(!deadline.hasExpired)
+    #expect(changes.values.isEmpty)
+  }
+
+  /// Settling before the recovery delay skips recovery entirely.
+  @Test
+  internal func settlingEarlySkipsRecovery() async throws {
+    let changes = Changes()
+    var recoveries = 0
+    let deadline = SettleDeadline(
+      limit: Fixture.limit,
+      recoveryDelay: Fixture.recovery,
+      onRecover: { recoveries += 1 },
+      onChange: { changes.values.append($0) }
+    )
+    deadline.cardWithoutIdentity(true)
+    deadline.cardWithoutIdentity(false)
+    try await Task.sleep(for: Fixture.limit * 2)
+    #expect(recoveries == 0)
+    #expect(!deadline.hasExpired)
+    #expect(changes.values.isEmpty)
   }
 }
