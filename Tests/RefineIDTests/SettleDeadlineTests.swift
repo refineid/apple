@@ -66,16 +66,19 @@ internal struct SettleDeadlineTests {
   internal func recoversOnceBeforeWarning() async throws {
     let changes = Changes()
     var recoveries = 0
+    var recoveriesAtWarning: Int?
     let deadline = SettleDeadline(
       limit: Fixture.limit,
       recoveryDelay: Fixture.recovery,
       onRecover: { recoveries += 1 },
-      onChange: { changes.values.append($0) }
+      onChange: { expired in
+        recoveriesAtWarning = recoveries
+        changes.values.append(expired)
+      }
     )
     deadline.cardWithoutIdentity(true)
-    try await Self.wait { recoveries == 1 }
-    #expect(!deadline.hasExpired)
     try await Self.wait { deadline.hasExpired }
+    #expect(recoveriesAtWarning == 1)
     #expect(recoveries == 1)
     #expect(changes.values == [true])
   }
@@ -85,16 +88,21 @@ internal struct SettleDeadlineTests {
   internal func settlingAfterRecoveryCancelsWarning() async throws {
     let changes = Changes()
     var recoveries = 0
+    weak var deadlineToSettle: SettleDeadline?
     let deadline = SettleDeadline(
       limit: Fixture.limit,
       recoveryDelay: Fixture.recovery,
-      onRecover: { recoveries += 1 },
+      onRecover: {
+        recoveries += 1
+        deadlineToSettle?.cardWithoutIdentity(false)
+      },
       onChange: { changes.values.append($0) }
     )
+    deadlineToSettle = deadline
     deadline.cardWithoutIdentity(true)
     try await Self.wait { recoveries == 1 }
-    deadline.cardWithoutIdentity(false)
     try await Task.sleep(for: Fixture.limit * 2)
+    #expect(recoveries == 1)
     #expect(!deadline.hasExpired)
     #expect(changes.values.isEmpty)
   }
