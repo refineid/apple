@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// The wire values `SyntheticPaceCard` answers with, transcribed here
 /// independently of the module's own copies.

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+# Copyright 2026 Petri Koistinen
+# SPDX-License-Identifier: Apache-2.0
 """Run xcodebuild test with a deadline and cleanup restricted to its own jobs.
 
 Usage: python3 Scripts/RunAppleTests.py <xcodebuild test arguments>

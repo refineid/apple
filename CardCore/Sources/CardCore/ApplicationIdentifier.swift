@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// An ISO 7816-4 application identifier (AID), validated at construction.
 public struct ApplicationIdentifier: Equatable, Sendable {

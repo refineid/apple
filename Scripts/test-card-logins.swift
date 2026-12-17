@@ -1,6 +1,6 @@
 #!/usr/bin/env swift
-
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 // Automates testing of CryptoTokenKit client-certificate authentication against
 // Finnish identification and test sites (card.refineid.fi, suomi.fi, etc.).
 //

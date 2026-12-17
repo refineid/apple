@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// The /SubFilter a PDF signature dictionary declares (ISO 32000-1
 /// clause 12.8.3; EN 319 142-1 clause 5.3).

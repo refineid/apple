@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// Machine-readable Web eID error codes understood by `web-eid.js`.
 public enum WebEidErrorCode: String, Codable, Equatable, Sendable {

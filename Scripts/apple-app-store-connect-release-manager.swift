@@ -1,5 +1,6 @@
 #!/usr/bin/env swift
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 //
 // Drive the complete Apple release lifecycle in the language this project
 // is written in and with no shell release entry points.

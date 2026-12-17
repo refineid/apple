@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 //
 // Exercises Sources/SafariExtension/content.js message origin, source, and
 // action-allowlist filtering so the nosemgrep suppression on the message

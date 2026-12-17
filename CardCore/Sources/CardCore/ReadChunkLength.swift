@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// How many bytes one READ BINARY of a chunked read may ask for, chosen
 /// by the transport that has to carry the answer home.

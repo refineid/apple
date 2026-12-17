@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// The PIN 1, PIN 2 and PUK lengths the card in session accepts, under
 /// the numbering they were mapped by.

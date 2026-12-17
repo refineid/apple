@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 extension Pin1Memory {
   /// Why a pre-VERIFY PIN 1 probe refuses before commanding the card.

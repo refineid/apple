@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// FIFO cancellation-safe mutex used by Swift Testing suite scopes to
 /// serialize access to process-wide test-host singletons. Each scope owns

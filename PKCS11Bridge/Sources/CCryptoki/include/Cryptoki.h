@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 // Cryptoki.h -- minimal PKCS#11 v3.2 ABI subset for the RefineID bridge.
 //

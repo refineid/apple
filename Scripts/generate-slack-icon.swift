@@ -1,6 +1,6 @@
 #!/usr/bin/env swift
-
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 // Generate RefineID Slack Workspace Icons matching official Slack Guidelines:
 //   - Canvas: Exactly 4000 x 4000 pixels (Slack maximum high-resolution asset)
 //   - Background: Solid statutory Finnish flag blue (sRGB #134483, SDK 827/1993)

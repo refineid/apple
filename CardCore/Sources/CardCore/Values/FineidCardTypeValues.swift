@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 // This file is a byte table: every literal below is one byte of a
 // card's answer to reset, quoted from the document named below. Naming

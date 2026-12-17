@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// How many times a credential may still be used before the card
 /// stops honouring it at all (FINEID S1 v4.2 §3.15.3 Table 19).

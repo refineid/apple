@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// A READ BINARY direct offset: 15 bits, encoded in P1-P2 with the top
 /// bit of P1 clear.
