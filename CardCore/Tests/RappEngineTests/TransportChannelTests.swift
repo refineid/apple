@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 //
 // Replays the post-handshake frames emitted by the reference engine, so the
 // Swift channel is proven past the handshake, where the conformance corpus

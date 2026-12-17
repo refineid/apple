@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// Typed native response payload returned from `RefineID.app` to the Safari Web Extension.
 public enum WebEidResponsePayload: Codable, Equatable, Sendable {

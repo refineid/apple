@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+# Copyright 2026 Petri Koistinen
+# SPDX-License-Identifier: Apache-2.0
 """The lint gate, and the only SwiftLint invocation the pre-commit and pre-push hooks run.
 
 Usage:

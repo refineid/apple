@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// The directory a certificate file lives under, which the reader must
 /// make current before selecting the file (FINEID S4-1 §3, S4-2 v4.0

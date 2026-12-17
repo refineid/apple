@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// One PIN2 entry by the holder for one qualified signature or one batch of
 /// them, kept in zeroizing memory for as long as its owner holds it, from

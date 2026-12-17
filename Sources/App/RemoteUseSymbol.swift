@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// The SF Symbols for remote use, shared by the Mac switch and the iPhone
 /// row so the two cannot diverge again: the slash means off.

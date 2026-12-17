@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// Structured Web eID protocol error returned across the native bridge.
 public struct WebEidError: Error, Codable, Equatable, Sendable {

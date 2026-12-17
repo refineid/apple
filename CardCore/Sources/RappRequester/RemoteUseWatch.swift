@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// One of the watches that run while remote use is on: starting it is what
 /// asks the platform for the permission it covers (CC-96), and it reports

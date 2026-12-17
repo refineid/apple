@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 //
 // Two endpoints in one process, each behind the bridges the platform layers
 // call: pairing records, a session handshake, session.ready, and the

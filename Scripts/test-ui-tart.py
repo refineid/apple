@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+# Copyright 2026 Petri Koistinen
+# SPDX-License-Identifier: Apache-2.0
 """Run UI tests in an existing stopped Tart VM without a host graphics window.
 
 Usage: Scripts/test-ui-tart.py [VM_NAME] [all|macos-mvp]
@@ -36,7 +37,7 @@ VM_ARGUMENT_INDEX = 0
 SCOPE_ARGUMENT_INDEX = 1
 PROGRAM_ARGUMENT_START = 1
 GUEST_DRIVER = """
-import os, runpy, sys
+import os, runpy, sys, tempfile
 os.chdir('/Volumes/My Shared Files/refineid-apple')
 sys.path.insert(0, 'Scripts')
 scope = sys.argv.pop()
@@ -45,7 +46,10 @@ if scope == 'macos-mvp':
     sys.argv = [script, scope]
 else:
     script = 'Scripts/RunAppleTests.py'
-    sys.argv = [script, '-derivedDataPath', 'build/DerivedData', '-scheme', 'RefineID',
+    derived = os.path.join(
+        tempfile.gettempdir(), f'refineid-apple-cache-{os.getuid()}', 'derived-data', 'tart-ui'
+    )
+    sys.argv = [script, '-derivedDataPath', derived, '-scheme', 'RefineID',
         '-testPlan', 'RefineIDUITests', '-destination', 'platform=macOS']
 runpy.run_path(script, run_name='__main__')
 """

@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 // The cases are transcribed in the order the formal model lists them, so the
 // tables read line for line against the document. Alphabetising them would

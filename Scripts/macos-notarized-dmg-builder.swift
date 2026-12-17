@@ -1,5 +1,6 @@
 #!/usr/bin/env swift
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 // Builds a Developer ID signed, notarized, stapled macOS DMG for direct
 // distribution. This is a direct-download artifact path only. It is separate
 // from the App Store release manager and does not upload to App Store Connect.

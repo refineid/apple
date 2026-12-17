@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// How a PACE mechanism maps the card nonce to the session generator
 /// (ICAO Doc 9303 Part 11 section 4.4.3.3).

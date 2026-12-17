@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// The expected response length (Le) of a short APDU: 1-256 bytes,
 /// where 256 encodes as the byte `00` on the wire.

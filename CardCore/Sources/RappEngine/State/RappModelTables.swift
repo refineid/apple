@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// The transition tables of the formal RAPP state model (RAPP v26.11.8),
 /// transcribed in model order so a rule here and a rule there can be compared

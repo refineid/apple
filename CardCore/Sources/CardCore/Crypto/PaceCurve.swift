@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// A curve PACE runs over: one of the standardized domain parameters the
 /// FINEID cards publish in EF.CardAccess (BSI TR-03110-3 table 4).

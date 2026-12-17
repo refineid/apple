@@ -1,4 +1,5 @@
-// Copyright 2026 Petri Koistinen. Licensed under the Apache License, Version 2.0.
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
 
 /// A curve point in Jacobian coordinates, where the represented affine
 /// point is `(X / Z^2, Y / Z^3)` and `Z == 0` means infinity.
