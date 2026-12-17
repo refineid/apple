@@ -33,6 +33,12 @@ def main():
     root = subprocess.check_output(
         ["git", "rev-parse", "--show-toplevel"], text=True
     ).strip()
+    spdx_proc = subprocess.run(
+        [sys.executable, "-B", "Scripts/check-spdx-headers.py", "--staged"],
+        cwd=root,
+    )
+    if spdx_proc.returncode != 0:
+        sys.exit(spdx_proc.returncode)
     doc_proc = subprocess.run(
         [sys.executable, "-B", "Scripts/DocumentationGate.py", "commit"],
         cwd=root,
