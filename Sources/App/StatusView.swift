@@ -89,6 +89,8 @@
       .onAppear(perform: handleAppear)
       .onChange(of: availability) { _, now in
         react(to: now)
+      }
+      .onChange(of: systemAvailability) { _, _ in
         observeActivation()
       }
       .onChange(of: demoMode.isActive) { _, active in
@@ -211,7 +213,7 @@
         let paused = false
       #endif
       activation.observe(
-        availability: availability,
+        availability: systemAvailability,
         paused: paused,
         identity: model
       )
@@ -287,8 +289,9 @@
       let documents = signing.queued
       let several = documents.count > 1
       let separately = several && format == .pades
+      let request = CardRequest()
       let entered = asksLocalPin2 ? promptForPin2() : ""
-      guard let entered else { return }
+      guard let entered, confirmsSelection(request) else { return }
       let pin2Entry = asksLocalPin2 ? Pin2Entry(digits: entered) : nil
       let demoPin2 = asksLocalPin2 && DemoMode.shared.isActive ? entered : ""
       let number = accessNumber
@@ -309,7 +312,7 @@
         )
       }
       signing.beginAction()
-      Task {
+      request.start {
         if separately {
           await signing.signAll(
             pin2: pin2Entry, demoPin2: demoPin2, accessNumber: number, format: chosenFormat

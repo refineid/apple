@@ -126,4 +126,31 @@ internal struct SettleDeadlineTests {
     #expect(!deadline.hasExpired)
     #expect(changes.values.isEmpty)
   }
+
+  @Test
+  internal func tokenArrivalCancelsInFlightRecovery() async {
+    let started = AsyncStream.makeStream(of: Void.self)
+    let finished = AsyncStream.makeStream(of: Bool.self)
+    let changes = Changes()
+    let deadline = SettleDeadline(
+      limit: Fixture.limit,
+      recoveryDelay: Fixture.recovery,
+      onRecover: {
+        started.continuation.finish()
+        try? await Task.sleep(for: Fixture.limit * Fixture.patience)
+        finished.continuation.yield(Task.isCancelled)
+        finished.continuation.finish()
+      },
+      onChange: { changes.values.append($0) }
+    )
+    deadline.cardWithoutIdentity(true)
+    var arrival = started.stream.makeAsyncIterator()
+    _ = await arrival.next()
+    deadline.cardWithoutIdentity(false)
+    var result = finished.stream.makeAsyncIterator()
+    let cancelled = await result.next()
+    #expect(cancelled == true)
+    #expect(!deadline.hasExpired)
+    #expect(changes.values.last != true)
+  }
 }

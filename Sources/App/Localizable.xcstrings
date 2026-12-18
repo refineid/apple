@@ -7815,6 +7815,28 @@
         }
       }
     },
+    "Reinsert the card to use it for system login.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Süsteemi sisselogimiseks sisesta kaart uuesti."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aseta kortti uudelleen lukijaan, jos haluat kirjautua sillä järjestelmään."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sätt i kortet igen för att logga in i systemet."
+          }
+        }
+      }
+    },
     "Remove the card from the reader for a moment.": {
       "localizations": {
         "et": {
@@ -9879,6 +9901,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kameran kan inte läsa parkopplingskoder just nu"
+          }
+        }
+      }
+    },
+    "The card selection changed. Check the card and sign again.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardivalik muutus. Kontrolli kaarti ja allkirjasta uuesti."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korttivalinta muuttui. Tarkista kortti ja allekirjoita uudelleen."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kortvalet ändrades. Kontrollera kortet och underteckna igen."
           }
         }
       }

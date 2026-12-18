@@ -105,8 +105,33 @@ remote-card rows, see [rapp.md](rapp.md)):
 | Empty reader connected | `"Insert the card into the reader."` |
 | Card inserted, token pending | `"Reading information…"` |
 | Card ready | `*HOLDER NAME*` (cert CN without identifier; organization appended after `, ` when present) |
-| Card inserted, no token after timeout | `"Remove the card from the reader for a moment."` (orange) |
+| Local certificate recovered without a token | Holder name and a reminder to reinsert for system login |
+| Card inserted, no usable identity after timeout | `"Remove the card from the reader for a moment."` (orange) |
 | Dual-interface reader sees card only via antenna (contactless off) | `"Push the card fully into the reader's contact slot."` (orange) |
+
+### Missing system token
+
+A driver replacement can leave a valid card without a token. A successful
+PC/SC reset or power down does not establish token publication. Only
+[TKTokenWatcher](https://developer.apple.com/documentation/cryptotokenkit/tktokenwatcher)
+establishes system availability. After four seconds without a token, the
+window attempts one local read in an exclusive CryptoTokenKit session.
+It requires one occupied slot, an unclaimed contact card from a recognized
+FINEID family, a readable authentication certificate and an activation check.
+The local holder enables app operations only. The system login identity
+remains unavailable until publication. A failed read leaves the existing
+ten-second reinsertion warning in place.
+
+STPA controls for wrong-card use and interference with other clients
+include skipping ambiguous slots and using the original
+[TKSmartCard](https://developer.apple.com/documentation/cryptotokenkit/tksmartcard)
+as the insertion witness. Each operation opens its own card object and
+checks the original is still valid. A pending request loses permission
+when its recovered selection changes, including between batch documents.
+Publication and timeout cancel pending reads before the next command.
+A successful read stops the warning timer. A fast swap starts a new wait.
+Removal, activation and system publication retire the recovered holder.
+Recovery never submits a credential, restarts a service or replays work.
 
 ### Two or more cards
 

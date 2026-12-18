@@ -22,17 +22,17 @@
     private enum State {
       case idle
       case reading
+      case recovered
       case awaitsActivation
     }
 
     /// The one watch the status window uses.
     internal static let shared = ActivationWatch()
 
-    /// Seconds a card may stay present without an identity before the
-    /// app requests one software slot reset so `ctkd` re-evaluates it.
+    /// Give the system first use of the card before one local read.
     private static let recoverySeconds = 4
 
-    /// How long a card may wait before one automatic slot reset.
+    /// How long a card may wait before a local identity read.
     internal static let recoveryLimit: Duration = .seconds(recoverySeconds)
 
     /// Seconds a card may stay present without an identity before the
@@ -46,6 +46,7 @@
       didSet {
         guard state != oldValue else { return }
         settle.cardWithoutIdentity(state == .reading)
+        if state != .recovered { CardSelection.shared.local = nil }
       }
     }
 
@@ -57,7 +58,7 @@
       limit: Self.settleLimit,
       recoveryDelay: Self.recoveryLimit,
       onRecover: { [weak self] in
-        self?.recoverStalledCard()
+        await self?.recoverStalledCard()
       },
       onChange: { [weak self] expired in
         self?.settled = expired
@@ -102,12 +103,12 @@
     /// Removal cleanup waits for the same system event that ends the
     /// processing or activation token, not a transient empty-slot pulse.
     internal var defersRemoval: Bool {
-      state == .reading || state == .awaitsActivation
+      isReading || state == .awaitsActivation
     }
 
     /// Whether a card has stayed present without an identity past the
     /// settle deadline.
-    internal var warnsUnavailableCard: Bool { settled }
+    internal var warnsUnavailableCard: Bool { settled && isReading }
 
     internal init() {
       let watcher = TKTokenWatcher()
@@ -205,7 +206,7 @@
         state = .idle
       } else if latestAvailability == .cardWithoutIdentity {
         stopManagementRefresh()
-        state = .reading
+        if state != .recovered { state = .reading }
       } else {
         stopManagementRefresh()
         state = .idle
@@ -234,19 +235,23 @@
       managementRefresh = nil
     }
 
-    /// Resets any unclaimed contact card once when a present card has
-    /// stalled without an identity, so `ctkd` re-evaluates it after cold
-    /// extension discovery or a transient CCID hiccup.
-    private func recoverStalledCard() {
-      guard state == .reading, !paused, !DemoMode.shared.isActive else { return }
-      let claimedSlots = Set(
-        (tokenWatcher?.tokenIDs ?? []).compactMap { tokenID in
-          tokenWatcher?.tokenInfo(forTokenID: tokenID)?.slotName
-        }
-      )
-      Task.detached(priority: .utility) {
-        _ = SlotCardReset.resetUnclaimedContactCards(excludingSlotNames: claimedSlots)
-      }
+    /// A local read never changes the login model or publishes a token.
+    private func recoverStalledCard() async {
+      guard state == .reading, !paused, !DemoMode.shared.isActive, let tokenWatcher,
+        let local = await LocalCardRecovery.read(using: tokenWatcher),
+        !Task.isCancelled, !settled, state == .reading, !paused, !DemoMode.shared.isActive,
+        !LoginIdentityModel.shared.isReady
+      else { return }
+      CardSelection.shared.local = local
+      state = .recovered
+      local.watchRemoval()
+    }
+
+    /// The aggregate presence flag may stay true across a fast swap.
+    internal func recoveredCardRemoved(_ local: LocalCardRecovery) {
+      guard state == .recovered, CardSelection.shared.local === local else { return }
+      state = .idle
+      reconcile()
     }
 
     /// Has the system read the just-activated card again, so its

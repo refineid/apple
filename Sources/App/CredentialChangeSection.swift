@@ -303,7 +303,7 @@ internal struct CredentialChangeSection: View {
     let currentEntry = current
     let newEntry = new
     clearEntries()
-    Task {
+    CardRequest().start {
       switch credential {
       case .pin1:
         _ = await model.changePin1(current: currentEntry, new: newEntry)
