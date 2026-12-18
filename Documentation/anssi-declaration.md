@@ -137,9 +137,9 @@ disponibles ici :
 
 ```{=typst}
 #block[
-  #link("https://github.com/refineid/refineid-apple")[
+  #link("https://github.com/refineid/apple")[
     #text(fill: rgb("#0969da"))[
-      #underline[https://github.com/refineid/refineid-apple]
+      #underline[https://github.com/refineid/apple]
     ]
   ]
 ]

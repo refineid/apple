@@ -7,7 +7,7 @@ retry counters, and credential storage across macOS and iOS.
 
 The rules below follow [AGENTS.md](../../AGENTS.md) and the shared custody
 contract in `refineid/core`
-([credential-custody.md](https://github.com/refineid/core/blob/main/doc/security/credential-custody.md)).
+([credential-custody.md](https://github.com/refineid/core/blob/main/Documentation/security/credential-custody.md)).
 
 1. **PIN codes never travel over any network.**
    - PIN 1 and PIN 2 never leave the device where the card or reader is
