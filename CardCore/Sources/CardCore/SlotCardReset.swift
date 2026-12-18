@@ -48,43 +48,6 @@
       return status == 0
     }
 
-    /// Resets every present contact card whose slot is not currently claimed
-    /// by any published token, and answers whether at least one reset went
-    /// through.
-    ///
-    /// Uses shared PC/SC access (`SCARD_SHARE_SHARED`), so a slot whose card
-    /// is actively held in an exclusive CryptoTokenKit session is left
-    /// undisturbed.
-    public static func resetUnclaimedContactCards(
-      excludingSlotNames claimedSlots: Set<String> = []
-    ) -> Bool {
-      guard let manager = TKSmartCardSlotManager.default else { return false }
-      var anyReset = false
-      for name in manager.slotNames {
-        guard
-          !claimedSlots.contains(name),
-          CardTransport.transport(forSlotNamed: name) == .reader,
-          let slot = manager.slotNamed(name),
-          slot.state == .validCard
-        else { continue }
-        if let answer = slot.atr?.bytes,
-          AnswerToReset.indicatesContactlessInterface(bytes: answer)
-        {
-          continue
-        }
-        let status = CardCoreResetCard(name)
-        #if DEBUG
-          Self.log.error(
-            "reset unclaimed \(name, privacy: .public): status \(String(format: "0x%08X", status), privacy: .public)"
-          )
-        #endif
-        if status == 0 {
-          anyReset = true
-        }
-      }
-      return anyReset
-    }
-
     /// Resets every present card on a contactless interface, and
     /// answers whether at least one reset went through.
     ///

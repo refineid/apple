@@ -19,15 +19,6 @@
   /// Nothing here presents a PIN, so no retry counter is touched, and
   /// a wrong access number costs nothing but a refusal.
   extension CardMaintenance {
-    /// Carries the non-Sendable card onto the background queue.
-    private final class CarriedCard: @unchecked Sendable {
-      let card: TKSmartCard
-
-      init(_ card: TKSmartCard) {
-        self.card = card
-      }
-    }
-
     /// The certificate identity used by a visible document stamp,
     /// optionally with the handwritten signature the card carries.
     internal struct Mark: Equatable, Sendable {
@@ -126,12 +117,10 @@
       _ work: @escaping @Sendable (CardOperations) -> Answer?
     ) async -> Answer? {
       guard let manager = TKSmartCardSlotManager.default,
-        let found = await targetReaderSlots(in: manager).first,
-        let smartCard = found.slot.makeSmartCard()
+        let carried = await targetReaderCards(in: manager).first
       else {
         return nil
       }
-      let carried = CarriedCard(smartCard)
       return await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
           let answer = try? SmartCardChannel(carried.card).withSession {

@@ -15,7 +15,7 @@ internal final class SettleDeadline {
 
   private let limit: Duration
   private let recoveryDelay: Duration?
-  private let onRecover: (@MainActor () -> Void)?
+  private let onRecover: (@MainActor () async -> Void)?
   private let onChange: @MainActor (Bool) -> Void
   private var pending: Task<Void, Never>?
   private var pendingRecovery: Task<Void, Never>?
@@ -37,7 +37,7 @@ internal final class SettleDeadline {
   internal init(
     limit: Duration,
     recoveryDelay: Duration?,
-    onRecover: (@MainActor () -> Void)?,
+    onRecover: (@MainActor () async -> Void)?,
     onChange: @escaping @MainActor (Bool) -> Void
   ) {
     self.limit = limit
@@ -62,7 +62,7 @@ internal final class SettleDeadline {
       pendingRecovery = Task { @MainActor in
         try? await Task.sleep(for: recoveryDelay)
         guard !Task.isCancelled else { return }
-        onRecover()
+        await onRecover()
       }
     }
     let delay = limit

@@ -199,9 +199,7 @@ internal enum CardMaintenance {
     _ operation: @escaping @Sendable (CardOperations) -> Answer
   ) async -> Answer? {
     guard let manager = TKSmartCardSlotManager.default else { return nil }
-    let cards = await targetReaderSlots(in: manager).compactMap { occupiedSlot in
-      occupiedSlot.slot.makeSmartCard().map(UncheckedCard.init)
-    }
+    let cards = await targetReaderCards(in: manager)
     guard !cards.isEmpty else { return nil }
     return await withCheckedContinuation { continuation in
       DispatchQueue.global(qos: .userInitiated).async {
@@ -221,21 +219,31 @@ internal enum CardMaintenance {
     }
   }
 
-  /// The occupied reader slots an operation may use: those the window's
-  /// ``ReaderTarget`` admits on the Mac, every one elsewhere.
-  internal static func targetReaderSlots(
+  /// A locally recovered identity is usable only through its original insertion.
+  internal static func targetReaderCards(
     in manager: TKSmartCardSlotManager
-  ) async -> [(name: String, slot: TKSmartCardSlot)] {
+  ) async -> [UncheckedCard] {
     let occupied = await CardSlotSearch.allOccupied(in: manager).filter { occupiedSlot in
       CardTransport.transport(forSlotNamed: occupiedSlot.name) == .reader
     }
     #if os(macOS)
-      let target = await MainActor.run { CardSelection.shared.target }
+      let (target, bound) = await MainActor.run { () -> (ReaderTarget, UncheckedCard?) in
+        let selection = CardSelection.shared
+        if let request = CardRequest.current, request.local !== selection.local {
+          return (.unchosen, nil)
+        }
+        guard let local = selection.local else { return (selection.target, nil) }
+        guard selection.activationSlots.isEmpty else { return (.unchosen, nil) }
+        return (.unchosen, local.candidate())
+      }
+      if let bound { return [bound] }
     #else
       let target = ReaderTarget.anyReader
     #endif
     let admitted = target.admits(occupied.map(\.name))
-    return occupied.filter { admitted.contains($0.name) }
+    return occupied.filter { admitted.contains($0.name) }.compactMap { occupiedSlot in
+      occupiedSlot.slot.makeSmartCard().map(UncheckedCard.init)
+    }
   }
 
   internal static func selectedOperations(

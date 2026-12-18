@@ -196,7 +196,15 @@
         // name behind it is not worth showing.
         // With two or more cards the lines are the choice of the card
         // to use.
-        if selection.cards.count > 1 {
+        if let local = selection.local, !DemoMode.shared.isActive, !model.isReady {
+          VStack(alignment: .leading) {
+            Text(local.holder).textSelection(.enabled)
+            Text("Reinsert the card to use it for system login.")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+        } else if selection.cards.count > 1 {
           CardChoiceList(selection: selection)
         } else if let line = selection.cards.first?.holderLine ?? holder {
           Text(line)
@@ -293,6 +301,10 @@
         if DemoMode.shared.isActive {
           selection.show([])
           holder = DemoMode.shared.state.card.cardPresent ? DemoMode.shared.holderName : nil
+          return
+        }
+        if selection.local != nil, !model.isReady {
+          holder = nil
           return
         }
         let tokenIDs = Array(model.ownedTokenIDs)

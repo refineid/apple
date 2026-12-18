@@ -7815,6 +7815,28 @@
         }
       }
     },
+    "Reinsert the card to use it for system login.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Süsteemi sisselogimiseks sisesta kaart uuesti."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aseta kortti uudelleen lukijaan, jos haluat kirjautua sillä järjestelmään."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sätt i kortet igen för att logga in i systemet."
+          }
+        }
+      }
+    },
     "Remove the card from the reader for a moment.": {
       "localizations": {
         "et": {

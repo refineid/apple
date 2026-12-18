@@ -24,6 +24,16 @@
     /// does. Here rather than in the view body only for the view
     /// type's length; it reads shared state, no private field.
     internal var availability: IdentityAvailability {
+      let system = systemAvailability
+      if system == .cardWithoutIdentity, cardPresence.isReaderCardPresent,
+        selection.local != nil, !DemoMode.shared.isActive
+      {
+        return .ready
+      }
+      return system
+    }
+
+    internal var systemAvailability: IdentityAvailability {
       if DemoMode.shared.isActive {
         return DemoMode.shared.state.card.cardPresent ? .ready : .noCard
       }

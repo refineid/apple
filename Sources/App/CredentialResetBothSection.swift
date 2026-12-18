@@ -244,7 +244,7 @@ internal struct CredentialResetBothSection: View {
     let pin1Entry = newPin1
     let pin2Entry = newPin2
     clearEntries()
-    Task {
+    CardRequest().start {
       _ = await model.unblockBoth(puk: pukEntry, newPin1: pin1Entry, newPin2: pin2Entry)
     }
   }

@@ -34,6 +34,8 @@
     /// The reader slots of cards awaiting activation.
     internal var activationSlots: [String] = []
 
+    internal var local: LocalCardRecovery?
+
     /// Whether the holder must choose a card before it can be used.
     internal var awaitsChoice: Bool {
       target == .unchosen
@@ -41,7 +43,8 @@
 
     /// The slots a card operation may reach now.
     internal var target: ReaderTarget {
-      ReaderTarget.resolve(activationSlots: activationSlots, cards: cards, chosen: chosen)
+      if let local, activationSlots.isEmpty { return .slot(local.slotName) }
+      return ReaderTarget.resolve(activationSlots: activationSlots, cards: cards, chosen: chosen)
     }
 
     /// `cards` ordered by holder line in Finnish collation; equal lines
