@@ -1,7 +1,8 @@
 # RefineID for Apple platforms
 
-RefineID makes Finnish (FINEID) and Estonian (EstEID 2018 and 2025) national
-identity cards usable through Apple platform security frameworks.
+RefineID makes Finnish FINEID (citizen and organizational) and Estonian
+(EstEID 2018 and 2025) identity cards usable through Apple platform
+security frameworks.
 
 ## App Store
 
