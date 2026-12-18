@@ -142,7 +142,9 @@
 
     /// A modal prompt can outlive the card it opened for.
     internal func confirmsSelection(_ request: CardRequest) -> Bool {
-      guard canSign, request.local === selection.local else {
+      guard canSign, request.local === selection.local,
+        request.local == nil || !model.isReady
+      else {
         signingModel.report(
           String(localized: "The card selection changed. Check the card and sign again."))
         return false
