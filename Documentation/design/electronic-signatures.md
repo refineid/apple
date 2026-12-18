@@ -6,7 +6,7 @@ XAdES-B-LTA), render visible PDF advice stamps, verify signed documents
 Lists.
 
 The verifier is the Swift implementation of `refineid/core`'s shared design
-([document-verification.md](https://github.com/refineid/core/blob/main/doc/architecture/document-verification.md)),
+([document-verification.md](https://github.com/refineid/core/blob/main/Documentation/architecture/document-verification.md)),
 which is canonical for baseline levels, per-signature judgement, and the
 failure taxonomy. This document owns the Apple-platform and Swift-engine
 design: EU Trusted Lists bootstrap and caching, signing policy and pipeline,
@@ -349,9 +349,9 @@ table; the Apple shell and Swift reader enforce:
 
 ## References
 
-- `refineid/core`: [`doc/architecture/document-verification.md`](https://github.com/refineid/core/blob/main/doc/architecture/document-verification.md),
+- `refineid/core`: [`Documentation/architecture/document-verification.md`](https://github.com/refineid/core/blob/main/Documentation/architecture/document-verification.md),
   [`crates/doc-sign/src/trust.rs`](https://github.com/refineid/core/blob/main/crates/doc-sign/src/trust.rs),
-  [`crates/doc-sign/src/pades/stamp.rs`](https://github.com/refineid/core/blob/main/crates/doc-sign/src/pades/stamp.rs).
+  [`crates/doc-sign/src/pades/stamp/`](https://github.com/refineid/core/tree/main/crates/doc-sign/src/pades/stamp).
 - OJ C, C/2026/1944 (six EU LOTL signers).
 - ETSI TS 119 612 (Trusted Lists), EN 319 102-1 (Validation), EN 319 122-1
   (CAdES), EN 319 132-1 (XAdES), EN 319 142-1/-2 (PAdES), EN 319 162-1

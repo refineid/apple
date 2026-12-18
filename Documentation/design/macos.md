@@ -58,7 +58,7 @@ only:
   forwarding the validated origin and challenge over the App Group bridge
   (waking the GUI app if needed) for holder consent and signing.
 - **STPA controls:** Following `refineid/core`'s
-  [stpa-rapp.md](https://github.com/refineid/core/blob/main/doc/security/stpa-rapp.md#losses)
+  [stpa-rapp.md](https://github.com/refineid/core/blob/main/Documentation/security/stpa-rapp.md#losses)
   (H-1 stale/substituted request, H-2 duplicate delivery, H-5 silent
   failure), each request/response pair binds one generated nonce with a
   deadline; the app checks cancellation and expiry before touching the card

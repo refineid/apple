@@ -9,7 +9,7 @@ reference implementation of the card stack and RAPP.
   under `/tmp`; use `../wt/apple-<topic>` ([agent-worktrees.md](Documentation/process/agent-worktrees.md)).
 - **No credential transport:** PIN1, PIN2, PUK, and CAN never travel over
   any network (including RAPP; PIN1 cached on-device, PIN2 prompts only
-  on the phone; [credential-custody.md](https://github.com/refineid/core/blob/main/doc/security/credential-custody.md)).
+  on the phone; [credential-custody.md](https://github.com/refineid/core/blob/main/Documentation/security/credential-custody.md)).
 - **Zero credential logging:** never log or format PIN1, PIN2, PUK, CAN,
   candidate lengths (`\(pin.count)`), or offsets anywhere. Debug builds
   report failures to `DevErrorLog` (`#if DEBUG`, unified log
@@ -42,7 +42,7 @@ reference implementation of the card stack and RAPP.
 - **Two implementations, types, STPA & no backwards compat:** Swift
   `CardCore`/`RappEngine` is a deliberate second reference implementation
   sharing conformance vectors with `refineid/core`. Follow `refineid/core`
-  [refinement-types.md](https://github.com/refineid/core/blob/main/doc/architecture/refinement-types.md)
+  [refinement-types.md](https://github.com/refineid/core/blob/main/Documentation/policy/refinement-types.md)
   (no magic numbers), size STPA to the change, and delete replaced
   code/APIs in the same change.
 - **Style & docs:** PascalCase, ASCII-only source, `Copyright YEAR Petri Koistinen`
