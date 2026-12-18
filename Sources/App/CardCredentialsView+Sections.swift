@@ -8,21 +8,25 @@ extension CardCredentialsView {
   #if os(iOS)
     #if FEATURE_DOCUMENT_VERIFICATION
       private var verifyRow: some View {
-        NavigationLink(value: Route.verifyDocuments) {
+        Button {
+          chooseDocument(.verify)
+        } label: {
           MenuRow(
             String(localized: "verify.title", defaultValue: "Verify", table: "DocumentSigning"),
             systemImage: Self.verificationSymbolName,
             tint: .accentColor
-          )
+          ) {
+            DisclosureChevron()
+          }
         }
+        .tint(.primary)
         .accessibilityIdentifier("verifyDocuments")
       }
     #endif
 
     private var signRow: some View {
       Button {
-        synchronizeIdentityState()
-        transition(.openDocumentSigning)
+        chooseDocument(.sign)
       } label: {
         MenuRow(
           String(localized: "signing.title", defaultValue: "Sign", table: "DocumentSigning"),
@@ -82,9 +86,6 @@ extension CardCredentialsView {
 
     internal var signingSection: some View {
       Section {
-        #if FEATURE_DOCUMENT_VERIFICATION
-          verifyRow
-        #endif
         if signingBlockedByInitialPin2 {
           Text("Change PIN 2 so you can sign documents.")
             .foregroundStyle(.orange)
@@ -92,6 +93,9 @@ extension CardCredentialsView {
         } else if signingAvailable {
           signRow
         }
+        #if FEATURE_DOCUMENT_VERIFICATION
+          verifyRow
+        #endif
       } header: {
         CompactSectionHeader(
           title: String(

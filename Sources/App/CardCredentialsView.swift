@@ -93,6 +93,11 @@ internal struct CardCredentialsView: View {
   #endif
 
   #if os(iOS)
+    @State internal var documentAction = DocumentAction.sign
+    @State internal var choosingDocument = false
+    @State internal var documentRoute: Route?
+    @State internal var signingURLs: [URL] = []
+    @State internal var documentImportFailure: String?
     @State internal var isCorrectingCardAccessNumber = false
 
     @AppStorage(OrganizationCardStore.key)
@@ -134,18 +139,6 @@ internal struct CardCredentialsView: View {
   #endif
 
   // MARK: Computed Properties
-
-  /// The complete visible CAN handed to signing and PIN management.
-  ///
-  /// These routes can establish and verify their own card session, so they
-  /// become available at a personal card's six digits without requiring
-  /// an earlier NFC read.
-  internal var managementCardAccessNumber: String? {
-    #if os(iOS)
-      guard !effectiveOrganizationCardEnabled else { return nil }
-    #endif
-    return isCardAccessNumberEntryComplete ? cardAccessNumberEntry : nil
-  }
 
   /// The point at which operations using the printed card number can be
   /// offered: a personal card's six digits.
@@ -333,6 +326,9 @@ internal struct CardCredentialsView: View {
       get: { flowState.destination },
       set: { destination in
         guard destination == nil, flowState.destination != nil else { return }
+        #if os(iOS)
+          signingURLs = []
+        #endif
         transition(.destinationDismissed)
       }
     )

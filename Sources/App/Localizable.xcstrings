@@ -5217,12 +5217,12 @@
         }
       }
     },
-    "Login website": {
+    "Log in to website": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Login website"
+            "value": "Log in to website"
           }
         },
         "et": {

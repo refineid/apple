@@ -86,7 +86,7 @@
         .scrollBounceBehavior(.basedOnSize)
       }
       .background(Color(.systemGroupedBackground).ignoresSafeArea())
-      .navigationTitle(String(localized: "Login website"))
+      .navigationTitle(String(localized: "Log in to website"))
       .navigationBarTitleDisplayMode(.inline)
       .onAppear {
         isEntryFocused = true

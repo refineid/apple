@@ -28,11 +28,32 @@ extension CardCredentialsView {
   /// next.
   internal enum Route: Hashable {
     #if FEATURE_DOCUMENT_VERIFICATION
-      case verifyDocuments
+      case verifyDocuments(URL)
     #endif
     case remoteAccess
     case authenticate
-    case signDocuments
+    case signDocuments([URL])
+  }
+
+  #if os(iOS)
+    internal enum DocumentAction {
+      case sign
+      #if FEATURE_DOCUMENT_VERIFICATION
+        case verify
+      #endif
+    }
+  #endif
+
+  /// The complete visible CAN handed to signing and PIN management.
+  ///
+  /// These routes can establish and verify their own card session, so they
+  /// become available at a personal card's six digits without requiring
+  /// an earlier NFC read.
+  internal var managementCardAccessNumber: String? {
+    #if os(iOS)
+      guard !effectiveOrganizationCardEnabled else { return nil }
+    #endif
+    return isCardAccessNumberEntryComplete ? cardAccessNumberEntry : nil
   }
 
   /// The one thing the screen is showing.

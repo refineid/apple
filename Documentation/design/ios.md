@@ -69,9 +69,15 @@ The app never reads, stores, or displays the holder's photo.
 
 ## Setting a card up
 
-A fresh install offers three actions, each naming its whole job:
-`"Verify document"` touches no card, while `"Sign document"` and
-`"Login website"` both read the card over NFC. Setup shows no CAN field
+A fresh install offers "Sign document", "Verify document", and
+"Log in to website" in that order. Signing and logging in read the card
+over NFC. Verification needs no card. Sign opens Files for one or more
+documents and then shows the selection for review and explicit signing.
+Verify opens Files for one signed document and starts verification on
+selection. Canceling the initial picker returns home. Canceling a later
+picker preserves the current selection or report.
+
+Setup shows no CAN field
 until a flow needs it: authentication prompts for the 6-digit CAN (typed or
 scanned via on-device camera OCR) and dismisses as scanning starts; signing
 collects documents first, then asks for the CAN beside PIN 2. Once an

@@ -71,9 +71,10 @@
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
 
+      var previousButton: XCUIElement?
       for action in [
-        UITestIdentifiers.verifyDocuments,
         UITestIdentifiers.signDocuments,
+        UITestIdentifiers.verifyDocuments,
         UITestIdentifiers.setupAuthenticate,
       ] {
         let button = app.buttons[action]
@@ -81,6 +82,10 @@
           button.waitForExistence(timeout: UITestApp.appearTimeout),
           "wireless setup hid \(action)")
         XCTAssertTrue(button.isEnabled, "\(action) is not offered up front")
+        if let previousButton {
+          XCTAssertLessThan(previousButton.frame.maxY, button.frame.minY)
+        }
+        previousButton = button
       }
       XCTAssertFalse(
         app.buttons[UITestIdentifiers.pinCodesButton].exists,
