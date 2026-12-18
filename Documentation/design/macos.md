@@ -111,27 +111,11 @@ remote-card rows, see [rapp.md](rapp.md)):
 
 ### Missing system token
 
-A driver replacement can leave a valid card without a token. A successful
-PC/SC reset or power down does not establish token publication. Only
-[TKTokenWatcher](https://developer.apple.com/documentation/cryptotokenkit/tktokenwatcher)
-establishes system availability. After four seconds without a token, the
-window attempts one local read in an exclusive CryptoTokenKit session.
-It requires one occupied slot, an unclaimed contact card from a recognized
-FINEID family, a readable authentication certificate and an activation check.
-The local holder enables app operations only. The system login identity
-remains unavailable until publication. A failed read leaves the existing
-ten-second reinsertion warning in place.
-
-STPA controls for wrong-card use and interference with other clients
-include skipping ambiguous slots and using the original
-[TKSmartCard](https://developer.apple.com/documentation/cryptotokenkit/tksmartcard)
-as the insertion witness. Each operation opens its own card object and
-checks the original is still valid. A pending request loses permission
-when its recovered selection changes, including between batch documents.
-Publication and timeout cancel pending reads before the next command.
-A successful read stops the warning timer. A fast swap starts a new wait.
-Removal, activation and system publication retire the recovered holder.
-Recovery never submits a credential, restarts a service or replays work.
+If a card stays present without a system token for four seconds, the app
+tries one direct read of an eligible contact card. A successful read
+restores local operations. System login still requires token publication.
+See [Local card recovery on macOS](macos-card-recovery.md) for the hardware
+results, safety controls and regression checks.
 
 ### Two or more cards
 
