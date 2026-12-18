@@ -130,14 +130,7 @@
       XCTAssertTrue(verify.waitForExistence(timeout: Self.appearTimeout))
       verify.tap()
 
-      let bar = app.navigationBars.firstMatch
-      XCTAssertTrue(
-        bar.waitForExistence(timeout: Self.appearTimeout),
-        "document verification did not open")
-
-      let back = bar.buttons.firstMatch
-      XCTAssertTrue(back.waitForExistence(timeout: Self.appearTimeout))
-      back.tap()
+      UITestApp.cancelDocumentPicker(in: app)
 
       XCTAssertTrue(
         element(UITestIdentifiers.connectRemoteReader, in: app)

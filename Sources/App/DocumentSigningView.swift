@@ -24,6 +24,7 @@
       let contentType: UTType
     }
 
+    internal let initialURLs: [URL]
     internal let transport: CardMaintenance.Transport
     internal let cardAccessNumber: String?
 
@@ -34,6 +35,7 @@
     @State private var format: SignatureFormat = .pades
     @State private var pin2 = ""
     @State private var cardAccessNumberEntry = ""
+    @State private var loadedInitialDocuments = false
     @State private var importsDocuments = false
     @State private var exportsDocument = false
     @State private var isSigning = false
@@ -97,7 +99,15 @@
             text("error.export", "The signed file could not be saved."))
         }
       }
-      .onAppear { seedVirtualRequestIfNeeded() }
+      .onAppear {
+        guard !loadedInitialDocuments else { return }
+        loadedInitialDocuments = true
+        if initialURLs.isEmpty {
+          seedVirtualRequestIfNeeded()
+        } else {
+          importResult(.success(initialURLs))
+        }
+      }
       .onValueChange(of: DemoMode.shared.revision) { _ in
         seedVirtualRequestIfNeeded()
       }

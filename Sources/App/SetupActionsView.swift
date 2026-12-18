@@ -20,19 +20,23 @@
       static let stackSpacing: CGFloat = 12
     }
 
+    internal let choose: (CardCredentialsView.DocumentAction) -> Void
+
     internal var body: some View {
       VStack(spacing: Layout.stackSpacing) {
+        signButton
         #if FEATURE_DOCUMENT_VERIFICATION
           verifyButton
         #endif
-        signButton
         authenticateButton
       }
     }
 
     #if FEATURE_DOCUMENT_VERIFICATION
       private var verifyButton: some View {
-        NavigationLink(value: CardCredentialsView.Route.verifyDocuments) {
+        Button {
+          choose(.verify)
+        } label: {
           SetupActionLabel(
             title: String(localized: "Verify document"),
             systemImage: CardCredentialsView.verificationSymbolName
@@ -43,7 +47,9 @@
     #endif
 
     private var signButton: some View {
-      NavigationLink(value: CardCredentialsView.Route.signDocuments) {
+      Button {
+        choose(.sign)
+      } label: {
         SetupActionLabel(
           title: String(localized: "Sign document"),
           systemImage: "signature"
@@ -55,7 +61,7 @@
     private var authenticateButton: some View {
       NavigationLink(value: CardCredentialsView.Route.authenticate) {
         SetupActionLabel(
-          title: String(localized: "Login website"),
+          title: String(localized: "Log in to website"),
           systemImage: "person.badge.key.fill"
         )
       }

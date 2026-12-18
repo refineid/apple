@@ -68,7 +68,17 @@
       }
     #endif
 
-    internal func testSignBackThenAuthenticateReachesIdentityThroughGUI() {
+    internal func testCancelVerificationReturnsToSetup() {
+      let app = UITestApp.launchVirtualCard()
+      applyScenario("activated-nfc", in: app)
+      let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+      XCTAssertTrue(verify.waitForExistence(timeout: UITestApp.appearTimeout))
+      verify.tap()
+      UITestApp.cancelDocumentPicker(in: app)
+      XCTAssertTrue(verify.waitForExistence(timeout: UITestApp.appearTimeout))
+    }
+
+    internal func testCancelSigningThenAuthenticateReachesIdentityThroughGUI() {
       let app = UITestApp.launch(arguments: [
         "--virtual-card", "absent", "-organizationCardEnabled", "NO",
       ])
@@ -77,10 +87,7 @@
       let sign = app.buttons[UITestIdentifiers.signDocuments]
       XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
       sign.tap()
-      XCTAssertTrue(
-        app.buttons["signingChooseDocuments"]
-          .waitForExistence(timeout: UITestApp.appearTimeout))
-      app.navigationBars.buttons.firstMatch.tap()
+      UITestApp.cancelDocumentPicker(in: app)
 
       let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
       XCTAssertTrue(

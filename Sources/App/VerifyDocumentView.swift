@@ -9,7 +9,7 @@
 
   /// Verifies a chosen signed PDF and reports each signature's facts.
   internal struct VerifyDocumentView: View {
-    private static let supportedDocumentTypes: [UTType] = {
+    internal static let supportedDocumentTypes: [UTType] = {
       var types: [UTType] = [.pdf]
       if let asice = UTType("org.etsi.asic-e") {
         types.append(asice)
@@ -27,6 +27,7 @@
 
     @StateObject private var model = VerifyDocumentModel()
     @ObservedObject private var trustedLists = TrustedListStore.shared
+    internal let initialURL: URL
     @State private var importing = false
     @State private var importingDetachedContent = false
 
@@ -34,7 +35,7 @@
       Form {
         switch model.phase {
         case .idle:
-          chooseSection
+          EmptyView()
 
         case .verifying:
           Section {
@@ -65,15 +66,23 @@
         VerifyTrustedListsSection(trustedLists: trustedLists)
       }
       .navigationTitle(text("verify.title", "Verify"))
+      .onAppear {
+        if case .idle = model.phase { model.verify(url: initialURL) }
+      }
       .task { await trustedLists.refreshIfNeeded() }
       .fileImporter(
         isPresented: $importing,
-        allowedContentTypes: Self.supportedDocumentTypes
-      ) { result in
-        if case .success(let url) = result {
-          model.verify(url: url)
+        allowedContentTypes: Self.supportedDocumentTypes,
+        allowsMultipleSelection: false,
+        onCompletion: { result in
+          if case .success(let urls) = result, let url = urls.first {
+            model.verify(url: url)
+          } else {
+            model.reset()
+            model.phase = .failed(text("verify.errorUnreadable", "The document could not be read."))
+          }
         }
-      }
+      )
       .fileImporter(
         isPresented: $importingDetachedContent,
         allowedContentTypes: [.item]
@@ -110,7 +119,6 @@
       }
       Section {
         Button(text("verify.another", "Verify another document")) {
-          model.reset()
           importing = true
         }
         .accessibilityIdentifier("verifyAnotherDocument")

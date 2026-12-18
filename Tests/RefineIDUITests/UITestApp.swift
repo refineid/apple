@@ -25,6 +25,17 @@ internal enum UITestApp {
   /// off by default, and off the window asks for no pairing code.
   internal static let remoteUseOnArgument = "--remote-access-on"
 
+  #if os(iOS)
+    /// The Files picker uses a close icon or a Cancel button depending on the OS.
+    internal static func cancelDocumentPicker(in app: XCUIApplication) {
+      let cancel = app.buttons.matching(
+        NSPredicate(format: "label IN %@", ["Cancel", "Close"])
+      ).firstMatch
+      XCTAssertTrue(cancel.waitForExistence(timeout: appearTimeout), "Files did not open")
+      cancel.tap()
+    }
+  #endif
+
   /// Launches the app under test in a stated language.
   ///
   /// The language is pinned rather than inherited. A run on a Mac set

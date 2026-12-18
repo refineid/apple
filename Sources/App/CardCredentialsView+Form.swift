@@ -37,7 +37,8 @@ extension CardCredentialsView {
     @ViewBuilder internal var setupActionsScreen: some View {
       VStack(spacing: SetupScreenLayout.contentSpacing) {
         Spacer(minLength: 0)
-        SetupActionsView()
+        SetupActionsView(choose: chooseDocument)
+        documentImportError
         setupFailureContent
         Spacer(minLength: 0)
       }
@@ -70,6 +71,7 @@ extension CardCredentialsView {
           signingSection
         }
       #endif
+      documentImportError
       if mode != .remoteOnly {
         cardSection
       }
@@ -92,6 +94,15 @@ extension CardCredentialsView {
       #endif
     }
     #if os(iOS)
+      .fileImporter(
+        isPresented: $choosingDocument,
+        allowedContentTypes: documentTypes,
+        allowsMultipleSelection: documentAction == .sign,
+        onCompletion: selectedDocuments
+      )
+      .navigationDestination(item: $documentRoute) { route in
+        routeView(route)
+      }
       .navigationDestination(item: flowDestination) { destination in
         destinationView(destination)
       }
@@ -267,8 +278,8 @@ extension CardCredentialsView {
     internal func routeView(_ route: Route) -> some View {
       switch route {
       #if FEATURE_DOCUMENT_VERIFICATION
-        case .verifyDocuments:
-          VerifyDocumentView()
+        case .verifyDocuments(let url):
+          VerifyDocumentView(initialURL: url)
       #endif
 
       case .remoteAccess:
@@ -284,8 +295,9 @@ extension CardCredentialsView {
           connectIdentityCard()
         }
 
-      case .signDocuments:
+      case .signDocuments(let urls):
         DocumentSigningView(
+          initialURLs: urls,
           transport: hasReaderIdentity ? .reader : .nearField,
           cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber
         )
@@ -345,6 +357,7 @@ extension CardCredentialsView {
 
       case .signDocuments:
         DocumentSigningView(
+          initialURLs: signingURLs,
           transport: hasReaderIdentity ? .reader : .nearField,
           cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber
         )
