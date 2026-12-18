@@ -26,8 +26,8 @@
       card.observe(\.isValid, options: [.initial, .new]) { [weak owner] card, _ in
         guard !card.isValid else { return }
         Task { @MainActor [weak owner] in
-          guard let owner, CardSelection.shared.local === owner else { return }
-          CardSelection.shared.local = nil
+          guard let owner else { return }
+          ActivationWatch.shared.recoveredCardRemoved(owner)
         }
       }
     }
@@ -42,37 +42,50 @@
         && CardTypeIdentification.identify(answerToReset: answer) != nil
     }
 
-    private static func availableSlot(_ watcher: TKTokenWatcher) -> TKSmartCardSlot? {
+    private static func availableSlot(_ watcher: TKTokenWatcher) async -> TKSmartCardSlot? {
       guard let manager = TKSmartCardSlotManager.default else { return nil }
-      let names = manager.slotNames
+      var occupied: [TKSmartCardSlot] = []
+      for name in manager.slotNames {
+        guard let slot = await manager.getSlot(withName: name) else { return nil }
+        if slot.state != .empty { occupied.append(slot) }
+      }
       let claimed = Set(watcher.tokenIDs.compactMap { watcher.tokenInfo(forTokenID: $0)?.slotName })
-      guard let name = names.first, let slot = manager.slotNamed(name),
+      guard !Task.isCancelled, let slot = occupied.first,
         slot.state == .validCard, let answer = slot.atr?.bytes,
-        eligible(readerNames: names, claimed: claimed, answer: answer)
+        eligible(readerNames: occupied.map(\.name), claimed: claimed, answer: answer)
       else { return nil }
       return slot
     }
 
     internal static func read(using watcher: TKTokenWatcher) async -> LocalCardRecovery? {
-      guard let slot = availableSlot(watcher), let inserted = slot.makeSmartCard() else {
+      guard let slot = await availableSlot(watcher), let inserted = slot.makeSmartCard() else {
         return nil
       }
       let channel = SmartCardChannel(inserted)
-      let line: String? = await withCheckedContinuation { continuation in
-        DispatchQueue.global(qos: .utility).async {
-          continuation.resume(returning: readHolder(channel))
+      let cancellable = RecoveryChannel(channel)
+      let line: String? = await withTaskCancellationHandler {
+        await withCheckedContinuation { continuation in
+          DispatchQueue.global(qos: .utility).async {
+            continuation.resume(returning: readHolder(channel, over: cancellable))
+          }
         }
+      } onCancel: {
+        cancellable.cancel()
       }
-      guard !Task.isCancelled, let line, inserted.isValid,
-        availableSlot(watcher)?.name == slot.name
+      guard let line, await availableSlot(watcher)?.name == slot.name,
+        !Task.isCancelled, inserted.isValid
       else { return nil }
       return LocalCardRecovery(card: inserted, holder: line)
     }
 
-    nonisolated private static func readHolder(_ channel: SmartCardChannel) -> String? {
+    nonisolated private static func readHolder(
+      _ channel: SmartCardChannel, over cancellable: RecoveryChannel<SmartCardChannel>
+    ) -> String? {
+      guard !cancellable.isCancelled else { return nil }
       do {
-        return try channel.withSession { session in
-          let operations = CardOperations(channel: session)
+        return try channel.withSession { _ in
+          guard !cancellable.isCancelled else { return nil }
+          let operations = CardOperations(channel: cancellable)
           try operations.selectCardApplication()
           let certificate = try operations.readCertificate(.authentication)
           guard
@@ -82,6 +95,8 @@
           else { return nil }
           return DistinguishedName.holderLine(fromCertificate: certificate)
         }
+      } catch is CancellationError {
+        return nil
       } catch {
         #if DEBUG
           DevErrorLog.report("Local recovery: card read failed", source: .app)

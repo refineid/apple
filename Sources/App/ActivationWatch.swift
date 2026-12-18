@@ -22,6 +22,7 @@
     private enum State {
       case idle
       case reading
+      case recovered
       case awaitsActivation
     }
 
@@ -45,7 +46,7 @@
       didSet {
         guard state != oldValue else { return }
         settle.cardWithoutIdentity(state == .reading)
-        if state != .reading { CardSelection.shared.local = nil }
+        if state != .recovered { CardSelection.shared.local = nil }
       }
     }
 
@@ -96,7 +97,7 @@
     }
 
     internal var isReading: Bool {
-      state == .reading && CardSelection.shared.local == nil
+      state == .reading
     }
 
     /// Removal cleanup waits for the same system event that ends the
@@ -205,7 +206,7 @@
         state = .idle
       } else if latestAvailability == .cardWithoutIdentity {
         stopManagementRefresh()
-        state = .reading
+        if state != .recovered { state = .reading }
       } else {
         stopManagementRefresh()
         state = .idle
@@ -242,7 +243,15 @@
         !LoginIdentityModel.shared.isReady
       else { return }
       CardSelection.shared.local = local
+      state = .recovered
       local.watchRemoval()
+    }
+
+    /// The aggregate presence flag may stay true across a fast swap.
+    internal func recoveredCardRemoved(_ local: LocalCardRecovery) {
+      guard state == .recovered, CardSelection.shared.local === local else { return }
+      state = .idle
+      reconcile()
     }
 
     /// Has the system read the just-activated card again, so its

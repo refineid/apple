@@ -69,6 +69,7 @@ internal final class SettleDeadline {
     pending = Task { @MainActor [weak self] in
       try? await Task.sleep(for: delay)
       guard !Task.isCancelled else { return }
+      self?.pendingRecovery?.cancel()
       self?.set(true)
     }
   }

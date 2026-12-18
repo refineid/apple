@@ -291,7 +291,7 @@
       let separately = several && format == .pades
       let request = CardRequest()
       let entered = asksLocalPin2 ? promptForPin2() : ""
-      guard let entered, canSign, request.local === selection.local else { return }
+      guard let entered, confirmsSelection(request) else { return }
       let pin2Entry = asksLocalPin2 ? Pin2Entry(digits: entered) : nil
       let demoPin2 = asksLocalPin2 && DemoMode.shared.isActive ? entered : ""
       let number = accessNumber

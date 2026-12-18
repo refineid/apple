@@ -140,6 +140,16 @@
       }
     }
 
+    /// A modal prompt can outlive the card it opened for.
+    internal func confirmsSelection(_ request: CardRequest) -> Bool {
+      guard canSign, request.local === selection.local else {
+        signingModel.report(
+          String(localized: "The card selection changed. Check the card and sign again."))
+        return false
+      }
+      return true
+    }
+
     internal func handleDisappear() {
       activation.stop()
       CardIssueAttention.shared.noteStatusWindowClosed()

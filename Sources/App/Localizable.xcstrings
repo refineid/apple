@@ -9905,6 +9905,28 @@
         }
       }
     },
+    "The card selection changed. Check the card and sign again.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardivalik muutus. Kontrolli kaarti ja allkirjasta uuesti."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korttivalinta muuttui. Tarkista kortti ja allekirjoita uudelleen."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kortvalet ändrades. Kontrollera kortet och signera igen."
+          }
+        }
+      }
+    },
     "The card access number (CAN) is also in the QR code, which you can read with the camera.": {
       "localizations": {
         "et": {
