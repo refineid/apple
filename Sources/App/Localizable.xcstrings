@@ -13215,6 +13215,34 @@
           }
         }
       }
+    },
+    "Nationality & Issuing Country": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nationality & Issuing Country"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kodakondsus & Väljaandja riik"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kansalaisuus & Myöntäjämaa"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medborgarskap & Utfärdandeland"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
