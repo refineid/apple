@@ -13103,6 +13103,62 @@
           }
         }
       }
+    },
+    "travelDocument.export.portrait": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "portrait"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "foto"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kasvokuva"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "porträtt"
+          }
+        }
+      }
+    },
+    "travelDocument.export.signature": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "signature"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "allkiri"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "allekirjoitus"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "namnteckning"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

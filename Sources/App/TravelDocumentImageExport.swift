@@ -61,6 +61,31 @@ internal struct TravelDocumentImageExport: FileDocument {
     format = .jpeg
   }
 
+  /// Builds a lowercase dash-separated export filename:
+  /// `<prefix>-<surname>-<given-names>-<document-number>.<ext>`.
+  internal static func defaultFilename(
+    prefix: String,
+    mrz: TravelDocumentMrz?,
+    fileExtension: String
+  ) -> String {
+    var rawParts = [prefix]
+    if let mrz {
+      rawParts.append(mrz.surname)
+      rawParts.append(mrz.givenNames)
+      rawParts.append(mrz.documentNumber)
+    }
+    let tokens = rawParts.flatMap { part in
+      part
+        .lowercased()
+        .split { character in
+          !(character.isLetter || character.isNumber)
+        }
+        .map(String.init)
+    }
+    let stem = tokens.isEmpty ? prefix.lowercased() : tokens.joined(separator: "-")
+    return "\(stem).\(fileExtension)"
+  }
+
   internal func fileWrapper(configuration _: WriteConfiguration) -> FileWrapper {
     FileWrapper(regularFileWithContents: bytes)
   }
