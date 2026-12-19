@@ -44,12 +44,20 @@ public struct PacePassword: ~Copyable {
     Data(keyStore.bytes)
   }
 
-  /// The card access number of a citizen card.
+  /// The card access number of a citizen card or modern passport.
   public init(cardAccessNumber: CardAccessNumber) {
     reference = PaceValues.passwordReferenceCan
     credential = nil
     spending = .entered
     keyStore = cardAccessNumber.derivedPasswordKeyStore()
+  }
+
+  /// The MRZ access key of a passport without a printed CAN (`PACE(MRZ)`).
+  public init(mrzAccessKey: MrzAccessKey) {
+    reference = PaceValues.passwordReferenceMrz
+    credential = nil
+    spending = .entered
+    keyStore = mrzAccessKey.derivedPasswordKeyStore()
   }
 
   /// PIN 1 of an organization card, typed for this operation or held

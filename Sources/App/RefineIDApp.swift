@@ -79,6 +79,9 @@ internal struct RefineIDApp: App {
     /// a login launch; ``MacAppDelegate`` says why.
     @NSApplicationDelegateAdaptor(MacAppDelegate.self)
     private var macAppDelegate
+
+    @Environment(\.openWindow)
+    private var openWindow
   #endif
 
   @ObservedObject private var demoMode = DemoMode.shared
@@ -111,38 +114,17 @@ internal struct RefineIDApp: App {
       // no item, and MainMenuPruner removes the empty shell. About is
       // kept and given the site under the version and copyright.
       .commands {
-        CommandGroup(replacing: .appInfo) {
-          Button("About RefineID") {
-            ProductSite.presentAboutPanel()
+        RefineIDCommands(
+          demoMode: demoMode,
+          demoModeBinding: demoModeBinding,
+          openTravelDocument: {
+            openWindow(id: TravelDocumentWindow.windowID)
           }
-        }
-        CommandGroup(after: .toolbar) {
-          Toggle(String(localized: "Demo Mode"), isOn: demoModeBinding)
-            .keyboardShortcut("d", modifiers: [.command, .option])
-          if demoMode.isActive {
-            Button(String(localized: "Edit Virtual Card…")) {
-              demoMode.setEditorPresented(true)
-            }
-            .keyboardShortcut("e", modifiers: [.command, .option])
-          }
-        }
-        CommandGroup(replacing: .help) {
-          // Intentionally empty: no help item, so no Help menu.
-        }
-        #if DEBUG
-          CommandGroup(before: .windowList) {
-            if DevErrorModel.isEnabled {
-              Button {
-                DevErrorWindow.shared.show()
-              } label: {
-                Text(verbatim: "Errors")
-              }
-            }
-          }
-        #endif
+        )
       }
 
       PinCodesWindow()
+      TravelDocumentWindow()
 
       #if FEATURE_SCS || FEATURE_TIMESTAMP_CONFIG || FEATURE_PDF_STAMP
         Settings {

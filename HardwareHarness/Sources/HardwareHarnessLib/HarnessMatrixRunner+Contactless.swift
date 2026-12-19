@@ -21,6 +21,9 @@ extension HarnessMatrixRunner {
         allowDestructive: allowDestructive
       )
     }
+    if profile == .finnishPassport {
+      return runPassportContactlessMatrix(opener: opener, credentials: credentials)
+    }
     var results = [
       contactlessInspectStep(profile: profile, opener: opener, credentials: credentials)
     ]
@@ -176,6 +179,12 @@ extension HarnessMatrixRunner {
         detail: "DG14 Chip Authentication not verified: \(summary.formattedLine())"
       )
     }
+    guard document.sodIntegrity?.allMatched == true else {
+      throw HarnessError.stepFailed(
+        step: "nfc.emrtd",
+        detail: "EF.SOD hash verification did not pass: \(summary.formattedLine())"
+      )
+    }
     if profile == .gemaltoS41V31 {
       guard case .verified = document.activeAuthentication else {
         throw HarnessError.stepFailed(
@@ -184,7 +193,7 @@ extension HarnessMatrixRunner {
         )
       }
     }
-    if profile == .thalesS41V40 {
+    if profile == .thalesS41V40 || profile == .finnishPassport {
       guard document.signatureImage != nil else {
         throw HarnessError.stepFailed(
           step: "nfc.emrtd",
@@ -192,6 +201,41 @@ extension HarnessMatrixRunner {
         )
       }
     }
+    if profile == .finnishPassport {
+      guard document.parsedMrz?.format == .td3 else {
+        throw HarnessError.stepFailed(
+          step: "nfc.emrtd",
+          detail: "expected verified TD3 passport MRZ: \(summary.formattedLine())"
+        )
+      }
+    }
+  }
+
+  private static func runPassportContactlessMatrix(
+    opener: any HarnessSessionOpener,
+    credentials: HarnessCredentialSet
+  ) -> [HarnessStepResult] {
+    [
+      recordStep(name: "nfc.atrClassify") {
+        guard let atr = opener.answerToReset, let parsed = AnswerToReset(bytes: atr) else {
+          throw HarnessError.stepFailed(step: "nfc.atrClassify", detail: "missing or invalid ATR")
+        }
+        guard let model = FineidCardModel.classify(answerToReset: parsed) else {
+          throw HarnessError.stepFailed(
+            step: "nfc.atrClassify",
+            detail: "unclassified contactless ATR"
+          )
+        }
+        guard model == .finnishPassport else {
+          throw HarnessError.stepFailed(
+            step: "nfc.atrClassify",
+            detail: "expected finnishPassport, got \(model.displayName)"
+          )
+        }
+        return "model=\(model.displayName)"
+      },
+      travelDocumentStep(profile: .finnishPassport, opener: opener, credentials: credentials),
+    ]
   }
 
   private static func runOrganizationContactlessMatrix(

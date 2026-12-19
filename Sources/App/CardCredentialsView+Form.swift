@@ -301,6 +301,9 @@ extension CardCredentialsView {
           transport: hasReaderIdentity ? .reader : .nearField,
           cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber
         )
+
+      case .travelDocument:
+        TravelDocumentView()
       }
     }
 

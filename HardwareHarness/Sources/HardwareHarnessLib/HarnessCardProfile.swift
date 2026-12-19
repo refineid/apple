@@ -1,10 +1,13 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-/// Card profile presets for the four-card hardware validation matrix.
+/// Card profile presets for the five-document hardware validation matrix.
 public enum HarnessCardProfile: String, CaseIterable, Equatable, Sendable {
   /// Estonian eID 2025 (Thales MultiApp / PKCS#15 + DF.DD, no eMRTD).
   case esteid2025 = "esteid-2025"
+
+  /// Finnish biometric passport (ICAO Doc 9303 eMRTD, contactless only).
+  case finnishPassport = "finnish-passport"
 
   /// FINEID Gemalto MultiApp v4.2 (S4-1 v3.1).
   case gemaltoS41V31 = "gemalto-s4-1-v3.1"
@@ -21,6 +24,9 @@ public enum HarnessCardProfile: String, CaseIterable, Equatable, Sendable {
     case .esteid2025:
       "EstEID 2025"
 
+    case .finnishPassport:
+      "Finnish Passport (ICAO 9303)"
+
     case .gemaltoS41V31:
       "FINEID Gemalto S4-1 v3.1"
 
@@ -35,7 +41,7 @@ public enum HarnessCardProfile: String, CaseIterable, Equatable, Sendable {
   /// Whether this card carries a printed Card Access Number (CAN) for NFC.
   public var usesCardAccessNumber: Bool {
     switch self {
-    case .esteid2025, .gemaltoS41V31, .thalesS41V40:
+    case .esteid2025, .finnishPassport, .gemaltoS41V31, .thalesS41V40:
       true
 
     case .idemiaCosmoX:
@@ -49,6 +55,9 @@ public enum HarnessCardProfile: String, CaseIterable, Equatable, Sendable {
     switch self {
     case .esteid2025:
       "est"
+
+    case .finnishPassport:
+      "fin-passport"
 
     case .gemaltoS41V31:
       "fin-old"

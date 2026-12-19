@@ -24,6 +24,16 @@ public struct ShortFileIdentifier: Equatable, Sendable {
     validated: TravelDocumentValues.shortFileIdDataGroup7
   )
 
+  /// EF.DG11: additional personal details (SFI 11).
+  public static let additionalPersonalDetails = Self(
+    validated: TravelDocumentValues.shortFileIdDataGroup11
+  )
+
+  /// EF.DG12: additional document details (SFI 12).
+  public static let additionalDocumentDetails = Self(
+    validated: TravelDocumentValues.shortFileIdDataGroup12
+  )
+
   /// EF.DG14: security options (SFI 14).
   public static let securityOptions = Self(
     validated: TravelDocumentValues.shortFileIdDataGroup14

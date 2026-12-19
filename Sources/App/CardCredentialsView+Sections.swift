@@ -40,6 +40,19 @@ extension CardCredentialsView {
       .accessibilityIdentifier("signDocuments")
     }
 
+    private var travelDocumentRow: some View {
+      NavigationLink(value: Route.travelDocument) {
+        MenuRow(
+          String(localized: "Travel Document"),
+          systemImage: "person.text.rectangle",
+          tint: .accentColor
+        ) {
+          EmptyView()
+        }
+      }
+      .accessibilityIdentifier("travelDocumentRow")
+    }
+
     internal var safariExtensionStatus: SafariWebEidExtensionStatus {
       SafariWebEidExtensionStatus.shared
     }
@@ -96,6 +109,7 @@ extension CardCredentialsView {
         #if FEATURE_DOCUMENT_VERIFICATION
           verifyRow
         #endif
+        travelDocumentRow
       } header: {
         CompactSectionHeader(
           title: String(

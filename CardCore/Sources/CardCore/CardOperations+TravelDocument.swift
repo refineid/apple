@@ -8,10 +8,47 @@ import Foundation
 ///
 /// No PIN is presented on this path, so no retry counter is touched.
 extension CardOperations {
+  private struct OptionalTravelDocumentGroups {
+    let dg7: Data?
+    let dg11: Data?
+    let dg12: Data?
+    let dg14: Data?
+    let dg15: Data?
+    let chipAuthentication: ChipAuthentication.Outcome?
+    let activeAuthentication: ActiveAuthentication.Outcome?
+
+    var hashedPairs: [(DataGroupNumber, Data)] {
+      var pairs: [(DataGroupNumber, Data)] = []
+      if let dg7 { pairs.append((.dg7, dg7)) }
+      if let dg11 { pairs.append((.dg11, dg11)) }
+      if let dg12 { pairs.append((.dg12, dg12)) }
+      if let dg14 { pairs.append((.dg14, dg14)) }
+      if let dg15 { pairs.append((.dg15, dg15)) }
+      return pairs
+    }
+  }
+
+  /// Opens a PACE secure-messaging channel directly at the master file for
+  /// eMRTD travel-document reading (`PACE(CAN)` or `PACE(MRZ)`), without
+  /// selecting a PKCS#15 eID application.
+  @preconcurrency
+  public static func openTravelDocumentChannel(
+    over channel: any CardChannel,
+    password: consuming PacePassword,
+    diagnostic: (@Sendable (String) -> Void)? = nil
+  ) throws -> SecureMessagingChannel {
+    let keys = try PaceEstablishment(
+      channel: channel,
+      diagnostic: diagnostic
+    ).establish(with: password).keys
+    return SecureMessagingChannel(wrapping: channel, sessionKeys: keys)
+  }
+
   /// Drives the complete eMRTD personal-data read over an established
   /// ``SecureMessagingChannel``: `SELECT eMRTD` -> `DG1` -> `DG2` -> `EF.SOD`
-  /// inventory -> optional `DG7`, `DG14` (+ Chip Authentication rekey), and
-  /// `DG15` (+ Active Authentication).
+  /// inventory -> optional `DG7`, `DG11`, `DG12`, `DG14` (+ Chip
+  /// Authentication rekey), `DG15` (+ Active Authentication), and `EF.SOD`
+  /// hash verification across every read data group.
   public static func readTravelDocument(
     over secureChannel: SecureMessagingChannel,
     caScalarSource: PaceEphemeralScalarSource = .secureRandom,
@@ -24,48 +61,39 @@ extension CardOperations {
     guard let mrzString = Self.extractMachineReadableZone(from: dg1Bytes) else {
       throw CardOperationError.malformedResponse
     }
-
     let dg2Bytes = try operations.readTravelDocumentFile(shortFile: .encodedFace)
     let sodBytes = try? operations.readTravelDocumentFile(shortFile: .securityObject)
-    let inventory =
-      sodBytes.flatMap { SecurityObjectFile(bytes: $0)?.inventory }
-      ?? DataGroupInventory(dataGroups: [])
+    let securityObject = sodBytes.flatMap { SecurityObjectFile(bytes: $0) }
+    let inventory = securityObject?.inventory ?? DataGroupInventory(dataGroups: [])
 
-    let dg7Bytes = operations.readOptionalTravelDocumentFile(
-      .displayedSignature, when: inventory.contains(.dg7))
-    let dg14Bytes = operations.readOptionalTravelDocumentFile(
-      .securityOptions, when: inventory.contains(.dg14))
-    let chipAuth = dg14Bytes.flatMap { rawDg14 in
-      Self.evaluateChipAuthentication(
-        dataGroup14: rawDg14,
-        over: secureChannel,
-        scalarSource: caScalarSource
-      )
-    }
-
-    let dg15Bytes = operations.readOptionalTravelDocumentFile(
-      .activeAuthenticationKey,
-      when: inventory.contains(.dg15)
+    let optionalGroups = operations.readOptionalTravelDocumentGroups(
+      inventory: inventory,
+      over: secureChannel,
+      caScalarSource: caScalarSource,
+      aaChallenge: aaChallenge
     )
-    let activeAuth = dg15Bytes.flatMap { rawDg15 in
-      Self.evaluateActiveAuthentication(
-        dataGroup15: rawDg15,
-        over: secureChannel,
-        challenge: aaChallenge
-      )
+
+    let allReadGroups: [(DataGroupNumber, Data)] =
+      [(.dg1, dg1Bytes), (.dg2, dg2Bytes)] + optionalGroups.hashedPairs
+    let integrity = securityObject.map { sod in
+      TravelDocumentIntegrity.verify(securityObject: sod, dataGroups: allReadGroups)
     }
 
     return TravelDocumentData(
       mrzString: mrzString,
+      parsedMrz: TravelDocumentMrz(rawMrz: mrzString),
       faceImage: TravelDocumentImage.extract(from: dg2Bytes),
-      signatureImage: dg7Bytes.flatMap { TravelDocumentImage.extract(from: $0) },
-      dg7Bytes: dg7Bytes,
+      signatureImage: optionalGroups.dg7.flatMap { TravelDocumentImage.extract(from: $0) },
+      dg7Bytes: optionalGroups.dg7,
+      dg11Bytes: optionalGroups.dg11,
+      dg12Bytes: optionalGroups.dg12,
       sodBytes: sodBytes,
+      sodIntegrity: integrity,
       dataGroups: inventory.dataGroups,
-      dg14Bytes: dg14Bytes,
-      dg15Bytes: dg15Bytes,
-      chipAuthentication: chipAuth,
-      activeAuthentication: activeAuth
+      dg14Bytes: optionalGroups.dg14,
+      dg15Bytes: optionalGroups.dg15,
+      chipAuthentication: optionalGroups.chipAuthentication,
+      activeAuthentication: optionalGroups.activeAuthentication
     )
   }
 
@@ -228,6 +256,45 @@ extension CardOperations {
       throw CardOperationError.malformedResponse
     }
     return buffer
+  }
+
+  private func readOptionalTravelDocumentGroups(
+    inventory: DataGroupInventory,
+    over secureChannel: SecureMessagingChannel,
+    caScalarSource: PaceEphemeralScalarSource,
+    aaChallenge: Data?
+  ) -> OptionalTravelDocumentGroups {
+    let dg7 = readOptionalTravelDocumentFile(.displayedSignature, when: inventory.contains(.dg7))
+    let dg11 = readOptionalTravelDocumentFile(
+      .additionalPersonalDetails, when: inventory.contains(.dg11))
+    let dg12 = readOptionalTravelDocumentFile(
+      .additionalDocumentDetails, when: inventory.contains(.dg12))
+    let dg14 = readOptionalTravelDocumentFile(.securityOptions, when: inventory.contains(.dg14))
+    let chipAuth = dg14.flatMap { rawDg14 in
+      Self.evaluateChipAuthentication(
+        dataGroup14: rawDg14,
+        over: secureChannel,
+        scalarSource: caScalarSource
+      )
+    }
+    let dg15 = readOptionalTravelDocumentFile(
+      .activeAuthenticationKey, when: inventory.contains(.dg15))
+    let activeAuth = dg15.flatMap { rawDg15 in
+      Self.evaluateActiveAuthentication(
+        dataGroup15: rawDg15,
+        over: secureChannel,
+        challenge: aaChallenge
+      )
+    }
+    return OptionalTravelDocumentGroups(
+      dg7: dg7,
+      dg11: dg11,
+      dg12: dg12,
+      dg14: dg14,
+      dg15: dg15,
+      chipAuthentication: chipAuth,
+      activeAuthentication: activeAuth
+    )
   }
 
   private func readOptionalTravelDocumentFile(
