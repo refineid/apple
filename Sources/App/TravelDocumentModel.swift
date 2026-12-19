@@ -41,6 +41,19 @@ internal final class TravelDocumentModel: ObservableObject {
   /// falling back silently to manual CAN entry when no stored CAN matches.
   internal func readWithStoredCanIfAvailable() async {
     guard document == nil, !isReading, !hasAttemptedAutoRead else { return }
+    switch await TravelDocumentReader.attachedCardAutoReadPolicy() {
+    case .blockedNotTravelDocument:
+      hasAttemptedAutoRead = true
+      failureMessage = TravelDocumentReader.ReadError.notTravelDocument.errorDescription
+      return
+
+    case .requireManualCan:
+      hasAttemptedAutoRead = true
+      return
+
+    case .allowStoredCan:
+      break
+    }
     let candidates = await Task.detached(priority: .userInitiated) {
       CardCredentialStore.cardAccessNumberCandidates().map(\.number)
     }.value

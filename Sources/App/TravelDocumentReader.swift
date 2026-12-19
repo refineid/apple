@@ -12,6 +12,19 @@ import Foundation
 /// Resets desktop contactless slots on exit so subsequent operations start from
 /// a clean card state. Never logs credentials or holder data.
 internal enum TravelDocumentReader {
+  /// Whether an attached card may safely be probed with stored CAN candidates.
+  internal enum AutoReadPolicy: Equatable, Sendable {
+    /// Positively recognized CAN-PACE travel-document card or passport.
+    case allowStoredCan
+
+    /// Card is known from its ATR to have no CAN-authenticated eMRTD (for
+    /// example an organizational card whose PACE uses PIN/PUK).
+    case blockedNotTravelDocument
+
+    /// Card is absent or unrecognized: never send stored CANs automatically.
+    case requireManualCan
+  }
+
   /// Outcome of one travel-document read attempt.
   internal struct ReadResult: Sendable {
     /// Parsed travel document data and cryptographic verification results.
@@ -21,58 +34,42 @@ internal enum TravelDocumentReader {
     internal let modelName: String?
   }
 
-  /// User-facing failure cases for reading a travel document.
-  internal enum ReadError: LocalizedError, Sendable {
-    /// PACE failed because the entered CAN did not match the chip.
-    case accessKeyRejected
-
-    /// The reader reported a card present, but it could not be powered or was mute.
-    case cardMute
-
-    /// Communication broke off while reading the chip.
-    case communicationInterrupted
-
-    /// The card does not expose eMRTD/PACE on the contact interface; NFC is required.
-    case contactlessRequired
-
-    /// No smart card or passport was detected in any attached reader.
-    case noCardPresent
-
-    /// The card has no ICAO Doc 9303 eMRTD application (for example EstEID 2025).
-    case notTravelDocument
-
-    /// Generic protocol or reader failure.
-    case readFailed
-
-    /// Localized explanation safe to show to the user.
-    internal var errorDescription: String? {
-      switch self {
-      case .accessKeyRejected:
-        String(localized: "Wrong CAN.")
-
-      case .cardMute:
-        String(localized: "The card did not respond.")
-
-      case .communicationInterrupted:
-        String(localized: "Connection interrupted.")
-
-      case .contactlessRequired:
-        String(localized: "Use the contactless (NFC) reader.")
-
-      case .noCardPresent:
-        String(localized: "No card or passport on the reader.")
-
-      case .notTravelDocument:
-        String(localized: "This card has no travel document data.")
-
-      case .readFailed:
-        String(localized: "Could not read travel document data.")
-      }
-    }
-  }
-
   /// Brief settle pause after a PC/SC card reset before starting PACE.
   private static let postResetSettleSeconds: TimeInterval = 0.15
+
+  /// Inspects attached readers' ATRs with zero card I/O to decide whether
+  /// stored CAN candidates may safely be tried automatically.
+  ///
+  /// Organizational cards authenticate PACE with PIN/PUK instead of a CAN, so
+  /// a stored CAN must never be tried against them or against unrecognized cards.
+  internal static func attachedCardAutoReadPolicy() async -> AutoReadPolicy {
+    guard let manager = TKSmartCardSlotManager.default else {
+      return .requireManualCan
+    }
+    let occupied = await CardSlotSearch.allOccupied(in: manager)
+    guard !occupied.isEmpty else {
+      return .requireManualCan
+    }
+    var sawAllowlistedCanCard = false
+    var sawBlockedCard = false
+    for entry in occupied {
+      guard let atrBytes = entry.slot.atr?.bytes else { continue }
+      if FineidCardModel.refusesCanTravelDocument(answerToReset: atrBytes) {
+        sawBlockedCard = true
+        continue
+      }
+      if let parsed = AnswerToReset(bytes: atrBytes),
+        let model = FineidCardModel.classify(answerToReset: parsed),
+        model.supportsCanTravelDocument
+      {
+        sawAllowlistedCanCard = true
+      }
+    }
+    if sawAllowlistedCanCard {
+      return .allowStoredCan
+    }
+    return sawBlockedCard ? .blockedNotTravelDocument : .requireManualCan
+  }
 
   /// Reads the travel document using the active platform's card reader or NFC
   /// antenna.
@@ -106,8 +103,12 @@ internal enum TravelDocumentReader {
     let ordered = sortPreferringContactless(occupied)
     var lastError: ReadError = .readFailed
     for entry in ordered {
-      guard let smartCard = entry.slot.makeSmartCard() else { continue }
       let atrBytes = entry.slot.atr?.bytes
+      if let atrBytes, FineidCardModel.refusesCanTravelDocument(answerToReset: atrBytes) {
+        lastError = .notTravelDocument
+        continue
+      }
+      guard let smartCard = entry.slot.makeSmartCard() else { continue }
       let isContactless =
         atrBytes.map { AnswerToReset.indicatesContactlessInterface(bytes: $0) } ?? false
       let modelName = atrBytes.flatMap { Self.classifyModelName(atrBytes: $0) }
@@ -190,6 +191,10 @@ internal enum TravelDocumentReader {
       }
       defer { session.end() }
 
+      if FineidCardModel.refusesCanTravelDocument(answerToReset: session.answerToReset) {
+        throw .notTravelDocument
+      }
+
       session.update(message: String(localized: "Reading travel document…"))
       let modelName = Self.classifyModelName(atrBytes: session.answerToReset)
       let outcome: Result<TravelDocumentData, ReadError> = await withCheckedContinuation {
@@ -242,48 +247,5 @@ internal enum TravelDocumentReader {
       return model.displayName
     }
     return CardTypeIdentification.identify(answerToReset: atrBytes)?.name
-  }
-
-  private static func classifyError(_ error: any Error, isContactless: Bool) -> ReadError {
-    if let cardError = error as? CardOperationError {
-      switch cardError {
-      case .travelDocumentNotPresent,
-        .selectRejected(.fileNotFound),
-        .selectRejected(.conditionsNotSatisfied),
-        .selectRejected(.securityNotSatisfied):
-        return .notTravelDocument
-
-      case .exchangeUnanswered, .sessionUnavailable:
-        return .communicationInterrupted
-
-      default:
-        break
-      }
-    }
-    if let paceFailure = error as? PaceEstablishment.Failure {
-      switch paceFailure {
-      case .authenticationTokenMismatch, .cardRejected(.authenticationFailed):
-        return .accessKeyRejected
-
-      case .cardAccessUnreadable,
-        .noSupportedSuite,
-        .cardRejected(.referenceDataNotFound),
-        .cardRejected(.fileNotFound),
-        .cardRejected(.conditionsNotSatisfied):
-        return isContactless ? .notTravelDocument : .contactlessRequired
-
-      case .cardRejected:
-        return isContactless ? .readFailed : .contactlessRequired
-
-      default:
-        return .readFailed
-      }
-    }
-    if let transportError = error as? SmartCardChannel.TransportError,
-      transportError == .responseTimedOut
-    {
-      return .communicationInterrupted
-    }
-    return .readFailed
   }
 }

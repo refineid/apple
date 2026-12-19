@@ -122,6 +122,30 @@ internal struct CardTypeIdentificationTests {
   }
 
   @Test
+  internal func organizationalCardsRefuseCanTravelDocumentWithoutCardIo() {
+    let cosmoXContact = Data([
+      0x3B, 0xDD, 0x96, 0x00, 0x80, 0x31, 0xFE, 0x45, 0x00, 0x31, 0xB8, 0x64,
+      0x04, 0x29, 0xEC, 0xC1, 0x73, 0x94, 0x01, 0x80, 0x83, 0x49,
+    ])
+    let cosmoXContactless = Data([
+      0x3B, 0x8D, 0x80, 0x01, 0x00, 0x31, 0xB8, 0x64, 0x04, 0x29, 0xEC, 0xC1,
+      0x73, 0x94, 0x01, 0x80, 0x83, 0x00,
+    ])
+    #expect(!FineidCardModel.idemiaCosmoX.supportsCanTravelDocument)
+    #expect(FineidCardModel.thalesMultiAppV50.supportsCanTravelDocument)
+    #expect(FineidCardModel.gemaltoMultiAppV42.supportsCanTravelDocument)
+    #expect(FineidCardModel.finnishPassport.supportsCanTravelDocument)
+
+    #expect(FineidCardModel.refusesCanTravelDocument(answerToReset: cosmoXContact))
+    #expect(FineidCardModel.refusesCanTravelDocument(answerToReset: cosmoXContactless))
+    #expect(FineidCardModel.refusesCanTravelDocument(answerToReset: Self.idemiaContact))
+    #expect(!FineidCardModel.refusesCanTravelDocument(answerToReset: Self.thalesContact))
+    #expect(!FineidCardModel.refusesCanTravelDocument(answerToReset: Self.gemaltoContact))
+    #expect(
+      !FineidCardModel.refusesCanTravelDocument(answerToReset: Self.finnishPassportContactless))
+  }
+
+  @Test
   internal func typedAtrAndAtsTablesValidateAndRejectMalformedAts() {
     #expect(FineidCardModel.thalesMultiAppV50.contactAtrs.count == 2)
     #expect(FineidCardModel.gemaltoMultiAppV42.contactAtrs.count == 1)
