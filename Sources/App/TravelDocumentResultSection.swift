@@ -24,13 +24,13 @@ internal struct TravelDocumentResultSection: View {
     case portrait
     case signature
 
-    var filenameStem: String {
+    var localizedPrefix: String {
       switch self {
       case .portrait:
-        "portrait"
+        String(localized: "travelDocument.export.portrait", defaultValue: "portrait")
 
       case .signature:
-        "signature"
+        String(localized: "travelDocument.export.signature", defaultValue: "signature")
       }
     }
   }
@@ -189,7 +189,11 @@ internal struct TravelDocumentResultSection: View {
   private func startExport(_ image: TravelDocumentImage, target: ExportTarget) {
     let wrapper = TravelDocumentImageExport(image: image)
     exportDocument = wrapper
-    exportFilename = "\(target.filenameStem).\(wrapper.fileExtension)"
+    exportFilename = TravelDocumentImageExport.defaultFilename(
+      prefix: target.localizedPrefix,
+      mrz: document.parsedMrz,
+      fileExtension: wrapper.fileExtension
+    )
     isExporting = true
   }
 }
