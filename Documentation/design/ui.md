@@ -44,9 +44,9 @@ The rules every RefineID screen follows, on the Mac, iPhone and iPad.
   VoiceOver label.
 - **The iPhone's setup credential.** Personal cards use `"Card Access Number
   (CAN)"` (six digits, hidden unless revealed, with on-device camera OCR).
-  When `FEATURE_ORGANIZATION_CARD` is off (all current builds), no
-  Organization Card setting is shown. PIN 1 is never stored or shown as a
-  card access number.
+  When Organization Card mode is enabled in Settings
+  (`FEATURE_ORGANIZATION_CARD`), setup prompts for PIN 1 instead of a CAN.
+  PIN 1 is never stored or shown as a card access number.
 - **Device names.** See [rapp.md](rapp.md) for `RappLocalName` formatting,
   `Scripts/generate-device-models.py` model fallbacks, and the
   `readsUserAssignedDeviceName` switch.

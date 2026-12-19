@@ -81,9 +81,8 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
   exposed over RAPP.
 - **Known protocol gap (`organization` cards):** RAPP v26.11.8 §9.1
   `read_identity` carries no `card_kind` field, so an Apple requester cannot
-  distinguish a remote organization card served by a non-Apple custodian
-  (an Apple custodian never serves one while `FEATURE_ORGANIZATION_CARD` is
-  off).
+  distinguish a remote organization card from a personal card by metadata
+  alone.
 - **`read_identity` derivation on iPhone:** `RappPhoneProxyDispatcher+Card`
   and `RappOperationDriver.Identity` derive `card_holder_name`, `card_id`,
   `issuance_date`, and `expiration_date` (UTC `YYYY-MM-DD`) directly from

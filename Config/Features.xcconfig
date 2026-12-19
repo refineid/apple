@@ -55,9 +55,9 @@
 
 REFINEID_FEATURES = FEATURE_CONTACTLESS FEATURE_TIMESTAMP_CONFIG FEATURE_PDF_STAMP FEATURE_DOCUMENT_VERIFICATION
 
-// macOS compiles out contactless reading, document verification, and
-// every Settings pane.
-REFINEID_FEATURES[sdk=macosx*] =
+// macOS enables contactless reading (personal CAN and organization
+// cards) while keeping document verification and Settings panes off.
+REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS
 
 // The local card: this build talks to a card the device itself holds,
 // over its own antenna. On by default, because every shipping iPhone
@@ -87,17 +87,10 @@ REFINEID_ACTIVATION_FEATURE[config=Release] = FEATURE_CARD_ACTIVATION
 
 // FEATURE_ORGANIZATION_CARD
 //     Organization cards end to end: setup, activation, card
-//     management, authentication, signing and token publication.
-//     Off in every build on every platform right now: set by no
-//     configuration, in development, test and store builds alike,
-//     until the owner turns it on. Turning it on is this flag (a
-//     local build sets REFINEID_ORGANIZATION_CARD_FEATURE in
-//     LocalFeatures.xcconfig); the code beneath stays built and
-//     tested either way. Stored organization settings and primes
-//     are left untouched either way; a build without the flag
-//     refuses organization operations before any credential is
-//     spent.
-REFINEID_ORGANIZATION_CARD_FEATURE =
+//     management, authentication, signing and token publication,
+//     across both contact and contactless/NFC interfaces on all
+//     platforms.
+REFINEID_ORGANIZATION_CARD_FEATURE = FEATURE_ORGANIZATION_CARD
 
 // A developer's own flags, out of the repository: the file is
 // optional, ignored by git, and an assignment there replaces the

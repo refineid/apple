@@ -34,8 +34,9 @@ handshake parses `EF.CardAccess` (`CardAccess.swift`) and selects the
 preferred standardized domain parameter from `PaceDomain.preference`
 (`nistP384`, `brainpoolP384r1`, `nistP256`—citizen FINEID cards advertise
 `brainpoolP384r1`; EstEID 2025 and organization cards advertise NIST curves).
-An organization card has no printed CAN and requires PIN 1 / PIN 2 as the
-PACE password (gated off by `FEATURE_ORGANIZATION_CARD`).
+An organization card has no printed CAN and requires PIN 1, PIN 2, or PUK as
+the PACE password (`FEATURE_ORGANIZATION_CARD` + `FEATURE_CONTACTLESS`,
+enabled on both macOS and iOS).
 
 So the contactless flow has one extra step and one extra secret compared
 to contact:

@@ -15,11 +15,9 @@ internal struct CardCanOfferTests {
   /// stored number.
   private static func cleanup(serials: [String] = []) {
     CardCanOffer.withdraw()
-    #if !os(macOS)
-      for serial in serials {
-        CardCanOffer.forget(printedSerial: serial)
-      }
-    #endif
+    for serial in serials {
+      CardCanOffer.forget(printedSerial: serial)
+    }
     CardCredentialStore.delete(account: CardCredentialStore.cardAccessNumberAccount)
   }
 
@@ -42,14 +40,12 @@ internal struct CardCanOfferTests {
     #expect(CardCanOffer.offeredDigits() == nil)
   }
 
-  #if !os(macOS)
-    @Test
-    internal func libraryAccountNamesThePrintedSerial() {
-      #expect(
-        CardCanOffer.libraryAccount(printedSerial: "HA2167943")
-          == "refineid-card-ha2167943-can")
-    }
-  #endif
+  @Test
+  internal func libraryAccountNamesThePrintedSerial() {
+    #expect(
+      CardCanOffer.libraryAccount(printedSerial: "HA2167943")
+        == "refineid-card-ha2167943-can")
+  }
 
   #if !os(macOS)
     /// iOS tries the one stored number: the offer and the library are
@@ -110,29 +106,25 @@ internal struct CardCanOfferTests {
     }
   #endif
 
-  #if !os(macOS)
-    @Test
-    internal func refusalMarkerRoundTrip() {
-      Self.cleanup()
-      defer { Self.cleanup() }
-      #expect(!CardCanOffer.refusalRecorded())
-      CardCanOffer.recordRefusal()
-      #expect(CardCanOffer.refusalRecorded())
-      CardCanOffer.clearRefusal()
-      #expect(!CardCanOffer.refusalRecorded())
-    }
-  #endif
+  @Test
+  internal func refusalMarkerRoundTrip() {
+    Self.cleanup()
+    defer { Self.cleanup() }
+    #expect(!CardCanOffer.refusalRecorded())
+    CardCanOffer.recordRefusal()
+    #expect(CardCanOffer.refusalRecorded())
+    CardCanOffer.clearRefusal()
+    #expect(!CardCanOffer.refusalRecorded())
+  }
 
-  #if !os(macOS)
-    @Test
-    internal func publishClearsAStandingRefusal() {
-      Self.cleanup()
-      defer { Self.cleanup() }
-      CardCanOffer.recordRefusal()
-      #expect(CardCanOffer.publish(digits: "123677"))
-      #expect(!CardCanOffer.refusalRecorded())
-    }
-  #endif
+  @Test
+  internal func publishClearsAStandingRefusal() {
+    Self.cleanup()
+    defer { Self.cleanup() }
+    CardCanOffer.recordRefusal()
+    #expect(CardCanOffer.publish(digits: "123677"))
+    #expect(!CardCanOffer.refusalRecorded())
+  }
 
   @Test
   internal func accessGroupIsOnlySetWhenShared() {
@@ -148,18 +140,16 @@ internal struct CardCanOfferTests {
     #expect(grouped[kSecUseDataProtectionKeychain as String] as? Bool == true)
   }
 
-  #if !os(macOS)
-    @Test
-    internal func libraryListsOnlyLibraryAccounts() {
-      Self.cleanup(serials: ["CC0000001"])
-      defer { Self.cleanup(serials: ["CC0000001"]) }
-      #expect(CardCanOffer.publish(digits: "123677"))
-      CardCanOffer.remember(digits: "444444", printedSerial: "CC0000001")
+  @Test
+  internal func libraryListsOnlyLibraryAccounts() {
+    Self.cleanup(serials: ["CC0000001"])
+    defer { Self.cleanup(serials: ["CC0000001"]) }
+    #expect(CardCanOffer.publish(digits: "123677"))
+    CardCanOffer.remember(digits: "444444", printedSerial: "CC0000001")
 
-      #expect(
-        CardCanOffer.libraryAccounts() == [
-          CardCanOffer.libraryAccount(printedSerial: "CC0000001")
-        ])
-    }
-  #endif
+    #expect(
+      CardCanOffer.libraryAccounts() == [
+        CardCanOffer.libraryAccount(printedSerial: "CC0000001")
+      ])
+  }
 }

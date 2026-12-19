@@ -83,11 +83,11 @@ scanned via on-device camera OCR) and dismisses as scanning starts; signing
 collects documents first, then asks for the CAN beside PIN 2. Once an
 identity exists, the regular sections take over.
 
-- **Personal cards only.** Organization cards are gated off across all
-  builds (`FEATURE_ORGANIZATION_CARD`; see
-  [pin-and-credentials.md](pin-and-credentials.md)). Organization AIDs stay
-  in the ISO 7816 select list so presenting one yields an explicit notice
-  rather than an unknown-card error.
+- **Personal and organization cards.** Organization cards are enabled across
+  macOS and iOS builds (`FEATURE_ORGANIZATION_CARD`; see
+  [pin-and-credentials.md](pin-and-credentials.md)). On iOS, Settings
+  exposes the Organization Card toggle so NFC setup and signing prompt for
+  PIN 1 / PIN 2 directly rather than a CAN.
 - **Card access number (CAN).** Six digits run PACE and are stored in
   Keychain under service `fi.refineid.credentials` (account `can`) once PACE
   proves them against the card.
