@@ -27,4 +27,10 @@ public struct ConfirmedBinaryRead: Equatable, Sendable {
 
   /// Whether end-of-file was confirmed.
   public let end: FileEnd
+
+  /// Creates one confirmed-read outcome.
+  public init(bytes: Data, end: FileEnd) {
+    self.bytes = bytes
+    self.end = end
+  }
 }

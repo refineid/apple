@@ -1,6 +1,8 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
+
 /// An ISO 7816-4 application identifier (AID), validated at construction.
 public struct ApplicationIdentifier: Equatable, Sendable {
   /// Shortest AID the standard permits (the 5-byte RID alone).
@@ -46,6 +48,17 @@ public struct ApplicationIdentifier: Equatable, Sendable {
 
   /// The validated AID bytes, read by the command encoder.
   internal let bytes: [UInt8]
+
+  /// Validates a raw 5-16 byte AID; refuses everything else.
+  public init?(data: Data) {
+    guard
+      data.count >= Self.minimumByteCount,
+      data.count <= Self.maximumByteCount
+    else {
+      return nil
+    }
+    self.bytes = Array(data)
+  }
 
   /// Parses an even-length hex-digit string of 5-16 bytes; refuses
   /// everything else.

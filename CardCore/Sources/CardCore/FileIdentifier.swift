@@ -3,6 +3,11 @@
 
 /// A two-byte ISO 7816-4 file identifier.
 public struct FileIdentifier: Equatable, Sendable {
+  /// EF.DIR: the ISO/IEC 7816-4 application directory under the main file.
+  public static let applicationDirectory = Self(
+    value: FineidValues.fileIdApplicationDirectory
+  )
+
   /// EF.ODF: the PKCS#15 object directory under the eID application.
   public static let objectDirectory = Self(
     value: FineidValues.fileIdObjectDirectory
