@@ -1,33 +1,33 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import Foundation
-
-/// Which data groups a travel-document application actually carries,
-/// as EF.COM lists them.
+/// Which data groups a travel-document application carries, derived from
+/// `EF.SOD` and sorted ascending by ``DataGroupNumber``.
 ///
-/// The card's own inventory, and the only safe thing to ask before
-/// reading a data group: a READ BINARY against one the card never
-/// provisioned desynchronises the secure-messaging counter, after
-/// which every later command in the session fails for a reason that
-/// has nothing to do with the command.
+/// Querying this inventory before reading optional data groups prevents
+/// issuing `READ BINARY` against unprovisioned files, which can desynchronize
+/// the card's secure-messaging send-sequence counter.
 public struct DataGroupInventory: Equatable, Sendable {
-  /// The tag each listed data group is named by.
-  private let markers: [UInt8]
+  /// Sorted data-group numbers announced in `EF.SOD`.
+  public let dataGroups: [DataGroupNumber]
 
-  /// Whether the card carries the holder's handwritten signature.
+  /// Whether the card carries the holder's handwritten signature (`EF.DG7`).
   public var carriesDisplayedSignature: Bool {
-    markers.contains(FineidValues.dataGroupSevenMarker)
+    dataGroups.contains(.dg7)
   }
 
-  /// How many data groups the card announced, for diagnostics.
+  /// How many data groups the card announced.
   public var count: Int {
-    markers.count
+    dataGroups.count
   }
 
-  /// Reads the list EF.COM published, which is a run of one-byte
-  /// tags and is empty when the card listed nothing.
-  internal init(listing: Data) {
-    self.markers = Array(listing)
+  /// Creates a sorted, deduplicated inventory from `dataGroups`.
+  public init(dataGroups: [DataGroupNumber]) {
+    self.dataGroups = Array(Set(dataGroups)).sorted()
+  }
+
+  /// Whether `group` is listed in the card's `EF.SOD` inventory.
+  public func contains(_ group: DataGroupNumber) -> Bool {
+    dataGroups.contains(group)
   }
 }

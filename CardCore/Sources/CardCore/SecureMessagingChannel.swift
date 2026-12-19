@@ -99,17 +99,17 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
   private let plainChannel: any CardChannel
 
   /// Kenc, the encryption key.
-  private let encryptionKey: Data
+  internal var encryptionKey: Data
 
   /// Kmac, the authentication key.
-  private let macKey: Data
+  internal var macKey: Data
 
   /// The send-sequence counter, pre-incremented in both directions.
-  private var sendSequenceCounter: Data
+  internal var sendSequenceCounter: Data
 
   /// Set once a protected exchange has thrown: from then on the counter
   /// cannot be trusted to match the card's, and the channel fail-stops.
-  private var failed = false
+  internal var failed = false
 
   /// Wraps `channel` in the session `sessionKeys` describes.
   ///
@@ -179,6 +179,15 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
   /// transport-level failure the card never protected -- is passed through
   /// untouched.
   public func transmit(_ payload: Data) throws -> Data {
+    guard !failed else { throw Failure.desynchronized }
+    if let fragments = try Self.splitProtectedRead(payload) {
+      return try transmitFragmented(fragments)
+    }
+    return try transmitSingle(payload)
+  }
+
+  /// Protects and exchanges one single short-form command APDU.
+  internal func transmitSingle(_ payload: Data) throws -> Data {
     guard !failed else { throw Failure.desynchronized }
     do {
       let outer = try ContinuedResponse.transmitting(

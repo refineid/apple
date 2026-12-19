@@ -15,6 +15,10 @@ internal enum EstonianEidValues {
   /// EstEID 2018 v2 (Cosmo X) IAS-ECC root application AID (ID1 Developer Guide 2025 section 6).
   internal static let legacyCosmoXRootAidHexDigits = "A000000077030C60000000FE00000500"
 
+  /// EstEID 2025 `"QSCD Application"` AID (`51 53 43 44 20 41 70 70 6C 69 63 61 74 69 6F 6E`),
+  /// selectable directly by AID inside PACE secure messaging to reach `EF.3421`.
+  internal static let qscdApplicationAidHexDigits = "51534344204170706C69636174696F6E"
+
   /// EstEID 2025 local PIN 1 reference (GED24035 section 5.3.3).
   internal static let pin1Reference2025: UInt8 = 0x81
 

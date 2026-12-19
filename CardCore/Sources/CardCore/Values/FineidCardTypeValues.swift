@@ -52,6 +52,12 @@ internal enum FineidCardTypeValues {
       name: "Thales MultiApp v5.0 (FINEID S4-1 v4.0)"),
     Exact(
       historicalBytes: [
+        0x80, 0x31, 0xB8, 0x65, 0xB0, 0x85, 0x05, 0x10, 0x24, 0x12, 0x24, 0x60,
+        0x82, 0x90, 0x00,
+      ],
+      name: "Thales MultiApp v5.0 (FINEID S4-1 v4.0)"),
+    Exact(
+      historicalBytes: [
         0x80, 0x31, 0xB8, 0x65, 0xB0, 0x85, 0x04, 0x02, 0x1B, 0x12, 0x00, 0xF6,
         0x82, 0x90, 0x00,
       ],
@@ -126,5 +132,76 @@ internal enum FineidCardTypeValues {
   private static let fourthGeneration: UInt8 = 0x04
 
   /// Thales MultiApp v5's generation byte.
-  private static let fifthGeneration: UInt8 = 0x05
+  internal static let fifthGeneration: UInt8 = 0x05
+
+  /// Gemalto MultiApp v4's generation byte (exposed for pre-issuing data).
+  internal static let gemaltoV42OsVersion: UInt8 = 0x04
+
+  /// FINEID pre-issuing family-name marker (`B0h`, FINEID S4-1 section 3.3.1).
+  internal static let preIssuingFamilyMarker: UInt8 = 0xB0
+
+  /// FINEID pre-issuing product-name marker (`85h`, FINEID S4-1 section 3.3.1).
+  internal static let preIssuingProductMarker: UInt8 = 0x85
+
+  /// Byte width of FINEID pre-issuing data (compact-TLV tag 6).
+  internal static let preIssuingLength: Int = 5
+
+  /// ISO 7816-4 historical-bytes category indicator for COMPACT-TLV data objects.
+  internal static let compactTlvCategoryIndicator: UInt8 = 0x80
+
+  /// Compact-TLV tag number for pre-issuing data (tag `6`).
+  internal static let compactTlvPreIssuingTag: UInt8 = 0x06
+
+  /// Bit shift extracting the 4-bit tag from a COMPACT-TLV header byte.
+  internal static let compactTlvTagShift: UInt8 = 4
+
+  /// Mask extracting the 4-bit length from a COMPACT-TLV header byte.
+  internal static let compactTlvLengthMask: UInt8 = 0x0F
+
+  /// Maximum ISO/IEC 14443-4 ATS length in bytes.
+  internal static let atsMaximumLength: Int = 254
+
+  /// Reference contact ATRs for Thales MultiApp v5.0 (rev 1.0 and rev 2.0).
+  internal static let thalesMultiAppV5ContactAtrs: [[UInt8]] = [
+    [
+      0x3B, 0x7F, 0x96, 0x00, 0x00, 0x80, 0x31, 0xB8, 0x65, 0xB0, 0x85, 0x05,
+      0x00, 0x11, 0x12, 0x24, 0x60, 0x82, 0x90, 0x00,
+    ],
+    [
+      0x3B, 0x7F, 0x96, 0x00, 0x00, 0x80, 0x31, 0xB8, 0x65, 0xB0, 0x85, 0x05,
+      0x10, 0x24, 0x12, 0x24, 0x60, 0x82, 0x90, 0x00,
+    ],
+  ]
+
+  /// Reference contact ATR for Gemalto MultiApp v4.2.
+  internal static let gemaltoMultiAppV42ContactAtrs: [[UInt8]] = [
+    [
+      0x3B, 0x7F, 0x96, 0x00, 0x00, 0x80, 0x31, 0xB8, 0x65, 0xB0, 0x85, 0x04,
+      0x02, 0x1B, 0x12, 0x00, 0xF6, 0x82, 0x90, 0x00,
+    ]
+  ]
+
+  /// Reference contact ATR for Idemia Cosmo X (FINEID S1 v5.0).
+  internal static let idemiaCosmoXContactAtrs: [[UInt8]] = [
+    [
+      0x3B, 0xDD, 0x96, 0x00, 0x80, 0x31, 0xFE, 0x45, 0x00, 0x31, 0xB8, 0x64,
+      0x04, 0x29, 0xEC, 0xC1, 0x73, 0x94, 0x01, 0x80, 0x83, 0x49,
+    ]
+  ]
+
+  /// Reference contactless ATS for Thales MultiApp v5.0.
+  internal static let thalesMultiAppV5ContactlessAtss: [[UInt8]] = [
+    [
+      0x14, 0x78, 0x77, 0x95, 0x02, 0x80, 0x31, 0xB8, 0x65, 0xB0, 0x85, 0x05,
+      0x00, 0x11, 0x12, 0x24, 0x60, 0x82, 0x90, 0x00,
+    ]
+  ]
+
+  /// Reference contactless ATS for Gemalto MultiApp v4.2.
+  internal static let gemaltoMultiAppV42ContactlessAtss: [[UInt8]] = [
+    [
+      0x14, 0x78, 0x77, 0x95, 0x02, 0x80, 0x31, 0xB8, 0x65, 0xB0, 0x85, 0x04,
+      0x02, 0x1B, 0x12, 0x00, 0xF6, 0x82, 0x90, 0x00,
+    ]
+  ]
 }

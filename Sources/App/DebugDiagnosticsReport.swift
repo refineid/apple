@@ -87,6 +87,11 @@
       }
       lines.append("reader: " + (snapshot.readerName ?? "none attached"))
       switch snapshot.card {
+      case .cardMute:
+        lines.append(
+          "card: physically present but did not answer reset (MUTE) -- check card orientation or contacts"
+        )
+
       case .failed(let failure):
         lines.append("card: failed - " + Self.label(for: failure))
 
