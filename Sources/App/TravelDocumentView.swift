@@ -59,7 +59,7 @@ internal struct TravelDocumentView: View {
       model.clearAll()
     }
     .onChange(of: cardPresence.isReaderCardReady) { wasReady, isReady in
-      guard !wasReady, isReady, model.document == nil else { return }
+      guard !wasReady, isReady, model.document == nil, !model.hasAttemptedAutoRead else { return }
       Task {
         await model.readWithStoredCanIfAvailable()
       }

@@ -27,6 +27,10 @@ internal final class TravelDocumentModel: ObservableObject {
   /// Localized error message from the last failed read, if any.
   @Published internal private(set) var failureMessage: String?
 
+  /// Prevents re-running automatic stored-CAN reads on the same card insertion
+  /// when our own post-read `SlotCardReset` toggles `isReaderCardReady`.
+  internal private(set) var hasAttemptedAutoRead = false
+
   /// True when six CAN digits are entered and no read is active.
   internal var canRead: Bool {
     !isReading && CardAccessNumber(digits: cardAccessNumber) != nil
@@ -36,10 +40,18 @@ internal final class TravelDocumentModel: ObservableObject {
   /// ``CardCredentialStore`` (for example a FINEID card already open on NFC),
   /// falling back silently to manual CAN entry when no stored CAN matches.
   internal func readWithStoredCanIfAvailable() async {
-    guard document == nil, !isReading else { return }
+    guard document == nil, !isReading, !hasAttemptedAutoRead else { return }
     let candidates = await Task.detached(priority: .userInitiated) {
       CardCredentialStore.cardAccessNumberCandidates().map(\.number)
     }.value
+    await readWithStoredCanIfAvailable(candidates: candidates)
+  }
+
+  /// Tries `candidates` once per card insertion, latching ``hasAttemptedAutoRead``
+  /// so a post-read card reset cannot re-enter an infinite read loop.
+  internal func readWithStoredCanIfAvailable(candidates: [CardAccessNumber]) async {
+    guard document == nil, !isReading, !hasAttemptedAutoRead else { return }
+    hasAttemptedAutoRead = true
     guard !candidates.isEmpty else { return }
 
     isReading = true
@@ -101,5 +113,6 @@ internal final class TravelDocumentModel: ObservableObject {
     document = nil
     failureMessage = nil
     isReading = false
+    hasAttemptedAutoRead = false
   }
 }
