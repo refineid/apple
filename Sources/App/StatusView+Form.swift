@@ -23,6 +23,11 @@
             identityBox(for: .cardWithoutIdentity)
           } else {
             statusRow(showsIdentity: documentControls.showsIdentity)
+            #if FEATURE_CONTACTLESS
+              if documentControls.showsIdentity, StatusMessage(signingModel) == nil {
+                inlineContactlessPanel
+              }
+            #endif
             if documentControls.showsIdentity,
               showsSafariExtensionNotice,
               StatusMessage(signingModel) == nil
@@ -54,6 +59,32 @@
       }
     }
 
+    #if FEATURE_CONTACTLESS
+      internal var showsContactlessEntry: Bool {
+        awaitsPassportAccess || awaitsStandaloneAccessNumber || asksStandaloneForCardSlot
+      }
+    #endif
+
+    @ViewBuilder internal var formBody: some View {
+      #if FEATURE_CONTACTLESS
+        if awaitsPassportAccess {
+          Section {
+            PassportCardSection()
+          }
+        } else if awaitsStandaloneAccessNumber {
+          Section {
+            sealedCardView
+          }
+        } else if asksStandaloneForCardSlot {
+          cardSlotSection
+        } else {
+          sharedFormBody
+        }
+      #else
+        sharedFormBody
+      #endif
+    }
+
     internal var showsReadySection: Bool {
       #if FEATURE_CONTACTLESS
         !showsContactlessEntry
@@ -74,6 +105,34 @@
       RoundedRectangle(cornerRadius: Self.readySpacing).strokeBorder(.secondary)
         .allowsHitTesting(false)
     }
+
+    #if FEATURE_CONTACTLESS
+      /// Inline CAN or slot prompt shown beneath the ready card stack when an
+      /// additional card or passport rests on the contactless reader.
+      @ViewBuilder internal var inlineContactlessPanel: some View {
+        if showsInlinePassportAccess {
+          VStack(alignment: .leading, spacing: Self.readySpacing) {
+            PassportCardSection()
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(Self.readySpacing)
+          .overlay { panelOutline }
+        } else if showsInlineContactlessAccess {
+          VStack(alignment: .leading, spacing: Self.readySpacing) {
+            sealedCardView
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(Self.readySpacing)
+          .overlay { panelOutline }
+        } else if showsInlineCardSlotNotice {
+          Text("Put the card in the reader's card slot.")
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Self.readySpacing)
+            .overlay { panelOutline }
+        }
+      }
+    #endif
 
     internal var safariExtensionNotice: some View {
       VStack(spacing: Self.readySpacing) {

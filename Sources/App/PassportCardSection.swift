@@ -28,7 +28,7 @@
     @State private var errorMessage: String?
 
     internal var body: some View {
-      Section {
+      Group {
         if isReading {
           HStack(spacing: Layout.spinnerSpacing) {
             ProgressView()

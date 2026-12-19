@@ -31,4 +31,20 @@ public struct TokenInstanceID: Equatable, Hashable, Sendable {
     }
     self.init(printedSerial: printed)
   }
+
+  /// Extracts the printed card number from a RefineID token identifier,
+  /// or nil when the identifier does not name a physical card token.
+  public static func printedSerial(fromTokenIdentifier tokenIdentifier: String) -> String? {
+    guard
+      CardTokenNamespace.owns(tokenIdentifier: tokenIdentifier),
+      let separator = tokenIdentifier.firstIndex(of: ":")
+    else {
+      return nil
+    }
+    let instance = tokenIdentifier[tokenIdentifier.index(after: separator)...]
+    guard instance.hasPrefix(Self.prefix) else { return nil }
+    let serial = String(instance.dropFirst(Self.prefix.count)).uppercased()
+    guard !serial.isEmpty else { return nil }
+    return serial
+  }
 }

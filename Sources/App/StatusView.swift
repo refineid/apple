@@ -60,6 +60,16 @@
     /// The signing state, readable by the split-out outcome section.
     internal var signingModel: SignDocumentModel { signing }
 
+    #if FEATURE_CONTACTLESS
+      /// Whether a submitted contactless CAN is awaiting its verdict.
+      internal var isOfferingNumber: Bool { offeringNumber }
+
+      /// Sealed contactless CAN prompt bound to this view's state.
+      internal var sealedCardView: some View {
+        SealedCardSection(offering: $offeringNumber, tryingStored: hasStoredNumber)
+      }
+    #endif
+
     internal var body: some View {
       VStack(alignment: .leading, spacing: Self.spacing) {
         statusForm
@@ -110,10 +120,10 @@
           observeActivation()
         }
         .onChange(of: cardPresence.isContactlessCardPresent) { _, present in
-          hasStoredNumber = CardCredentialStore.hasStoredNumbers()
-          if !present {
-            forgetCardAsked()
-          }
+          syncContactlessCardAsk(present: present)
+        }
+        .onChange(of: hasUnmintedContactlessCard) { _, unminted in
+          syncContactlessCardAsk(present: unminted)
         }
         .task(id: watchesCardAsk) { await watchCardAsk() }
       #endif
@@ -132,28 +142,6 @@
       .announcesOutcome(activation.management.failure)
       .announcesOutcome(activation.management.notice)
     }
-
-    @ViewBuilder internal var formBody: some View {
-      #if FEATURE_CONTACTLESS
-        if awaitsPassportAccess {
-          PassportCardSection()
-        } else if offeringNumber || awaitingAccessNumber {
-          SealedCardSection(offering: $offeringNumber, tryingStored: hasStoredNumber)
-        } else if asksForCardSlot {
-          cardSlotSection
-        } else {
-          sharedFormBody
-        }
-      #else
-        sharedFormBody
-      #endif
-    }
-
-    #if FEATURE_CONTACTLESS
-      internal var showsContactlessEntry: Bool {
-        offeringNumber || awaitingAccessNumber || asksForCardSlot || awaitsPassportAccess
-      }
-    #endif
 
     internal var documentSection: some View {
       StatusDocumentSection(
@@ -178,6 +166,15 @@
         .padding(.top, Self.centeredActionTopPadding)
       }
     }
+
+    #if FEATURE_CONTACTLESS
+      private func syncContactlessCardAsk(present: Bool) {
+        hasStoredNumber = CardCredentialStore.hasStoredNumbers()
+        if !present {
+          forgetCardAsked()
+        }
+      }
+    #endif
 
     private func handleAppear() {
       model.refresh()

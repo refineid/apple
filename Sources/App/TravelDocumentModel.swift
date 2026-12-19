@@ -6,49 +6,93 @@ import Foundation
 
 /// Volatile in-memory state driving the Travel Document (`eMRTD`) screen.
 ///
-/// Holds parsed MRZ fields and portrait/signature images strictly in memory
-/// and clears every field on ``clearAll()``. Nothing held here is persisted
-/// to disk, Keychain, or UserDefaults.
+/// Tracks per-slot state when multiple cards are attached on macOS so each
+/// card appears in its own tab without cross-contaminating credentials or
+/// biometric data. Clears every slot on ``clearAll()``; nothing held here is
+/// persisted to disk, Keychain, or UserDefaults.
 @MainActor
 internal final class TravelDocumentModel: ObservableObject {
+  /// Per-slot volatile read state.
+  internal struct SlotState {
+    internal var cardAccessNumber = ""
+    internal var isReading = false
+    internal var document: TravelDocumentData?
+    internal var failureMessage: String?
+    internal var hasAttemptedAutoRead = false
+  }
+
   /// Shared volatile instance used by the macOS status window and standalone
   /// Travel Document window.
   internal static let shared = TravelDocumentModel()
 
-  /// Entered 6-digit Card Access Number (volatile).
-  @Published internal var cardAccessNumber = ""
+  /// Currently attached reader slots shown as tabs when two or more exist.
+  @Published internal var slots: [TravelDocumentSlot] = []
 
-  /// Whether a card/NFC read is currently running.
-  @Published internal private(set) var isReading = false
+  /// Currently selected reader slot name when desktop slots are present.
+  @Published internal var selectedSlotName: String?
 
-  /// Most recently read travel document, cleared when the window closes.
-  @Published internal private(set) var document: TravelDocumentData?
+  /// Volatile per-slot states keyed by reader slot name.
+  @Published internal var statesBySlot: [String: SlotState] = [:]
 
-  /// Localized error message from the last failed read, if any.
-  @Published internal private(set) var failureMessage: String?
+  /// Fallback volatile state used when no desktop slot is enumerated (for
+  /// example iOS near-field scans).
+  @Published private var fallbackState = SlotState()
+
+  /// Entered 6-digit Card Access Number for the active card (volatile).
+  internal var cardAccessNumber: String {
+    get { activeState.cardAccessNumber }
+    set { updateState(for: activeSlotKey) { $0.cardAccessNumber = newValue } }
+  }
+
+  /// Whether a card/NFC read is currently running for the active card.
+  internal var isReading: Bool { activeState.isReading }
+
+  /// Most recently read travel document for the active card.
+  internal var document: TravelDocumentData? { activeState.document }
+
+  /// Localized error message from the last failed read for the active card.
+  internal var failureMessage: String? { activeState.failureMessage }
 
   /// Prevents re-running automatic stored-CAN reads on the same card insertion
   /// when our own post-read `SlotCardReset` toggles `isReaderCardReady`.
-  internal private(set) var hasAttemptedAutoRead = false
+  internal var hasAttemptedAutoRead: Bool { activeState.hasAttemptedAutoRead }
 
-  /// True when six CAN digits are entered and no read is active.
+  /// True when six CAN digits are entered and no read is active on this slot.
   internal var canRead: Bool {
     !isReading && CardAccessNumber(digits: cardAccessNumber) != nil
   }
 
-  /// Automatically reads the travel document using any CAN already known to
-  /// ``CardCredentialStore`` (for example a FINEID card already open on NFC),
-  /// falling back silently to manual CAN entry when no stored CAN matches.
+  private var activeSlotKey: String? {
+    if let selectedSlotName, slots.contains(where: { $0.slotName == selectedSlotName }) {
+      return selectedSlotName
+    }
+    return slots.first?.slotName
+  }
+
+  private var activeState: SlotState {
+    if let key = activeSlotKey {
+      return statesBySlot[key] ?? SlotState()
+    }
+    return fallbackState
+  }
+
+  /// Automatically reads the active card using any CAN already known to
+  /// ``CardCredentialStore``, falling back silently to manual CAN entry when
+  /// no stored CAN matches.
   internal func readWithStoredCanIfAvailable() async {
-    guard document == nil, !isReading, !hasAttemptedAutoRead else { return }
-    switch await TravelDocumentReader.attachedCardAutoReadPolicy() {
+    let targetSlot = activeSlotKey
+    let current = state(for: targetSlot)
+    guard current.document == nil, !current.isReading, !current.hasAttemptedAutoRead else { return }
+    switch await TravelDocumentReader.attachedCardAutoReadPolicy(slotName: targetSlot) {
     case .blockedNotTravelDocument:
-      hasAttemptedAutoRead = true
-      failureMessage = TravelDocumentReader.ReadError.notTravelDocument.errorDescription
+      updateState(for: targetSlot) { state in
+        state.hasAttemptedAutoRead = true
+        state.failureMessage = TravelDocumentReader.ReadError.notTravelDocument.errorDescription
+      }
       return
 
     case .requireManualCan:
-      hasAttemptedAutoRead = true
+      updateState(for: targetSlot) { $0.hasAttemptedAutoRead = true }
       return
 
     case .allowStoredCan:
@@ -57,75 +101,123 @@ internal final class TravelDocumentModel: ObservableObject {
     let candidates = await Task.detached(priority: .userInitiated) {
       CardCredentialStore.cardAccessNumberCandidates().map(\.number)
     }.value
-    await readWithStoredCanIfAvailable(candidates: candidates)
+    await readWithStoredCanIfAvailable(candidates: candidates, slotName: targetSlot)
   }
 
-  /// Tries `candidates` once per card insertion, latching ``hasAttemptedAutoRead``
-  /// so a post-read card reset cannot re-enter an infinite read loop.
+  /// Tries `candidates` once per card insertion on the active slot, latching
+  /// ``hasAttemptedAutoRead`` so a post-read card reset cannot re-enter an
+  /// infinite read loop.
   internal func readWithStoredCanIfAvailable(candidates: [CardAccessNumber]) async {
-    guard document == nil, !isReading, !hasAttemptedAutoRead else { return }
-    hasAttemptedAutoRead = true
-    guard !candidates.isEmpty else { return }
-
-    isReading = true
-    failureMessage = nil
-    for number in candidates {
-      do {
-        let result = try await TravelDocumentReader.read(accessNumber: number)
-        document = result.document
-        cardAccessNumber = ""
-        failureMessage = nil
-        isReading = false
-        return
-      } catch TravelDocumentReader.ReadError.accessKeyRejected {
-        continue
-      } catch TravelDocumentReader.ReadError.noCardPresent {
-        isReading = false
-        return
-      } catch {
-        failureMessage = error.localizedDescription
-        isReading = false
-        return
-      }
-    }
-    isReading = false
+    await readWithStoredCanIfAvailable(candidates: candidates, slotName: activeSlotKey)
   }
 
-  /// Starts reading the travel document over the active card reader or NFC antenna.
+  /// Starts reading the active travel document over its targeted card reader
+  /// or iOS NFC antenna.
   internal func read() {
-    guard !isReading, let can = CardAccessNumber(digits: cardAccessNumber) else { return }
-    isReading = true
-    failureMessage = nil
+    let targetSlot = activeSlotKey
+    let current = state(for: targetSlot)
+    guard !current.isReading, let can = CardAccessNumber(digits: current.cardAccessNumber) else {
+      return
+    }
+    updateState(for: targetSlot) { state in
+      state.isReading = true
+      state.failureMessage = nil
+    }
 
     Task { [weak self] in
       guard let self else { return }
       do {
-        let result = try await TravelDocumentReader.read(accessNumber: can)
-        document = result.document
-        cardAccessNumber = ""
-        failureMessage = nil
+        let result = try await TravelDocumentReader.read(accessNumber: can, slotName: targetSlot)
+        let resolvedSlot = result.slotName ?? targetSlot
+        recordSuccess(result.document, for: resolvedSlot)
       } catch {
-        document = nil
-        failureMessage = error.localizedDescription
+        updateState(for: targetSlot) { state in
+          state.document = nil
+          state.failureMessage = error.localizedDescription
+          state.isReading = false
+        }
       }
-      isReading = false
     }
   }
 
   /// Displays a travel document already read from the status window.
   internal func present(_ result: TravelDocumentReader.ReadResult) {
-    cardAccessNumber = ""
-    document = result.document
-    failureMessage = nil
-    isReading = false
+    let targetSlot = result.slotName ?? activeSlotKey
+    if let slotName = result.slotName {
+      selectedSlotName = slotName
+    }
+    recordSuccess(result.document, for: targetSlot)
   }
 
-  /// Clears all travel-document data and entered access credentials from memory.
+  /// Clears all travel-document data and entered access credentials across
+  /// every slot from memory.
   internal func clearAll() {
-    cardAccessNumber = ""
-    document = nil
-    failureMessage = nil
-    isReading = false
-    hasAttemptedAutoRead = false
+    statesBySlot.removeAll()
+    fallbackState = SlotState()
+    slots = []
+    selectedSlotName = nil
+  }
+
+  private func readWithStoredCanIfAvailable(
+    candidates: [CardAccessNumber],
+    slotName targetSlot: String?
+  ) async {
+    let current = state(for: targetSlot)
+    guard current.document == nil, !current.isReading, !current.hasAttemptedAutoRead else { return }
+    updateState(for: targetSlot) { $0.hasAttemptedAutoRead = true }
+    guard !candidates.isEmpty else { return }
+
+    updateState(for: targetSlot) { state in
+      state.isReading = true
+      state.failureMessage = nil
+    }
+    for number in candidates {
+      do {
+        let result = try await TravelDocumentReader.read(accessNumber: number, slotName: targetSlot)
+        let resolvedSlot = result.slotName ?? targetSlot
+        recordSuccess(result.document, for: resolvedSlot)
+        return
+      } catch TravelDocumentReader.ReadError.accessKeyRejected {
+        continue
+      } catch TravelDocumentReader.ReadError.noCardPresent {
+        updateState(for: targetSlot) { $0.isReading = false }
+        return
+      } catch {
+        updateState(for: targetSlot) { state in
+          state.failureMessage = error.localizedDescription
+          state.isReading = false
+        }
+        return
+      }
+    }
+    updateState(for: targetSlot) { $0.isReading = false }
+  }
+
+  private func recordSuccess(_ document: TravelDocumentData, for slotName: String?) {
+    updateState(for: slotName) { state in
+      state.document = document
+      state.cardAccessNumber = ""
+      state.failureMessage = nil
+      state.isReading = false
+      state.hasAttemptedAutoRead = true
+    }
+    updateTabTitleIfNeeded(for: slotName, document: document)
+  }
+
+  private func state(for slotName: String?) -> SlotState {
+    if let slotName {
+      return statesBySlot[slotName] ?? SlotState()
+    }
+    return fallbackState
+  }
+
+  private func updateState(for slotName: String?, _ mutate: (inout SlotState) -> Void) {
+    if let slotName {
+      var entry = statesBySlot[slotName] ?? SlotState()
+      mutate(&entry)
+      statesBySlot[slotName] = entry
+    } else {
+      mutate(&fallbackState)
+    }
   }
 }

@@ -52,18 +52,32 @@
   }
 
   extension StatusView {
-    /// Whether a biometric passport rests on the antenna awaiting CAN entry.
+    /// Whether any contactless slot holds a card that has not minted a
+    /// CryptoTokenKit token yet.
+    internal var hasUnmintedContactlessCard: Bool {
+      let mintedSlots = Set(
+        model.ownedTokenIDs.compactMap { model.slotName(ofTokenID: $0) }
+      )
+      return !cardPresence.contactlessSlotNames.subtracting(mintedSlots).isEmpty
+    }
+
+    /// Whether a biometric passport rests on the antenna with no other ready
+    /// identity card attached.
     internal var awaitsPassportAccess: Bool {
       availability == .cardWithoutIdentity && cardPresence.isTravelDocumentPresent
+    }
+
+    /// Whether a biometric passport rests on the antenna alongside already
+    /// ready identity cards.
+    internal var showsInlinePassportAccess: Bool {
+      availability == .ready && cardPresence.isTravelDocumentPresent
     }
 
     /// Whether an unread card rests on the antenna, which is when the
     /// driver's answer is followed.
     internal var watchesCardAsk: Bool {
       #if FEATURE_CONTACTLESS
-        availability == .cardWithoutIdentity
-          && cardPresence.isContactlessCardPresent
-          && !cardPresence.isTravelDocumentPresent
+        hasUnmintedContactlessCard && !cardPresence.isTravelDocumentPresent
       #else
         false
       #endif
@@ -77,10 +91,33 @@
       watchesCardAsk && CardAskWatch.shared.ask == .cardAccessNumber
     }
 
+    /// Whether the standalone contactless CAN form owns the window (no other
+    /// identity card is ready).
+    internal var awaitsStandaloneAccessNumber: Bool {
+      availability == .cardWithoutIdentity && (isOfferingNumber || awaitingAccessNumber)
+    }
+
+    /// Whether the inline contactless CAN panel should appear beneath the
+    /// ready card stack.
+    internal var showsInlineContactlessAccess: Bool {
+      availability == .ready && (isOfferingNumber || awaitingAccessNumber)
+    }
+
     /// Whether the card on the antenna can be read only in the
     /// reader's card slot.
     internal var asksForCardSlot: Bool {
       watchesCardAsk && CardAskWatch.shared.ask == .cardSlot
+    }
+
+    /// Whether the standalone card-slot prompt owns the window.
+    internal var asksStandaloneForCardSlot: Bool {
+      availability == .cardWithoutIdentity && asksForCardSlot
+    }
+
+    /// Whether the inline card-slot notice should appear beneath the ready
+    /// card stack.
+    internal var showsInlineCardSlotNotice: Bool {
+      availability == .ready && !isOfferingNumber && asksForCardSlot
     }
 
     /// The one line for a card the antenna cannot read.

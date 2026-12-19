@@ -3,6 +3,7 @@
 
 #if os(macOS)
 
+  import CardCore
   import SwiftUI
 
   /// The PIN codes window: the card management form for the card in this
@@ -30,12 +31,19 @@
         demoMode.isActive ? demoMode.isReaderCardPresent : cardPresence.isReaderCardPresent
       }
 
+      /// The window title, identifying the chosen card by its printed card
+      /// number whenever multiple cards are attached.
+      private var windowTitle: String {
+        PinCodesWindow.windowTitle(cards: selection.cards, chosen: selection.chosen)
+      }
+
       internal var body: some View {
         CardManagementView(
           readerCardIsPresent: false,
           activationRequired: false,
           cardAccessNumber: nil
         )
+        .navigationTitle(windowTitle)
         .onChange(of: readerCardIsPresent, initial: true) { _, present in
           if !present {
             dismissWindow(id: PinCodesWindow.windowID)
@@ -72,6 +80,21 @@
       .defaultLaunchBehavior(.suppressed)
       .restorationBehavior(.disabled)
       .commandsRemoved()
+    }
+
+    /// The window title for the active card selection: plain "PIN Codes" for
+    /// a single card, and suffixed with the chosen card's printed number when
+    /// multiple cards are attached.
+    internal static func windowTitle(cards: [SelectableCard], chosen: String?) -> String {
+      guard
+        cards.count > 1,
+        let chosen,
+        cards.contains(where: { $0.tokenID == chosen }),
+        let serial = TokenInstanceID.printedSerial(fromTokenIdentifier: chosen)
+      else {
+        return String(localized: "PIN Codes")
+      }
+      return String(localized: "PIN Codes - Card: \(serial)")
     }
   }
 

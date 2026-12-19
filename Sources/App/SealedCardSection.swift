@@ -72,7 +72,7 @@
     internal var tryingStored = false
 
     internal var body: some View {
-      Section {
+      Group {
         switch Self.display(
           offering: offering,
           refused: refused,
@@ -222,6 +222,7 @@
     private func submit(_ digits: String) {
       offering = true
       step = CardPresence.shared.isContactlessCardPresent ? .liftCard : .layCard
+      let baselineTokens = LoginIdentityModel.shared.ownedTokenIDs
       Task.detached(priority: .utility) {
         CardCredentialStore.publishCardAccessNumberToDriver(digits: digits)
         _ = SlotCardReset.resetContactlessCards()
@@ -236,7 +237,9 @@
             }
             return
           }
-          let published = await MainActor.run { LoginIdentityModel.shared.isReady }
+          let published = await MainActor.run {
+            !LoginIdentityModel.shared.ownedTokenIDs.subtracting(baselineTokens).isEmpty
+          }
           if published {
             await MainActor.run {
               offering = false
