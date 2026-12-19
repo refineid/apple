@@ -26,6 +26,7 @@ class FrameworkPolicyTests(unittest.TestCase):
         self.source("Tests/RefineIDUITests/UI.swift", "import XCTest\n")
         self.source("CardCore/Tests/Unit.swift", "import Testing\n")
         self.source("PKCS11Bridge/Tests/Unit.swift", "import Testing\n")
+        self.source("HardwareHarness/Tests/Unit.swift", "import Testing\n")
         self.assertFalse(policy.violations(self.root))
 
     def test_rejects_xctest_in_every_ordinary_test_root(self) -> None:
@@ -34,6 +35,7 @@ class FrameworkPolicyTests(unittest.TestCase):
             "Tests/CardCoreTests/Unit.swift",
             "CardCore/Tests/Unit.swift",
             "PKCS11Bridge/Tests/Unit.swift",
+            "HardwareHarness/Tests/Unit.swift",
         )
         for path in paths:
             self.source(path, "@preconcurrency import XCTest\n")

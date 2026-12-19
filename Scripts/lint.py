@@ -37,6 +37,9 @@ FORMAT_PATHS = [
     "PKCS11Bridge/Sources",
     "PKCS11Bridge/Tests",
     "PKCS11Bridge/Package.swift",
+    "HardwareHarness/Sources",
+    "HardwareHarness/Tests",
+    "HardwareHarness/Package.swift",
     "Scripts",
 ]
 

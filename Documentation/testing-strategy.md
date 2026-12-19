@@ -23,7 +23,8 @@ Unit and integration tests use Swift Testing (`import Testing`, `@Test`,
 `#expect`, and `#require`). XCTest remains the framework for XCUIAutomation
 and Apple APIs that require it, such as XCTest performance measurements.
 The current XCTest target is `RefineIDUITests`; the framework-policy gate
-scans `Tests`, `CardCore/Tests`, and `PKCS11Bridge/Tests` and rejects XCTest
+scans `Tests`, `CardCore/Tests`, `PKCS11Bridge/Tests`, and
+`HardwareHarness/Tests` and rejects XCTest
 imports in ordinary test sources there. A separate performance-only
 target requires an explicit update to that boundary. This follows
 [Apple's testing guidance](https://developer.apple.com/documentation/xcode/testing).
@@ -205,6 +206,26 @@ saves only a long-term archival signature, so the gate requires:
   processes this invocation launched, never an existing VM by name.
   [Tart command sources](https://github.com/cirruslabs/tart/tree/main/Sources/tart/Commands)
   define these options and the guest-agent requirement.
+
+- **Optional hardware verification CLI (`HardwareHarness/`):** A standalone
+  macOS-only SwiftPM package (`refineid-hw`, never shipped in app archives)
+  that exercises `CardCore` against physical cards across contact and desktop
+  NFC readers with zero PII and zero credential logging (ad-hoc sign the built
+  binary with `HardwareHarness/smartcard.entitlements` so CryptoTokenKit
+  exposes `TKSmartCardSlotManager`):
+  - **FINEID Gemalto S4-1 v3.1:** contact inspect, certificates, T=0 protocol
+    fallback, NFC eMRTD (DG1/DG2/EF.SOD/DG14 CA/DG15 AA), and contact/NFC PUK
+    unblock & PIN verify.
+  - **FINEID Thales S4-1 v4.0:** contact inspect, all 6 certificates, NFC eMRTD
+    (DG1/DG2/DG7/EF.SOD/DG14 CA), and contact/NFC PUK unblock & PIN verify.
+  - **EstEID 2025:** contact inspect, `EF.5007` confirmed-EOF presence,
+    certificates (`ADF1/3411`, `ADF2/3421` / `"QSCD Application"`), NFC CAN-PACE
+    + `DF.DD` + `travelDocumentNotPresent`, and contact/NFC PUK unblock & PIN
+    verify.
+  - **FINEID Idemia Cosmo X (Org):** contact inspect (`EF.DIR`
+    `"Organisaatiokortti"`), certificates (`DF.ESIGN`), two-step contact PUK
+    unblock & PIN verify, contact auth/qualified signing, and NFC `PACE(PUK)`
+    resets plus self-restoring `PACE(PIN1)`/`PACE(PIN2)` changes.
 
 ## Optional GitHub diagnostic run
 
