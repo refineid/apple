@@ -84,6 +84,22 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
     return raw.compactMap { AnswerToSelect(bytes: Data($0)) }
   }
 
+  /// Whether this card model carries an ICAO Doc 9303 travel document (`eMRTD`)
+  /// application reachable with a printed Card Access Number (CAN).
+  ///
+  /// Organizational cards (``idemiaCosmoX``) carry no eMRTD application and
+  /// authenticate PACE with PIN/PUK instead of a CAN, so no CAN may ever be
+  /// sent to them.
+  public var supportsCanTravelDocument: Bool {
+    switch self {
+    case .finnishPassport, .gemaltoMultiAppV42, .thalesMultiAppV50:
+      true
+
+    case .idemiaCosmoX:
+      false
+    }
+  }
+
   /// Field-driven classification from ``FineidPreIssuingData`` (FINEID S4-1
   /// section 3.3.1), distinguishing eMRTD-only Finnish passports by the
   /// ISO/IEC 7816-4 card service data `EF.DIR` bit, with exact historical-bytes
@@ -124,5 +140,21 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
     default:
       return nil
     }
+  }
+
+  /// Whether `answerToReset` identifies a card (such as an Idemia Cosmo X
+  /// organizational card or a legacy non-eMRTD card) that must never receive a
+  /// CAN-PACE attempt.
+  public static func refusesCanTravelDocument(answerToReset: Data) -> Bool {
+    if let parsed = AnswerToReset(bytes: answerToReset),
+      let model = Self.classify(answerToReset: parsed)
+    {
+      return !model.supportsCanTravelDocument
+    }
+    if let identified = CardTypeIdentification.identify(answerToReset: answerToReset) {
+      let allowedPrefixes = ["Finnish Passport", "Gemalto", "Thales"]
+      return !allowedPrefixes.contains { identified.name.hasPrefix($0) }
+    }
+    return false
   }
 }
