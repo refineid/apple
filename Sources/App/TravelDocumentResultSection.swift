@@ -100,13 +100,20 @@ internal struct TravelDocumentResultSection: View {
         if let personalNumber = mrz.formattedPersonalNumber() {
           LabeledContent(String(localized: "Personal Number"), value: personalNumber)
         }
-        LabeledContent(String(localized: "Nationality"), value: mrz.nationality)
+        if mrz.nationality == mrz.issuingCountry {
+          LabeledContent(
+            String(localized: "Nationality & Issuing Country"),
+            value: mrz.nationality
+          )
+        } else {
+          LabeledContent(String(localized: "Nationality"), value: mrz.nationality)
+          LabeledContent(String(localized: "Issuing Country"), value: mrz.issuingCountry)
+        }
         LabeledContent(
           String(localized: "Document Type"),
           value: Self.documentTypeLabel(mrz)
         )
         LabeledContent(String(localized: "Document Number"), value: mrz.documentNumber)
-        LabeledContent(String(localized: "Issuing Country"), value: mrz.issuingCountry)
         LabeledContent(String(localized: "Date of Expiry"), value: Self.formattedExpiryDate(mrz))
       } else {
         Text(document.mrzString)
