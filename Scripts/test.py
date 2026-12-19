@@ -336,6 +336,7 @@ def main() -> None:
         spm_cache_root.mkdir(parents=True, exist_ok=True)
         cardcore_scratch = str(spm_cache_root / "CardCore")
         pkcs11_scratch = str(spm_cache_root / "PKCS11Bridge")
+        harness_scratch = str(spm_cache_root / "HardwareHarness")
 
         collector = StepCollector(tier_label)
 
@@ -409,6 +410,23 @@ def main() -> None:
                     pkcs11_scratch,
                 ],
                 "PKCS11Bridge package tests failed.",
+                deny_warnings=True,
+                raise_on_error=True,
+            ),
+        )
+
+        collector.run(
+            "4b. Running HardwareHarness package tests",
+            lambda: run_command(
+                [
+                    "swift",
+                    "test",
+                    "--package-path",
+                    "HardwareHarness",
+                    "--scratch-path",
+                    harness_scratch,
+                ],
+                "HardwareHarness package tests failed.",
                 deny_warnings=True,
                 raise_on_error=True,
             ),

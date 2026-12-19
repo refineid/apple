@@ -15,7 +15,7 @@ import sys
 
 SUCCESS_EXIT_STATUS = 0
 FAILURE_EXIT_STATUS = 1
-TEST_ROOTS = ("Tests", "CardCore/Tests", "PKCS11Bridge/Tests")
+TEST_ROOTS = ("Tests", "CardCore/Tests", "PKCS11Bridge/Tests", "HardwareHarness/Tests")
 UI_TEST_ROOT = Path("Tests/RefineIDUITests")
 RESTRICTED_TEST_IMPORT = re.compile(
     r"\bimport\s+(?:(?:class|struct|enum|protocol|typealias|func|var|let)\s+)?(?:XCTest|XCUIAutomation)\b"

@@ -88,6 +88,15 @@ the card's non-repudiation key.
   is a PUK or an activation code, so it must not pre-emptively close a recovery
   the card would allow. On PACE channels floored on `MSE:Set AT`, `69 83` is
   itself the answer, while `63 C0` continues to the card.
+- **Desktop NFC (PC/SC contactless) PIN management.** On macOS dual-interface
+  and contactless PC/SC readers (such as ACS ACR1581), citizen cards and
+  EstEID 2025 open CAN-PACE via `ContactlessInspection` and
+  `ContactlessPinManagement`, enforcing the card's retry floor and PIN length
+  bounds before any credential-bearing APDU and resetting the contactless slot
+  (`SlotCardReset.resetCard`) on exit. Organizational cards (Idemia Cosmo X /
+  FINEID S1 v5.0) have no CAN; `OrganizationPinManagement` runs `PACE(PUK)`
+  with new-only `RESET RETRY COUNTER` (`DF.ESIGN` for PIN 2) and
+  `PACE(PIN1)`/`PACE(PIN2)` with `PresentAgain` `CHANGE REFERENCE DATA`.
 
 ## Card Access Number (CAN) and card families
 

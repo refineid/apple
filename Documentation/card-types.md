@@ -86,3 +86,20 @@ Then: an exact match names the card; anything else falls back to the
 generation byte for a family, says the variant is unrecognized, and
 shows the answer to reset so the card can be added here. Only DVV can
 turn the card measured above into an exact row.
+
+## Field observations mirrored from `refineid/core`
+
+- **Thales MultiApp v5.0 revision 2.0:** Both the documented rev 1.0 ATR
+  (`... 05 00 11 12 24 60 ...`) and the field-measured rev 2.0 ATR
+  (`... 05 10 24 12 24 60 ...`) classify via typed `FineidPreIssuingData`
+  fields (`FineidCardModel.thalesMultiAppV50`).
+- **EstEID 2025:** On contactless NFC, `DF.DD / EF.5007` is read inside
+  CAN-PACE secure messaging after selecting the PKCS#15 application, using
+  confirmed-EOF binary reads. Qualified signature certificates live under
+  `ADF2/3421` (with `"QSCD Application"` AID fallback), and `SELECT eMRTD`
+  answers `6A 82` or `6A 86`, which `CardCore` surfaces as
+  `CardOperationError.travelDocumentNotPresent`.
+- **Mute / unseated cards:** Readers reporting `TKSmartCardSlot.State.muteCard`
+  (`SCARD_STATE_MUTE`) or an empty ATR on a present slot are surfaced via
+  `ReaderSlotDiagnosis.cardMute` distinctly from responsive non-FINEID cards or
+  empty readers.
