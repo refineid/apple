@@ -95,6 +95,28 @@ internal struct TokenInstanceIDTests {
   }
 
   @Test
+  internal func printedSerialExtractsUppercasedCardNumberFromTokenIdentifier() {
+    #expect(
+      TokenInstanceID.printedSerial(
+        fromTokenIdentifier: "fi.refineid.ReFineID.token:refineid-card-123456789") == "123456789")
+    #expect(
+      TokenInstanceID.printedSerial(
+        fromTokenIdentifier: "fi.refineid.ReFineID.token:refineid-card-test00001") == "TEST00001")
+    #expect(
+      TokenInstanceID.printedSerial(
+        fromTokenIdentifier: "fi.refineid.ReFineID.ctk:refineid-card-test00002") == "TEST00002")
+    #expect(
+      TokenInstanceID.printedSerial(
+        fromTokenIdentifier: "fi.refineid.ReFineID.token:refineid-card-") == nil)
+    #expect(
+      TokenInstanceID.printedSerial(
+        fromTokenIdentifier: "fi.refineid.ReFineID.token:refineid-rapp-card-0011aabb") == nil)
+    #expect(
+      TokenInstanceID.printedSerial(
+        fromTokenIdentifier: "com.apple.setoken:refineid-card-123456789") == nil)
+  }
+
+  @Test
   internal func unknownShapesAreNotPublishedAsCardNames() throws {
     let short = try #require(ChipSerial(value: "SHORT"))
     let decimalWrongLength = try #require(ChipSerial(value: "0000000000"))

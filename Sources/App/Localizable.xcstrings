@@ -6453,6 +6453,34 @@
         }
       }
     },
+    "PIN Codes - Card: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN Codes - Card: %@"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-koodid - Kaart: %@"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-koodit - Kortti: %@"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN-koder - Kort: %@"
+          }
+        }
+      }
+    },
     "PIN is blocked on the card": {
       "extractionState": "manual",
       "localizations": {

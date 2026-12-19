@@ -48,6 +48,10 @@ internal final class CardPresence: ObservableObject {
   /// card I/O must wait for this separate fact.
   @Published internal private(set) var isReaderCardReady = false
 
+  /// Names of external-reader slots that currently hold a card, sorted for
+  /// stable presentation.
+  @Published internal private(set) var occupiedReaderSlotNames: [String] = []
+
   #if os(macOS) && !FEATURE_CONTACTLESS
     /// Whether a reader sees its card only through its contactless
     /// interface, in a build that cannot read one.
@@ -72,6 +76,9 @@ internal final class CardPresence: ObservableObject {
     /// antenna. Only this certainty makes the access-number entry
     /// appear: a contact card never needs one.
     @Published internal private(set) var isContactlessCardPresent = false
+
+    /// Names of currently occupied contactless slots.
+    @Published internal private(set) var contactlessSlotNames: Set<String> = []
 
     /// Whether an ICAO Doc 9303 biometric passport (for example a Finnish
     /// passport) is currently on the contactless interface.
@@ -168,9 +175,7 @@ internal final class CardPresence: ObservableObject {
       }
     }
     let present = !occupied.isEmpty
-    let readerPresent = occupied.contains { name, _ in
-      CardTransport.transport(forSlotNamed: name) == .reader
-    }
+    let readerPresent = syncOccupiedReaderSlots(from: occupied)
     let readerReady = slots.contains { name, slot in
       CardTransport.transport(forSlotNamed: name) == .reader
         && slot.state == .validCard
@@ -243,9 +248,21 @@ internal final class CardPresence: ObservableObject {
     /// Follows whether any occupied slot is a contactless interface,
     /// read from the slot's synthesized answer to reset.
     private func syncContactlessPresence(from occupied: [String: TKSmartCardSlot]) {
-      let contactless = occupied.values.contains { slot in
-        slot.atr.map { AnswerToReset.indicatesContactlessInterface(bytes: $0.bytes) } ?? false
+      let contactlessSlots = Set(
+        occupied.compactMap { name, slot -> String? in
+          guard
+            let atrBytes = slot.atr?.bytes,
+            AnswerToReset.indicatesContactlessInterface(bytes: atrBytes)
+          else {
+            return nil
+          }
+          return name
+        }
+      )
+      if contactlessSlots != contactlessSlotNames {
+        contactlessSlotNames = contactlessSlots
       }
+      let contactless = !contactlessSlots.isEmpty
       if contactless != isContactlessCardPresent {
         isContactlessCardPresent = contactless
       }
@@ -270,6 +287,18 @@ internal final class CardPresence: ObservableObject {
     guard connected != isReaderConnected else { return false }
     isReaderConnected = connected
     return true
+  }
+
+  /// Updates ``occupiedReaderSlotNames`` and returns whether any reader slot
+  /// holds a card.
+  private func syncOccupiedReaderSlots(from occupied: [String: TKSmartCardSlot]) -> Bool {
+    let readerSlotNames = occupied.keys
+      .filter { CardTransport.transport(forSlotNamed: $0) == .reader }
+      .sorted()
+    if readerSlotNames != occupiedReaderSlotNames {
+      occupiedReaderSlotNames = readerSlotNames
+    }
+    return !readerSlotNames.isEmpty
   }
 
   #if DEBUG && REFINEID_REMOTE_CARD

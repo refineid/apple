@@ -142,5 +142,61 @@
       selection.show([Self.citizen, Self.organisation])
       #expect(selection.cards == first)
     }
+
+    @Test("three or more cards can each be selected and keep choice when another card arrives")
+    internal func threeOrMoreCardsSelection() {
+      let selection = CardSelection()
+      let third = SelectableCard(
+        tokenID: "fi.refineid.ReFineID.token:refineid-card-test00003",
+        slotName: "Third Reader",
+        holderLine: "Korhonen Matti")
+      let fourth = SelectableCard(
+        tokenID: "fi.refineid.ReFineID.token:refineid-card-test00004",
+        slotName: "Fourth Reader",
+        holderLine: "Aalto Aino")
+      selection.show([Self.citizen, Self.organisation, third])
+      #expect(selection.cards.count == 3)
+      #expect(selection.awaitsChoice)
+
+      selection.choose(third.tokenID)
+      #expect(selection.target == .slot("Third Reader"))
+      #expect(!selection.awaitsChoice)
+
+      // Adding a fourth card preserves the holder's choice.
+      selection.show([Self.citizen, Self.organisation, third, fourth])
+      #expect(selection.cards.count == 4)
+      #expect(selection.chosen == third.tokenID)
+      #expect(selection.target == .slot("Third Reader"))
+
+      selection.choose(fourth.tokenID)
+      #expect(selection.target == .slot("Fourth Reader"))
+    }
+
+    @Test("PIN codes window title includes the chosen card number when multiple cards are present")
+    internal func pinCodesWindowTitleIdentifiesChosenCard() {
+      let first = SelectableCard(
+        tokenID: "fi.refineid.ReFineID.token:refineid-card-123456789",
+        slotName: Self.firstSlot,
+        holderLine: "Virtanen Liisa")
+      let second = SelectableCard(
+        tokenID: "fi.refineid.ReFineID.token:refineid-card-ab0012345",
+        slotName: Self.secondSlot,
+        holderLine: "Virtanen Liisa")
+      let third = SelectableCard(
+        tokenID: "fi.refineid.ReFineID.token:refineid-card-987654321",
+        slotName: "Third Reader",
+        holderLine: "Virtanen Liisa, Testiorganisaatio Oy")
+
+      let plainTitle = String(localized: "PIN Codes")
+      #expect(PinCodesWindow.windowTitle(cards: [first], chosen: nil) == plainTitle)
+      #expect(PinCodesWindow.windowTitle(cards: [first], chosen: first.tokenID) == plainTitle)
+      #expect(PinCodesWindow.windowTitle(cards: [first, second, third], chosen: nil) == plainTitle)
+      #expect(
+        PinCodesWindow.windowTitle(cards: [first, second, third], chosen: first.tokenID)
+          == String(localized: "PIN Codes - Card: \("123456789")"))
+      #expect(
+        PinCodesWindow.windowTitle(cards: [first, second, third], chosen: second.tokenID)
+          == String(localized: "PIN Codes - Card: \("AB0012345")"))
+    }
   }
 #endif

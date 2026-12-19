@@ -294,6 +294,7 @@ extension Token {
         )
         RefusedUnseal.shared.clear()
         CardCredentialStore.clearOfferedNumberRefusal()
+        CardCredentialStore.clearCardAsk()
         TokenLog.info(
           "readIdentity: PACE ok, candidate \(index + 1)/\(total) "
             + "ms=\(Self.elapsed(since: started))")

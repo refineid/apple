@@ -32,6 +32,9 @@ internal enum TravelDocumentReader {
 
     /// Optional classified chip model name derived from the slot ATR.
     internal let modelName: String?
+
+    /// Reader slot name on desktop, or nil when read over iOS near-field.
+    internal let slotName: String?
   }
 
   /// Brief settle pause after a PC/SC card reset before starting PACE.
@@ -43,10 +46,22 @@ internal enum TravelDocumentReader {
   /// Organizational cards authenticate PACE with PIN/PUK instead of a CAN, so
   /// a stored CAN must never be tried against them or against unrecognized cards.
   internal static func attachedCardAutoReadPolicy() async -> AutoReadPolicy {
+    await attachedCardAutoReadPolicy(slotName: nil)
+  }
+
+  /// Inspects either one named reader slot or all occupied slots with zero
+  /// card I/O to decide whether stored CAN candidates may safely be tried.
+  internal static func attachedCardAutoReadPolicy(slotName: String?) async -> AutoReadPolicy {
     guard let manager = TKSmartCardSlotManager.default else {
       return .requireManualCan
     }
-    let occupied = await CardSlotSearch.allOccupied(in: manager)
+    let allOccupied = await CardSlotSearch.allOccupied(in: manager)
+    let occupied =
+      if let slotName {
+        allOccupied.filter { $0.name == slotName }
+      } else {
+        allOccupied
+      }
     guard !occupied.isEmpty else {
       return .requireManualCan
     }
@@ -74,14 +89,26 @@ internal enum TravelDocumentReader {
   /// Reads the travel document using the active platform's card reader or NFC
   /// antenna.
   internal static func read(accessNumber: CardAccessNumber) async throws(ReadError) -> ReadResult {
+    try await read(accessNumber: accessNumber, slotName: nil)
+  }
+
+  /// Reads the travel document from a specific desktop reader slot (when
+  /// `slotName` is non-nil) or from the preferred attached reader / iOS NFC.
+  internal static func read(
+    accessNumber: CardAccessNumber,
+    slotName: String?
+  ) async throws(ReadError) -> ReadResult {
     #if REFINEID_LOCAL_CARD && os(iOS)
-      if let readerResult = try await readFromAttachedReaderIfPresent(accessNumber: accessNumber) {
+      if let readerResult = try await readFromAttachedReaderIfPresent(
+        accessNumber: accessNumber, slotName: slotName)
+      {
         return readerResult
       }
       return try await readOverIosNearField(accessNumber: accessNumber)
     #else
       guard
-        let readerResult = try await readFromAttachedReaderIfPresent(accessNumber: accessNumber)
+        let readerResult = try await readFromAttachedReaderIfPresent(
+          accessNumber: accessNumber, slotName: slotName)
       else {
         throw .noCardPresent
       }
@@ -90,12 +117,19 @@ internal enum TravelDocumentReader {
   }
 
   private static func readFromAttachedReaderIfPresent(
-    accessNumber: CardAccessNumber
+    accessNumber: CardAccessNumber,
+    slotName: String?
   ) async throws(ReadError) -> ReadResult? {
     guard let manager = TKSmartCardSlotManager.default else { return nil }
-    let occupied = await CardSlotSearch.allOccupied(in: manager)
+    let allOccupied = await CardSlotSearch.allOccupied(in: manager)
+    let occupied =
+      if let slotName {
+        allOccupied.filter { $0.name == slotName }
+      } else {
+        allOccupied
+      }
     guard !occupied.isEmpty else {
-      if case .cardMute = await CardSlotSearch.diagnose(in: manager) {
+      if slotName == nil, case .cardMute = await CardSlotSearch.diagnose(in: manager) {
         throw .cardMute
       }
       return nil
@@ -119,7 +153,7 @@ internal enum TravelDocumentReader {
           isContactless: isContactless,
           accessNumber: accessNumber
         )
-        return ReadResult(document: document, modelName: modelName)
+        return ReadResult(document: document, modelName: modelName, slotName: entry.name)
       } catch {
         lastError = error
       }
@@ -212,7 +246,7 @@ internal enum TravelDocumentReader {
       }
       let document = try outcome.get()
       session.update(message: String(localized: "Travel document read."))
-      return ReadResult(document: document, modelName: modelName)
+      return ReadResult(document: document, modelName: modelName, slotName: nil)
     }
   #endif
 
