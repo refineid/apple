@@ -32,6 +32,15 @@ internal final class SecureMessagingMirrorCard: CardChannel {
   /// exhausted.
   internal struct Rejected: Error, Equatable {}
 
+  /// Encrypted command data object: DO'87' (even INS) or DO'85' (odd INS).
+  private enum CommandCryptogram {
+    case evenIns(Data)
+    case oddIns(Data)
+  }
+
+  /// Secure-messaging DO'85', the odd-instruction cryptogram.
+  private static let oddInstructionCryptogramTag: UInt8 = 0x85
+
   /// Secure-messaging DO'87', the cryptogram.
   private static let cryptogramTag: UInt8 = 0x87
 
@@ -208,14 +217,18 @@ internal final class SecureMessagingMirrorCard: CardChannel {
     increment()
     commandCounters.append(sendSequenceCounter)
 
-    var cryptogram: Data?
+    var cryptogram: CommandCryptogram?
     var macInput = sendSequenceCounter + Self.padded(header)
     var received: Data?
     var enclosedExpectedLength: UInt8?
     for record in try DerTlvRecord.sequence(in: body) {
       switch record.tag {
       case Self.cryptogramTag:
-        cryptogram = record.value
+        cryptogram = .evenIns(record.value)
+        macInput += try Self.object(tag: record.tag, value: record.value)
+
+      case Self.oddInstructionCryptogramTag:
+        cryptogram = .oddIns(record.value)
         macInput += try Self.object(tag: record.tag, value: record.value)
 
       case Self.expectedLengthTag:
@@ -235,12 +248,26 @@ internal final class SecureMessagingMirrorCard: CardChannel {
     let computed = try AesCmac.secureMessagingTag(key: macKey, message: macMessage)
     guard computed == received else { throw Rejected() }
     guard let cryptogram else { return Data() }
-    guard cryptogram.first == Self.paddingContentIndicator else { throw Rejected() }
+    return try decryptCommand(cryptogram)
+  }
+
+  /// Decrypts one command cryptogram (`DO'87'` with padding indicator or
+  /// `DO'85'` ciphertext directly).
+  private func decryptCommand(_ cryptogram: CommandCryptogram) throws -> Data {
+    let ciphertext: Data
+    switch cryptogram {
+    case .evenIns(let value):
+      guard value.first == Self.paddingContentIndicator else { throw Rejected() }
+      ciphertext = Data(value.dropFirst())
+
+    case .oddIns(let value):
+      ciphertext = value
+    }
     return Self.unpadded(
       try AesCbc.decrypt(
         key: encryptionKey,
         initializationVector: try initializationVector(),
-        ciphertext: Data(cryptogram.dropFirst())
+        ciphertext: ciphertext
       )
     )
   }

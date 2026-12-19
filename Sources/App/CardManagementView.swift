@@ -78,6 +78,14 @@ internal struct CardManagementView: View {
     return cardPresence.hasCompletedInitialScan && cardPresence.isReaderCardReady
   }
 
+  private var isContactlessReaderCardPresent: Bool {
+    #if FEATURE_CONTACTLESS
+      cardPresence.isContactlessCardPresent
+    #else
+      false
+    #endif
+  }
+
   private var readerReadKey: ReaderReadKey {
     ReaderReadKey(
       isPresent: readerCardIsPresent,
@@ -206,7 +214,8 @@ internal struct CardManagementView: View {
           connectionSection(
             model: model,
             readerCardIsPresent: readerCardIsPresent,
-            usesProvidedCardAccessNumber: usesProvidedCardAccessNumber
+            usesProvidedCardAccessNumber: usesProvidedCardAccessNumber,
+            isContactlessCardPresent: isContactlessReaderCardPresent
           )
           // Drawn only once the card is classified and its PIN lengths
           // are read, so the title and digit counts are final from the
@@ -234,7 +243,8 @@ internal struct CardManagementView: View {
         connectionSection(
           model: model,
           readerCardIsPresent: readerCardIsPresent,
-          usesProvidedCardAccessNumber: usesProvidedCardAccessNumber
+          usesProvidedCardAccessNumber: usesProvidedCardAccessNumber,
+          isContactlessCardPresent: isContactlessReaderCardPresent
         )
         // The forms wait for the card's PIN lengths, so their limits
         // are final from the first frame.

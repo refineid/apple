@@ -204,11 +204,26 @@ internal enum CardMaintenance {
     return await withCheckedContinuation { continuation in
       DispatchQueue.global(qos: .userInitiated).async {
         for candidate in cards {
+          #if os(macOS)
+            let contactlessSlotName: String? =
+              if let atr = candidate.card.slot.atr?.bytes,
+                AnswerToReset.indicatesContactlessInterface(bytes: atr)
+              {
+                candidate.card.slot.name
+              } else {
+                nil
+              }
+          #endif
           let answer = try? SmartCardChannel(candidate.card).withSession {
             channel -> Answer? in
             answer(
               openedOperations(over: channel, opener: opener), refused: opener.refused, operation)
           }
+          #if os(macOS)
+            if let contactlessSlotName {
+              _ = SlotCardReset.resetCard(slotNamed: contactlessSlotName)
+            }
+          #endif
           if let value = answer.flatMap(\.self) {
             continuation.resume(returning: value)
             return
