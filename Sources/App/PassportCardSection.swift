@@ -74,9 +74,7 @@
       guard let mrz = document.parsedMrz else {
         return String(localized: "Passport")
       }
-      let parts = [mrz.givenNames, mrz.surname]
-        .filter { !$0.isEmpty }
-        .map(\.localizedCapitalized)
+      let parts = [mrz.surname, mrz.givenNames].filter { !$0.isEmpty }
       return parts.isEmpty ? String(localized: "Passport") : parts.joined(separator: " ")
     }
 
