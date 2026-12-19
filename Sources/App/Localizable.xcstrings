@@ -12208,174 +12208,6 @@
         }
       }
     },
-    "Access Key": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Access Key"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ligipääsuvõti"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pääsyavain"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Åtkomstnyckel"
-          }
-        }
-      }
-    },
-    "Active Authentication (DG15)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Active Authentication (DG15)"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktiivne autentimine (DG15)"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktiivinen todennus (DG15)"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktiv autentisering (DG15)"
-          }
-        }
-      }
-    },
-    "Biometrics": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Biometrics"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Biomeetria"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Biometriset tiedot"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Biometri"
-          }
-        }
-      }
-    },
-    "Chip": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chip"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kiip"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Siru"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chipp"
-          }
-        }
-      }
-    },
-    "Chip Authentication (DG14)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chip Authentication (DG14)"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kiibi autentimine (DG14)"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sirun todennus (DG14)"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chippautentisering (DG14)"
-          }
-        }
-      }
-    },
-    "Chip Security": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chip Security"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kiibi turvalisus"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sirun suojaus"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chippsäkerhet"
-          }
-        }
-      }
-    },
     "Connection to the document was interrupted. Hold it steady on the reader and try again.": {
       "localizations": {
         "en": {
@@ -12460,62 +12292,6 @@
         }
       }
     },
-    "DG3 fingerprints are protected by Extended Access Control.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DG3 fingerprints are protected by Extended Access Control."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DG3 sõrmejäljed on kaitstud laiendatud ligipääsukontrolliga (EAC)."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DG3-sormenjäljet on suojattu laajennetulla pääsynvalvonnalla (EAC)."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DG3-fingeravtryck skyddas av utökad åtkomstkontroll (EAC)."
-          }
-        }
-      }
-    },
-    "Data Groups": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Data Groups"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Andmegrupid"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tietoryhmät"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datagrupper"
-          }
-        }
-      }
-    },
     "Date of Birth": {
       "localizations": {
         "en": {
@@ -12544,34 +12320,6 @@
         }
       }
     },
-    "Date of Birth (YYMMDD)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Date of Birth (YYMMDD)"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sünnikuupäev (AAKKPP)"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Syntymäaika (VVKKPP)"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Födelsedatum (ÅÅMMDD)"
-          }
-        }
-      }
-    },
     "Date of Expiry": {
       "localizations": {
         "en": {
@@ -12596,34 +12344,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sista giltighetsdag"
-          }
-        }
-      }
-    },
-    "Date of Expiry (YYMMDD)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Date of Expiry (YYMMDD)"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kehtivuse lõpp (AAKKPP)"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voimassaolopäivä (VVKKPP)"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Giltighetsdag (ÅÅMMDD)"
           }
         }
       }
@@ -12680,118 +12400,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dokumenttyp"
-          }
-        }
-      }
-    },
-    "EF.SOD Hashes": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "EF.SOD Hashes"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "EF.SOD räsiväärtused"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "EF.SOD-tiivisteet"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "EF.SOD-hashvärden"
-          }
-        }
-      }
-    },
-    "Enter document number, date of birth, and date of expiry (YYMMDD) from the passport MRZ.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter document number, date of birth, and date of expiry (YYMMDD) from the passport MRZ."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sisesta passi masinloetavalt alalt dokumendi number, sünnikuupäev ja kehtivuse lõpp (AAKKPP)."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Syötä passin koneluettavan alueen asiakirjan numero, syntymäaika ja voimassaolopäivä (VVKKPP)."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ange dokumentnummer, födelsedatum och sista giltighetsdag (ÅÅMMDD) från passets maskinläsbara fält."
-          }
-        }
-      }
-    },
-    "Enter the 6-digit CAN printed on your FINEID card or Finnish passport (2023 or newer).": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter the 6-digit CAN printed on your FINEID card or Finnish passport (2023 or newer)."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sisesta 6-kohaline CAN-kood ID-kaardilt või Soome passilt (2023 või uuem)."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Syötä 6-numeroinen CAN-koodi henkilökortista tai Suomen passista (2023 tai uudempi)."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ange den 6-siffriga CAN-koden på ditt identitetskort eller finska pass (2023 eller nyare)."
-          }
-        }
-      }
-    },
-    "Failed": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Failed"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ebaõnnestus"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Epäonnistui"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Misslyckades"
           }
         }
       }
@@ -12908,62 +12516,6 @@
         }
       }
     },
-    "MRZ": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MRZ"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MRZ"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MRZ"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MRZ"
-          }
-        }
-      }
-    },
-    "Machine Readable Zone": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Machine Readable Zone"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Masinloetav ala (MRZ)"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Koneluettava alue (MRZ)"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Maskinläsbart fält (MRZ)"
-          }
-        }
-      }
-    },
     "Male": {
       "localizations": {
         "en": {
@@ -12988,34 +12540,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Man"
-          }
-        }
-      }
-    },
-    "Mismatch detected": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mismatch detected"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tuvastati lahknevus"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tiivistevirhe havaittu"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avvikelse upptäckt"
           }
         }
       }
@@ -13128,34 +12652,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Läs"
-          }
-        }
-      }
-    },
-    "Read Travel Document": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Read Travel Document"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loe reisidokumenti"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lue matkustustiedot"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Läs resedokument"
           }
         }
       }
@@ -13296,34 +12792,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Efternamn"
-          }
-        }
-      }
-    },
-    "The access code did not match this document. Check the CAN or MRZ fields and try again.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The access code did not match this document. Check the CAN or MRZ fields and try again."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ligipääsukood ei sobinud selle dokumendiga. Kontrolli CAN- või MRZ-andmeid ja proovi uuesti."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pääsykoodi ei täsmännyt tähän asiakirjaan. Tarkista CAN- tai MRZ-tiedot ja yritä uudelleen."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Åtkomstkoden matchade inte detta dokument. Kontrollera CAN- eller MRZ-uppgifterna och försök igen."
           }
         }
       }
@@ -13496,62 +12964,6 @@
         }
       }
     },
-    "Unsupported curve": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unsupported curve"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toetamata kõver"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ei-tuettu käyrä"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kurvan stöds inte"
-          }
-        }
-      }
-    },
-    "Unsupported protocol": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unsupported protocol"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toetamata protokoll"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ei-tuettu protokolla"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Protokollet stöds inte"
-          }
-        }
-      }
-    },
     "Verified": {
       "localizations": {
         "en": {
@@ -13580,58 +12992,114 @@
         }
       }
     },
-    "Verified (%@)": {
+    "Identity Card": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verified (%@)"
+            "value": "Identity Card"
           }
         },
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kinnitatud (%@)"
+            "value": "ID-kaart"
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todennettu (%@)"
+            "value": "Henkilökortti"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verifierad (%@)"
+            "value": "Identitetskort"
           }
         }
       }
     },
-    "Verified (%lld groups)": {
+    "Passport": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verified (%lld groups)"
+            "value": "Passport"
           }
         },
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kinnitatud (%lld gruppi)"
+            "value": "Pass"
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Todennettu (%lld tietoryhmää)"
+            "value": "Passi"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verifierad (%lld grupper)"
+            "value": "Pass"
+          }
+        }
+      }
+    },
+    "Travel document integrity check failed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Travel document integrity check failed."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reisidokumendi tervikluse kontroll ebaõnnestus."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matkustusasiakirjan eheystarkistus epäonnistui."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integritetskontrollen av resedokumentet misslyckades."
+          }
+        }
+      }
+    },
+    "The CAN did not match this document.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CAN did not match this document."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CAN-kood ei sobinud selle dokumendiga."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CAN-koodi ei täsmännyt tähän asiakirjaan."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CAN-koden matchade inte detta dokument."
           }
         }
       }

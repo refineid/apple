@@ -106,12 +106,10 @@
         seedVirtualRequestIfNeeded()
       }
       #if FEATURE_CONTACTLESS
-        .onChange(of: offeringNumber || awaitingAccessNumber) { _, _ in
+        .onChange(of: offeringNumber || awaitingAccessNumber || awaitsPassportAccess) { _, _ in
           observeActivation()
         }
         .onChange(of: cardPresence.isContactlessCardPresent) { _, present in
-          // The entry shows only when nothing is stored or the CAN in
-          // memory just failed.
           hasStoredNumber = CardCredentialStore.hasStoredNumbers()
           if !present {
             forgetCardAsked()
@@ -137,7 +135,9 @@
 
     @ViewBuilder internal var formBody: some View {
       #if FEATURE_CONTACTLESS
-        if offeringNumber || awaitingAccessNumber {
+        if awaitsPassportAccess {
+          PassportCardSection()
+        } else if offeringNumber || awaitingAccessNumber {
           SealedCardSection(offering: $offeringNumber, tryingStored: hasStoredNumber)
         } else if asksForCardSlot {
           cardSlotSection
@@ -149,10 +149,9 @@
       #endif
     }
 
-    /// Whether the window shows the ready section and its button bar.
     #if FEATURE_CONTACTLESS
       internal var showsContactlessEntry: Bool {
-        offeringNumber || awaitingAccessNumber || asksForCardSlot
+        offeringNumber || awaitingAccessNumber || asksForCardSlot || awaitsPassportAccess
       }
     #endif
 
@@ -208,15 +207,11 @@
 
     private func observeActivation() {
       #if FEATURE_CONTACTLESS
-        let paused = offeringNumber || awaitingAccessNumber
+        let paused = offeringNumber || awaitingAccessNumber || awaitsPassportAccess
       #else
         let paused = false
       #endif
-      activation.observe(
-        availability: systemAvailability,
-        paused: paused,
-        identity: model
-      )
+      activation.observe(availability: systemAvailability, paused: paused, identity: model)
     }
 
     /// Clears what a card took with it, and keeps the stored-number flag

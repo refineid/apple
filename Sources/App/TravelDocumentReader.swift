@@ -12,26 +12,6 @@ import Foundation
 /// Resets desktop contactless slots on exit so subsequent operations start from
 /// a clean card state. Never logs credentials or holder data.
 internal enum TravelDocumentReader {
-  /// Credential presented to PACE for opening the eMRTD chip.
-  internal enum AccessKey: Sendable {
-    /// Six-digit Card Access Number (`PACE(CAN)`).
-    case can(CardAccessNumber)
-
-    /// Document number + birth date + expiry date (`PACE(MRZ)`).
-    case mrz(MrzAccessKey)
-
-    /// Builds a single-use ``PacePassword`` without exposing the underlying key.
-    internal func makePacePassword() -> PacePassword {
-      switch self {
-      case .can(let can):
-        PacePassword(cardAccessNumber: can)
-
-      case .mrz(let mrz):
-        PacePassword(mrzAccessKey: mrz)
-      }
-    }
-  }
-
   /// Outcome of one travel-document read attempt.
   internal struct ReadResult: Sendable {
     /// Parsed travel document data and cryptographic verification results.
@@ -43,7 +23,7 @@ internal enum TravelDocumentReader {
 
   /// User-facing failure cases for reading a travel document.
   internal enum ReadError: Error, Sendable {
-    /// PACE failed because the entered CAN or MRZ key did not match the chip.
+    /// PACE failed because the entered CAN did not match the chip.
     case accessKeyRejected
 
     /// The reader reported a card present, but it could not be powered or was mute.
@@ -65,10 +45,7 @@ internal enum TravelDocumentReader {
     internal var localizedDescription: String {
       switch self {
       case .accessKeyRejected:
-        String(
-          localized:
-            "The access code did not match this document. Check the CAN or MRZ fields and try again."
-        )
+        String(localized: "The CAN did not match this document.")
 
       case .cardMute:
         String(
@@ -95,14 +72,15 @@ internal enum TravelDocumentReader {
 
   /// Reads the travel document using the active platform's card reader or NFC
   /// antenna.
-  internal static func read(accessKey: AccessKey) async throws(ReadError) -> ReadResult {
+  internal static func read(accessNumber: CardAccessNumber) async throws(ReadError) -> ReadResult {
     #if REFINEID_LOCAL_CARD && os(iOS)
-      if let readerResult = try await readFromAttachedReaderIfPresent(accessKey: accessKey) {
+      if let readerResult = try await readFromAttachedReaderIfPresent(accessNumber: accessNumber) {
         return readerResult
       }
-      return try await readOverIosNearField(accessKey: accessKey)
+      return try await readOverIosNearField(accessNumber: accessNumber)
     #else
-      guard let readerResult = try await readFromAttachedReaderIfPresent(accessKey: accessKey)
+      guard
+        let readerResult = try await readFromAttachedReaderIfPresent(accessNumber: accessNumber)
       else {
         throw .noCardPresent
       }
@@ -111,7 +89,7 @@ internal enum TravelDocumentReader {
   }
 
   private static func readFromAttachedReaderIfPresent(
-    accessKey: AccessKey
+    accessNumber: CardAccessNumber
   ) async throws(ReadError) -> ReadResult? {
     guard let manager = TKSmartCardSlotManager.default else { return nil }
     let occupied = await CardSlotSearch.allOccupied(in: manager)
@@ -134,7 +112,7 @@ internal enum TravelDocumentReader {
           smartCard: smartCard,
           slotName: entry.name,
           isContactless: isContactless,
-          accessKey: accessKey
+          accessNumber: accessNumber
         )
         return ReadResult(document: document, modelName: modelName)
       } catch {
@@ -148,7 +126,7 @@ internal enum TravelDocumentReader {
     smartCard: TKSmartCard,
     slotName: String,
     isContactless: Bool,
-    accessKey: AccessKey
+    accessNumber: CardAccessNumber
   ) async throws(ReadError) -> TravelDocumentData {
     let wrappedCard = CardMaintenance.UncheckedCard(smartCard)
     let outcome: Result<TravelDocumentData, ReadError> = await withCheckedContinuation {
@@ -163,7 +141,7 @@ internal enum TravelDocumentReader {
         }
         do {
           let document = try SmartCardChannel(wrappedCard.card).withSession { channel in
-            try Self.readOverChannel(channel, accessKey: accessKey)
+            try Self.readOverChannel(channel, accessNumber: accessNumber)
           }
           continuation.resume(returning: .success(document))
         } catch {
@@ -176,7 +154,7 @@ internal enum TravelDocumentReader {
 
   #if REFINEID_LOCAL_CARD && os(iOS)
     private static func readOverIosNearField(
-      accessKey: AccessKey
+      accessNumber: CardAccessNumber
     ) async throws(ReadError) -> ReadResult {
       let session: NearFieldCardSession
       do {
@@ -202,7 +180,7 @@ internal enum TravelDocumentReader {
         DispatchQueue.global(qos: .userInitiated).async {
           do {
             let document = try session.withCardSession(waits: .nearField) { channel in
-              try Self.readOverChannel(channel, accessKey: accessKey)
+              try Self.readOverChannel(channel, accessNumber: accessNumber)
             }
             continuation.resume(returning: .success(document))
           } catch {
@@ -218,12 +196,12 @@ internal enum TravelDocumentReader {
 
   private static func readOverChannel(
     _ channel: any CardChannel,
-    accessKey: AccessKey
+    accessNumber: CardAccessNumber
   ) throws -> TravelDocumentData {
     try? CardOperations(channel: channel).selectMainFile()
     let secureChannel = try CardOperations.openTravelDocumentChannel(
       over: channel,
-      password: accessKey.makePacePassword()
+      password: PacePassword(cardAccessNumber: accessNumber)
     )
     return try CardOperations.readTravelDocument(over: secureChannel)
   }

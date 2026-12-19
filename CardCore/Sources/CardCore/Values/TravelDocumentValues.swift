@@ -221,6 +221,33 @@ internal enum TravelDocumentValues {
   /// Bit difference between ASCII lowercase and uppercase letters.
   internal static let asciiCaseDelta: UInt8 = 0x20
 
+  /// Century base for 1800s birth dates.
+  internal static let century1800: Int = 1_800
+
+  /// Century base for 1900s dates.
+  internal static let century1900: Int = 1_900
+
+  /// Century base for 2000s dates.
+  internal static let century2000: Int = 2_000
+
+  /// Rolling two-digit year pivot for document expiry dates (80 -> 1980..2079).
+  internal static let expiryCenturyPivotYear: Int = 80
+
+  /// Exact character count of a Finnish personal identity code (HETU).
+  internal static let finnishHetuLength: Int = 11
+
+  /// Index of the century separator character inside a Finnish HETU (`DDMMYY<ZZZQ`).
+  internal static let finnishHetuSeparatorIndex: Int = 6
+
+  /// Length of the `DDMMYY` date prefix inside a Finnish HETU.
+  internal static let finnishHetuDatePrefixLength: Int = 6
+
+  /// Width of a two-digit MRZ date component (`YY`, `MM`, or `DD`).
+  internal static let mrzDatePartLength: Int = 2
+
+  /// ICAO issuing-state code for Finland.
+  internal static let finlandCountryCode = "FIN"
+
   /// EF.SOD template tag (`[APPLICATION 23]`).
   internal static let securityObjectTag: UInt8 = 0x77
 

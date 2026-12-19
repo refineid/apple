@@ -4,9 +4,9 @@
 import CardCore
 import SwiftUI
 
-/// Displays the images, parsed MRZ identity fields, and chip authenticity
-/// verification badges of a read ICAO Doc 9303 travel document, with explicit
-/// user-initiated Save Portrait and Save Signature export actions.
+/// Displays the portrait, signature, and personal details of a read ICAO
+/// Doc 9303 travel document, with explicit Save Portrait and Save Signature
+/// export actions.
 internal struct TravelDocumentResultSection: View {
   private enum Layout {
     static let portraitMaxWidth: CGFloat = 160
@@ -36,7 +36,6 @@ internal struct TravelDocumentResultSection: View {
   }
 
   internal let document: TravelDocumentData
-  internal let modelName: String?
 
   @State private var exportDocument: TravelDocumentImageExport?
   @State private var exportFilename = ""
@@ -45,9 +44,17 @@ internal struct TravelDocumentResultSection: View {
 
   internal var body: some View {
     Group {
+      if document.sodIntegrity?.allMatched == false {
+        Section {
+          Label(
+            String(localized: "Travel document integrity check failed."),
+            systemImage: "exclamationmark.triangle.fill"
+          )
+          .foregroundStyle(.orange)
+        }
+      }
       imagesSection
-      mrzSection
-      authenticitySection
+      detailsSection
     }
     .fileExporter(
       isPresented: $isExporting,
@@ -80,96 +87,56 @@ internal struct TravelDocumentResultSection: View {
           .font(.footnote)
           .foregroundStyle(.red)
       }
-    } header: {
-      CompactSectionHeader(title: String(localized: "Biometrics"))
     }
   }
 
-  @ViewBuilder private var mrzSection: some View {
+  @ViewBuilder private var detailsSection: some View {
     Section {
       if let mrz = document.parsedMrz {
         LabeledContent(String(localized: "Surname"), value: mrz.surname)
         LabeledContent(String(localized: "Given Names"), value: mrz.givenNames)
+        LabeledContent(String(localized: "Date of Birth"), value: Self.formattedBirthDate(mrz))
+        LabeledContent(String(localized: "Sex"), value: Self.sexLabel(mrz.sex))
+        if let personalNumber = mrz.formattedPersonalNumber() {
+          LabeledContent(String(localized: "Personal Number"), value: personalNumber)
+        }
+        LabeledContent(String(localized: "Nationality"), value: mrz.nationality)
         LabeledContent(
           String(localized: "Document Type"),
-          value: "\(mrz.documentType) (\(Self.formatLabel(mrz.format)))"
+          value: Self.documentTypeLabel(mrz)
         )
         LabeledContent(String(localized: "Document Number"), value: mrz.documentNumber)
         LabeledContent(String(localized: "Issuing Country"), value: mrz.issuingCountry)
-        LabeledContent(String(localized: "Nationality"), value: mrz.nationality)
-        LabeledContent(String(localized: "Date of Birth"), value: mrz.dateOfBirth)
-        LabeledContent(String(localized: "Sex"), value: Self.sexLabel(mrz.sex))
-        LabeledContent(String(localized: "Date of Expiry"), value: mrz.dateOfExpiry)
-        if let optionalData = mrz.optionalData {
-          LabeledContent(String(localized: "Personal Number"), value: optionalData)
-        }
+        LabeledContent(String(localized: "Date of Expiry"), value: Self.formattedExpiryDate(mrz))
       } else {
         Text(document.mrzString)
           .font(.caption.monospaced())
       }
-    } header: {
-      CompactSectionHeader(title: String(localized: "Machine Readable Zone"))
     }
   }
 
-  @ViewBuilder private var authenticitySection: some View {
-    Section {
-      if let modelName {
-        LabeledContent(String(localized: "Chip"), value: modelName)
-      }
-      securityStatusRows
-      dataGroupInventoryRows
-    } header: {
-      CompactSectionHeader(title: String(localized: "Chip Security"))
-    }
-  }
-
-  @ViewBuilder private var securityStatusRows: some View {
-    if let integrity = document.sodIntegrity {
-      statusRow(
-        title: String(localized: "EF.SOD Hashes"),
-        status: Self.integrityText(integrity),
-        verified: integrity.allMatched
-      )
-    }
-    if let chipAuth = document.chipAuthentication {
-      statusRow(
-        title: String(localized: "Chip Authentication (DG14)"),
-        status: Self.chipAuthText(chipAuth),
-        verified: Self.isChipAuthVerified(chipAuth)
-      )
-    }
-    if let activeAuth = document.activeAuthentication {
-      statusRow(
-        title: String(localized: "Active Authentication (DG15)"),
-        status: Self.activeAuthText(activeAuth),
-        verified: Self.isActiveAuthVerified(activeAuth)
-      )
-    }
-  }
-
-  @ViewBuilder private var dataGroupInventoryRows: some View {
-    if !document.dataGroups.isEmpty {
-      LabeledContent(
-        String(localized: "Data Groups"),
-        value: document.dataGroups.map { "DG\($0.rawValue)" }.joined(separator: ", ")
-      )
-    }
-    if document.dataGroups.contains(.dg3) {
-      Text(String(localized: "DG3 fingerprints are protected by Extended Access Control."))
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-    }
-  }
-
-  private static func formatLabel(_ format: TravelDocumentMrz.Format) -> String {
-    switch format {
-    case .td1:
-      "TD1"
-
+  private static func documentTypeLabel(_ mrz: TravelDocumentMrz) -> String {
+    switch mrz.format {
     case .td3:
-      "TD3"
+      String(localized: "Passport")
+
+    case .td1:
+      String(localized: "Identity Card")
     }
+  }
+
+  private static func formattedBirthDate(_ mrz: TravelDocumentMrz) -> String {
+    guard let date = mrz.resolvedDateOfBirth() else {
+      return mrz.dateOfBirth
+    }
+    return date.formatted(date: .long, time: .omitted)
+  }
+
+  private static func formattedExpiryDate(_ mrz: TravelDocumentMrz) -> String {
+    guard let date = mrz.resolvedDateOfExpiry() else {
+      return mrz.dateOfExpiry
+    }
+    return date.formatted(date: .long, time: .omitted)
   }
 
   private static func sexLabel(_ sex: TravelDocumentMrz.Sex) -> String {
@@ -183,53 +150,6 @@ internal struct TravelDocumentResultSection: View {
     case .unspecified:
       String(localized: "Unspecified")
     }
-  }
-
-  private static func integrityText(_ integrity: TravelDocumentIntegrity) -> String {
-    if integrity.allMatched {
-      return String(localized: "Verified (\(integrity.matchedGroups.count) groups)")
-    }
-    return String(localized: "Mismatch detected")
-  }
-
-  private static func chipAuthText(_ outcome: ChipAuthentication.Outcome) -> String {
-    switch outcome {
-    case .verified(let protocolLabel):
-      String(localized: "Verified (\(protocolLabel))")
-
-    case .noSupportedProtocol:
-      String(localized: "Unsupported protocol")
-
-    case .unsupportedCurve:
-      String(localized: "Unsupported curve")
-
-    case .mseRejected, .generalAuthenticateRejected, .verificationFailed:
-      String(localized: "Failed")
-    }
-  }
-
-  private static func isChipAuthVerified(_ outcome: ChipAuthentication.Outcome) -> Bool {
-    if case .verified = outcome {
-      return true
-    }
-    return false
-  }
-
-  private static func activeAuthText(_ outcome: ActiveAuthentication.Outcome) -> String {
-    switch outcome {
-    case .verified:
-      String(localized: "Verified")
-
-    case .cardRejected, .signatureInvalid:
-      String(localized: "Failed")
-    }
-  }
-
-  private static func isActiveAuthVerified(_ outcome: ActiveAuthentication.Outcome) -> Bool {
-    if case .verified = outcome {
-      return true
-    }
-    return false
   }
 
   private func portraitCard(_ image: TravelDocumentImage) -> some View {
@@ -263,16 +183,6 @@ internal struct TravelDocumentResultSection: View {
         startExport(image, target: .signature)
       }
       .accessibilityIdentifier("saveTravelDocumentSignature")
-    }
-  }
-
-  private func statusRow(title: String, status: String, verified: Bool) -> some View {
-    LabeledContent(title) {
-      Label(
-        status,
-        systemImage: verified ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
-      )
-      .foregroundStyle(verified ? .green : .orange)
     }
   }
 
