@@ -47,6 +47,13 @@ internal struct CardTypeIdentificationTests {
     0x99, 0x99, 0x12, 0x24, 0x60, 0x82, 0x90, 0x00,
   ])
 
+  /// Finnish biometric passport contactless PC/SC ATR (Thales MultiApp v5.0
+  /// eMRTD chip with card service data `D8` = no `EF.DIR`).
+  private static let finnishPassportContactless = Data([
+    0x3B, 0x8C, 0x80, 0x01, 0x80, 0x31, 0xD8, 0x65, 0xB0, 0x85, 0x05, 0x00,
+    0x11, 0x82, 0x90, 0x00, 0x32,
+  ])
+
   @Test
   internal func documentedCardsAreNamedExactly() throws {
     let thales = try #require(
@@ -103,6 +110,15 @@ internal struct CardTypeIdentificationTests {
 
     let gemaltoAtr = try #require(AnswerToReset(bytes: Self.gemaltoContact))
     #expect(FineidCardModel.classify(answerToReset: gemaltoAtr) == .gemaltoMultiAppV42)
+
+    let passportAtr = try #require(AnswerToReset(bytes: Self.finnishPassportContactless))
+    #expect(FineidCardModel.classify(answerToReset: passportAtr) == .finnishPassport)
+    #expect(FineidCardModel.finnishPassport.contactlessAtrs == [passportAtr])
+    let identifiedPassport = try #require(
+      CardTypeIdentification.identify(answerToReset: Self.finnishPassportContactless)
+    )
+    #expect(identifiedPassport.name == "Finnish Passport (ICAO 9303)")
+    #expect(identifiedPassport.confidence == .documented)
   }
 
   @Test

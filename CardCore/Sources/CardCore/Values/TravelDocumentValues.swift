@@ -36,6 +36,12 @@ internal enum TravelDocumentValues {
   /// Short file identifier of EF.DG7.
   internal static let shortFileIdDataGroup7: UInt8 = 0x07
 
+  /// Short file identifier of EF.DG11 (additional personal details).
+  internal static let shortFileIdDataGroup11: UInt8 = 0x0B
+
+  /// Short file identifier of EF.DG12 (additional document details).
+  internal static let shortFileIdDataGroup12: UInt8 = 0x0C
+
   /// Short file identifier of EF.DG14.
   internal static let shortFileIdDataGroup14: UInt8 = 0x0E
 
@@ -80,6 +86,140 @@ internal enum TravelDocumentValues {
 
   /// EF.DG15 template tag (`[APPLICATION 15]`).
   internal static let dataGroup15Tag: UInt8 = 0x6F
+
+  // MARK: Machine Readable Zone (ICAO Doc 9303 Parts 3, 4, 5, and 11)
+
+  /// Total ASCII length of a TD1 MRZ (3 lines x 30 characters).
+  internal static let mrzTd1Length: Int = 90
+
+  /// Length of one TD1 MRZ line.
+  internal static let mrzTd1LineLength: Int = 30
+
+  /// Total ASCII length of a TD3 MRZ (2 lines x 44 characters).
+  internal static let mrzTd3Length: Int = 88
+
+  /// Length of one TD3 MRZ line.
+  internal static let mrzTd3LineLength: Int = 44
+
+  /// Standard MRZ document-number field length (padded with `<` when shorter).
+  internal static let mrzDocumentNumberLength: Int = 9
+
+  /// MRZ date field length (`YYMMDD`).
+  internal static let mrzDateLength: Int = 6
+
+  /// Length of a three-letter ICAO country/nationality code.
+  internal static let mrzCountryCodeLength: Int = 3
+
+  /// Length of the document-type field.
+  internal static let mrzDocumentTypeLength: Int = 2
+
+  /// TD1 issuing-country start offset.
+  internal static let mrzTd1CountryStart: Int = 2
+
+  /// TD1 document-number start offset.
+  internal static let mrzTd1DocStart: Int = 5
+
+  /// TD1 document-number check-digit offset.
+  internal static let mrzTd1DocCheckOffset: Int = 14
+
+  /// TD1 optional-data-1 end offset within line 1.
+  internal static let mrzTd1Optional1Start: Int = 15
+
+  /// TD1 line-2 start offset.
+  internal static let mrzTd1Line2Start: Int = 30
+
+  /// TD1 date-of-birth start offset.
+  internal static let mrzTd1BirthStart: Int = 30
+
+  /// TD1 sex character offset.
+  internal static let mrzTd1SexOffset: Int = 37
+
+  /// TD1 date-of-expiry start offset.
+  internal static let mrzTd1ExpiryStart: Int = 38
+
+  /// TD1 nationality start offset.
+  internal static let mrzTd1NationalityStart: Int = 45
+
+  /// TD1 optional-data-2 start offset.
+  internal static let mrzTd1Optional2Start: Int = 48
+
+  /// TD1 composite check-digit offset.
+  internal static let mrzTd1CompositeOffset: Int = 59
+
+  /// TD1 line-3 (name) start offset.
+  internal static let mrzTd1NameStart: Int = 60
+
+  /// TD3 issuing-country start offset.
+  internal static let mrzTd3CountryStart: Int = 2
+
+  /// TD3 name start offset.
+  internal static let mrzTd3NameStart: Int = 5
+
+  /// TD3 line-2 start offset (document number).
+  internal static let mrzTd3DocStart: Int = 44
+
+  /// TD3 document-number check-digit offset.
+  internal static let mrzTd3DocCheckOffset: Int = 53
+
+  /// TD3 nationality start offset.
+  internal static let mrzTd3NationalityStart: Int = 54
+
+  /// TD3 date-of-birth start offset.
+  internal static let mrzTd3BirthStart: Int = 57
+
+  /// TD3 date-of-birth check-digit offset.
+  internal static let mrzTd3BirthCheckOffset: Int = 63
+
+  /// TD3 sex character offset.
+  internal static let mrzTd3SexOffset: Int = 64
+
+  /// TD3 date-of-expiry start offset.
+  internal static let mrzTd3ExpiryStart: Int = 65
+
+  /// TD3 date-of-expiry check-digit offset.
+  internal static let mrzTd3ExpiryCheckOffset: Int = 71
+
+  /// TD3 optional-data (personal number) start offset.
+  internal static let mrzTd3OptionalStart: Int = 72
+
+  /// TD3 optional-data check-digit offset.
+  internal static let mrzTd3OptionalCheckOffset: Int = 86
+
+  /// TD3 composite check-digit offset.
+  internal static let mrzTd3CompositeOffset: Int = 87
+
+  /// ICAO Doc 9303 Part 3 check-digit weights (repeating 7, 3, 1).
+  internal static let mrzCheckWeights: [Int] = [7, 3, 1]
+
+  /// ICAO Doc 9303 Part 3 check-digit modulus.
+  internal static let mrzCheckModulus: Int = 10
+
+  /// Letter value base offset (`A` = 10 through `Z` = 35).
+  internal static let mrzLetterOffset: Int = 10
+
+  /// ASCII `<` filler character.
+  internal static let mrzFillerByte: UInt8 = 0x3C
+
+  /// ASCII `0`.
+  internal static let asciiDigitZero: UInt8 = 0x30
+
+  /// ASCII `9`.
+  internal static let asciiDigitNine: UInt8 = 0x39
+
+  /// ASCII `A`.
+  internal static let asciiUpperA: UInt8 = 0x41
+
+  /// ASCII `Z`.
+  internal static let asciiUpperZ: UInt8 = 0x5A
+
+  /// ASCII `a`.
+  internal static let asciiLowerA: UInt8 = 0x61
+
+  /// ASCII `z`.
+  internal static let asciiLowerZ: UInt8 = 0x7A
+
+  /// Bit difference between ASCII lowercase and uppercase letters.
+  internal static let asciiCaseDelta: UInt8 = 0x20
 
   /// EF.SOD template tag (`[APPLICATION 23]`).
   internal static let securityObjectTag: UInt8 = 0x77

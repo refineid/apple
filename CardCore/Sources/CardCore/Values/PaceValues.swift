@@ -154,6 +154,11 @@ internal enum PaceValues {
   /// from the authentication template (ICAO 9303-11 section 9.2).
   internal static let generalAuthenticateP2: UInt8 = 0x00
 
+  /// Password reference for the MRZ, sent in the MSE:Set AT `83` data
+  /// object (ICAO 9303-11 section 9.2.1 Table: 1 = MRZ, 2 = CAN, 3 = PIN,
+  /// 4 = PUK).
+  internal static let passwordReferenceMrz: UInt8 = 0x01
+
   /// Password reference for the CAN, sent in the MSE:Set AT `83` data
   /// object (ICAO 9303-11 section 9.2.1 Table: 1 = MRZ, 2 = CAN,
   /// 3 = PIN, 4 = PUK).

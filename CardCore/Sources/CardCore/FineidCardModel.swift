@@ -6,6 +6,10 @@ import Foundation
 /// In-scope FINEID card models classified from typed ATR/ATS data, mirroring
 /// `refineid_atr::FineidCardModel`.
 public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
+  /// Finnish biometric passport (ICAO Doc 9303 eMRTD, Thales MultiApp v5.0
+  /// chip without `EF.DIR`).
+  case finnishPassport
+
   /// Gemalto MultiApp v4.2 -- Citizen eID, FINEID S4-1 v3.1.
   case gemaltoMultiAppV42
 
@@ -18,6 +22,9 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
   /// Human-readable DVV card name.
   public var displayName: String {
     switch self {
+    case .finnishPassport:
+      "Finnish Passport (ICAO 9303)"
+
     case .gemaltoMultiAppV42:
       "Gemalto MultiApp v4.2 (FINEID S4-1 v3.1)"
 
@@ -33,6 +40,9 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
   public var contactAtrs: [AnswerToReset] {
     let raw: [[UInt8]]
     switch self {
+    case .finnishPassport:
+      raw = []
+
     case .gemaltoMultiAppV42:
       raw = FineidCardTypeValues.gemaltoMultiAppV42ContactAtrs
 
@@ -45,15 +55,28 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
     return raw.compactMap { AnswerToReset(bytes: Data($0)) }
   }
 
+  /// Known valid contactless-interface PC/SC ATRs for this model.
+  public var contactlessAtrs: [AnswerToReset] {
+    let raw: [[UInt8]]
+    switch self {
+    case .finnishPassport:
+      raw = FineidCardTypeValues.finnishPassportContactlessAtrs
+
+    case .gemaltoMultiAppV42, .idemiaCosmoX, .thalesMultiAppV50:
+      raw = []
+    }
+    return raw.compactMap { AnswerToReset(bytes: Data($0)) }
+  }
+
   /// Known valid contactless-interface ISO/IEC 14443-4 ATSs for this model.
   public var contactlessAtss: [AnswerToSelect] {
     let raw: [[UInt8]]
     switch self {
+    case .finnishPassport, .idemiaCosmoX:
+      raw = []
+
     case .gemaltoMultiAppV42:
       raw = FineidCardTypeValues.gemaltoMultiAppV42ContactlessAtss
-
-    case .idemiaCosmoX:
-      raw = []
 
     case .thalesMultiAppV50:
       raw = FineidCardTypeValues.thalesMultiAppV5ContactlessAtss
@@ -62,12 +85,19 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
   }
 
   /// Field-driven classification from ``FineidPreIssuingData`` (FINEID S4-1
-  /// section 3.3.1), with exact historical-bytes fallback for models without
-  /// FINEID pre-issuing data (``idemiaCosmoX``).
+  /// section 3.3.1), distinguishing eMRTD-only Finnish passports by the
+  /// ISO/IEC 7816-4 card service data `EF.DIR` bit, with exact historical-bytes
+  /// fallback for models without FINEID pre-issuing data (``idemiaCosmoX``).
   public static func classify(answerToReset: AnswerToReset) -> Self? {
     if let preIssuing = FineidPreIssuingData.from(answerToReset: answerToReset),
       let fromPreIssuing = Self.from(preIssuing: preIssuing)
     {
+      if fromPreIssuing == .thalesMultiAppV50,
+        let serviceData = FineidPreIssuingData.cardServiceData(from: answerToReset),
+        serviceData & FineidCardTypeValues.cardServiceDataEfDirBit == 0
+      {
+        return .finnishPassport
+      }
       return fromPreIssuing
     }
     if Self.idemiaCosmoX.contactAtrs.contains(answerToReset) {

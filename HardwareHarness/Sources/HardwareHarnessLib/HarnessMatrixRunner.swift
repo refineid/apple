@@ -55,6 +55,15 @@ public enum HarnessMatrixRunner {
     credentials: HarnessCredentialSet,
     allowDestructive: Bool
   ) -> [HarnessStepResult] {
+    if profile == .finnishPassport {
+      return [
+        HarnessStepResult(
+          name: "contact.unsupported",
+          passed: false,
+          detail: "Finnish Passport is contactless (NFC) only"
+        )
+      ]
+    }
     var results: [HarnessStepResult] = []
     results.append(contactInspectStep(profile: profile, opener: opener))
     if profile == .esteid2025 {

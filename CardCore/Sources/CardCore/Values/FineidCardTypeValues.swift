@@ -46,6 +46,11 @@ internal enum FineidCardTypeValues {
   internal static let exact: [Exact] = [
     Exact(
       historicalBytes: [
+        0x80, 0x31, 0xD8, 0x65, 0xB0, 0x85, 0x05, 0x00, 0x11, 0x82, 0x90, 0x00,
+      ],
+      name: "Finnish Passport (ICAO 9303)"),
+    Exact(
+      historicalBytes: [
         0x80, 0x31, 0xB8, 0x65, 0xB0, 0x85, 0x05, 0x00, 0x11, 0x12, 0x24, 0x60,
         0x82, 0x90, 0x00,
       ],
@@ -149,6 +154,18 @@ internal enum FineidCardTypeValues {
   /// ISO 7816-4 historical-bytes category indicator for COMPACT-TLV data objects.
   internal static let compactTlvCategoryIndicator: UInt8 = 0x80
 
+  /// Compact-TLV tag number for card service data (tag `3`, ISO/IEC 7816-4
+  /// section 8.1.1).
+  internal static let compactTlvCardServiceDataTag: UInt8 = 0x03
+
+  /// Byte width of ISO/IEC 7816-4 card service data.
+  internal static let cardServiceDataLength: Int = 1
+
+  /// ISO/IEC 7816-4 Table 85 bit 6 (`EF.DIR` availability).
+  ///
+  /// Set on FINEID citizen cards (`B8h`), clear on eMRTD-only passports (`D8h`).
+  internal static let cardServiceDataEfDirBit: UInt8 = 0x20
+
   /// Compact-TLV tag number for pre-issuing data (tag `6`).
   internal static let compactTlvPreIssuingTag: UInt8 = 0x06
 
@@ -186,6 +203,15 @@ internal enum FineidCardTypeValues {
     [
       0x3B, 0xDD, 0x96, 0x00, 0x80, 0x31, 0xFE, 0x45, 0x00, 0x31, 0xB8, 0x64,
       0x04, 0x29, 0xEC, 0xC1, 0x73, 0x94, 0x01, 0x80, 0x83, 0x49,
+    ]
+  ]
+
+  /// Reference contactless PC/SC ATR for a Finnish Passport (ICAO 9303,
+  /// Thales MultiApp v5.0 eMRTD chip without `EF.DIR`).
+  internal static let finnishPassportContactlessAtrs: [[UInt8]] = [
+    [
+      0x3B, 0x8C, 0x80, 0x01, 0x80, 0x31, 0xD8, 0x65, 0xB0, 0x85, 0x05, 0x00,
+      0x11, 0x82, 0x90, 0x00, 0x32,
     ]
   ]
 

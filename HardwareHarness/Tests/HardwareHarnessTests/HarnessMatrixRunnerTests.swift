@@ -59,13 +59,16 @@ internal struct HarnessMatrixRunnerTests {
       sodByteCount: 6,
       dataGroups: [.dg1, .dg2, .dg14, .dg15],
       chipAuthenticationLabel: "verified(CA-ECDH-AES-256)",
-      activeAuthenticationLabel: "verified(sha256,222B)"
+      activeAuthenticationLabel: "verified(sha256,222B)",
+      mrzFormatLabel: "TD3",
+      sodIntegrityLabel: "verified(4dgs)"
     )
 
     let line = summary.formattedLine()
-    #expect(line.contains("DG1=present"))
+    #expect(line.contains("DG1=present(TD3)"))
     #expect(line.contains("DG2=6B(jpeg)"))
     #expect(line.contains("SOD=6B[DG1,DG2,DG14,DG15]"))
+    #expect(line.contains("SODHashes=verified(4dgs)"))
     #expect(line.contains("CA=verified(CA-ECDH-AES-256)"))
     #expect(line.contains("AA=verified(sha256,222B)"))
     #expect(!line.contains("HOLDER"))

@@ -80,4 +80,28 @@ public struct FineidPreIssuingData: Equatable, Hashable, Sendable {
     }
     return nil
   }
+
+  /// Extracts the ISO/IEC 7816-4 card service data byte (compact-TLV tag `3`,
+  /// length `1`) from `answerToReset`, or nil when absent.
+  public static func cardServiceData(from answerToReset: AnswerToReset) -> UInt8? {
+    let historical = answerToReset.historicalBytes
+    guard historical.first == FineidCardTypeValues.compactTlvCategoryIndicator else {
+      return nil
+    }
+    var index = 1
+    while index < historical.count {
+      let header = historical[index]
+      let tag = header >> FineidCardTypeValues.compactTlvTagShift
+      let length = Int(header & FineidCardTypeValues.compactTlvLengthMask)
+      let valueStart = index + 1
+      let valueEnd = valueStart + length
+      guard valueEnd <= historical.count else { return nil }
+      if tag == FineidCardTypeValues.compactTlvCardServiceDataTag {
+        guard length == FineidCardTypeValues.cardServiceDataLength else { return nil }
+        return historical[valueStart]
+      }
+      index = valueEnd
+    }
+    return nil
+  }
 }
