@@ -59,7 +59,7 @@ public enum ReadChunkLength: Equatable, Sendable {
   /// marker. On today's values that is 223 bytes, comfortably above the
   /// plain chunk -- which is the point: the cap is a ceiling the chunk
   /// must stay under, not a target to grow to.
-  private static var secureMessagingCeiling: Int {
+  internal static var secureMessagingCeiling: Int {
     let objectOverhead =
       Self.cryptogramObjectOverhead + Self.statusObjectLength + Self.macObjectLength
     let ciphertextBudget = ExpectedResponseLength.maximum - objectOverhead

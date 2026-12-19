@@ -38,6 +38,12 @@ public struct ApplicationIdentifier: Equatable, Sendable {
     EstonianEidValues.legacyCosmoXRootAidHexDigits
   )
 
+  /// EstEID 2025 `"QSCD Application"` AID, hosting `EF.3421` (qualified
+  /// signature certificate) inside PACE secure messaging.
+  public static let estonianQscdApplication: Self = constant(
+    EstonianEidValues.qscdApplicationAidHexDigits
+  )
+
   /// The validated AID bytes, read by the command encoder.
   internal let bytes: [UInt8]
 

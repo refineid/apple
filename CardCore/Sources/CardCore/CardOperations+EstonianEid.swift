@@ -77,17 +77,17 @@ extension CardOperations {
     return documentNumber
   }
 
-  /// Reads the plain-ASCII `EF.5007` document number, falling back to an
-  /// exact 9-byte read plus a 1-byte EOF probe when secure messaging refuses
-  /// over-length `Le` values with empty `6282`.
+  /// Reads the plain-ASCII `EF.5007` document number, confirming EOF after
+  /// short `9000` chunks so a tenth byte hidden behind a capped read is
+  /// rejected, and falling back to an exact 9-byte read plus 1-byte EOF probe
+  /// when secure messaging refuses over-length `Le` values with empty `6282`.
   private func readEstonian2025DocumentNumberBytes() throws -> Data {
     do {
-      var assembler = BinaryReadAssembler(
-        mode: .toEndOfFile,
-        expectedLength: DocumentNumber.probeReadCap,
-        chunkLength: channel.readChunkLength
-      )
-      return try drive(&assembler)
+      let confirmed = try readBinaryConfirmed(expectedLength: DocumentNumber.probeReadCap)
+      guard confirmed.end == .confirmed else {
+        throw CardOperationError.tokenInfoMalformed
+      }
+      return confirmed.bytes
     } catch CardOperationError.readFailed(.emptyFile) {
       return try readExactDocumentNumberAndConfirmEof()
     }
@@ -220,8 +220,9 @@ extension CardOperations {
   }
 
   /// Reads an EstEID 2025 certificate via its discovered PKCS#15 path, falling
-  /// back to the documented default `ADF1:3411` / `ADF2:3421` paths, and
-  /// restores the eID application directory before returning.
+  /// back to the documented default `ADF1:3411` / `ADF2:3421` paths (and for
+  /// qualified signatures, selecting `"QSCD Application"` by AID + `EF.3421`),
+  /// and restores the eID application directory before returning.
   internal func readEstonian2025Certificate(_ slot: CertificateSlot) throws -> Data {
     try selectCardApplication()
     var restoredApplication = false
@@ -236,7 +237,16 @@ extension CardOperations {
       ? [.estonianAwpDirectory, .estonian2025AuthCertificate]
       : [.estonianQscdDirectory, .estonian2025SignatureCertificate]
     let path = referenceMemo.discoveredCertificatePaths[slot] ?? defaultPath
-    let certificate = try readSingleDerObject(atPath: path)
+    let certificate: Data
+    do {
+      certificate = try readSingleDerObject(atPath: path)
+    } catch  where slot == .qualifiedSignature {
+      let selectedQscd = try transmit(.selectApplication(.estonianQscdApplication))
+      guard selectedQscd.statusWord == .success else {
+        throw error
+      }
+      certificate = try readSelectedFile(.estonian2025SignatureCertificate)
+    }
     try selectCardApplication()
     restoredApplication = true
     return certificate

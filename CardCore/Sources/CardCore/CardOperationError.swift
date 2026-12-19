@@ -52,4 +52,8 @@ public enum CardOperationError: Error, Equatable, Sendable {
 
   /// EF.TokenInfo was read but its content did not parse to a serial.
   case tokenInfoMalformed
+
+  /// The card does not host an ICAO Doc 9303 eMRTD application (e.g.
+  /// EstEID 2025 cards returning `6A82` or `6A86` on `SELECT eMRTD`).
+  case travelDocumentNotPresent
 }

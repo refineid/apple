@@ -21,14 +21,27 @@ public struct FileIdentifier: Equatable, Sendable {
   /// The ISO 7816-4 main file (MF, FID 3F00).
   public static let mainFile = Self(value: FineidValues.fileIdMainFile)
 
-  /// EF.COM: the travel-document application's inventory of the
-  /// data groups this card carries.
-  public static let commonData = Self(value: FineidValues.fileIdCommonData)
-
   /// EF.DG7: the holder's handwritten signature.
   public static let displayedSignature = Self(
     value: FineidValues.fileIdDisplayedSignature
   )
+
+  /// EF.DG1: the machine readable zone.
+  public static let machineReadableZone = Self(value: TravelDocumentValues.fileIdDataGroup1)
+
+  /// EF.DG2: the encoded face.
+  public static let encodedFace = Self(value: TravelDocumentValues.fileIdDataGroup2)
+
+  /// EF.DG14: the Chip Authentication SecurityInfos.
+  public static let securityOptions = Self(value: TravelDocumentValues.fileIdDataGroup14)
+
+  /// EF.DG15: the Active Authentication public key.
+  public static let activeAuthenticationKey = Self(
+    value: TravelDocumentValues.fileIdDataGroup15
+  )
+
+  /// EF.SOD: the document security object, source of the data-group inventory.
+  public static let securityObject = Self(value: TravelDocumentValues.fileIdSecurityObject)
 
   /// EF.CardAccess: the SecurityInfos readable before PACE.
   public static let cardAccess = Self(value: FineidValues.fileIdCardAccess)

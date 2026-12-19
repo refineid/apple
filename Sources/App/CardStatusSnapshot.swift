@@ -25,15 +25,15 @@ internal struct CardStatusSnapshot: Equatable, Sendable {
 
   /// What the card slot held at capture time.
   internal enum CardState: Equatable, Sendable {
+    /// A card is physically seated but failed to answer power-up/ATR reset
+    /// (`SCARD_STATE_MUTE` or empty ATR).
+    case cardMute
+
     /// Something failed; the typed reason is displayable.
     case failed(CaptureFailure)
 
     /// No card is present in the reader.
     case noCard
-
-    /// A supported card, what it calls itself when it says, and its
-    /// counter-safe probe report.
-    case supported(CredentialProbeReport, name: String?)
 
     /// An identity card reached over a contactless interface, whose
     /// application stays sealed until PACE has run.
@@ -44,6 +44,10 @@ internal struct CardStatusSnapshot: Equatable, Sendable {
     /// identity card" about a card the same app is signing with sends
     /// the holder looking for a different card.
     case sealed
+
+    /// A supported card, what it calls itself when it says, and its
+    /// counter-safe probe report.
+    case supported(CredentialProbeReport, name: String?)
 
     /// A card without the FINEID application.
     case unsupported
@@ -114,6 +118,36 @@ internal struct CardStatusSnapshot: Equatable, Sendable {
         safariIdentityPresent: tokenPresent
       )
     }
+    switch await CardSlotSearch.diagnose(in: manager) {
+    case .cardMute(let readers):
+      return Self(
+        readerName: readers.first,
+        card: .cardMute,
+        cardType: nil,
+        safariIdentityPresent: tokenPresent
+      )
+
+    case .noReaders:
+      return Self(
+        readerName: nil, card: .noCard, cardType: nil, safariIdentityPresent: tokenPresent)
+
+    case .noCardPresent:
+      return Self(
+        readerName: manager.slotNames.first,
+        card: .noCard,
+        cardType: nil,
+        safariIdentityPresent: tokenPresent
+      )
+
+    case .responsive:
+      return await captureResponsiveSlot(in: manager, tokenPresent: tokenPresent)
+    }
+  }
+
+  private static func captureResponsiveSlot(
+    in manager: TKSmartCardSlotManager,
+    tokenPresent: Bool
+  ) async -> Self {
     guard let slotName = await CardSlotSearch.nameToReportOn(in: manager) else {
       return Self(
         readerName: nil, card: .noCard, cardType: nil, safariIdentityPresent: tokenPresent)
