@@ -304,7 +304,11 @@ extension CardMaintenance {
     guard let probe = try? operations.probeRetryCounter(role: role) else {
       return .floorRefused(.refuseUnreadable)
     }
-    let verdict = RetryFloor.evaluate(probeOutcome: probe, presenting: role)
+    let verdict = RetryFloor.evaluate(
+      probeOutcome: probe,
+      presenting: role,
+      maximumAttempts: operations.pristineRetryAllowance
+    )
     return verdict == .proceed ? nil : .floorRefused(verdict)
   }
 

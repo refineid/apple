@@ -92,38 +92,77 @@ extension CardManagementView {
   internal func connectionSection(
     model: CardManagementModel,
     readerCardIsPresent: Bool,
-    usesProvidedCardAccessNumber: Bool
+    usesProvidedCardAccessNumber: Bool,
+    isContactlessCardPresent: Bool
   ) -> some View {
     #if os(iOS)
       if !readerCardIsPresent,
         model.transport == .nearField,
         !usesProvidedCardAccessNumber
       {
-        Section("NFC") {
-          TextField(
-            "Card Access Number (CAN)",
-            text: Binding(
-              get: { model.cardAccessNumber },
-              set: { model.cardAccessNumber = $0 }
-            )
-          )
-          .textContentType(.oneTimeCode)
-          .keyboardType(.numberPad)
-          .textInputAutocapitalization(.never)
-          .autocorrectionDisabled()
-          .onValueChange(of: model.cardAccessNumber) { typed in
-            model.cardAccessNumber = LimitedDigits.cardAccessNumber(typed)
-          }
-          .accessibilityIdentifier("managementCardAccessNumber")
-          Button("Read card") {
-            Task { await model.refresh() }
-          }
-          .disabled(model.cardOperationInProgress || !model.canContactCard)
-          .accessibilityIdentifier("managementReadCard")
-        }
+        iosNearFieldConnectionSection(model: model)
+      }
+    #elseif os(macOS) && FEATURE_CONTACTLESS
+      if isContactlessCardPresent, !usesProvidedCardAccessNumber {
+        macOsContactlessConnectionSection(model: model)
       }
     #endif
   }
+
+  #if os(iOS)
+    @ViewBuilder
+    private func iosNearFieldConnectionSection(model: CardManagementModel) -> some View {
+      Section("NFC") {
+        TextField(
+          "Card Access Number (CAN)",
+          text: Binding(
+            get: { model.cardAccessNumber },
+            set: { model.cardAccessNumber = $0 }
+          )
+        )
+        .textContentType(.oneTimeCode)
+        .keyboardType(.numberPad)
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .onValueChange(of: model.cardAccessNumber) { typed in
+          model.cardAccessNumber = LimitedDigits.cardAccessNumber(typed)
+        }
+        .accessibilityIdentifier("managementCardAccessNumber")
+        Button("Read card") {
+          Task { await model.refresh() }
+        }
+        .disabled(model.cardOperationInProgress || !model.canContactCard)
+        .accessibilityIdentifier("managementReadCard")
+      }
+    }
+  #endif
+
+  #if os(macOS) && FEATURE_CONTACTLESS
+    @ViewBuilder
+    private func macOsContactlessConnectionSection(model: CardManagementModel) -> some View {
+      Section("NFC") {
+        TextField(
+          "Card Access Number (CAN)",
+          text: Binding(
+            get: { model.cardAccessNumber },
+            set: { model.cardAccessNumber = $0 }
+          )
+        )
+        .onValueChange(of: model.cardAccessNumber) { typed in
+          model.cardAccessNumber = LimitedDigits.cardAccessNumber(typed)
+        }
+        .accessibilityIdentifier("managementCardAccessNumber")
+        Button("Read card") {
+          Task { await model.refresh() }
+        }
+        .disabled(
+          model.cardOperationInProgress
+            || model.cardAccessNumber.count != CardAccessNumber.digitCount
+        )
+        .accessibilityIdentifier("managementReadCard")
+      }
+    }
+  #endif
 
   /// The both-PINs reset when it is offered, then the task selector and
   /// the chosen task's form.

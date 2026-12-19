@@ -59,7 +59,11 @@ internal final class CardManagementModel: ObservableObject {
   }
 
   internal var offeredCardAccessNumber: String? {
-    transport == .nearField ? cardAccessNumber : nil
+    #if os(macOS) && FEATURE_CONTACTLESS
+      cardAccessNumber.count == CardAccessNumber.digitCount ? cardAccessNumber : nil
+    #else
+      transport == .nearField ? cardAccessNumber : nil
+    #endif
   }
 
   internal var unreadableCardMessage: String {
