@@ -3146,6 +3146,12 @@
     },
     "Connection interrupted.": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection interrupted."
+          }
+        },
         "et": {
           "stringUnit": {
             "state": "translated",
@@ -3161,7 +3167,7 @@
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anslutningen avbröts."
+            "value": "Anslutningen bröts."
           }
         }
       }
@@ -12208,62 +12214,6 @@
         }
       }
     },
-    "Connection to the document was interrupted. Hold it steady on the reader and try again.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connection to the document was interrupted. Hold it steady on the reader and try again."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ühendus dokumendiga katkes. Hoia seda kindlalt lugejal ja proovi uuesti."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yhteys asiakirjaan katkesi. Pidä asiakirja paikoillaan lukijalla ja yritä uudelleen."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anslutningen till dokumentet avbröts. Håll det stadigt på läsaren och försök igen."
-          }
-        }
-      }
-    },
-    "Could not read the travel document. Check placement and try again.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Could not read the travel document. Check placement and try again."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Reisidokumenti ei õnnestunud lugeda. Kontrolli asetust ja proovi uuesti."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Matkustusasiakirjan lukeminen epäonnistui. Tarkista asettelu ja yritä uudelleen."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Det gick inte att läsa resedokumentet. Kontrollera placeringen och försök igen."
-          }
-        }
-      }
-    },
     "Could not save the image.": {
       "localizations": {
         "en": {
@@ -12600,34 +12550,6 @@
         }
       }
     },
-    "Place a FINEID card or Finnish passport on the reader and try again.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Place a FINEID card or Finnish passport on the reader and try again."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aseta ID-kaart või Soome pass lugejale ja proovi uuesti."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aseta henkilökortti tai Suomen passi lukijalle ja yritä uudelleen."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Placera ett identitetskort eller finskt pass på läsaren och försök igen."
-          }
-        }
-      }
-    },
     "Read": {
       "localizations": {
         "en": {
@@ -12792,62 +12714,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Efternamn"
-          }
-        }
-      }
-    },
-    "The card or passport did not respond. Reposition it on the reader and try again.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The card or passport did not respond. Reposition it on the reader and try again."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kaart või pass ei vastanud. Aseta see uuesti lugejale ja proovi uuesti."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kortti tai passi ei vastannut. Aseta se uudelleen lukijalle ja yritä uudelleen."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kortet eller passet svarade inte. Placera det igen på läsaren och försök igen."
-          }
-        }
-      }
-    },
-    "This card does not contain a travel document (eMRTD) application.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This card does not contain a travel document (eMRTD) application."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sellel kaardil ei ole reisidokumendi (eMRTD) rakendust."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tässä kortissa ei ole matkustusasiakirjasovellusta (eMRTD)."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Det här kortet innehåller ingen resedokumentapplikation (eMRTD)."
           }
         }
       }
@@ -13076,34 +12942,6 @@
         }
       }
     },
-    "The CAN did not match this document.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The CAN did not match this document."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CAN-kood ei sobinud selle dokumendiga."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CAN-koodi ei täsmännyt tähän asiakirjaan."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CAN-koden matchade inte detta dokument."
-          }
-        }
-      }
-    },
     "travelDocument.export.portrait": {
       "localizations": {
         "en": {
@@ -13188,34 +13026,6 @@
         }
       }
     },
-    "Place the card on the contactless (NFC) reader to read travel document data.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Place the card on the contactless (NFC) reader to read travel document data."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aseta kaart kontaktivabale (NFC) lugejale reisidokumendi lugemiseks."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aseta kortti lähilukijalle (NFC) matkustustietojen lukemiseksi."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Placera kortet på den kontaktlösa läsaren (NFC) för att läsa resedokumentet."
-          }
-        }
-      }
-    },
     "Nationality & Issuing Country": {
       "localizations": {
         "en": {
@@ -13240,6 +13050,174 @@
           "stringUnit": {
             "state": "translated",
             "value": "Medborgarskap & Utfärdandeland"
+          }
+        }
+      }
+    },
+    "Could not read travel document data.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read travel document data."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reisidokumendi andmeid ei saanud lugeda."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matkustustietoja ei voitu lukea."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resedokumentuppgifter kunde inte läsas."
+          }
+        }
+      }
+    },
+    "No card or passport on the reader.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No card or passport on the reader."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lugejas ei ole kaarti ega passi."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lukijassa ei ole korttia tai passia."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inget kort eller pass på läsaren."
+          }
+        }
+      }
+    },
+    "The card did not respond.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The card did not respond."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaart ei vastanud."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kortti ei vastannut."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kortet svarade inte."
+          }
+        }
+      }
+    },
+    "This card has no travel document data.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This card has no travel document data."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sellel kaardil puuduvad reisidokumendi andmed."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tässä kortissa ei ole matkustustietoja."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Detta kort saknar resedokumentuppgifter."
+          }
+        }
+      }
+    },
+    "Use the contactless (NFC) reader.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the contactless (NFC) reader."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kasuta kontaktivaba (NFC) lugejat."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Käytä lähilukijaa (NFC)."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Använd den kontaktlösa läsaren (NFC)."
+          }
+        }
+      }
+    },
+    "Wrong CAN.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong CAN."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vale CAN-kood."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Väärä CAN-koodi."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fel CAN-kod."
           }
         }
       }

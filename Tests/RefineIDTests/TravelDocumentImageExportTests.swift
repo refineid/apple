@@ -46,6 +46,17 @@ internal struct TravelDocumentImageExportTests {
   internal func readErrorProvidesLocalizedMessageInsteadOfBridgedCode() {
     let error: any Error = TravelDocumentReader.ReadError.notTravelDocument
     #expect(!error.localizedDescription.contains("ReadError"))
-    #expect(error.localizedDescription.contains("eMRTD"))
+    #expect(!error.localizedDescription.isEmpty)
+  }
+
+  @Test
+  @MainActor
+  internal func autoReadFlagPreventsLoopUntilCleared() async {
+    let model = TravelDocumentModel()
+    #expect(!model.hasAttemptedAutoRead)
+    await model.readWithStoredCanIfAvailable(candidates: [])
+    #expect(model.hasAttemptedAutoRead)
+    model.clearAll()
+    #expect(!model.hasAttemptedAutoRead)
   }
 }

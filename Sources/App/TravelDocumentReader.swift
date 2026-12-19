@@ -48,33 +48,25 @@ internal enum TravelDocumentReader {
     internal var errorDescription: String? {
       switch self {
       case .accessKeyRejected:
-        String(localized: "The CAN did not match this document.")
+        String(localized: "Wrong CAN.")
 
       case .cardMute:
-        String(
-          localized:
-            "The card or passport did not respond. Reposition it on the reader and try again.")
+        String(localized: "The card did not respond.")
 
       case .communicationInterrupted:
-        String(
-          localized:
-            "Connection to the document was interrupted. Hold it steady on the reader and try again."
-        )
+        String(localized: "Connection interrupted.")
 
       case .contactlessRequired:
-        String(
-          localized:
-            "Place the card on the contactless (NFC) reader to read travel document data."
-        )
+        String(localized: "Use the contactless (NFC) reader.")
 
       case .noCardPresent:
-        String(localized: "Place a FINEID card or Finnish passport on the reader and try again.")
+        String(localized: "No card or passport on the reader.")
 
       case .notTravelDocument:
-        String(localized: "This card does not contain a travel document (eMRTD) application.")
+        String(localized: "This card has no travel document data.")
 
       case .readFailed:
-        String(localized: "Could not read the travel document. Check placement and try again.")
+        String(localized: "Could not read travel document data.")
       }
     }
   }
@@ -254,11 +246,18 @@ internal enum TravelDocumentReader {
 
   private static func classifyError(_ error: any Error, isContactless: Bool) -> ReadError {
     if let cardError = error as? CardOperationError {
-      if cardError == .travelDocumentNotPresent {
+      switch cardError {
+      case .travelDocumentNotPresent,
+        .selectRejected(.fileNotFound),
+        .selectRejected(.conditionsNotSatisfied),
+        .selectRejected(.securityNotSatisfied):
         return .notTravelDocument
-      }
-      if cardError == .exchangeUnanswered || cardError == .sessionUnavailable {
+
+      case .exchangeUnanswered, .sessionUnavailable:
         return .communicationInterrupted
+
+      default:
+        break
       }
     }
     if let paceFailure = error as? PaceEstablishment.Failure {
@@ -266,7 +265,11 @@ internal enum TravelDocumentReader {
       case .authenticationTokenMismatch, .cardRejected(.authenticationFailed):
         return .accessKeyRejected
 
-      case .cardAccessUnreadable, .noSupportedSuite:
+      case .cardAccessUnreadable,
+        .noSupportedSuite,
+        .cardRejected(.referenceDataNotFound),
+        .cardRejected(.fileNotFound),
+        .cardRejected(.conditionsNotSatisfied):
         return isContactless ? .notTravelDocument : .contactlessRequired
 
       case .cardRejected:
