@@ -46,6 +46,27 @@ internal enum FineidValues {
   /// FINEID cards reject any non-zero padding.
   internal static let pinPadByte: UInt8 = 0x00
 
+  /// EF.DIR: the ISO/IEC 7816-4 application directory under the main file.
+  internal static let fileIdApplicationDirectory: UInt16 = 0x2F00
+
+  /// EF.DIR application template tag (ISO/IEC 7816-4 table 100).
+  internal static let applicationTemplateTag: UInt8 = 0x61
+
+  /// EF.DIR application identifier tag.
+  internal static let applicationIdentifierTag: UInt8 = 0x4F
+
+  /// EF.DIR application label tag.
+  internal static let applicationLabelTag: UInt8 = 0x50
+
+  /// EF.DIR application path tag.
+  internal static let applicationPathTag: UInt8 = 0x51
+
+  /// Zero padding octet skipped between EF.DIR templates.
+  internal static let directoryPaddingZero: UInt8 = 0x00
+
+  /// All-ones padding octet skipped between EF.DIR templates.
+  internal static let directoryPaddingOnes: UInt8 = 0xFF
+
   /// EF.ODF: the PKCS#15 object directory file under the eID DF.
   internal static let fileIdObjectDirectory: UInt16 = 0x5031
 
