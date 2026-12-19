@@ -41,4 +41,11 @@ internal struct TravelDocumentImageExportTests {
     )
     #expect(filename == "portrait.jp2")
   }
+
+  @Test
+  internal func readErrorProvidesLocalizedMessageInsteadOfBridgedCode() {
+    let error: any Error = TravelDocumentReader.ReadError.notTravelDocument
+    #expect(!error.localizedDescription.contains("ReadError"))
+    #expect(error.localizedDescription.contains("eMRTD"))
+  }
 }

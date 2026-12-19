@@ -71,7 +71,11 @@ extension HarnessCommand {
       )
 
     case "emrtd":
-      return .emrtd(slotFilter: flags.slotFilter, credentials: flags.credentials)
+      return .emrtd(
+        interface: flags.interface,
+        slotFilter: flags.slotFilter,
+        credentials: flags.credentials
+      )
 
     case "unblock":
       return .unblock(flags.pinActionOptions)

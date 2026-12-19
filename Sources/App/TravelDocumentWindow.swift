@@ -8,14 +8,9 @@
   /// Standalone Travel Document (`eMRTD`) inspection window on macOS.
   ///
   /// Opened on demand from the View menu (`Travel Document...`), never shown
-  /// at launch, never restored across restarts, and clears all personal and
-  /// biometric data from memory as soon as it closes.
+  /// at launch, never restored across restarts, sized strictly to its content,
+  /// and clears all personal and biometric data from memory when closed.
   internal struct TravelDocumentWindow: Scene {
-    private enum Layout {
-      static let width: CGFloat = 560
-      static let height: CGFloat = 680
-    }
-
     /// Scene and AppKit window identifier.
     internal static let windowID = "travel-document"
 
@@ -25,7 +20,7 @@
           .writingToolsBehavior(.disabled)
           .windowFullScreenBehavior(.disabled)
       }
-      .defaultSize(width: Layout.width, height: Layout.height)
+      .windowResizability(.contentSize)
       .defaultLaunchBehavior(.suppressed)
       .restorationBehavior(.disabled)
       .commandsRemoved()

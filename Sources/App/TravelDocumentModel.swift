@@ -32,6 +32,40 @@ internal final class TravelDocumentModel: ObservableObject {
     !isReading && CardAccessNumber(digits: cardAccessNumber) != nil
   }
 
+  /// Automatically reads the travel document using any CAN already known to
+  /// ``CardCredentialStore`` (for example a FINEID card already open on NFC),
+  /// falling back silently to manual CAN entry when no stored CAN matches.
+  internal func readWithStoredCanIfAvailable() async {
+    guard document == nil, !isReading else { return }
+    let candidates = await Task.detached(priority: .userInitiated) {
+      CardCredentialStore.cardAccessNumberCandidates().map(\.number)
+    }.value
+    guard !candidates.isEmpty else { return }
+
+    isReading = true
+    failureMessage = nil
+    for number in candidates {
+      do {
+        let result = try await TravelDocumentReader.read(accessNumber: number)
+        document = result.document
+        cardAccessNumber = ""
+        failureMessage = nil
+        isReading = false
+        return
+      } catch TravelDocumentReader.ReadError.accessKeyRejected {
+        continue
+      } catch TravelDocumentReader.ReadError.noCardPresent {
+        isReading = false
+        return
+      } catch {
+        failureMessage = error.localizedDescription
+        isReading = false
+        return
+      }
+    }
+    isReading = false
+  }
+
   /// Starts reading the travel document over the active card reader or NFC antenna.
   internal func read() {
     guard !isReading, let can = CardAccessNumber(digits: cardAccessNumber) else { return }
@@ -67,11 +101,5 @@ internal final class TravelDocumentModel: ObservableObject {
     document = nil
     failureMessage = nil
     isReading = false
-  }
-
-  /// Clears only the displayed document and error.
-  internal func clearResult() {
-    document = nil
-    failureMessage = nil
   }
 }
