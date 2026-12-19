@@ -41,8 +41,12 @@ internal enum HardwareHarnessMain {
       let opener = try await LiveSlotOpener.select(interface: interface, slotFilter: slotFilter)
       return try runCerts(interface: interface, opener: opener, credentials: credentials)
 
-    case .emrtd(let slotFilter, let credentials):
-      return try await runEmrtd(slotFilter: slotFilter, credentials: credentials)
+    case .emrtd(let interface, let slotFilter, let credentials):
+      return try await runEmrtd(
+        interface: interface,
+        slotFilter: slotFilter,
+        credentials: credentials
+      )
 
     case .unblock(let options):
       return try await runUnblock(options: options)
@@ -65,10 +69,11 @@ internal enum HardwareHarnessMain {
   }
 
   private static func runEmrtd(
+    interface: HarnessInterface,
     slotFilter: String?,
     credentials: HarnessCredentialSet
   ) async throws -> Int32 {
-    let opener = try await LiveSlotOpener.select(interface: .nfc, slotFilter: slotFilter)
+    let opener = try await LiveSlotOpener.select(interface: interface, slotFilter: slotFilter)
     let (_, summary) = try opener.withSession(resetOnExit: true) { channel in
       try HarnessCardActions.readTravelDocumentContactless(
         over: channel,

@@ -10,42 +10,74 @@
   /// rests on the NFC reader.
   ///
   /// Matches the six-box CAN entry of ``SealedCardSection``: typing the sixth
-  /// digit reads the passport immediately and opens ``TravelDocumentWindow``
-  /// with the holder's portrait, signature, and personal details.
+  /// digit reads the passport, opens ``TravelDocumentWindow``, and then shows
+  /// only the holder's name while the passport remains on the reader (no
+  /// signing, PIN management, or remote access).
   internal struct PassportCardSection: View {
+    private enum Layout {
+      static let spinnerSpacing: CGFloat = 8
+    }
+
     @Environment(\.openWindow)
     private var openWindow
 
     @State private var number = ""
     @State private var refused = false
     @State private var isReading = false
+    @State private var holderName: String?
     @State private var errorMessage: String?
 
     internal var body: some View {
       Section {
         if isReading {
-          HStack {
+          HStack(spacing: Layout.spinnerSpacing) {
             ProgressView()
               .controlSize(.small)
+            Text(String(localized: "Reading passport…"))
+              .foregroundStyle(.secondary)
             Spacer()
           }
+        } else if let holderName {
+          Text(holderName)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-          CodeBoxesField(
-            label: String(localized: "Card Access Number (CAN)"),
-            identifier: "passportCardAccessNumber",
-            caption: "CAN",
-            length: CardAccessNumber.digitCount,
-            groupSize: nil,
-            text: $number,
-            refused: $refused,
-            filter: LimitedDigits.cardAccessNumber,
-            onComplete: submit
-          )
-          if let errorMessage {
-            CredentialOutcomeText(message: errorMessage, tone: .failure)
-          }
+          canPrompt
         }
       }
+      .onDisappear {
+        holderName = nil
+        number = ""
+        refused = false
+        errorMessage = nil
+      }
+    }
+
+    @ViewBuilder private var canPrompt: some View {
+      CodeBoxesField(
+        label: String(localized: "Card Access Number (CAN)"),
+        identifier: "passportCardAccessNumber",
+        caption: "CAN",
+        length: CardAccessNumber.digitCount,
+        groupSize: nil,
+        text: $number,
+        refused: $refused,
+        filter: LimitedDigits.cardAccessNumber,
+        onComplete: submit
+      )
+      if let errorMessage {
+        CredentialOutcomeText(message: errorMessage, tone: .failure)
+      }
+    }
+
+    private static func displayName(from document: TravelDocumentData) -> String {
+      guard let mrz = document.parsedMrz else {
+        return String(localized: "Passport")
+      }
+      let parts = [mrz.givenNames, mrz.surname]
+        .filter { !$0.isEmpty }
+        .map(\.localizedCapitalized)
+      return parts.isEmpty ? String(localized: "Passport") : parts.joined(separator: " ")
     }
 
     private func submit(_ digits: String) {
@@ -58,6 +90,7 @@
         do {
           let result = try await TravelDocumentReader.read(accessNumber: can)
           TravelDocumentModel.shared.present(result)
+          holderName = Self.displayName(from: result.document)
           number = ""
           isReading = false
           openWindow(id: TravelDocumentWindow.windowID)

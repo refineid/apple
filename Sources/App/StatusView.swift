@@ -73,8 +73,8 @@
       .frame(minWidth: minimumWidth, alignment: .leading)
       #if REFINEID_REMOTE_CARD
         .toolbar {
-          // A card awaiting activation is set up here and nowhere else.
-          if !activation.awaitsActivation {
+          // A card awaiting activation or a passport is not served over RAPP.
+          if showsRemoteUseToolbarButton {
             ToolbarItem(placement: .primaryAction) {
               RemoteUseButton()
             }

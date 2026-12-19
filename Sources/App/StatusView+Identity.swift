@@ -27,6 +27,15 @@
       SafariWebEidExtensionStatus.shared
     }
 
+    /// Whether the RAPP toolbar toggle belongs in the status window right now.
+    internal var showsRemoteUseToolbarButton: Bool {
+      #if FEATURE_CONTACTLESS
+        !activation.awaitsActivation && !awaitsPassportAccess
+      #else
+        !activation.awaitsActivation
+      #endif
+    }
+
     /// Whether the window should show the Safari Web eID extension enablement
     /// guide for the Estonian card currently in the reader.
     internal var showsSafariExtensionNotice: Bool {

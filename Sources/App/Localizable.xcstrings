@@ -13159,6 +13159,62 @@
           }
         }
       }
+    },
+    "Reading passport…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading passport…"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passi lugemine…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luetaan passia…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läser pass…"
+          }
+        }
+      }
+    },
+    "Place the card on the contactless (NFC) reader to read travel document data.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place the card on the contactless (NFC) reader to read travel document data."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aseta kaart kontaktivabale (NFC) lugejale reisidokumendi lugemiseks."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aseta kortti lähilukijalle (NFC) matkustustietojen lukemiseksi."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Placera kortet på den kontaktlösa läsaren (NFC) för att läsa resedokumentet."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -22,7 +22,7 @@ internal enum TravelDocumentReader {
   }
 
   /// User-facing failure cases for reading a travel document.
-  internal enum ReadError: Error, Sendable {
+  internal enum ReadError: LocalizedError, Sendable {
     /// PACE failed because the entered CAN did not match the chip.
     case accessKeyRejected
 
@@ -31,6 +31,9 @@ internal enum TravelDocumentReader {
 
     /// Communication broke off while reading the chip.
     case communicationInterrupted
+
+    /// The card does not expose eMRTD/PACE on the contact interface; NFC is required.
+    case contactlessRequired
 
     /// No smart card or passport was detected in any attached reader.
     case noCardPresent
@@ -42,7 +45,7 @@ internal enum TravelDocumentReader {
     case readFailed
 
     /// Localized explanation safe to show to the user.
-    internal var localizedDescription: String {
+    internal var errorDescription: String? {
       switch self {
       case .accessKeyRejected:
         String(localized: "The CAN did not match this document.")
@@ -58,6 +61,12 @@ internal enum TravelDocumentReader {
             "Connection to the document was interrupted. Hold it steady on the reader and try again."
         )
 
+      case .contactlessRequired:
+        String(
+          localized:
+            "Place the card on the contactless (NFC) reader to read travel document data."
+        )
+
       case .noCardPresent:
         String(localized: "Place a FINEID card or Finnish passport on the reader and try again.")
 
@@ -69,6 +78,9 @@ internal enum TravelDocumentReader {
       }
     }
   }
+
+  /// Brief settle pause after a PC/SC card reset before starting PACE.
+  private static let postResetSettleSeconds: TimeInterval = 0.15
 
   /// Reads the travel document using the active platform's card reader or NFC
   /// antenna.
@@ -132,20 +144,33 @@ internal enum TravelDocumentReader {
     let outcome: Result<TravelDocumentData, ReadError> = await withCheckedContinuation {
       continuation in
       DispatchQueue.global(qos: .userInitiated).async {
+        #if os(macOS)
+          // Start PACE from a clean card state (BSI TR-03110-3 section 2.4):
+          // ctkd leaves contact FINEID cards inside the PKCS#15 applet.
+          _ = SlotCardReset.resetCard(slotNamed: slotName)
+          Thread.sleep(forTimeInterval: Self.postResetSettleSeconds)
+        #endif
         defer {
           #if os(macOS)
-            if isContactless {
-              _ = SlotCardReset.resetCard(slotNamed: slotName)
-            }
+            _ = SlotCardReset.resetCard(slotNamed: slotName)
           #endif
         }
+        let sessionCard: TKSmartCard
+        #if os(macOS)
+          sessionCard =
+            TKSmartCardSlotManager.default?.slotNamed(slotName)?.makeSmartCard()
+            ?? wrappedCard.card
+        #else
+          sessionCard = wrappedCard.card
+        #endif
         do {
-          let document = try SmartCardChannel(wrappedCard.card).withSession { channel in
+          let document = try SmartCardChannel(sessionCard).withSession { channel in
             try Self.readOverChannel(channel, accessNumber: accessNumber)
           }
           continuation.resume(returning: .success(document))
         } catch {
-          continuation.resume(returning: .failure(Self.classifyError(error)))
+          continuation.resume(
+            returning: .failure(Self.classifyError(error, isContactless: isContactless)))
         }
       }
     }
@@ -184,7 +209,7 @@ internal enum TravelDocumentReader {
             }
             continuation.resume(returning: .success(document))
           } catch {
-            continuation.resume(returning: .failure(Self.classifyError(error)))
+            continuation.resume(returning: .failure(Self.classifyError(error, isContactless: true)))
           }
         }
       }
@@ -227,7 +252,7 @@ internal enum TravelDocumentReader {
     return CardTypeIdentification.identify(answerToReset: atrBytes)?.name
   }
 
-  private static func classifyError(_ error: any Error) -> ReadError {
+  private static func classifyError(_ error: any Error, isContactless: Bool) -> ReadError {
     if let cardError = error as? CardOperationError {
       if cardError == .travelDocumentNotPresent {
         return .notTravelDocument
@@ -236,8 +261,20 @@ internal enum TravelDocumentReader {
         return .communicationInterrupted
       }
     }
-    if error is PaceEstablishment.Failure {
-      return .accessKeyRejected
+    if let paceFailure = error as? PaceEstablishment.Failure {
+      switch paceFailure {
+      case .authenticationTokenMismatch, .cardRejected(.authenticationFailed):
+        return .accessKeyRejected
+
+      case .cardAccessUnreadable, .noSupportedSuite:
+        return isContactless ? .notTravelDocument : .contactlessRequired
+
+      case .cardRejected:
+        return isContactless ? .readFailed : .contactlessRequired
+
+      default:
+        return .readFailed
+      }
     }
     if let transportError = error as? SmartCardChannel.TransportError,
       transportError == .responseTimedOut

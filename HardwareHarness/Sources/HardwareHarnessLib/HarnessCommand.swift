@@ -13,7 +13,7 @@ public enum HarnessCommand: Equatable, Sendable {
   case change(PinActionOptions)
 
   /// Reads the eMRTD application over CAN-PACE (`DG1/DG2/DG7/SOD/DG14 CA/DG15 AA`).
-  case emrtd(slotFilter: String?, credentials: HarnessCredentialSet)
+  case emrtd(interface: HarnessInterface, slotFilter: String?, credentials: HarnessCredentialSet)
 
   /// Displays CLI usage text.
   case help
