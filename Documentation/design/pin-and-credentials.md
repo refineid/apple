@@ -128,13 +128,13 @@ the card's non-repudiation key.
   registered identities, and TokenExtension / Safari token publication remain
   strictly withheld until activation succeeds; an unactivated card is never
   offered to a browser or over RAPP.
-- **Personal cards only.** Organization cards (FINEID Organization Card,
+- **Organization cards.** Organization cards (FINEID Organization Card,
   AIDs `A0000000181002030000000000000000` and `A000000018434D00`) are
-  explicitly gated off in all builds (`FEATURE_ORGANIZATION_CARD`). Both the
-  app and `TokenExtension` compile `OrganizationCardSupport` under this
-  single flag so targets cannot disagree; any previously stored organization
-  settings/primes are left untouched and never reinterpreted as personal.
+  enabled across macOS and iOS builds (`FEATURE_ORGANIZATION_CARD` together
+  with `FEATURE_CONTACTLESS`). Both the app and `TokenExtension` compile
+  `OrganizationCardSupport` under the same flag so targets cannot disagree;
+  contactless organization cards run `PACE(PIN1)`, `PACE(PIN2)`, or
+  `PACE(PUK)` instead of CAN.
   *(Known RAPP limitation: `read_identity` in RAPP v26.11.8 §9.1 carries no
   `card_kind` field, so an Apple requester cannot reliably distinguish a
-  remote organization card served by a non-Apple custodian; an Apple
-  custodian never serves one while gated off.)*
+  remote organization card from a personal card by metadata alone.)*

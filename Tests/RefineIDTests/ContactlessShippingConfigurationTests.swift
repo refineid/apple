@@ -64,10 +64,6 @@ internal struct ContactlessShippingConfigurationTests {
         "Sources/App/StatusView+CardAsk.swift",
         "#if os(macOS) && FEATURE_CONTACTLESS"
       ),
-      (
-        "CardCore/Sources/CardCore/CardCredentialStore+Candidates.swift",
-        "#if !os(macOS)"
-      ),
     ] {
       let text = try String(
         contentsOf: Self.root.appending(path: path), encoding: .utf8)

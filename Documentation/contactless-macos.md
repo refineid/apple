@@ -1,13 +1,10 @@
 # Contactless cards on macOS
 
 How a sealed contactless card becomes a published identity, and the
-platform facts the design rests on. The flow is behind
-`FEATURE_CONTACTLESS` (see `feature-gates.md`): off on macOS, on on
-iOS. The iPhone reads contactless cards over NFC; the Mac makes no
-attempt — no detection, no entry, no driver unseal. What follows
-describes the flow with the flag on; restoring it on macOS sets
-`FEATURE_CONTACTLESS` for `macosx*` in `Config/Features.xcconfig`
-and lifts the `!os(macOS)` gates in `CardCore`.
+platform facts the design rests on. The flow is controlled by
+`FEATURE_CONTACTLESS` (see `feature-gates.md`): enabled on both macOS
+and iOS alongside `FEATURE_ORGANIZATION_CARD`, supporting personal CAN
+cards and primed organization cards on desktop NFC readers.
 
 ## The flow
 

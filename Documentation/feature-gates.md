@@ -19,13 +19,14 @@ Changing one without the others is a broken gate.
    flag back, never resuscitated dead code. Targets outside Xcode
    (SwiftPM packages) cannot see these flags and gate the same
    split by platform instead. `CardCore` keeps the Bluetooth-driven
-   remote-card types and the contactless CAN offer-handoff types off macOS
+   remote-card types off macOS
    for that reason (`!os(macOS)`): a macOS build with
    `REFINEID_REMOTE_CARD` on does not compile until the release reopens it
    with the flag, the Mac app's Bluetooth entitlement, and the
-   `!os(macOS)` gate lifted off the Bluetooth types, and re-enabling
-   `FEATURE_CONTACTLESS` on macOS similarly lifts `!os(macOS)` off the
-   `CardCanOffer` and `CardCredentialStore` candidate readers.
+   `!os(macOS)` gate lifted off the Bluetooth types. Contactless CAN offer
+   and candidate readers (`CardCanOffer`, `CardCredentialStore`) stay
+   compiled on both platforms because `FEATURE_CONTACTLESS` is enabled on
+   macOS and iOS.
    `RappRequester` carries the requester's decisions on every platform
    and **must depend on `RappEngine` alone (never `CardCore`)** because
    adding a `CardCore` dependency causes Xcode to place the
@@ -58,12 +59,12 @@ that machine only. There is no other override mechanism.
 | `REFINEID_LOCAL_CARD` | On everywhere | Local card authentication, management, document signing |
 | `REFINEID_REMOTE_CARD` | On except macOS, in every macOS configuration | Pairing over RAPP and everything a pairing enables |
 | `FEATURE_CARD_ACTIVATION` | On everywhere | The activation form for factory-fresh cards |
-| `FEATURE_CONTACTLESS` | Off on macOS in every configuration; on for iOS | The CAN entry and contactless reader path on macOS (iPhone NFC is not gated) |
+| `FEATURE_CONTACTLESS` | On everywhere | The CAN entry and contactless reader path on macOS (including organization cards on the antenna; iPhone NFC is not gated) |
 | `FEATURE_DOCUMENT_VERIFICATION` | Off on macOS in every configuration; on for iPhone and iPad | Signed document verification UI: the Verify action, sheet, and verify-only drop state on macOS, and the Verify routes on iPhone and iPad; the verifier and trusted-list store beneath stay built and tested on both platforms |
 | `FEATURE_TIMESTAMP_CONFIG` | Off on macOS in every configuration; set for iPhone and iPad, whose Settings app holds the address | The Time Stamp Settings pane on macOS; off, the macOS store ignores a stored address and every signature asks the shipped service |
 | `FEATURE_PDF_STAMP` | Off on macOS in every configuration; on for iPhone and iPad | The visible stamp; off means invisible signatures |
 | `FEATURE_SCS` | Off, set by no configuration | The loopback HTTPS signing service and its Settings pane. Compiled out rather than shipped off-by-default because loopback HTTPS requires minting a localhost CA and calling `SecTrustSettingsSetTrustSettings`, creating App Review risk if reachable in the binary. |
-| `FEATURE_ORGANIZATION_CARD` | Off, set by no configuration | Organization cards end to end |
+| `FEATURE_ORGANIZATION_CARD` | On everywhere | Organization cards end to end across contact and contactless/NFC on macOS and iOS |
 
 The macOS MVP compiles out every Settings pane, so the app has no
 Settings window and no Settings item in its application menu. Its

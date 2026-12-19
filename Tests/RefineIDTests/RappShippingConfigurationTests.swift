@@ -131,7 +131,7 @@ internal struct RappShippingConfigurationTests {
       .filter { !$0.hasPrefix("//") }
     #expect(
       assignments.filter { $0.hasPrefix("REFINEID_FEATURES[sdk=macosx*] =") }
-        == ["REFINEID_FEATURES[sdk=macosx*] ="])
+        == ["REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS"])
     #expect(features.contains("REFINEID_REMOTE_CARD_FEATURE = REFINEID_REMOTE_CARD\n"))
     #expect(
       features.contains(
@@ -143,6 +143,16 @@ internal struct RappShippingConfigurationTests {
     #expect(features.contains("REFINEID_REMOTE_CARD_FEATURE[sdk=macosx*,config=TestFlight] =\n"))
     #expect(features.contains("REFINEID_REMOTE_CARD_FEATURE[sdk=macosx*,config=Release] =\n"))
     #expect(features.contains("REFINEID_ACTIVATION_FEATURE = FEATURE_CARD_ACTIVATION"))
+  }
+
+  @Test("Organization cards and contactless reading are enabled across platforms")
+  internal func organizationCardsAndContactlessAreEnabled() throws {
+    let features = try String(
+      contentsOf: Self.root.appending(path: "Config/Features.xcconfig"), encoding: .utf8)
+    #expect(
+      features.contains(
+        "REFINEID_ORGANIZATION_CARD_FEATURE = FEATURE_ORGANIZATION_CARD\n"))
+    #expect(features.contains("REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS\n"))
   }
 
   @Test("macOS declares no remote-card services or permission prompts")
