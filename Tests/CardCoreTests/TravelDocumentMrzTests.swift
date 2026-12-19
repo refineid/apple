@@ -69,6 +69,45 @@ internal struct TravelDocumentMrzTests {
     return line1 + birthField + sex + expiryField + nationality + optional2 + composite + line3
   }
 
+  /// Assembles a valid check-digit-verified 88-byte TD3 MRZ from fields.
+  private static func buildTd3(
+    country: String,
+    docNumber: String,
+    birth: String,
+    expiry: String,
+    optional: String
+  ) -> String {
+    let line1 = ("P<" + country + "TEST<<PERSON").padding(
+      toLength: 44, withPad: "<", startingAt: 0)
+    let docPadded = docNumber.padding(toLength: 9, withPad: "<", startingAt: 0)
+    let optPadded = optional.padding(toLength: 14, withPad: "<", startingAt: 0)
+    let docCd = Self.mrzCheckDigit(docPadded)
+    let birthCd = Self.mrzCheckDigit(birth)
+    let expiryCd = Self.mrzCheckDigit(expiry)
+    let optCd = Self.mrzCheckDigit(optPadded)
+    let composite = docPadded + docCd + birth + birthCd + expiry + expiryCd + optPadded + optCd
+    let compositeCd = Self.mrzCheckDigit(composite)
+    return line1 + docPadded + docCd + country + birth + birthCd + "M" + expiry + expiryCd
+      + optPadded + optCd + compositeCd
+  }
+
+  private static func mrzCheckDigit(_ text: String) -> String {
+    let weights = [7, 3, 1]
+    var sum = 0
+    for (index, byte) in text.utf8.enumerated() {
+      let value: Int
+      if byte == 0x3C {
+        value = 0
+      } else if byte >= 0x30, byte <= 0x39 {
+        value = Int(byte - 0x30)
+      } else {
+        value = Int(byte - 0x41) + 10
+      }
+      sum += value * weights[index % 3]
+    }
+    return String(sum % 10)
+  }
+
   @Test
   internal func parsesValidTd3PassportMrz() throws {
     let mrz = try #require(TravelDocumentMrz(rawMrz: Self.sampleTd3Mrz()))
@@ -169,5 +208,58 @@ internal struct TravelDocumentMrzTests {
     #expect(!invalid.allMatched)
     #expect(invalid.matchedGroups == [.dg1])
     #expect(invalid.mismatchedGroups == [.dg2])
+  }
+
+  @Test
+  internal func resolvesDatesAndFormatsFinnishHetu() throws {
+    let ref2026 = try #require(
+      Calendar(identifier: .gregorian).date(from: DateComponents(year: 2_026, month: 12, day: 19))
+    )
+
+    // 1950s Finnish passport TD3 with '<' separator in HETU optional field.
+    let fin1950 = try #require(
+      TravelDocumentMrz(
+        rawMrz: Self.buildTd3(
+          country: "FIN",
+          docNumber: "AA0123456",
+          birth: "501231",
+          expiry: "310512",
+          optional: "311250<0123"
+        )
+      )
+    )
+    let birth1950 = try #require(fin1950.resolvedDateOfBirth(referenceDate: ref2026))
+    let birth1950Parts = Calendar(identifier: .gregorian).dateComponents(
+      [.year, .month, .day], from: birth1950)
+    #expect(birth1950Parts.year == 1_950)
+    #expect(birth1950Parts.month == 12)
+    #expect(birth1950Parts.day == 31)
+    let expiry2031 = try #require(fin1950.resolvedDateOfExpiry())
+    let expiryParts = Calendar(identifier: .gregorian).dateComponents(
+      [.year, .month, .day], from: expiry2031)
+    #expect(expiryParts.year == 2_031)
+    #expect(expiryParts.month == 5)
+    #expect(expiryParts.day == 12)
+    #expect(fin1950.formattedPersonalNumber(referenceDate: ref2026) == "311250" + "-" + "0123")
+
+    // 2000s Finnish passport TD3 with '<' separator reconstructs 'A'.
+    let fin2005 = try #require(
+      TravelDocumentMrz(
+        rawMrz: Self.buildTd3(
+          country: "FIN",
+          docNumber: "BB0123456",
+          birth: "050101",
+          expiry: "350101",
+          optional: "010105" + "<" + "0123"
+        )
+      )
+    )
+    let birth2005 = try #require(fin2005.resolvedDateOfBirth(referenceDate: ref2026))
+    #expect(Calendar(identifier: .gregorian).component(.year, from: birth2005) == 2_005)
+    #expect(fin2005.formattedPersonalNumber(referenceDate: ref2026) == "010105" + "A" + "0123")
+
+    // Non-Finnish optional data stays untouched.
+    let uto = try #require(TravelDocumentMrz(rawMrz: Self.sampleTd3Mrz()))
+    #expect(uto.formattedPersonalNumber(referenceDate: ref2026) == "ZE184226B")
   }
 }

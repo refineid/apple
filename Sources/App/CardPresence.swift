@@ -72,6 +72,10 @@ internal final class CardPresence: ObservableObject {
     /// antenna. Only this certainty makes the access-number entry
     /// appear: a contact card never needs one.
     @Published internal private(set) var isContactlessCardPresent = false
+
+    /// Whether an ICAO Doc 9303 biometric passport (for example a Finnish
+    /// passport) is currently on the contactless interface.
+    @Published internal private(set) var isTravelDocumentPresent = false
   #endif
 
   /// The slots being watched, by name.
@@ -244,6 +248,15 @@ internal final class CardPresence: ObservableObject {
       }
       if contactless != isContactlessCardPresent {
         isContactlessCardPresent = contactless
+      }
+      let passport = occupied.values.contains { slot in
+        guard let atrBytes = slot.atr?.bytes, let atr = AnswerToReset(bytes: atrBytes) else {
+          return false
+        }
+        return FineidCardModel.classify(answerToReset: atr) == .finnishPassport
+      }
+      if passport != isTravelDocumentPresent {
+        isTravelDocumentPresent = passport
       }
     }
   #endif

@@ -52,11 +52,18 @@
   }
 
   extension StatusView {
+    /// Whether a biometric passport rests on the antenna awaiting CAN entry.
+    internal var awaitsPassportAccess: Bool {
+      availability == .cardWithoutIdentity && cardPresence.isTravelDocumentPresent
+    }
+
     /// Whether an unread card rests on the antenna, which is when the
     /// driver's answer is followed.
     internal var watchesCardAsk: Bool {
       #if FEATURE_CONTACTLESS
-        availability == .cardWithoutIdentity && cardPresence.isContactlessCardPresent
+        availability == .cardWithoutIdentity
+          && cardPresence.isContactlessCardPresent
+          && !cardPresence.isTravelDocumentPresent
       #else
         false
       #endif
