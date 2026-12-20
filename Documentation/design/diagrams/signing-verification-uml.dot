@@ -177,13 +177,13 @@ digraph RefineID_Signing_Verification_UML {
     ExternalServices [label=<
       <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#FBBF24" BGCOLOR="#1E293B">
         <TR><TD BGCOLOR="#78350F" ALIGN="CENTER">
-          <FONT POINT-SIZE="9" COLOR="#FDE68A">«outbound HTTPS only · public IPs»</FONT><BR/>
+          <FONT POINT-SIZE="9" COLOR="#FDE68A">«outbound HTTP/HTTPS · public IPs only»</FONT><BR/>
           <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#FFFBEB">External Trust Services</FONT>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT COLOR="#CBD5E1">• Qualified TSA (RFC 3161 timestamps)  </FONT><BR ALIGN="LEFT"/>
-          <FONT COLOR="#CBD5E1">• CA OCSP / CRL / AIA issuer endpoints  </FONT><BR ALIGN="LEFT"/>
-          <FONT COLOR="#CBD5E1">• ec.europa.eu EU LOTL &amp; member-state TLs  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Qualified TSA (HTTP/HTTPS RFC 3161)  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• CA OCSP / CRL / AIA (HTTP/HTTPS)  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• ec.europa.eu EU LOTL &amp; TLs (HTTPS)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
     >];
