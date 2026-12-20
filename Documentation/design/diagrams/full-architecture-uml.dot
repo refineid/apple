@@ -63,6 +63,7 @@ digraph RefineID_Full_Architecture_UML {
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT COLOR="#CBD5E1">• One tab per IdentityDocument  </FONT><BR ALIGN="LEFT"/>
           <FONT COLOR="#CBD5E1">• Reads eMRTD via LocalDocumentReader  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Holds iPhone NFC scan until close/bg  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
     >];
@@ -211,7 +212,8 @@ digraph RefineID_Full_Architecture_UML {
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestAuth(doc, alg, digest)  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestSign(doc, cert, alg, digest)  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">  (120s departure grace; phone prompts PIN)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">  (120s grace on absence/disconnect;  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">   immediate drop on service_withdrawn)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
     >];
@@ -407,24 +409,22 @@ digraph RefineID_Full_Architecture_UML {
   DocumentReader -> LocalDocumentReader [dir=back, style=dashed, arrowtail=empty, color="#818CF8", label=" «implements»"];
   DocumentReader -> RemoteDocumentReader [dir=back, style=dashed, arrowtail=empty, color="#EC4899", label=" «implements»"];
 
-  // Concrete Readers -> Encapsulated Hardware / IdentityDocument
+  // Concrete Readers -> Encapsulated Hardware; Interface -> IdentityDocument (exclusive ownership)
+  DocumentReader -> IdentityDocument [
+    dir=both, arrowtail=odiamond, arrowhead=vee,
+    color="#F59E0B", penwidth=2.2,
+    taillabel="1 ", headlabel="0..* ", label=" + exposes (local XOR remote)"
+  ];
   LocalDocumentReader -> ReaderSlot [
     dir=both, arrowtail=diamond, arrowhead=vee,
     color="#22D3EE", penwidth=2.0,
     taillabel="1 ", headlabel="1..* ", label=" - slots"
   ];
-  LocalDocumentReader -> IdentityDocument [
-    dir=both, arrowtail=odiamond, arrowhead=vee,
-    color="#F59E0B", penwidth=2.0,
-    headlabel="0..* ", label=" + local docs"
-  ];
-  RemoteDocumentReader -> IdentityDocument [
-    dir=both, arrowtail=odiamond, arrowhead=vee,
-    color="#EC4899", penwidth=2.0,
-    headlabel="0..* ", label=" + remote docs"
-  ];
   ReaderSlot -> CardChannel [style=dashed, arrowhead=vee, color="#10B981", label=" «opens»"];
-  ReaderSlot -> IdentityDocument [style=dashed, dir=both, arrowtail=diamond, arrowhead=vee, color="#94A3B8", headlabel="0..1 ", label=" hosts"];
+  ReaderSlot -> IdentityDocument [
+    style=dashed, dir=both, arrowtail=diamond, arrowhead=vee,
+    color="#94A3B8", taillabel="0..1 ", headlabel="0..1 ", label=" hosts (local only)"
+  ];
 
   // IdentityDocument -> Value Objects
   IdentityDocument -> DocumentKind [dir=both, arrowtail=diamond, arrowhead=none, color="#34D399", headlabel="1 "];

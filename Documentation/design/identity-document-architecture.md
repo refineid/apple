@@ -138,9 +138,10 @@ Applying classic OOP (**encapsulation / Law of Demeter + composition over inheri
   - **`LocalDocumentReader`** (wired USB readers and iPhone CoreNFC) accepts local credentials and an explicit `SignatureAlgorithm` (`authenticate(doc, algorithm, digest, pin1)`, `sign(doc, cert, algorithm, digest, pin2)`, `changePin / unblockPin(doc, ...)`, `readTravelDocument(doc, can)`), and encapsulates private `[ReaderSlot]` (`1..*`) and `CardChannel`. Carrying `SignatureAlgorithm` explicitly preserves the distinction between PKCS#1 v1.5, RSA-PSS, and ECDSA (`RappEngine/Operation/SignatureAlgorithm.swift`, RAPP §9).
   - **`RemoteDocumentReader`** (paired RAPP phone) **accepts zero PIN, PUK, or CAN parameters**: it exposes only credential-free remote requests carrying the explicit algorithm (`requestAuthentication(doc, algorithm, digest)`, `requestSignature(doc, cert, algorithm, digest)`), and the custodian phone collects credentials locally on the phone.
 - **Dual-interface & multi-card RAPP native**: both `LocalDocumentReader` (e.g. ACS ACR1581 holding a contact card and an NFC card/passport simultaneously) and `RemoteDocumentReader` expose `0..*` `IdentityDocument` instances.
-- **Distinct local presence vs. remote offer lifetime**:
-  - For a **local** reader, `IdentityDocument` exists while a responsive card or passport is physically occupied in a `ReaderSlot` and is removed immediately on card departure (wiping volatile `TravelDocument` RAM data).
-  - For a **remote RAPP** reader, `IdentityDocument` tracks the remote identity offer lifetime required by `Documentation/design/rapp.md` (`INV-CARD-DEPART-2` and `INV-CARD-DEPART-4`): after an authenticated absence report, the confirmed identity stays offered in `lifecycle = .remoteGrace(until:)` for up to **120 seconds** so active TLS/signing flows do not flap between phone taps, while withdrawing **immediately** on a different certificate fingerprint, pairing revocation, or grace expiry.
+- **Three distinct document/result lifetimes (continuous PC/SC vs. ephemeral iPhone NFC vs. remote RAPP offer)**:
+  - **Continuous local reader (desktop PC/SC contact/NFC, iOS USB-C)**: `IdentityDocument` exists while a responsive card or passport is physically occupied in a `ReaderSlot` and is removed immediately on card departure (wiping its volatile `TravelDocument` RAM data).
+  - **Ephemeral iPhone CoreNFC tap (`TravelDocumentView`)**: `NearFieldCardSession` closes as soon as the scan returns (`TravelDocumentReader.swift`), so the completed volatile `TravelDocument` result is retained in view memory for inspection until the view disappears or the app leaves `.active`, without keeping an active `IdentityDocument` in `DocumentRegistry`.
+  - **Remote RAPP reader (`RemoteDocumentReader`)**: tracks the remote identity offer lifetime required by `Documentation/design/rapp.md` (`INV-CARD-DEPART-2` and `INV-CARD-DEPART-4`): after **either** an authenticated absence report **or** RAPP session disconnect (`RemoteIdentityOffer.loseConfirmation(at:)`), the confirmed identity enters `lifecycle = .remoteGrace(until:)` for up to **120 seconds** (preserving the original deadline across repeated absence reports), and withdraws **immediately** on `service_withdrawn`, a different certificate fingerprint, pairing revocation, or grace expiry.
   - Each `IdentityDocument` owns pure document/protocol facts (`DocumentKind`, `DocumentCapabilities`, `DocumentLifecycle`, optional `DocumentCertificates`, optional `PinStatus`, and volatile RAM-only `TravelDocument`).
 
 ```mermaid
@@ -306,17 +307,15 @@ classDiagram
     PinCodesWindow --> LocalDocumentReader : local PIN/PUK ops
 
     DocumentRegistry "1" *-- "0..*" DocumentReader : tracks attached
+    DocumentReader "1" o-- "0..*" IdentityDocument : exposes (local XOR remote)
     LocalDocumentReader ..|> DocumentReader
     RemoteDocumentReader ..|> DocumentReader
 
     LocalDocumentReader "1" *-- "1..*" ReaderSlot : private slots
-    LocalDocumentReader "1" o-- "0..*" IdentityDocument : exposes local docs
-    RemoteDocumentReader "1" o-- "0..*" IdentityDocument : exposes remote docs
-
     ReaderSlot "1" *-- "0..1" ReaderSlotKind
     ReaderSlot "1" *-- "1" ReaderSlotState
     ReaderSlot ..> CardChannel : opens
-    ReaderSlot "1" *-- "0..1" IdentityDocument : hosts
+    ReaderSlot "0..1" *-- "0..1" IdentityDocument : hosts when local
 
     IdentityDocument "1" *-- "1" DocumentKind
     IdentityDocument "1" *-- "1" DocumentCapabilities
@@ -355,7 +354,7 @@ Browsers never touch `ReaderSlot` or `CardChannel`; they use two bridges that st
 1. **Path A — TLS Client Auth (mTLS) via OS Token Bridge**:
    - Apple (`RefineIDTokenExtension` / CryptoTokenKit, plus `PersistentTokenExtension` for RAPP) and Unix (`librefineid_pkcs11.so` / PKCS#11) publish `doc.certificates.auth` into Keychain / NSS when `lifecycle == .ready`.
    - For a **local** card, the bridge prompts for PIN 1 and calls `LocalDocumentReader.authenticate(doc, algorithm, tlsDigest, pin1)`.
-   - For a **remote RAPP** phone, `PersistentTokenExtension` keeps the published auth identity alive across `.ready` and `.remoteGrace(until:)` (120s grace per `INV-CARD-DEPART-2`, immediate withdrawal on fingerprint change or revocation per `INV-CARD-DEPART-4`) and submits a **credential-free** `RemoteDocumentReader.requestAuthentication(doc, algorithm, tlsDigest)` — the Mac never prompts for or touches PIN 1; the custodian phone collects PIN 1 locally.
+   - For a **remote RAPP** phone, `PersistentTokenExtension` keeps the published auth identity alive across `.ready` and `.remoteGrace(until:)` (120s grace started on absence report or session disconnect per `INV-CARD-DEPART-2`, preserving the original deadline across repeated absence reports; immediate withdrawal on `service_withdrawn`, fingerprint change, or revocation per `INV-CARD-DEPART-4`) and submits a **credential-free** `RemoteDocumentReader.requestAuthentication(doc, algorithm, tlsDigest)` — the Mac never prompts for or touches PIN 1; the custodian phone collects PIN 1 locally.
    - Documents with `certificates == nil` (passports) are never published.
 2. **Path B — Web eID Browser Extension**:
    - Website JS (`web-eid.js`) -> Safari Web eID Extension / Chrome & Firefox Native Host -> `DocumentRegistry` / `DocumentReader`.
@@ -385,9 +384,10 @@ stateDiagram-v2
         [*] --> awaitingActivation : factory PINs detected
         awaitingCan --> ready : passport read or token minted
         awaitingActivation --> ready : activation completed
-        ready --> remoteGrace : remote absence reported (up to 120s, INV-CARD-DEPART-2)
+        ready --> remoteGrace : absence report or session disconnect (120s, preserves deadline)
         remoteGrace --> ready : same fingerprint returns
-        remoteGrace --> [*] : grace expires / different fingerprint / revocation (INV-CARD-DEPART-4)
+        remoteGrace --> [*] : grace expires / service_withdrawn / different fingerprint / revocation
+        ready --> [*] : service_withdrawn / different fingerprint / revocation (INV-CARD-DEPART-4)
     }
 ```
 
