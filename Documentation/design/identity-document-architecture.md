@@ -136,7 +136,7 @@ Applying classic OOP (**encapsulation / Law of Demeter + composition over inheri
 - **Credential custody enforced by the type system (RAPP v26.11.8)**:
   - **`DocumentReader`** (`«interface»` — Swift `protocol` / Rust `trait`) exposes read-only observation (`id`, `displayName`, `documents`, `contains(_:)`).
   - **`LocalDocumentReader`** (wired USB readers and iPhone CoreNFC) accepts local credentials and an explicit `SignatureAlgorithm` (`authenticate(card, algorithm, digest, pin1)`, `sign(card, cert, algorithm, digest, pin2)`, `changePin / unblockPin(card, ...)`, `readTravelDocument(card, can)`), and encapsulates private `[ReaderSlot]` (`1..*`) and `CardChannel`. Carrying `SignatureAlgorithm` explicitly preserves the distinction between PKCS#1 v1.5, RSA-PSS, and ECDSA (`RappEngine/Operation/SignatureAlgorithm.swift`, RAPP §9).
-  - **`RemoteDocumentReader`** (paired RAPP phone) **accepts zero PIN, PUK, or CAN parameters**: it exposes only credential-free remote requests carrying the explicit algorithm and RAPP authorization context (`requestAuthentication(card, origin, algorithm, digest)` for authentication and `requestSignature(card, cert, algorithm, documents: [DocumentToSign])` for single or ordered batch document signing per `CardOperation.swift`), and the custodian phone displays that context and collects credentials locally on the phone.
+  - **`RemoteDocumentReader`** (paired RAPP phone) **accepts zero PIN, PUK, or CAN parameters**: it exposes only credential-free remote requests carrying the explicit algorithm and RAPP authorization context (`requestAuthentication(card, displayContext, algorithm, digest)` for authentication and `requestSignature(card, cert, algorithm, items: [(DocumentToSign, Data)])` pairing each document with its digest for single or ordered batch document signing per `CardOperation.swift`), and the custodian phone displays that context and collects credentials locally on the phone.
 - **Dual-interface & multi-card RAPP native**: both `LocalDocumentReader` (e.g. ACS ACR1581 holding a contact card and an NFC card/passport simultaneously) and `RemoteDocumentReader` expose `0..*` `IdentityDocument` instances.
 - **Three distinct document/result lifetimes (continuous PC/SC vs. ephemeral iPhone NFC vs. remote RAPP offer)**:
   - **Continuous local reader (desktop PC/SC contact/NFC, iOS USB-C)**: `IdentityDocument` exists while a responsive card or passport is physically occupied in a `ReaderSlot` and is removed immediately on card departure (wiping its volatile `TravelDocument` RAM data).
@@ -182,8 +182,8 @@ classDiagram
     class RemoteDocumentReader {
         <<remote RAPP gateway>>
         +connectionState: RappLinkState
-        +requestAuthentication(card, origin, algorithm, digest)
-        +requestSignature(card, cert, algorithm, documents: DocumentToSign[])
+        +requestAuthentication(card, displayContext, algorithm, digest)
+        +requestSignature(card, cert, algorithm, items: DocumentDigest[])
     }
 
     class ReaderSlot {
@@ -354,11 +354,11 @@ Browsers never touch `ReaderSlot` or `CardChannel`; they use two bridges that st
 1. **Path A — TLS Client Auth (mTLS) via OS Token Bridge**:
    - Apple (`RefineIDTokenExtension` / CryptoTokenKit, plus `PersistentTokenExtension` for RAPP) and Unix (`librefineid_pkcs11.so` / PKCS#11) publish `doc.certificates.auth` into Keychain / NSS when `lifecycle == .ready`.
    - For a **local** card, the bridge prompts for PIN 1 and calls `LocalDocumentReader.authenticate(card, algorithm, tlsDigest, pin1)`.
-   - For a **remote RAPP** phone, `PersistentTokenExtension` keeps the published auth identity alive across `.ready` and `.remoteGrace(until:)` (120s grace started on absence report or session disconnect per `INV-CARD-DEPART-2`, preserving the original deadline across repeated absence reports; immediate withdrawal on `service_withdrawn`, fingerprint change, or revocation per `INV-CARD-DEPART-4`) and submits a **credential-free** `RemoteDocumentReader.requestAuthentication(card, origin, algorithm, tlsDigest)` — the Mac never prompts for or touches PIN 1; the custodian phone displays the origin and collects PIN 1 locally.
+   - For a **remote RAPP** phone, `PersistentTokenExtension` keeps the published auth identity alive across `.ready` and `.remoteGrace(until:)` (120s grace started on absence report or session disconnect per `INV-CARD-DEPART-2`, preserving the original deadline across repeated absence reports; immediate withdrawal on `service_withdrawn`, fingerprint change, or revocation per `INV-CARD-DEPART-4`) and submits a **credential-free** `RemoteDocumentReader.requestAuthentication(card, displayContext, algorithm, tlsDigest)`. Because CryptoTokenKit does not supply the website origin, `PersistentTokenDriver` / `RappHeldSessionHandoff` materialize a fixed platform requesting-surface label (`"macOS CryptoTokenKit"` / `"iOS CryptoTokenKit"`, RAPP §11 item 1) — never claiming a website origin. The Mac never prompts for or touches PIN 1; the custodian phone collects PIN 1 locally.
    - Documents with `certificates == nil` (passports) are never published.
 2. **Path B — Web eID Browser Extension**:
    - Website JS (`web-eid.js`) -> Safari Web eID Extension / Chrome & Firefox Native Host -> `DocumentRegistry` / `DocumentReader`.
-   - Filters to ready (or grace-retained remote) documents with `certificates != nil`, carries the requested `SignatureAlgorithm` compatible with the chosen `CertBundle.keyProfile`, and routes through `LocalDocumentReader` (local PIN prompt) or `RemoteDocumentReader` (credential-free request to custodian phone).
+   - Filters to ready (or grace-retained remote) documents with `certificates != nil`, carries the requested `SignatureAlgorithm` compatible with the chosen `CertBundle.keyProfile`, and (unlike CryptoTokenKit mTLS) supplies the browser-validated website origin when routing through `LocalDocumentReader` (local PIN prompt) or `RemoteDocumentReader` (credential-free request to custodian phone).
 
 ---
 

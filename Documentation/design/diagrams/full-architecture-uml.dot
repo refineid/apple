@@ -210,8 +210,8 @@ digraph RefineID_Full_Architecture_UML {
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#FBCFE8">No PIN, PUK, or CAN parameters accepted  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestAuth(card, origin, alg, digest)  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestSign(card, cert, alg, [DocToSign])  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestAuth(card, context, alg, digest)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestSign(card, cert, alg, [(Doc, digest)])  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">  (120s grace on absence/disconnect;  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">   immediate drop on service_withdrawn)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>

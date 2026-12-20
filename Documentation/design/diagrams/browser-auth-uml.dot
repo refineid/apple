@@ -129,8 +129,8 @@ digraph RefineID_Browser_Auth_UML {
           <FONT FACE="Helvetica Neue Bold" POINT-SIZE="12.5" COLOR="#FDF2F8">RemoteDocumentReader</FONT>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestAuth(card, origin, alg, digest)  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestSign(card, cert, alg, [DocToSign])  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestAuth(card, context, alg, digest)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestSign(card, cert, alg, [(Doc, digest)])  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
         <TR><TD BGCOLOR="#0F172A" ALIGN="CENTER">
           <FONT POINT-SIZE="9" COLOR="#FBCFE8">Zero PINs on requester; custodian phone prompts</FONT>
