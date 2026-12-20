@@ -1,0 +1,459 @@
+<!-- Copyright 2026 Petri Koistinen -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Identity Document & Reader Architecture (As-Is vs. To-Be)
+
+This design note captures the target domain model for RefineID across Apple (`refineid/apple`) and Rust (`refineid/core` / `refineid/unix`), using classic UML composition over inheritance, strict encapsulation (Law of Demeter), type-enforced credential custody between local and remote RAPP readers, and algebraic enums.
+
+Four focused, renderable Graphviz diagrams accompany this document (one concern per diagram, cross-referenced as a C4-style architecture atlas):
+
+- Full domain & hardware architecture: [diagrams/full-architecture-uml.dot](diagrams/full-architecture-uml.dot)
+- Certificates, passports (no certificates), browser login bridges (mTLS, Web eID), and compile-gated DVV SCS (`FEATURE_SCS`): [diagrams/browser-auth-uml.dot](diagrams/browser-auth-uml.dot)
+- Credential custody, caching locations, and wipe policies (PIN 1, PIN 2, PUK, CAN, certificates/primes, EU Trusted Lists, volatile eMRTD): [diagrams/credential-custody-uml.dot](diagrams/credential-custody-uml.dot)
+- Qualified document signing (`PAdES-B-LTA` / `ASiC-E XAdES-B-LTA`) and card-independent verification pipeline: [diagrams/signing-verification-uml.dot](diagrams/signing-verification-uml.dot)
+
+---
+
+## 1. As-Is Architecture (Today)
+
+Today, a single physical document (citizen ID card, organizational card, EstEID 2018/2025, or Finnish passport) is fragmented across **seven parallel singletons**. Every view re-correlates them manually by `slotName`, `tokenID`, or raw `ATR` bytes.
+
+```mermaid
+classDiagram
+    direction TB
+
+    class CardPresence {
+        <<singleton>>
+        +isCardPresent: Bool
+        +isReaderCardPresent: Bool
+        +isReaderCardReady: Bool
+        +occupiedReaderSlotNames: String[]
+        +contactlessSlotNames: Set~String~
+        +isContactlessCardPresent: Bool
+        +isTravelDocumentPresent: Bool
+    }
+
+    class LoginIdentityModel {
+        <<singleton>>
+        +ownedTokenIDs: Set~String~
+        +isReady: Bool
+        +generation: Int
+        +slotName(ofTokenID) String?
+    }
+
+    class CardSelection {
+        <<singleton>>
+        +cards: SelectableCard[]
+        +chosen: String?
+        +activationSlots: String[]
+        +local: LocalCardRecovery?
+        +target: ReaderTarget
+    }
+
+    class SelectableCard {
+        <<struct>>
+        +tokenID: String
+        +slotName: String
+        +holderLine: String
+    }
+
+    class CardAskWatch {
+        <<singleton>>
+        +ask: CardDriverAsk?
+    }
+
+    class ActivationWatch {
+        <<singleton>>
+        +awaitsActivation: Bool
+        +isReading: Bool
+        +warnsUnavailableCard: Bool
+    }
+
+    class CredentialRetryHealth {
+        <<singleton>>
+        +level: Level?
+        +recovery: Recovery?
+        +isEstonianCard: Bool
+        +pin2RequiresChangeBeforeSigning: Bool
+    }
+
+    class TravelDocumentModel {
+        <<singleton>>
+        +slots: TravelDocumentSlot[]
+        +selectedSlotName: String?
+        +statesBySlot: Map~String, SlotState~
+    }
+
+    class TravelDocumentSlot {
+        <<struct>>
+        +slotName: String
+        +title: String
+        +isContactless: Bool
+        +supportsCanTravelDocument: Bool
+    }
+
+    class StatusView {
+        <<view>>
+    }
+    class PinCodesWindow {
+        <<view>>
+    }
+    class TravelDocumentView {
+        <<view>>
+    }
+
+    CardSelection "1" *-- "0..*" SelectableCard
+    TravelDocumentModel "1" *-- "0..*" TravelDocumentSlot
+
+    StatusView ..> CardPresence : observes
+    StatusView ..> LoginIdentityModel : observes
+    StatusView ..> CardSelection : observes
+    StatusView ..> CardAskWatch : observes
+    StatusView ..> ActivationWatch : observes
+    StatusView ..> CredentialRetryHealth : observes
+
+    PinCodesWindow ..> CardPresence : observes
+    PinCodesWindow ..> CardSelection : re-parses tokenID
+    PinCodesWindow ..> ActivationWatch : observes
+
+    TravelDocumentView ..> CardPresence : observes
+    TravelDocumentView ..> LoginIdentityModel : observes
+    TravelDocumentView ..> CardSelection : maps slotName
+    TravelDocumentView ..> TravelDocumentModel : observes
+```
+
+### Problems with the fragmented model
+
+1. **Duplicate card projections**: `SelectableCard` and `TravelDocumentSlot` both describe the same physical card in a slot with different field subsets.
+2. **Global booleans vs. per-card state**: `isContactlessCardPresent`, `isTravelDocumentPresent`, `CardAskWatch.ask`, and `CredentialRetryHealth` are global rather than scoped to a specific reader/document, causing multi-card collisions (for example placing a 3rd card on NFC while 2 contact cards are already ready).
+3. **String-key re-joining in views**: `PinCodesWindow` parses `tokenID` strings back into a printed serial; `StatusView` subtracts `ownedTokenIDs` slots from `contactlessSlotNames`; `TravelDocumentModel` scrapes `CardSelection` + `LoginIdentityModel` to build `printedSerialBySlot`.
+
+---
+
+## 2. To-Be Architecture (`DocumentReader` Roles + Private `ReaderSlot` + `IdentityDocument`)
+
+Applying classic OOP (**encapsulation / Law of Demeter + composition over inheritance + interface-based polymorphism + type-enforced credential custody**):
+
+- **Views and browser bridges never touch `ReaderSlot` or `CardChannel`**: they depend only on `DocumentRegistry`, `DocumentReader` (`LocalDocumentReader` / `RemoteDocumentReader`), and `IdentityDocument`.
+- **Credential custody enforced by the type system (RAPP v26.11.8)**:
+  - **`DocumentReader`** (`«interface»` — Swift `protocol` / Rust `trait`) exposes read-only observation (`id`, `displayName`, `documents`, `contains(_:)`).
+  - **`LocalDocumentReader`** (wired USB readers and iPhone CoreNFC) accepts local credentials and an explicit `SignatureAlgorithm` (`authenticate(card, algorithm, digest, pin1)`, `sign(card, cert, algorithm, digest, pin2)`, `changePin / unblockPin(card, ...)`, `readTravelDocument(card, can)`), and encapsulates private `[ReaderSlot]` (`1..*`) and `CardChannel`. Carrying `SignatureAlgorithm` explicitly preserves the distinction between PKCS#1 v1.5, RSA-PSS, and ECDSA (`RappEngine/Operation/SignatureAlgorithm.swift`, RAPP §9).
+  - **`RemoteDocumentReader`** (paired RAPP phone) **accepts zero PIN, PUK, or CAN parameters**: it exposes only credential-free remote requests carrying the explicit algorithm and RAPP authorization context (`requestAuthentication(card, displayContext, algorithm, digest)` for authentication and `requestSignature(card, cert, algorithm, items: [(DocumentToSign, Data)])` pairing each document with its digest for single or ordered batch document signing per `CardOperation.swift`), and the custodian phone displays that context and collects credentials locally on the phone.
+- **Two distinct contactless PACE unseal credential classes (`DocumentCapabilities.unsealCredential`)**:
+  - **Personal Card CAN (citizen cards, EstEID & passports)**: unseal with the non-secret 6-digit printed CAN (`PACE(CAN)`), which may be cached in the device-only shared App-Group Keychain (`fi.refineid.credentials`, keyed by `ChipSerial` after PACE succeeds) and wiped on refusal.
+  - **Organizational PACE — no CAN (FINEID S1 v4.0 §2.1, FINEID S4-2 v4.0 §4.3 & §6)**: organizational cards have **no CAN**; contactless PACE authenticates directly with `PIN 1` (`0x03`, `SE#02`), `PIN 2` (`0x04`, `SE#07`), or `PUK` (`0x12`, `SE#03`). These secret credentials are **never** stored in Keychain, **never** probed with stored Personal Card CANs (which would spend PIN retries), and inherit strict PIN 1 / PIN 2 / PUK custody. Before PACE runs, public identity comes from `OrganizationPrimeStore` (keyed by SHA-256 of the ATR's historical bytes with whole-ATR fallback so contact primes match on NFC, followed by a `ChipSerial` check after PACE).
+- **Dual-interface & multi-card RAPP native**: both `LocalDocumentReader` (e.g. ACS ACR1581 holding a contact card and an NFC card/passport simultaneously) and `RemoteDocumentReader` expose `0..*` `IdentityDocument` instances.
+- **Three distinct document/result lifetimes (continuous PC/SC vs. ephemeral iPhone NFC vs. remote RAPP offer)**:
+  - **Continuous local reader (desktop PC/SC contact/NFC, iOS USB-C)**: `IdentityDocument` exists while a responsive card or passport is physically occupied in a `ReaderSlot` and is removed immediately on card departure (wiping its volatile `TravelDocument` RAM data).
+  - **Ephemeral iPhone CoreNFC tap (`TravelDocumentView`)**: `NearFieldCardSession` closes as soon as the scan returns (`TravelDocumentReader.swift`), so the completed volatile `TravelDocument` result is retained in view memory for inspection until the view disappears or the app leaves `.active`, without keeping an active `IdentityDocument` in `DocumentRegistry`.
+  - **Remote RAPP reader (`RemoteDocumentReader`)**: tracks the remote identity offer lifetime required by `Documentation/design/rapp.md` (`INV-CARD-DEPART-2` and `INV-CARD-DEPART-4`): after **either** an authenticated absence report **or** RAPP session disconnect (`RemoteIdentityOffer.loseConfirmation(at:)`), the confirmed identity enters `lifecycle = .remoteGrace(until:)` for up to **120 seconds** (preserving the original deadline across repeated absence reports), and withdraws **immediately** on `service_withdrawn`, a different certificate fingerprint, pairing revocation, or grace expiry.
+  - Each `IdentityDocument` owns pure document/protocol facts (`DocumentKind`, `DocumentCapabilities`, `DocumentLifecycle`, optional `DocumentCertificates`, optional `PinStatus`, and volatile RAM-only `TravelDocument`).
+
+```mermaid
+classDiagram
+    direction TB
+
+    class DocumentRegistry {
+        <<observable catalog>>
+        +readers: DocumentReader[]
+        +documents: IdentityDocument[]
+        +selectedDocumentID: DocumentID?
+        +selectedDocument: IdentityDocument?
+        +select(documentID: DocumentID)
+        +reader(hosting: DocumentID) DocumentReader?
+        +syncFromSystemEvents()
+    }
+
+    class DocumentReader {
+        <<interface>>
+        +id: String
+        +displayName: String
+        +documents: IdentityDocument[]
+        +contains(documentID: DocumentID) Bool
+    }
+
+    class LocalDocumentReader {
+        <<local gateway>>
+        +hasMuteCard: Bool
+        -slots: ReaderSlot[]
+        +authenticate(card, algorithm, digest, pin1)
+        +sign(card, cert, algorithm, digest, pin2)
+        +changePin(card)
+        +unblockPin(card)
+        +readTravelDocument(card, can)
+        -resolveSlot(for: DocumentID) ReaderSlot
+    }
+
+    class RemoteDocumentReader {
+        <<remote RAPP gateway>>
+        +connectionState: RappLinkState
+        +requestAuthentication(card, displayContext, algorithm, digest)
+        +requestSignature(card, cert, algorithm, items: DocumentDigest[])
+    }
+
+    class ReaderSlot {
+        <<private entity>>
+        -id: String
+        -kind: ReaderSlotKind?
+        -state: ReaderSlotState
+        -pendingAsk: ScopedDriverAsk?
+        -openChannel() CardChannel
+        -reset()
+    }
+
+    class ReaderSlotKind {
+        <<enum>>
+        contact
+        nfc
+    }
+
+    class ReaderSlotState {
+        <<enum / ADT>>
+        empty
+        probing
+        mute
+        occupied(IdentityDocument)
+    }
+
+    class CardChannel {
+        <<interface>>
+        +transmit(apdu: CommandAPDU) ResponseAPDU
+        +resetCard()
+    }
+
+    class IdentityDocument {
+        <<aggregate root>>
+        +id: DocumentID
+        +kind: DocumentKind
+        +printedNumber: PrintedSerial?
+        +holderLine: String?
+        +tokenID: String?
+        +capabilities: DocumentCapabilities
+        +lifecycle: DocumentLifecycle
+        +certificates: DocumentCertificates?
+        +pinStatus: PinStatus?
+        +travelDocument: TravelDocument?
+        +displayTitle: String
+        +clearVolatileData()
+    }
+
+    class DocumentKind {
+        <<enum>>
+        finnishCitizenV31
+        finnishCitizenV40
+        finnishOrganizationV50
+        estonianId2018
+        estonianId2025
+        finnishPassport
+        unrecognized
+    }
+
+    class DocumentCapabilities {
+        <<value object>>
+        +canAuthenticate: Bool
+        +canSignDocuments: Bool
+        +canManagePins: Bool
+        +supportsCanTravelDocument: Bool
+        +unsealCredential: UnsealCredentialKind
+    }
+
+    class DocumentLifecycle {
+        <<enum / ADT>>
+        awaitingCan(refused: Bool)
+        awaitingCardSlot
+        awaitingActivation
+        ready
+        remoteGrace(until: Date)
+    }
+
+    class DocumentCertificates {
+        <<value object>>
+        +auth: CertBundle?
+        +signing: CertBundle[]
+    }
+
+    class CertBundle {
+        <<value object>>
+        +leafDER: Data
+        +issuerDER: Data?
+        +keyProfile: KeyProfile
+    }
+
+    class PinStatus {
+        <<value object>>
+        +pin1Remaining: UInt8?
+        +pin2Remaining: UInt8?
+        +pukRemaining: UInt8?
+        +pin2RequiresChange: Bool
+        +severity: HealthLevel
+    }
+
+    class TravelDocument {
+        <<volatile eMRTD>>
+        +mrz: TravelDocumentMrz
+        +portraitJpeg: Data?
+        +signatureJpeg: Data?
+        +additionalPersonal: DG11?
+        +additionalDocument: DG12?
+    }
+
+    class StatusView {
+        <<view>>
+    }
+    class PinCodesWindow {
+        <<view>>
+    }
+    class TravelDocumentView {
+        <<view>>
+    }
+
+    StatusView --> DocumentRegistry : observes
+    TravelDocumentView --> DocumentRegistry : 1 tab per doc
+    PinCodesWindow --> LocalDocumentReader : local PIN/PUK ops
+
+    DocumentRegistry "1" *-- "0..*" DocumentReader : tracks attached
+    DocumentReader "1" o-- "0..*" IdentityDocument : exposes (local XOR remote)
+    LocalDocumentReader ..|> DocumentReader
+    RemoteDocumentReader ..|> DocumentReader
+
+    LocalDocumentReader "1" *-- "1..*" ReaderSlot : private slots
+    ReaderSlot "1" *-- "0..1" ReaderSlotKind
+    ReaderSlot "1" *-- "1" ReaderSlotState
+    ReaderSlot ..> CardChannel : opens
+    ReaderSlot "0..1" *-- "0..1" IdentityDocument : hosts when local
+
+    IdentityDocument "1" *-- "1" DocumentKind
+    IdentityDocument "1" *-- "1" DocumentCapabilities
+    IdentityDocument "1" *-- "1" DocumentLifecycle
+    IdentityDocument "1" *-- "0..1" DocumentCertificates
+    DocumentCertificates "1" *-- "0..*" CertBundle : auth + signing certs
+    IdentityDocument "1" *-- "0..1" PinStatus
+    IdentityDocument "1" *-- "0..1" TravelDocument
+```
+
+### View simplification summary
+
+| View | Today (As-Is) | With `DocumentReader` + `IdentityDocument` (To-Be) |
+| --- | --- | --- |
+| **Main Window (`StatusView`)** | Combines `CardSelection` + `CardPresence` + `LoginIdentityModel` + `CardAskWatch` + `ActivationWatch` | Observes `registry.readers` and `registry.documents`; renders N-card stack and inline CAN rows without touching slot plumbing |
+| **PIN Codes (`PinCodesWindow`)** | Parses `tokenID` string to recover serial; observes `CardPresence` + `CardSelection` + `ActivationWatch` | Talks strictly to `LocalDocumentReader` (`changePin`, `unblockPin`) for the chosen `IdentityDocument`; title is `PIN Codes - Card: <serial>` (localized); dismisses when `!reader.contains(doc)` |
+| **Travel Document (`TravelDocumentView`)** | Maintains parallel `TravelDocumentSlot` + `statesBySlot` + scrapes `CardSelection` | One tab per `IdentityDocument` with header `doc.displayTitle`; calls `localReader.readTravelDocument(doc, can)`; `doc.capabilities.supportsCanTravelDocument` guards org cards automatically |
+
+---
+
+## 3. Certificates (Per-Cert Key Profiles), Passports, and Browser Login Bridges
+
+`IdentityDocument.certificates` is optional (`0..1`), and **each `CertBundle` carries its own `keyProfile`** (`rsa2048 | rsa3072 | ecdsaP256 | ecdsaP384`, derived from the certificate's public key, matching `CardKeyProfile.swift`) with `signing: [CertBundle]` supporting multiple signing certificates on one card:
+
+| Document | `certificates.auth` | `certificates.signing` | `travelDocument` (eMRTD) | Browser & App Exposure |
+| --- | --- | --- | --- | --- |
+| **FINEID Citizen (v3.1 / v4.0)** | RSA-2048 / RSA-3072 | RSA QES + optional 2nd ECDSA P-256 QES | Present (DG1/2/7) | mTLS + Web eID + Signing + PINs + eMRTD |
+| **FINEID Org (v5.0)** | RSA-3072 | RSA QES (`E.SIGN`) | Absent | mTLS + Web eID + Signing + PINs |
+| **EstEID 2018 (v1 / v2)** | ECDSA P-384 | ECDSA P-384 | Absent | Web eID + Signing + PINs |
+| **EstEID 2025** | ECDSA P-384 | ECDSA P-384 | Absent | Web eID + Signing + PINs |
+| **Finnish Passport** | **Absent (`nil`)** | **Empty** | Present (DG1/2/7/14) | **eMRTD only** — invisible to browsers & signing |
+| **Unactivated / Sealed NFC** | Not yet readable | Not yet readable | Pending CAN | Held back until `lifecycle == .ready` |
+
+Browsers never touch `ReaderSlot` or `CardChannel`; they use two bridges that strictly honor the **local vs. remote custody boundary**:
+
+1. **Path A — TLS Client Auth (mTLS) via OS Token Bridge**:
+   - Apple (`RefineIDTokenExtension` / CryptoTokenKit, plus `PersistentTokenExtension` for RAPP) and Unix (`librefineid_pkcs11.so` / PKCS#11) publish `doc.certificates.auth` into Keychain / NSS when `lifecycle == .ready`.
+   - For a **local** card, the bridge prompts for PIN 1 and calls `LocalDocumentReader.authenticate(card, algorithm, tlsDigest, pin1)`.
+   - For a **remote RAPP** phone, `PersistentTokenExtension` keeps the published auth identity alive across `.ready` and `.remoteGrace(until:)` (120s grace started on absence report or session disconnect per `INV-CARD-DEPART-2`, preserving the original deadline across repeated absence reports; immediate withdrawal on `service_withdrawn`, fingerprint change, or revocation per `INV-CARD-DEPART-4`) and submits a **credential-free** `RemoteDocumentReader.requestAuthentication(card, displayContext, algorithm, tlsDigest)`. Because CryptoTokenKit does not supply the website origin, `PersistentTokenDriver` / `RappHeldSessionHandoff` materialize a fixed platform requesting-surface label (`"macOS CryptoTokenKit"` / `"iOS CryptoTokenKit"`, RAPP §11 item 1) — never claiming a website origin. The Mac never prompts for or touches PIN 1; the custodian phone collects PIN 1 locally.
+   - Documents with `certificates == nil` (passports) are never published.
+2. **Path B — Web eID Browser Extension**:
+   - Website JS (`web-eid.js`) -> Safari Web eID Extension / Chrome & Firefox Native Host -> `DocumentRegistry` / `DocumentReader`.
+   - Filters to ready (or grace-retained remote) documents with `certificates != nil` and carries the requested `SignatureAlgorithm` compatible with the chosen `CertBundle.keyProfile`.
+   - **Fresh-PIN custody rule (`WebEidCardRunner` / `WebEidTokenSignPolicy`)**: Web eID operations **never** reuse a PIN 1 cached for CryptoTokenKit mTLS; every local Web eID ceremony collects a fresh PIN bound to its single-use lease. For **remote RAPP** Web eID authentication, the custodian phone's `RappPhoneProxyDispatcher` currently reuses held PIN 1 on plain `browserAuthenticate`, so remote Web eID requires an explicit fresh-PIN authorization signal (bypassing `takeHeldPin1`) before enabling remote Web eID in PR 4.
+   - **Distinct authorization contexts (RAPP v26.11.8 `CardOperation.context`)**:
+     - **Authentication (`browserAuthenticate`)**: supplies the browser-validated website `origin` to `RemoteDocumentReader.requestAuthentication(card, displayContext, algorithm, digest)` (or prompts locally via `LocalDocumentReader`).
+     - **Web signing (`signDocument` / `batchSignDocuments`)**: supplies the document label(s) and digest(s) `[(DocumentToSign, Data)]` to `RemoteDocumentReader.requestSignature(...)` (RAPP signing carries document context rather than website origin; for raw-hash Web eID signing without a filename, the host constructs a labeled `DocumentToSign` descriptor from the validated request).
+
+---
+
+## 4. Clean Split of Hardware State vs. Document State
+
+Hardware slot states live inside private `ReaderSlot.state`, while protocol states live inside `IdentityDocument.lifecycle` (and RAPP link state lives on `RemoteDocumentReader.connectionState`):
+
+```mermaid
+stateDiagram-v2
+    state "ReaderSlot.state (local hardware)" as slot {
+        [*] --> empty
+        empty --> probing : card inserted / placed on NFC
+        probing --> mute : SCARD_STATE_MUTE / empty ATR
+        probing --> occupied : valid ATR received
+        mute --> empty : card removed
+        occupied --> empty : card removed (volatile data wiped)
+    }
+
+    state "IdentityDocument.lifecycle (protocol)" as doc {
+        [*] --> ready : contact mint OK / stored CAN OK / remote confirmed
+        [*] --> awaitingCan : SELECT 6982 or sealed cert read requiring CAN-PACE (FINEID citizen, EstEID 2018/2025, passport)
+        [*] --> awaitingCardSlot : 6985 / unprimed org card on NFC
+        [*] --> awaitingActivation : factory PINs detected
+        awaitingCan --> ready : passport read or token minted
+        awaitingCan --> awaitingActivation : unsealed card has factory PINs (Token+Unseal)
+        awaitingActivation --> ready : activation completed
+        ready --> remoteGrace : absence report or session disconnect (120s, preserves deadline)
+        remoteGrace --> ready : same fingerprint returns
+        remoteGrace --> [*] : grace expires / service_withdrawn / different fingerprint / revocation
+        ready --> [*] : service_withdrawn / different fingerprint / revocation (INV-CARD-DEPART-4)
+    }
+```
+
+---
+
+## 5. Multi-Card Sequence (3rd Card Placed on NFC Alongside 2 Ready Contact Cards)
+
+```mermaid
+sequenceDiagram
+    participant HW as PC/SC + CTK
+    participant Reg as DocumentRegistry
+    participant Rdr as LocalDocumentReader (Dual Reader)
+    participant Slot as ReaderSlot (private NFC)
+    participant UI as StatusView / TravelDocView
+
+    Note over Reg: Already tracks Doc1 (Org 600000001, ready)<br/>and Doc2 (EstEID TEST00002, ready)
+
+    HW->>Rdr: NFC slot arrived (ATR = FINEID v4.0)
+    Rdr->>Slot: state = .probing
+    HW-->>Rdr: TokenExtension reports ScopedDriverAsk(slot, insertionID, .cardAccessNumber)
+    Rdr->>Slot: state = .occupied(Doc3[lifecycle = .awaitingCan])
+    Reg-->>UI: documents updated (Doc1 ready, Doc2 ready, Doc3 awaitingCan)
+
+    Note over UI: StatusView keeps Doc1 & Doc2 intact,<br/>shows inline CAN row for Doc3 only.<br/>TravelDocView adds 3rd tab automatically.
+
+    UI->>Rdr: submitCan(for: Doc3, digits)
+    HW-->>Rdr: Token minted (refineid-card-500000003) & scoped ask cleared
+    Rdr->>Slot: Doc3.printedNumber = "500000003", lifecycle = .ready
+    Reg-->>UI: Doc3 joins vertical ready stack; tab header updates to "500000003"
+```
+
+---
+
+## 6. Swift (`apple`) ↔ Rust (`core` / `unix`) Parity Mapping
+
+Keeping the domain model grounded in **composition + interfaces + rich enums** maps 1-to-1 across both implementations (`Documentation/architecture/two-implementations.md`):
+
+| UML Concept | Swift (`apple` / `CardCore`) | Rust (`core` / `unix`) |
+| --- | --- | --- |
+| `<<interface>>` `DocumentReader` | `public protocol DocumentReader` | `pub trait DocumentReader` |
+| `<<local gateway>>` `LocalDocumentReader` | `@Observable` / actor owning private `[ReaderSlot]` | `pub struct LocalDocumentReader<T: CardTransport>` owning private `Vec<ReaderSlot>` |
+| `<<remote RAPP gateway>>` `RemoteDocumentReader` | `@Observable` / actor with credential-free RAPP requests | `pub struct RemoteDocumentReader` (no PIN/PUK/CAN parameters) |
+| `<<private entity>>` `ReaderSlot` | `private` / `internal struct ReaderSlot` | Private `struct ReaderSlot` inside reader module |
+| `<<aggregate root>>` `IdentityDocument` | `public struct IdentityDocument: Sendable, Equatable` | `pub struct IdentityDocument` |
+| `<<value object>>` `DocumentCapabilities`, `DocumentCertificates`, `CertBundle`, `PinStatus` | `public struct ...: Sendable, Equatable` | `pub struct ...` (with refinement types like `PrintedSerial`, `CardAccessNumber`) |
+| `<<volatile>>` `TravelDocument` | `public struct TravelDocumentData: Sendable` (RAM only, cleared on exit) | `pub struct TravelDocument` (RAM only, zeroized on drop) |
+| `<<enum / ADT>>` `DocumentLifecycle`, `ReaderSlotState` | `enum` with associated values | `enum` with variant payloads |
+| `<<interface>>` `CardChannel / CardTransport` | `public protocol CardChannel` | `pub trait CardTransport` |
+
+---
+
+## 7. Incremental Refactor Plan
+
+1. **PR 1 (Core value types)**: Introduce `DocumentKind` (including `estonianId2018` and `estonianId2025`), `DocumentCapabilities`, `CertBundle` (per-certificate `keyProfile`), `DocumentCertificates` (`auth` + `signing: [CertBundle]`), `PinStatus`, and `IdentityDocument` as pure, zero-I/O value types in `CardCore` (and mirror in `refineid/core`).
+2. **PR 2 (Slot-scoped driver events + `DocumentReader` & `DocumentRegistry`)**:
+   - First replace global `CardDriverAsk` with slot- and insertion-scoped `ScopedDriverAsk(slotName, insertionIdentity, ask)` reporting and clearing in `RefineIDTokenExtension` / `CardCredentialStore`, so multiple unminted contactless cards never collide.
+   - Then introduce `DocumentRegistry`, `LocalDocumentReader`, and private `ReaderSlot` in `Sources/App` and migrate `CardChoiceList`, `PinCodesWindow`, and `TravelDocumentView` onto them (deleting `SelectableCard` and `TravelDocumentSlot` in the same change).
+3. **PR 3 (Per-document PIN status & activation)**: Move `CredentialRetryHealth` and `ActivationWatch` state inside each `IdentityDocument` entry so retry counters and activation belong to the specific card instead of global singletons.
+4. **PR 4 (Unify RAPP & Browser bridges)**: Expose paired RAPP phones as `RemoteDocumentReader` instances (with zero requester-side credentials), distinguish fresh-PIN remote Web eID requests from held-PIN 1 mTLS requests on the custodian, and route Web eID / token publication checks through `DocumentRegistry` and per-certificate `CertBundle.keyProfile`.
