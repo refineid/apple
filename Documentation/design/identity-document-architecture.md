@@ -364,6 +364,7 @@ Browsers never touch `ReaderSlot` or `CardChannel`; they use two bridges that st
 2. **Path B — Web eID Browser Extension**:
    - Website JS (`web-eid.js`) -> Safari Web eID Extension / Chrome & Firefox Native Host -> `DocumentRegistry` / `DocumentReader`.
    - Filters to ready (or grace-retained remote) documents with `certificates != nil` and carries the requested `SignatureAlgorithm` compatible with the chosen `CertBundle.keyProfile`.
+   - **Fresh-PIN custody rule (`WebEidCardRunner` / `WebEidTokenSignPolicy`)**: Web eID operations **never** reuse a PIN 1 cached for CryptoTokenKit mTLS; every Web eID authentication or signing ceremony collects a fresh PIN bound to its single-use lease.
    - **Distinct authorization contexts (RAPP v26.11.8 `CardOperation.context`)**:
      - **Authentication (`browserAuthenticate`)**: supplies the browser-validated website `origin` to `RemoteDocumentReader.requestAuthentication(card, displayContext, algorithm, digest)` (or prompts locally via `LocalDocumentReader`).
      - **Web signing (`signDocument` / `batchSignDocuments`)**: supplies the document label(s) and digest(s) `[(DocumentToSign, Data)]` to `RemoteDocumentReader.requestSignature(...)` (RAPP signing carries document context rather than website origin; for raw-hash Web eID signing without a filename, the host constructs a labeled `DocumentToSign` descriptor from the validated request).
@@ -391,6 +392,7 @@ stateDiagram-v2
         [*] --> awaitingCardSlot : 6985 / unprimed org card on NFC
         [*] --> awaitingActivation : factory PINs detected
         awaitingCan --> ready : passport read or token minted
+        awaitingCan --> awaitingActivation : unsealed card has factory PINs (Token+Unseal)
         awaitingActivation --> ready : activation completed
         ready --> remoteGrace : absence report or session disconnect (120s, preserves deadline)
         remoteGrace --> ready : same fingerprint returns
