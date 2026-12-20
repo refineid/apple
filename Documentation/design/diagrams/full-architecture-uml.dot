@@ -190,8 +190,8 @@ digraph RefineID_Full_Architecture_UML {
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#94A3B8">- slots: [ReaderSlot]  (private 1..*)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ authenticate(doc, hash, pin1)  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ sign(doc, cert, hash, pin2)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ authenticate(doc, alg, digest, pin1)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ sign(doc, cert, alg, digest, pin2)  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ changePin / unblockPin(doc, ...)  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ readTravelDocument(doc, can)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
@@ -209,9 +209,9 @@ digraph RefineID_Full_Architecture_UML {
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#FBCFE8">No PIN, PUK, or CAN parameters accepted  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestAuthentication(doc, hash)  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestSignature(doc, cert, hash)  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">  (custodian phone collects PIN locally)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestAuth(doc, alg, digest)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestSign(doc, cert, alg, digest)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">  (120s departure grace; phone prompts PIN)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
     >];
@@ -332,6 +332,7 @@ digraph RefineID_Full_Architecture_UML {
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">awaitingCardSlot  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">awaitingActivation  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">ready  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#FBCFE8">remoteGrace(until)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
     >];
