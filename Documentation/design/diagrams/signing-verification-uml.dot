@@ -45,11 +45,11 @@ digraph RefineID_Signing_Verification_UML {
       <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#38BDF8" BGCOLOR="#1E293B">
         <TR><TD BGCOLOR="#0C4A6E" ALIGN="CENTER">
           <FONT POINT-SIZE="9" COLOR="#7DD3FC">«input»</FONT><BR/>
-          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#F8FAFC">Dropped File(s) or Pile</FONT>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#F8FAFC">Unsigned Document(s)</FONT>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT COLOR="#CBD5E1">• PDF -&gt; PAdES-B-LTA + visible advice stamp  </FONT><BR ALIGN="LEFT"/>
-          <FONT COLOR="#CBD5E1">• Any other / mixed pile -&gt; ASiC-E (XAdES-B-LTA)  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Other / multiple files -&gt; ASiC-E (XAdES-B-LTA)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
     >];
