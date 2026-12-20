@@ -191,10 +191,10 @@ digraph RefineID_Full_Architecture_UML {
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#94A3B8">- slots: [ReaderSlot]  (private 1..*)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ authenticate(doc, alg, digest, pin1)  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ sign(doc, cert, alg, digest, pin2)  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ changePin / unblockPin(doc, ...)  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ readTravelDocument(doc, can)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ authenticate(card, alg, digest, pin1)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ sign(card, cert, alg, digest, pin2)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ changePin / unblockPin(card, ...)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ readTravelDocument(card, can)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
     >];
@@ -210,8 +210,8 @@ digraph RefineID_Full_Architecture_UML {
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#FBCFE8">No PIN, PUK, or CAN parameters accepted  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestAuth(doc, alg, digest)  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestSign(doc, cert, alg, digest)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestAuth(card, origin, alg, digest)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ requestSign(card, cert, alg, [DocToSign])  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">  (120s grace on absence/disconnect;  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">   immediate drop on service_withdrawn)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
