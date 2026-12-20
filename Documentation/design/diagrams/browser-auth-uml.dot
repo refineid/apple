@@ -181,6 +181,20 @@ digraph RefineID_Browser_Auth_UML {
       </TABLE>
     >];
 
+    ScsBridge [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="9" COLOR="#A78BFA" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#3B0764" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#DDD6FE">«Path C — Compile-Gated: FEATURE_SCS»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#F5F3FF">DVV SCS v1.3 (Loopback HTTPS + JWE)</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• Compiled out of all App Store builds  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• JWE (ECDH P-256) -&gt; ScsCardBackend  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Local card signing via LocalReader  </FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
     TravelDocUI [label=<
       <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="9" COLOR="#FB923C" BGCOLOR="#1E293B">
         <TR><TD BGCOLOR="#7C2D12" ALIGN="CENTER">
@@ -233,6 +247,19 @@ digraph RefineID_Browser_Auth_UML {
         </TD></TR>
       </TABLE>
     >];
+
+    ScsWeb [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="9" COLOR="#A78BFA" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#3B0764" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#DDD6FE">«HTML5 Browser Signing (FEATURE_SCS)»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#F5F3FF">DVV SCS Web Portals</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• Finnish HTML5 signature services  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Loopback 127.0.0.1 JWE requests  </FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
   }
 
   // =========================================================
@@ -252,8 +279,10 @@ digraph RefineID_Browser_Auth_UML {
   RemoteReader -> MtlsBridge [color="#EC4899", dir=both, label=" cert / no PIN on Mac"];
   LocalReader -> WebEidBridge [color="#34D399", dir=both, label=" cert / local PIN"];
   RemoteReader -> WebEidBridge [color="#EC4899", dir=both, label=" cert / phone PIN"];
+  LocalReader -> ScsBridge [color="#A78BFA", style=dashed, dir=both, label=" FEATURE_SCS"];
   LocalReader -> TravelDocUI [color="#FB923C", label=" DG1/DG2/DG7 (CAN)"];
 
   MtlsBridge -> MtlsWeb [color="#FBBF24", dir=both, label=" mTLS handshake"];
   WebEidBridge -> WebEidWeb [color="#34D399", dir=both, label=" Web eID JSON"];
+  ScsBridge -> ScsWeb [color="#A78BFA", style=dashed, dir=both, label=" loopback JWE"];
 }

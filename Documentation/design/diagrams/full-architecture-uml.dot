@@ -12,6 +12,7 @@ digraph RefineID_Full_Architecture_UML {
     label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
       <TR><TD><FONT FACE="Helvetica Neue Bold" POINT-SIZE="24" COLOR="#F8FAFC">RefineID Complete Target Architecture — UI · Browsers · Domain · Hardware (UML)</FONT></TD></TR>
       <TR><TD><FONT FACE="Helvetica Neue" POINT-SIZE="12" COLOR="#94A3B8">Strict Credential Custody (Local vs. Remote RAPP) · Per-Certificate Key Profiles · Composition over Inheritance</FONT></TD></TR>
+      <TR><TD><FONT FACE="Helvetica Neue" POINT-SIZE="10" COLOR="#64748B">Companion Views: [Browser Bridges &amp; SCS] · [Credential Custody &amp; Caching] · [Signing &amp; Verification Pipeline]</FONT></TD></TR>
     </TABLE>>
   ];
 

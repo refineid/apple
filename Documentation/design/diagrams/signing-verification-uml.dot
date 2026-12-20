@@ -1,0 +1,206 @@
+digraph RefineID_Signing_Verification_UML {
+  graph [
+    rankdir=TB,
+    splines=polyline,
+    nodesep=0.45,
+    ranksep=0.78,
+    pad=0.55,
+    bgcolor="#0F172A",
+    fontname="Helvetica Neue",
+    fontsize=13,
+    labelloc="t",
+    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+      <TR><TD><FONT FACE="Helvetica Neue Bold" POINT-SIZE="22" COLOR="#F8FAFC">RefineID — Document Signing (PAdES / ASiC-E) &amp; Verification Pipeline</FONT></TD></TR>
+      <TR><TD><FONT FACE="Helvetica Neue" POINT-SIZE="12" COLOR="#94A3B8">Companion View to IdentityDocument UML · Signing Uses DocumentReader; Verification Has Zero Card Dependency</FONT></TD></TR>
+    </TABLE>>
+  ];
+
+  node [
+    shape=plain,
+    fontname="Helvetica Neue",
+    fontsize=10.5,
+    fontcolor="#E2E8F0"
+  ];
+
+  edge [
+    fontname="Helvetica Neue",
+    fontsize=9.5,
+    fontcolor="#CBD5E1",
+    color="#64748B",
+    penwidth=1.6
+  ];
+
+  // =========================================================
+  // LEFT PIPELINE: DOCUMENT SIGNING (Requires Card / Reader)
+  // =========================================================
+  subgraph cluster_signing {
+    label=<<FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#818CF8">QUALIFIED DOCUMENT SIGNING (PAdES-B-LTA &amp; ASiC-E XAdES-B-LTA)</FONT>>;
+    labeljust="l";
+    style="rounded";
+    color="#4C1D95";
+    bgcolor="#141830";
+    margin=18;
+
+    SignInput [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#38BDF8" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#0C4A6E" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#7DD3FC">«input»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#F8FAFC">Dropped File(s) or Pile</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• PDF -&gt; PAdES-B-LTA + visible advice stamp  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Any other / mixed pile -&gt; ASiC-E (XAdES-B-LTA)  </FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    DocumentSigner [label=<
+      <TABLE BORDER="0" CELLBORDER="2" CELLSPACING="0" CELLPADDING="8" COLOR="#818CF8" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#312E81" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#C7D2FE">«orchestrator»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="12" COLOR="#EEF2FF">DocumentSigner / AsicSigner</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">1. Builds PDF placeholder / XAdES SignedInfo  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">2. Selects signing cert + SignatureAlgorithm  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">3. Requests chip signature (PIN 2 on custodian)  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">4. Embeds TSA timestamp + OCSP/CRL + LTA DSS  </FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    ReaderLink [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#F59E0B" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#78350F" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#FDE68A">«see Full Architecture UML»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#FFFBEB">Local / Remote DocumentReader</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">Local: sign(card, cert, alg, digest, pin2)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#FBCFE8">RAPP:  requestSign(card, cert, alg, [(Doc, digest)])  </FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    SignedOutput [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#34D399" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#065F46" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#A7F3D0">«output»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#ECFDF5">Signed PDF or .asice Container</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• Self-contained B-LTA validation evidence  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Original file never overwritten unattended  </FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+  }
+
+  // =========================================================
+  // RIGHT PIPELINE: DOCUMENT VERIFICATION (Zero Card Dependency)
+  // =========================================================
+  subgraph cluster_verification {
+    label=<<FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#34D399">DOCUMENT VERIFICATION (Zero Card / Reader Dependency)</FONT>>;
+    labeljust="l";
+    style="rounded";
+    color="#065F46";
+    bgcolor="#0E1E25";
+    margin=18;
+
+    VerifyInput [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#38BDF8" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#0C4A6E" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#7DD3FC">«input»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#F8FAFC">Signed PDF / ASiC-E / CAdES</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• Works completely offline once lists cached  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• No smartcard or reader required  </FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    DocumentVerifier [label=<
+      <TABLE BORDER="0" CELLBORDER="2" CELLSPACING="0" CELLPADDING="8" COLOR="#34D399" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#065F46" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#A7F3D0">«pure CardCore / refineid-core engine»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="12" COLOR="#ECFDF5">DocumentVerification</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• Parses PAdES, XAdES (ASiC-E), and CAdES  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Verifies digest, CMS/XML sig, cert chain  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Checks TSA tokens, OCSP/CRL &amp; LTA timestamps  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Evaluates QES / AdES baseline level  </FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    VerifyReport [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#60A5FA" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#1E3A8A" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#BFDBFE">«output»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#EFF6FF">Per-Signature Verification Report</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• Signer identity, qualification &amp; level  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Explicit failure taxonomy (no silent pass)  </FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+  }
+
+  // =========================================================
+  // SHARED FOUNDATION: TRUST ANCHORS & EXTERNAL NETWORK
+  // =========================================================
+  subgraph cluster_shared {
+    label=<<FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#FBBF24">SHARED TRUST FOUNDATION &amp; NETWORK SERVICES</FONT>>;
+    labeljust="l";
+    style="rounded,dashed";
+    color="#92400E";
+    bgcolor="#1F1912";
+    margin=18;
+
+    TrustedListStore [label=<
+      <TABLE BORDER="0" CELLBORDER="2" CELLSPACING="0" CELLPADDING="8" COLOR="#34D399" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#065F46" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#A7F3D0">«shared anchor store · ETSI TS 119 612»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#ECFDF5">TrustedListStore (EU LOTL + National TLs)</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• Bootstrapped from 6 pinned OJ signers (no hardcoded CA roots)  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Provides CA/QC and TSA/QTST anchors + granted periods  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Re-verifies cached XML signatures on every load  </FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    ExternalServices [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#FBBF24" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#78350F" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#FDE68A">«outbound HTTPS only · public IPs»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#FFFBEB">External Trust Services</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• Qualified TSA (RFC 3161 timestamps)  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• CA OCSP / CRL / AIA issuer endpoints  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• ec.europa.eu EU LOTL &amp; member-state TLs  </FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    { rank=same; TrustedListStore; ExternalServices; }
+  }
+
+  // Flows
+  SignInput -> DocumentSigner [color="#38BDF8"];
+  DocumentSigner -> ReaderLink [color="#F59E0B", dir=both, label=" QES signature (PIN 2)"];
+  DocumentSigner -> ExternalServices [color="#FBBF24", label=" TSA + OCSP/CRL"];
+  DocumentSigner -> TrustedListStore [color="#34D399", label=" TSA & CA anchors"];
+  DocumentSigner -> SignedOutput [color="#34D399"];
+
+  VerifyInput -> DocumentVerifier [color="#38BDF8"];
+  DocumentVerifier -> TrustedListStore [color="#34D399", label=" offline/cached anchors"];
+  DocumentVerifier -> VerifyReport [color="#60A5FA"];
+
+  TrustedListStore -> ExternalServices [color="#FBBF24", style=dashed, label=" refresh LOTL/TLs"];
+}

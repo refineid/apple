@@ -5,10 +5,12 @@
 
 This design note captures the target domain model for RefineID across Apple (`refineid/apple`) and Rust (`refineid/core` / `refineid/unix`), using classic UML composition over inheritance, strict encapsulation (Law of Demeter), type-enforced credential custody between local and remote RAPP readers, and algebraic enums.
 
-Two renderable Graphviz diagrams accompany this document:
+Four focused, renderable Graphviz diagrams accompany this document (one concern per diagram, cross-referenced as a C4-style architecture atlas):
 
-- Full end-to-end architecture: [diagrams/full-architecture-uml.dot](diagrams/full-architecture-uml.dot)
-- Certificates, passports (no certificates), and browser login flows: [diagrams/browser-auth-uml.dot](diagrams/browser-auth-uml.dot)
+- Full domain & hardware architecture: [diagrams/full-architecture-uml.dot](diagrams/full-architecture-uml.dot)
+- Certificates, passports (no certificates), browser login bridges (mTLS, Web eID), and compile-gated DVV SCS (`FEATURE_SCS`): [diagrams/browser-auth-uml.dot](diagrams/browser-auth-uml.dot)
+- Credential custody, caching locations, and wipe policies (PIN 1, PIN 2, PUK, CAN, certificates/primes, EU Trusted Lists, volatile eMRTD): [diagrams/credential-custody-uml.dot](diagrams/credential-custody-uml.dot)
+- Qualified document signing (`PAdES-B-LTA` / `ASiC-E XAdES-B-LTA`) and card-independent verification pipeline: [diagrams/signing-verification-uml.dot](diagrams/signing-verification-uml.dot)
 
 ---
 
