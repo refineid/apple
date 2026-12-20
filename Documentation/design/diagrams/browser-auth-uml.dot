@@ -1,0 +1,241 @@
+digraph RefineID_Browser_Auth_UML {
+  graph [
+    rankdir=LR,
+    splines=polyline,
+    nodesep=0.45,
+    ranksep=0.75,
+    pad=0.5,
+    bgcolor="#0F172A",
+    fontname="Helvetica Neue",
+    fontsize=13,
+    labelloc="t",
+    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+      <TR><TD><FONT FACE="Helvetica Neue Bold" POINT-SIZE="22" COLOR="#F8FAFC">RefineID — Certificates, Passports (No Certs) &amp; Browser Login Flows</FONT></TD></TR>
+      <TR><TD><FONT FACE="Helvetica Neue" POINT-SIZE="12" COLOR="#94A3B8">How IdentityDocument.certificates (0..1) feeds mTLS (CryptoTokenKit / PKCS#11) &amp; Web eID — while Private Keys Never Leave the Chip</FONT></TD></TR>
+    </TABLE>>
+  ];
+
+  node [
+    shape=plain,
+    fontname="Helvetica Neue",
+    fontsize=11,
+    fontcolor="#E2E8F0"
+  ];
+
+  edge [
+    fontname="Helvetica Neue",
+    fontsize=9.5,
+    fontcolor="#CBD5E1",
+    color="#64748B",
+    penwidth=1.6
+  ];
+
+  // =========================================================
+  // COLUMN 1: PHYSICAL DOCUMENTS & THEIR CERTIFICATES
+  // =========================================================
+  subgraph cluster_docs {
+    label=<<FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#F59E0B">1. IDENTITY DOCUMENTS (Certificates 0..1)</FONT>>;
+    labeljust="l";
+    style="rounded";
+    color="#92400E";
+    bgcolor="#1A1612";
+    margin=16;
+
+    FineidCitizen [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#F59E0B" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#78350F" ALIGN="CENTER">
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#FFFBEB">FINEID Citizen (v3.1 / v4.0)</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#86EFAC">✓ auth cert (RSA)</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#86EFAC">✓ sign cert (RSA QES)</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#86EFAC">✓ eMRTD (DG1/2/7)</FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    FineidOrg [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#F59E0B" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#78350F" ALIGN="CENTER">
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#FFFBEB">FINEID Organization (v5.0)</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#86EFAC">✓ auth cert (RSA)</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#86EFAC">✓ sign cert (E.SIGN)</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">✗ no eMRTD</FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    EstEid [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#F59E0B" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#78350F" ALIGN="CENTER">
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#FFFBEB">EstEID 2025</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#86EFAC">✓ auth cert (ECDSA P-384)</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#86EFAC">✓ sign cert (ECDSA P-384)</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">✗ no eMRTD</FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    Passport [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="6" COLOR="#FB923C" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#7C2D12" ALIGN="CENTER">
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#FFF7ED">Finnish Passport (eMRTD)</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#FCA5A5">✗ certificates == nil</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#86EFAC">✓ eMRTD (DG1/2/7/14)</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">→ Hidden from browsers</FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+  }
+
+  // =========================================================
+  // COLUMN 2: DOMAIN GATEWAY
+  // =========================================================
+  subgraph cluster_gateway {
+    label=<<FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#818CF8">2. DOMAIN GATEWAY</FONT>>;
+    labeljust="l";
+    style="rounded";
+    color="#4C1D95";
+    bgcolor="#141830";
+    margin=16;
+
+    DocumentReader [label=<
+      <TABLE BORDER="0" CELLBORDER="2" CELLSPACING="0" CELLPADDING="8" COLOR="#818CF8" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#312E81" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#C7D2FE">«gateway / facade»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="13" COLOR="#EEF2FF">DocumentReader</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ documents: [IdentityDocument]</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#94A3B8">- slots: [ReaderSlot] (contact/nfc/rapp)</FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ authenticate(doc, hash, pin1)</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ sign(doc, hash, pin2)</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ readTravelDocument(doc, can)</FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+        <TR><TD BGCOLOR="#0F172A" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#6EE7B7">Private key NEVER leaves the smartcard chip</FONT>
+        </TD></TR>
+      </TABLE>
+    >];
+  }
+
+  // =========================================================
+  // COLUMN 3: BRIDGES (mTLS, Web eID, App UI)
+  // =========================================================
+  subgraph cluster_bridges {
+    label=<<FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#38BDF8">3. AUTHENTICATION &amp; UI BRIDGES</FONT>>;
+    labeljust="l";
+    style="rounded";
+    color="#1E3A5F";
+    bgcolor="#111C33";
+    margin=16;
+
+    MtlsBridge [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#FBBF24" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#78350F" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#FDE68A">«Path A — OS Token Bridge»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#FFFBEB">CryptoTokenKit (Apple) / PKCS#11 (Unix)</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">1. Publishes auth cert into Keychain / NSS</FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">   (zero card I/O while browsing)</FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">2. RAPP phone publishes via PersistentToken</FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">3. On mTLS login: asks PIN 1 &amp; calls</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">   reader.authenticate(doc, tlsHash, pin1)</FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    WebEidBridge [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#34D399" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#065F46" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#A7F3D0">«Path B — Browser Extension Bridge»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#ECFDF5">Web eID (Safari Ext / Native Host)</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">1. Lists ready docs where certificates != nil</FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">2. Returns chosen auth/sign cert DER to JS</FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">3. Collects PIN 1 (login) or PIN 2 (sign)</FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">   reader.authenticate / reader.sign(...)</FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    TravelDocUI [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#FB923C" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#7C2D12" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#FED7AA">«App Only — No Browser Exposure»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#FFF7ED">TravelDocumentView (Matkustustiedot)</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• Reads Passport &amp; Citizen eMRTD over CAN</FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Portrait, Signature &amp; MRZ stay in RAM only</FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+  }
+
+  // =========================================================
+  // COLUMN 4: BROWSERS & WEBSITES
+  // =========================================================
+  subgraph cluster_web {
+    label=<<FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#F472B6">4. BROWSERS &amp; WEBSITES</FONT>>;
+    labeljust="l";
+    style="rounded,dashed";
+    color="#831843";
+    bgcolor="#1F1124";
+    margin=16;
+
+    MtlsWeb [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#FBBF24" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#78350F" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#FDE68A">«Safari · Chrome · Firefox»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#FFFBEB">TLS Client-Auth Sites</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• dvv.fineid.fi / Suomi.fi</FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Corporate mTLS portals</FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Verifies TLS CertificateVerify</FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+
+    WebEidWeb [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#34D399" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#065F46" ALIGN="CENTER">
+          <FONT POINT-SIZE="9" COLOR="#A7F3D0">«Safari · Chrome · Firefox»</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#ECFDF5">Web eID Portals</FONT>
+        </TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+          <FONT COLOR="#CBD5E1">• Estonian e-services (TARA / eesti.ee)</FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Web signing portals (web-eid.js)</FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Verifies signed auth token / QES</FONT><BR ALIGN="LEFT"/>
+        </TD></TR>
+      </TABLE>
+    >];
+  }
+
+  // =========================================================
+  // FLOWS
+  // =========================================================
+
+  FineidCitizen -> DocumentReader [color="#F59E0B", label=" auth + sign + eMRTD"];
+  FineidOrg -> DocumentReader [color="#F59E0B", label=" auth + sign"];
+  EstEid -> DocumentReader [color="#34D399", label=" ECDSA auth + sign"];
+  Passport -> DocumentReader [color="#FB923C", style=dashed, label=" eMRTD only (no certs)"];
+
+  DocumentReader -> MtlsBridge [color="#FBBF24", dir=both, label=" cert → / ← TLS sign"];
+  DocumentReader -> WebEidBridge [color="#34D399", dir=both, label=" cert → / ← challenge sign"];
+  DocumentReader -> TravelDocUI [color="#FB923C", label=" DG1/DG2/DG7 (CAN)"];
+
+  MtlsBridge -> MtlsWeb [color="#FBBF24", dir=both, label=" mTLS handshake"];
+  WebEidBridge -> WebEidWeb [color="#34D399", dir=both, label=" Web eID JSON"];
+}
