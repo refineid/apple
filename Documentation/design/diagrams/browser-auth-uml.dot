@@ -245,6 +245,7 @@ digraph RefineID_Browser_Auth_UML {
   Passport -> LocalReader [color="#FB923C", style=dashed, label=" eMRTD only (no certs)"];
 
   FineidCitizen -> RemoteReader [color="#EC4899", style=dashed, label=" or over RAPP"];
+  FineidOrg -> RemoteReader [color="#EC4899", style=dashed, label=" or over RAPP"];
   EstEid -> RemoteReader [color="#EC4899", style=dashed, label=" or over RAPP"];
 
   LocalReader -> MtlsBridge [color="#FBBF24", dir=both, label=" cert / local PIN 1"];

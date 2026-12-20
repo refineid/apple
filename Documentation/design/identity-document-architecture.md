@@ -358,7 +358,10 @@ Browsers never touch `ReaderSlot` or `CardChannel`; they use two bridges that st
    - Documents with `certificates == nil` (passports) are never published.
 2. **Path B — Web eID Browser Extension**:
    - Website JS (`web-eid.js`) -> Safari Web eID Extension / Chrome & Firefox Native Host -> `DocumentRegistry` / `DocumentReader`.
-   - Filters to ready (or grace-retained remote) documents with `certificates != nil`, carries the requested `SignatureAlgorithm` compatible with the chosen `CertBundle.keyProfile`, and (unlike CryptoTokenKit mTLS) supplies the browser-validated website origin when routing through `LocalDocumentReader` (local PIN prompt) or `RemoteDocumentReader` (credential-free request to custodian phone).
+   - Filters to ready (or grace-retained remote) documents with `certificates != nil` and carries the requested `SignatureAlgorithm` compatible with the chosen `CertBundle.keyProfile`.
+   - **Distinct authorization contexts (RAPP v26.11.8 `CardOperation.context`)**:
+     - **Authentication (`browserAuthenticate`)**: supplies the browser-validated website `origin` to `RemoteDocumentReader.requestAuthentication(card, displayContext, algorithm, digest)` (or prompts locally via `LocalDocumentReader`).
+     - **Web signing (`signDocument` / `batchSignDocuments`)**: supplies the document label(s) and digest(s) `[(DocumentToSign, Data)]` to `RemoteDocumentReader.requestSignature(...)` (RAPP signing carries document context rather than website origin; for raw-hash Web eID signing without a filename, the host constructs a labeled `DocumentToSign` descriptor from the validated request).
 
 ---
 
