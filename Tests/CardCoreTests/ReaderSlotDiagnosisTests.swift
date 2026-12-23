@@ -33,6 +33,19 @@ internal struct ReaderSlotDiagnosisTests {
   }
 
   @Test
+  internal func interfaceUsesReportedATR() {
+    let absent = ReaderSlotObservation(name: "Reader", state: .probing, answerToReset: nil)
+    let contact = ReaderSlotObservation(
+      name: "Reader", state: .validCard, answerToReset: Data([0x3B, 0x00]))
+    let contactless = ReaderSlotObservation(
+      name: "Reader", state: .validCard, answerToReset: Data([0x3B, 0x80, 0x80, 0x01, 0x00]))
+    #expect(absent.interface == nil)
+    #expect(contact.interface == .contact)
+    #expect(contactless.interface == .contactless)
+    #expect(contactless.cardModel == nil)
+  }
+
+  @Test
   internal func mixedMuteAndResponsiveReadersReturnOnlyResponsive() {
     let responsive = ReaderSlotObservation(
       name: "ACS ACR1581 1S Dual Reader PICC",

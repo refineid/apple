@@ -25,6 +25,12 @@ public struct ReaderSlotObservation: Equatable, Sendable {
     case validCard
   }
 
+  /// Interface indicated by the reader's ATR.
+  public enum Interface: Equatable, Sendable {
+    case contact
+    case contactless
+  }
+
   /// System reader slot name.
   public let name: String
 
@@ -33,6 +39,19 @@ public struct ReaderSlotObservation: Equatable, Sendable {
 
   /// Answer-to-Reset bytes reported by the slot, if any.
   public let answerToReset: Data?
+
+  /// The interface inferred from ATR framing, if the reader reported an ATR.
+  public var interface: Interface? {
+    guard let answerToReset else { return nil }
+    return AnswerToReset.indicatesContactlessInterface(bytes: answerToReset)
+      ? .contactless : .contact
+  }
+
+  /// The FINEID model recognized from the reported ATR, if known.
+  public var cardModel: FineidCardModel? {
+    answerToReset.flatMap(AnswerToReset.init(bytes:))
+      .flatMap(FineidCardModel.classify(answerToReset:))
+  }
 
   /// Whether a card is physically seated in this slot.
   public var isCardPresent: Bool {

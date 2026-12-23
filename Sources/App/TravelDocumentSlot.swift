@@ -27,10 +27,8 @@ internal struct TravelDocumentSlot: Equatable, Sendable {
     documentNumber: String?
   ) -> Self? {
     guard observation.state == .validCard else { return nil }
-    let atrBytes = observation.answerToReset
-    let contactless = atrBytes.map(AnswerToReset.indicatesContactlessInterface(bytes:)) ?? false
-    let model = atrBytes.flatMap(AnswerToReset.init(bytes:))
-      .flatMap(FineidCardModel.classify(answerToReset:))
+    let contactless = observation.interface == .contactless
+    let model = observation.cardModel
     let tabTitle = Self.resolvedTitle(
       printedSerial: printedSerial,
       documentNumber: documentNumber,
