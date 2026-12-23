@@ -35,11 +35,8 @@ digraph AppleArchitecture {
   SmartCardAdapterSlot -> CardChannel [color="#4DD4C4", label="  active session   0..1"]
 
   node [color="#F397BA", fillcolor="#352136"]
-  RemoteDocumentReader [label="{RemoteDocumentReader|Request authentication or signing\nRequest a travel document read (proposed)|No PIN, PUK or CAN parameters}"]
-  PairedPhone [label="{Paired phone|Shows the request and collects credentials locally\nOwns its reader, card session and NFC scan}"]
+  RemoteDocumentReader [label="{RemoteDocumentReader|Request authentication or signing\nRequest a travel document read|No PIN, PUK or CAN parameters}"]
+  PairedPhone [label="{Paired phone|Confirms consent and collects credentials locally\nOwns its reader, card session and NFC scan|Returns only the data the holder approved}"]
   IdentityDocument -> RemoteDocumentReader [color="#F397BA", label="remote sources   0..*"]
   RemoteDocumentReader -> PairedPhone [color="#F397BA", style=dashed, label="  RAPP"]
-  TravelProposal [shape=note, style=filled, fillcolor="#20283B", color="#64748B",
-    label="Proposed travel read  /  core #89\n\nThe holder approves disclosure on the phone.\nOnly authorized data returns to the Mac.\nThe scan result stays in workflow memory."]
-  PairedPhone -> TravelProposal [style=dotted, arrowhead=none, color="#899DB6"]
 }
