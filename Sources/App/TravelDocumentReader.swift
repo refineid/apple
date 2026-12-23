@@ -119,7 +119,7 @@ internal enum TravelDocumentReader {
     let target = slotName.map(ReaderTarget.slot) ?? .anyReader
     let occupied = await CardSlotSearch.allOccupied(in: manager, target: target)
     guard !occupied.isEmpty else {
-      if slotName == nil, case .cardMute = await CardSlotSearch.diagnose(in: manager) {
+      if slotName == nil, case .cardMute = await SmartCardAdapter(manager: manager).diagnose() {
         throw .cardMute
       }
       return nil

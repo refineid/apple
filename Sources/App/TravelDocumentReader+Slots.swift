@@ -13,7 +13,7 @@ extension TravelDocumentReader {
     documentNumberBySlot: [String: String]
   ) async -> [TravelDocumentSlot] {
     guard let manager = TKSmartCardSlotManager.default else { return [] }
-    let observations = await CardSlotSearch.observations(in: manager)
+    let observations = await SmartCardAdapter(manager: manager).observations()
     let mapped = observations.compactMap { observation in
       TravelDocumentSlot.from(
         observation: observation,

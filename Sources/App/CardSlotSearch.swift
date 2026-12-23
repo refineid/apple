@@ -1,7 +1,6 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import CryptoTokenKit
 
 /// Finds the slot a card is actually in.
@@ -52,23 +51,5 @@ internal enum CardSlotSearch {
   /// first the system names, so an empty reader still has a name.
   internal static func nameToReportOn(in manager: TKSmartCardSlotManager) async -> String? {
     await occupied(in: manager)?.name ?? manager.slotNames.first
-  }
-
-  /// Captures the reported state and ATR of each attached slot.
-  internal static func observations(
-    in manager: TKSmartCardSlotManager
-  ) async -> [ReaderSlotObservation] {
-    var observations: [ReaderSlotObservation] = []
-    for name in manager.slotNames {
-      if let slot = await manager.getSlot(withName: name) {
-        observations.append(ReaderSlotObservation(name: name, slot: slot))
-      }
-    }
-    return observations
-  }
-
-  /// Classifies attached slots and distinguishes mute cards from responsive cards.
-  internal static func diagnose(in manager: TKSmartCardSlotManager) async -> ReaderSlotDiagnosis {
-    await ReaderSlotDiagnosis.diagnose(observations(in: manager))
   }
 }
