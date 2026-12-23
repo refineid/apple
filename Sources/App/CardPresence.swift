@@ -165,23 +165,18 @@ internal final class CardPresence: ObservableObject {
     // Assigned only when it differs. A published property
     // notifies on every write, unchanged or not, and each
     // notification re-renders the window that reads this.
-    let occupied = slots.filter { _, slot in
-      switch slot.state {
-      case .validCard, .muteCard, .probing:
-        true
-
-      default:
-        false
-      }
+    let observations = slots.map { name, slot in
+      ReaderSlotObservation(name: name, slot: slot)
+    }
+    let occupied = observations.filter(\.isCardPresent)
+    let occupiedReaderSlots = occupied.filter { slot in
+      CardTransport.transport(forSlotNamed: slot.name) == .reader
     }
     let present = !occupied.isEmpty
-    let readerPresent = syncOccupiedReaderSlots(from: occupied)
-    let readerReady = slots.contains { name, slot in
-      CardTransport.transport(forSlotNamed: name) == .reader
-        && slot.state == .validCard
-    }
+    let readerPresent = syncOccupiedReaderSlots(from: occupiedReaderSlots)
+    let readerReady = occupiedReaderSlots.contains { $0.state == .validCard }
     #if os(macOS) && !FEATURE_CONTACTLESS
-      syncReaderAntennaPresence(from: occupied)
+      syncReaderAntennaPresence(from: occupiedReaderSlots)
     #endif
     // The reader's attachment is settled before a departing card is
     // reported, so a reader unplugged with its card in it reaches the
@@ -224,19 +219,18 @@ internal final class CardPresence: ObservableObject {
     /// A valid contact slot clears the state: the card is then being read
     /// the way the Mac reads cards. A probing contact slot keeps the row
     /// reading rather than asking for a card that may already be seated.
-    private func syncReaderAntennaPresence(from occupied: [String: TKSmartCardSlot]) {
-      let readerSlots = occupied.filter { name, _ in
-        CardTransport.transport(forSlotNamed: name) == .reader
+    private func syncReaderAntennaPresence(from readerSlots: [ReaderSlotObservation]) {
+      let hasContactCard = readerSlots.contains { slot in
+        let contactless = slot.answerToReset.map(
+          AnswerToReset.indicatesContactlessInterface(bytes:))
+        return slot.state == .validCard && contactless == false
       }
-      let hasContactCard = readerSlots.contains { _, slot in
-        slot.state == .validCard
-          && slot.atr.map { !AnswerToReset.indicatesContactlessInterface(bytes: $0.bytes) } ?? false
+      let hasAntennaCard = readerSlots.contains { slot in
+        let contactless = slot.answerToReset.map(
+          AnswerToReset.indicatesContactlessInterface(bytes:))
+        return slot.state == .validCard && contactless == true
       }
-      let hasAntennaCard = readerSlots.contains { _, slot in
-        slot.state == .validCard
-          && slot.atr.map { AnswerToReset.indicatesContactlessInterface(bytes: $0.bytes) } ?? false
-      }
-      let isProbing = readerSlots.contains { _, slot in slot.state == .probing }
+      let isProbing = readerSlots.contains { $0.state == .probing }
       let onlyAntenna = hasAntennaCard && !hasContactCard && !isProbing
       if onlyAntenna != isReaderCardOnlyOnAntenna {
         isReaderCardOnlyOnAntenna = onlyAntenna
@@ -247,16 +241,16 @@ internal final class CardPresence: ObservableObject {
   #if FEATURE_CONTACTLESS
     /// Follows whether any occupied slot is a contactless interface,
     /// read from the slot's synthesized answer to reset.
-    private func syncContactlessPresence(from occupied: [String: TKSmartCardSlot]) {
+    private func syncContactlessPresence(from occupied: [ReaderSlotObservation]) {
       let contactlessSlots = Set(
-        occupied.compactMap { name, slot -> String? in
+        occupied.compactMap { slot -> String? in
           guard
-            let atrBytes = slot.atr?.bytes,
+            let atrBytes = slot.answerToReset,
             AnswerToReset.indicatesContactlessInterface(bytes: atrBytes)
           else {
             return nil
           }
-          return name
+          return slot.name
         }
       )
       if contactlessSlots != contactlessSlotNames {
@@ -266,8 +260,8 @@ internal final class CardPresence: ObservableObject {
       if contactless != isContactlessCardPresent {
         isContactlessCardPresent = contactless
       }
-      let passport = occupied.values.contains { slot in
-        guard let atrBytes = slot.atr?.bytes, let atr = AnswerToReset(bytes: atrBytes) else {
+      let passport = occupied.contains { slot in
+        guard let atrBytes = slot.answerToReset, let atr = AnswerToReset(bytes: atrBytes) else {
           return false
         }
         return FineidCardModel.classify(answerToReset: atr) == .finnishPassport
@@ -291,10 +285,8 @@ internal final class CardPresence: ObservableObject {
 
   /// Updates ``occupiedReaderSlotNames`` and returns whether any reader slot
   /// holds a card.
-  private func syncOccupiedReaderSlots(from occupied: [String: TKSmartCardSlot]) -> Bool {
-    let readerSlotNames = occupied.keys
-      .filter { CardTransport.transport(forSlotNamed: $0) == .reader }
-      .sorted()
+  private func syncOccupiedReaderSlots(from occupied: [ReaderSlotObservation]) -> Bool {
+    let readerSlotNames = occupied.map(\.name).sorted()
     if readerSlotNames != occupiedReaderSlotNames {
       occupiedReaderSlotNames = readerSlotNames
     }
