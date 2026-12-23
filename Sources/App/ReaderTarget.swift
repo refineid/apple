@@ -15,11 +15,6 @@ internal enum ReaderTarget: Equatable, Sendable {
   /// No slot: several cards are present and none is chosen.
   case unchosen
 
-  /// The slot names among `occupied` an operation may use, in their order.
-  internal func admits(_ occupied: [String]) -> [String] {
-    occupied.filter { admits(slotNamed: $0) }
-  }
-
   /// Whether this target permits an operation to use a named slot.
   internal func admits(slotNamed slotName: String) -> Bool {
     switch self {

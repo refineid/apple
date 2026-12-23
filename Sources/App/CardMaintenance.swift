@@ -255,9 +255,9 @@ internal enum CardMaintenance {
     #else
       let target = ReaderTarget.anyReader
     #endif
-    let admitted = target.admits(occupied.map(\.name))
-    return occupied.filter { admitted.contains($0.name) }.compactMap { occupiedSlot in
-      occupiedSlot.slot.makeSmartCard().map(UncheckedCard.init)
+    return occupied.compactMap { occupiedSlot in
+      guard target.admits(slotNamed: occupiedSlot.name) else { return nil }
+      return occupiedSlot.slot.makeSmartCard().map(UncheckedCard.init)
     }
   }
 
