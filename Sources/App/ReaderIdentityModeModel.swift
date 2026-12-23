@@ -118,6 +118,11 @@
       return .tokens(identifiers: liveReaderTokenIdentifiers, generation: generation)
     }
 
+    /// The app-owned token identifiers currently listed by the watcher.
+    private var listedCardTokenIdentifiers: [String] {
+      watcher.tokenIDs.filter(CardTokenNamespace.owns(tokenIdentifier:)).sorted()
+    }
+
     // MARK: Lifecycle
 
     internal init() {
@@ -223,7 +228,7 @@
         // moves the read key, which would start this read over.
         await ReaderTokenPublication.shared.awaitPublication()
         guard !Task.isCancelled, readerCardIsReady else { return [] }
-        let published = watcher.tokenIDs.filter(CardTokenNamespace.owns(tokenIdentifier:)).sorted()
+        let published = listedCardTokenIdentifiers
         if !published.isEmpty {
           return await Self.publishedNames(published)
         }
@@ -248,8 +253,7 @@
         liveReaderTokenIdentifiers = []
         return
       }
-      let refineIDTokenIdentifiers =
-        watcher.tokenIDs.filter(CardTokenNamespace.owns(tokenIdentifier:)).sorted()
+      let refineIDTokenIdentifiers = listedCardTokenIdentifiers
 
       let cardAppearanceChanged =
         refineIDTokenIdentifiers != liveReaderTokenIdentifiers
