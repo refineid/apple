@@ -16,6 +16,13 @@ import SwiftUI
 /// and managing PINs are not meaningful without a card under them.
 @MainActor
 internal final class CardPresence: ObservableObject {
+  #if FEATURE_CONTACTLESS
+    private struct ContactlessInventory: Equatable {
+      var slotNames: Set<String> = []
+      var containsPassport = false
+    }
+  #endif
+
   internal static let shared = CardPresence()
 
   /// Whether any slot reports a card, responsive or not.
@@ -75,14 +82,15 @@ internal final class CardPresence: ObservableObject {
     /// no card I/O and is known the moment the card lands on the
     /// antenna. Only this certainty makes the access-number entry
     /// appear: a contact card never needs one.
-    @Published internal private(set) var isContactlessCardPresent = false
+    internal var isContactlessCardPresent: Bool { !contactlessInventory.slotNames.isEmpty }
 
     /// Names of currently occupied contactless slots.
-    @Published internal private(set) var contactlessSlotNames: Set<String> = []
+    internal var contactlessSlotNames: Set<String> { contactlessInventory.slotNames }
 
-    /// Whether an ICAO Doc 9303 biometric passport (for example a Finnish
-    /// passport) is currently on the contactless interface.
-    @Published internal private(set) var isTravelDocumentPresent = false
+    /// Whether an ICAO Doc 9303 biometric passport is currently present.
+    internal var isTravelDocumentPresent: Bool { contactlessInventory.containsPassport }
+
+    @Published private var contactlessInventory = ContactlessInventory()
   #endif
 
   /// The slots being watched, by name.
@@ -238,19 +246,12 @@ internal final class CardPresence: ObservableObject {
     /// Follows whether any occupied slot is a contactless interface,
     /// read from the slot's synthesized answer to reset.
     private func syncContactlessPresence(from occupied: [ReaderSlotObservation]) {
-      let contactlessSlots = Set(
-        occupied.filter { $0.interface == .contactless }.map(\.name)
+      let inventory = ContactlessInventory(
+        slotNames: Set(occupied.filter { $0.interface == .contactless }.map(\.name)),
+        containsPassport: occupied.contains { $0.cardModel == .finnishPassport }
       )
-      if contactlessSlots != contactlessSlotNames {
-        contactlessSlotNames = contactlessSlots
-      }
-      let contactless = !contactlessSlots.isEmpty
-      if contactless != isContactlessCardPresent {
-        isContactlessCardPresent = contactless
-      }
-      let passport = occupied.contains { $0.cardModel == .finnishPassport }
-      if passport != isTravelDocumentPresent {
-        isTravelDocumentPresent = passport
+      if inventory != contactlessInventory {
+        contactlessInventory = inventory
       }
     }
   #endif
