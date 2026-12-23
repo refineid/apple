@@ -118,6 +118,8 @@ classDiagram
     TravelDocumentView ..> TravelDocumentModel : observes
 ```
 
+On Apple, `CardPresence` derives occupied slots, readiness, and contactless classification from one set of `ReaderSlotObservation` values on each refresh. The reader attachment is updated before card departure is reported. Travel Document tabs use the same observation type.
+
 ### Problems with the fragmented model
 
 1. **Duplicate card projections**: `SelectableCard` and `TravelDocumentSlot` both describe the same physical card in a slot with different field subsets.
