@@ -115,7 +115,7 @@ digraph RefineID_Full_Architecture_UML {
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT COLOR="#CBD5E1">• Publishes auth cert into Keychain / NSS  </FONT><BR ALIGN="LEFT"/>
-          <FONT COLOR="#CBD5E1">• Skips docs with certificates == nil  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Requires canAuthenticate for publication  </FONT><BR ALIGN="LEFT"/>
           <FONT COLOR="#CBD5E1">• Local: PIN 1 prompt; RAPP: no PIN on Mac  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
@@ -128,7 +128,7 @@ digraph RefineID_Full_Architecture_UML {
           <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#FFFBEB">Web eID (Safari Ext / Native Host)</FONT>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT COLOR="#CBD5E1">• Serves auth or signing cert DER to JS  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">• Checks canAuthenticate / canSign  </FONT><BR ALIGN="LEFT"/>
           <FONT COLOR="#CBD5E1">• Selects algorithm from CertBundle.keyProfile  </FONT><BR ALIGN="LEFT"/>
           <FONT COLOR="#CBD5E1">• Delegates signing to Local or Remote reader  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
@@ -193,6 +193,7 @@ digraph RefineID_Full_Architecture_UML {
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ authenticate(card, alg, digest, pin1)  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ sign(card, cert, alg, digest, pin2)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ pinStatus(card) -&gt; PinStatus  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ changePin / unblockPin(card, ...)  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ readTravelDocument(card, can)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
@@ -216,6 +217,13 @@ digraph RefineID_Full_Architecture_UML {
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">  (120s grace on absence/disconnect;  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#94A3B8">   immediate drop on service_withdrawn)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
+      </TABLE>
+    >];
+
+    CardCore [label=<
+      <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#818CF8" BGCOLOR="#1E293B">
+        <TR><TD BGCOLOR="#312E81"><B>CardCore</B></TD></TR>
+        <TR><TD ALIGN="LEFT" BALIGN="LEFT">Local PIN status and retry policy<BR ALIGN="LEFT"/>Protects the last attempt<BR ALIGN="LEFT"/>Checks activation requirements</TD></TR>
       </TABLE>
     >];
 
@@ -285,7 +293,7 @@ digraph RefineID_Full_Architecture_UML {
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ capabilities: DocumentCapabilities  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ lifecycle: DocumentLifecycle  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#FDE68A">+ certificates: DocumentCertificates?  (0..1)  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ pinStatus: PinStatus?  (0..1)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ readiness: DocumentReadiness  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ travelDocument: TravelDocument?  (0..1)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
@@ -384,16 +392,16 @@ digraph RefineID_Full_Architecture_UML {
       </TABLE>
     >];
 
-    PinStatus [label=<
+    DocumentReadiness [label=<
       <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="7" COLOR="#60A5FA" BGCOLOR="#1E293B">
         <TR><TD BGCOLOR="#1E3A8A" ALIGN="CENTER">
-          <FONT POINT-SIZE="9" COLOR="#BFDBFE">«value object» (0..1; PIN status)</FONT><BR/>
-          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="10.5" COLOR="#F8FAFC">PinStatus</FONT>
+          <FONT POINT-SIZE="9" COLOR="#BFDBFE">«value object» (current eligibility)</FONT><BR/>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="10.5" COLOR="#F8FAFC">DocumentReadiness</FONT>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">+ pin1 / pin2 / puk  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">+ pin2RequiresChange  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">+ severity  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">+ canAuthenticate: Bool  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">+ canSign: Bool  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">+ canActivate: Bool  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
     >];
@@ -421,7 +429,7 @@ digraph RefineID_Full_Architecture_UML {
   // App Views -> Public Domain
   StatusView -> DocumentRegistry [color="#38BDF8", label=" observes"];
   TravelDocumentView -> DocumentRegistry [color="#38BDF8", label=" 1 tab/doc"];
-  PinCodesWindow -> LocalDocumentReader [color="#38BDF8", label=" local PIN/PUK ops"];
+  PinCodesWindow -> LocalDocumentReader [color="#38BDF8", label="  local PIN status and operations"];
 
   // Browsers -> Bridges -> Public Domain
   WebBrowser -> MtlsBridge [color="#FBBF24", label=" TLS ClientAuth"];
@@ -446,6 +454,7 @@ digraph RefineID_Full_Architecture_UML {
     color="#F59E0B", penwidth=2.2,
     taillabel="1 ", headlabel="0..* ", label=" owns"
   ];
+  LocalDocumentReader -> CardCore [style=dashed, color="#818CF8", label=" checks eligibility"];
   LocalDocumentReader -> SmartCardAdapter [
     dir=both, arrowtail=diamond, arrowhead=vee, color="#22D3EE", penwidth=2.0,
     taillabel="1 ", headlabel="1 ", label=" private adapter"
@@ -460,10 +469,13 @@ digraph RefineID_Full_Architecture_UML {
   RemoteDocumentReader -> PairedPhone [color="#EC4899", style=dashed, label=" credential-free RAPP"];
 
   // IdentityDocument -> Value Objects
-  IdentityDocument -> DocumentKind [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#34D399", headlabel="1 "];
-  IdentityDocument -> DocumentCapabilities [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#34D399", headlabel="1 "];
-  IdentityDocument -> DocumentLifecycle [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#F472B6", headlabel="1 "];
-  IdentityDocument -> DocumentCertificates [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#FBBF24", penwidth=2.0, headlabel="0..1 "];
-  IdentityDocument -> PinStatus [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#60A5FA", headlabel="0..1 "];
-  IdentityDocument -> TravelDocument [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#FB923C", headlabel="0..1 "];
+  DocumentReadiness -> DocumentKind [style=invis];
+  DocumentCapabilities -> TravelDocument [style=invis];
+  DocumentLifecycle -> DocumentCertificates [style=invis];
+  IdentityDocument -> DocumentKind [minlen=1, dir=both, arrowtail=diamond, arrowhead=none, color="#34D399", headlabel="1 "];
+  IdentityDocument -> DocumentCapabilities [minlen=1, dir=both, arrowtail=diamond, arrowhead=none, color="#34D399", headlabel="1 "];
+  IdentityDocument -> DocumentLifecycle [minlen=1, dir=both, arrowtail=diamond, arrowhead=none, color="#F472B6", headlabel="1 "];
+  IdentityDocument -> DocumentCertificates [minlen=1, dir=both, arrowtail=diamond, arrowhead=none, color="#FBBF24", penwidth=2.0, headlabel="0..1 "];
+  IdentityDocument -> DocumentReadiness [minlen=1, dir=both, arrowtail=diamond, arrowhead=none, color="#60A5FA", headlabel="1 "];
+  IdentityDocument -> TravelDocument [minlen=1, dir=both, arrowtail=diamond, arrowhead=none, color="#FB923C", headlabel="0..1 "];
 }

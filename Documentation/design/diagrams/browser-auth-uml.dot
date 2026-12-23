@@ -157,7 +157,7 @@ digraph RefineID_Browser_Auth_UML {
           <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#FFFBEB">CryptoTokenKit (Apple) / PKCS#11 (Unix)</FONT>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT COLOR="#CBD5E1">1. Publishes auth cert into Keychain / NSS  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">1. Requires canAuthenticate to publish auth cert  </FONT><BR ALIGN="LEFT"/>
           <FONT COLOR="#CBD5E1">   (zero card I/O while browsing)  </FONT><BR ALIGN="LEFT"/>
           <FONT COLOR="#CBD5E1">2. Local card: OS asks PIN 1 -&gt; LocalReader  </FONT><BR ALIGN="LEFT"/>
           <FONT COLOR="#CBD5E1">3. RAPP phone: PersistentToken sends request  </FONT><BR ALIGN="LEFT"/>
@@ -173,7 +173,7 @@ digraph RefineID_Browser_Auth_UML {
           <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#ECFDF5">Web eID (Safari Ext / Native Host)</FONT>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT COLOR="#CBD5E1">1. Lists ready docs where certificates != nil  </FONT><BR ALIGN="LEFT"/>
+          <FONT COLOR="#CBD5E1">1. Checks canAuthenticate / canSign and cert  </FONT><BR ALIGN="LEFT"/>
           <FONT COLOR="#CBD5E1">2. Selects cert + algorithm via keyProfile  </FONT><BR ALIGN="LEFT"/>
           <FONT COLOR="#CBD5E1">3. Local: asks PIN 1/2 -&gt; LocalReader  </FONT><BR ALIGN="LEFT"/>
           <FONT COLOR="#CBD5E1">4. Remote: credential-free -&gt; RemoteReader  </FONT><BR ALIGN="LEFT"/>
