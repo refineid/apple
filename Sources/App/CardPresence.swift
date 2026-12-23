@@ -221,14 +221,10 @@ internal final class CardPresence: ObservableObject {
     /// reading rather than asking for a card that may already be seated.
     private func syncReaderAntennaPresence(from readerSlots: [ReaderSlotObservation]) {
       let hasContactCard = readerSlots.contains { slot in
-        let contactless = slot.answerToReset.map(
-          AnswerToReset.indicatesContactlessInterface(bytes:))
-        return slot.state == .validCard && contactless == false
+        slot.state == .validCard && slot.interface == .contact
       }
       let hasAntennaCard = readerSlots.contains { slot in
-        let contactless = slot.answerToReset.map(
-          AnswerToReset.indicatesContactlessInterface(bytes:))
-        return slot.state == .validCard && contactless == true
+        slot.state == .validCard && slot.interface == .contactless
       }
       let isProbing = readerSlots.contains { $0.state == .probing }
       let onlyAntenna = hasAntennaCard && !hasContactCard && !isProbing
@@ -243,15 +239,7 @@ internal final class CardPresence: ObservableObject {
     /// read from the slot's synthesized answer to reset.
     private func syncContactlessPresence(from occupied: [ReaderSlotObservation]) {
       let contactlessSlots = Set(
-        occupied.compactMap { slot -> String? in
-          guard
-            let atrBytes = slot.answerToReset,
-            AnswerToReset.indicatesContactlessInterface(bytes: atrBytes)
-          else {
-            return nil
-          }
-          return slot.name
-        }
+        occupied.filter { $0.interface == .contactless }.map(\.name)
       )
       if contactlessSlots != contactlessSlotNames {
         contactlessSlotNames = contactlessSlots
@@ -260,12 +248,7 @@ internal final class CardPresence: ObservableObject {
       if contactless != isContactlessCardPresent {
         isContactlessCardPresent = contactless
       }
-      let passport = occupied.contains { slot in
-        guard let atrBytes = slot.answerToReset, let atr = AnswerToReset(bytes: atrBytes) else {
-          return false
-        }
-        return FineidCardModel.classify(answerToReset: atr) == .finnishPassport
-      }
+      let passport = occupied.contains { $0.cardModel == .finnishPassport }
       if passport != isTravelDocumentPresent {
         isTravelDocumentPresent = passport
       }
