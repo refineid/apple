@@ -31,8 +31,8 @@ internal struct TravelDocumentView: View {
 
   #if os(macOS)
     private var preferredSlotName: String? {
-      if let chosen = selection.chosen {
-        return selection.cards.first(where: { $0.tokenID == chosen })?.slotName
+      if let chosenCard = selection.chosenCard {
+        return chosenCard.slotName
       }
       return selection.cards.count == 1 ? selection.cards.first?.slotName : nil
     }

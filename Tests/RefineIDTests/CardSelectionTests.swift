@@ -27,14 +27,14 @@
       #expect(selection.target == .slot(Self.secondSlot))
       #expect(!selection.awaitsChoice)
       selection.choose(Self.citizen.tokenID)
-      #expect(selection.chosen == nil)
+      #expect(selection.chosenCard == nil)
     }
 
     @Test("two cards have no target until one is chosen")
     internal func twoCardsAwaitChoice() {
       let selection = CardSelection()
       selection.show([Self.citizen, Self.organisation])
-      #expect(selection.chosen == nil)
+      #expect(selection.chosenCard == nil)
       #expect(selection.target == .unchosen)
       #expect(selection.awaitsChoice)
       selection.choose(Self.organisation.tokenID)
@@ -52,7 +52,7 @@
       selection.show([Self.citizen, Self.organisation, third])
       selection.choose(Self.citizen.tokenID)
       selection.show([Self.organisation, third])
-      #expect(selection.chosen == nil)
+      #expect(selection.chosenCard == nil)
       #expect(selection.target == .unchosen)
     }
 
@@ -165,7 +165,7 @@
       // Adding a fourth card preserves the holder's choice.
       selection.show([Self.citizen, Self.organisation, third, fourth])
       #expect(selection.cards.count == 4)
-      #expect(selection.chosen == third.tokenID)
+      #expect(selection.chosenCard == third)
       #expect(selection.target == .slot("Third Reader"))
 
       selection.choose(fourth.tokenID)
@@ -187,21 +187,28 @@
         slotName: "Third Reader",
         holderLine: "Virtanen Liisa, Testiorganisaatio Oy")
 
+      let selection = CardSelection()
       let plainTitle = String(localized: "PIN Codes")
-      #expect(PinCodesWindow.windowTitle(cards: [first], chosen: nil) == plainTitle)
-      #expect(PinCodesWindow.windowTitle(cards: [first], chosen: first.tokenID) == plainTitle)
-      #expect(PinCodesWindow.windowTitle(cards: [first, second, third], chosen: nil) == plainTitle)
+      selection.show([first])
+      selection.choose(first.tokenID)
+      #expect(PinCodesWindow.windowTitle(chosenCard: selection.chosenCard) == plainTitle)
+
+      selection.show([first, second, third, Self.citizen])
+      #expect(PinCodesWindow.windowTitle(chosenCard: selection.chosenCard) == plainTitle)
+      selection.choose(Self.citizen.tokenID)
+      #expect(PinCodesWindow.windowTitle(chosenCard: selection.chosenCard) == plainTitle)
+
+      selection.choose(first.tokenID)
       #expect(
-        PinCodesWindow.windowTitle(cards: [first, second], chosen: third.tokenID) == plainTitle)
-      #expect(
-        PinCodesWindow.windowTitle(cards: [first, Self.citizen], chosen: Self.citizen.tokenID)
-          == plainTitle)
-      #expect(
-        PinCodesWindow.windowTitle(cards: [first, second, third], chosen: first.tokenID)
+        PinCodesWindow.windowTitle(chosenCard: selection.chosenCard)
           == String(localized: "PIN Codes - Card: \("123456789")"))
+      selection.choose(second.tokenID)
       #expect(
-        PinCodesWindow.windowTitle(cards: [first, second, third], chosen: second.tokenID)
+        PinCodesWindow.windowTitle(chosenCard: selection.chosenCard)
           == String(localized: "PIN Codes - Card: \("AB0012345")"))
+
+      selection.show([first, third])
+      #expect(PinCodesWindow.windowTitle(chosenCard: selection.chosenCard) == plainTitle)
     }
   }
 #endif

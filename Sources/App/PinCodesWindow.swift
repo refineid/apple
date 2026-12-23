@@ -33,7 +33,7 @@
       /// The window title, identifying the chosen card by its printed card
       /// number whenever multiple cards are attached.
       private var windowTitle: String {
-        PinCodesWindow.windowTitle(cards: selection.cards, chosen: selection.chosen)
+        PinCodesWindow.windowTitle(chosenCard: selection.chosenCard)
       }
 
       internal var body: some View {
@@ -84,12 +84,8 @@
     /// The window title for the active card selection: plain "PIN Codes" for
     /// a single card, and suffixed with the chosen card's printed number when
     /// multiple cards are attached.
-    internal static func windowTitle(cards: [SelectableCard], chosen: String?) -> String {
-      guard
-        cards.count > 1,
-        let chosen,
-        let serial = cards.first(where: { $0.tokenID == chosen })?.printedSerial
-      else {
+    internal static func windowTitle(chosenCard: SelectableCard?) -> String {
+      guard let serial = chosenCard?.printedSerial else {
         return String(localized: "PIN Codes")
       }
       return String(localized: "PIN Codes - Card: \(serial)")
