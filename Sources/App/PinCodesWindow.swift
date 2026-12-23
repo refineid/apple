@@ -3,7 +3,6 @@
 
 #if os(macOS)
 
-  import CardCore
   import SwiftUI
 
   /// The PIN codes window: the card management form for the card in this
@@ -89,8 +88,7 @@
       guard
         cards.count > 1,
         let chosen,
-        cards.contains(where: { $0.tokenID == chosen }),
-        let serial = TokenInstanceID.printedSerial(fromTokenIdentifier: chosen)
+        let serial = cards.first(where: { $0.tokenID == chosen })?.printedSerial
       else {
         return String(localized: "PIN Codes")
       }

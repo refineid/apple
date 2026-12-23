@@ -3,7 +3,6 @@
 
 #if os(macOS)
 
-  import CardCore
   import SwiftUI
 
   /// The identity lines of two or more cards, stacked vertically inside the
@@ -37,7 +36,7 @@
       HStack(spacing: Self.rowContentSpacing) {
         VStack(alignment: .leading, spacing: Self.labelSpacing) {
           Text(verbatim: card.holderLine)
-          if let serial = TokenInstanceID.printedSerial(fromTokenIdentifier: card.tokenID) {
+          if let serial = card.printedSerial {
             Text(verbatim: serial)
               .font(.caption)
               .foregroundStyle(.secondary)
