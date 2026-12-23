@@ -35,6 +35,10 @@ public enum CardTokenNamespace {
   /// Prefix shared by every RefineID smart-card token identifier.
   public static let tokenPrefix = driverClassIdentifier + identifierSeparator
 
+  /// The configuration entry the system lists separately from card tokens.
+  private static let credentialEntryPrefix =
+    tokenPrefix + DriverConfiguredCredentials.configurationInstanceID
+
   /// Every token prefix ever issued by RefineID.
   private static let ownedTokenPrefixes =
     ([driverClassIdentifier] + legacyDriverClassIdentifiers)
@@ -48,6 +52,13 @@ public enum CardTokenNamespace {
   /// Whether a full token identifier belongs to this driver.
   public static func owns(tokenIdentifier: String) -> Bool {
     ownedTokenPrefixes.contains { tokenIdentifier.hasPrefix($0) }
+  }
+
+  /// Whether an entry in a token watcher listing counts as a local card token.
+  public static func isPublishedCardIdentity(tokenIdentifier: String) -> Bool {
+    owns(tokenIdentifier: tokenIdentifier)
+      && !tokenIdentifier.hasPrefix(credentialEntryPrefix)
+      && !isDisplacedRemoteCardToken(tokenIdentifier: tokenIdentifier)
   }
 
   /// Whether a full token identifier names a remote-card identity
