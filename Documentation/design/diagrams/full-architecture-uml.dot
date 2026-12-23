@@ -160,7 +160,7 @@ digraph RefineID_Full_Architecture_UML {
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ documents: [IdentityDocument]  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ reader(hosting: DocumentID) -&gt; DocumentReader?  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ reader(for: DocumentID) -&gt; DocumentReader?  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
     >];
@@ -238,6 +238,7 @@ digraph RefineID_Full_Architecture_UML {
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">- kind: contact | nfc  </FONT><BR ALIGN="LEFT"/>
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">- state: empty | probing | mute | occupied  </FONT><BR ALIGN="LEFT"/>
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">- insertionID: InsertionID?  </FONT><BR ALIGN="LEFT"/>
+            <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">+ openChannel() -&gt; CardChannel  </FONT><BR ALIGN="LEFT"/>
           </TD></TR>
         </TABLE>
       >];
@@ -250,7 +251,7 @@ digraph RefineID_Full_Architecture_UML {
           </TD></TR>
           <TR><TD ALIGN="LEFT" BALIGN="LEFT">
             <FONT POINT-SIZE="9" COLOR="#E2E8F0">CryptoTokenKit / PC/SC / CoreNFC</FONT><BR ALIGN="LEFT"/>
-            <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">+ openChannel(for slot) -&gt; CardChannel</FONT><BR ALIGN="LEFT"/>
+            <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">+ slots: [SmartCardAdapterSlot]</FONT><BR ALIGN="LEFT"/>
           </TD></TR>
         </TABLE>
       >];
@@ -259,11 +260,12 @@ digraph RefineID_Full_Architecture_UML {
         <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#10B981" BGCOLOR="#1E293B">
           <TR><TD BGCOLOR="#064E3B" ALIGN="CENTER">
             <FONT POINT-SIZE="9" COLOR="#6EE7B7">«interface» (protocol / trait)</FONT><BR/>
-            <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#F8FAFC">CardChannel / CardTransport</FONT>
+            <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#F8FAFC">CardChannel</FONT>
           </TD></TR>
           <TR><TD ALIGN="LEFT" BALIGN="LEFT">
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">+ transmit(apdu) -&gt; response  </FONT><BR ALIGN="LEFT"/>
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">+ resetCard()  </FONT><BR ALIGN="LEFT"/>
+            <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">+ close()  </FONT><BR ALIGN="LEFT"/>
           </TD></TR>
         </TABLE>
       >];
@@ -424,27 +426,25 @@ digraph RefineID_Full_Architecture_UML {
   // Browsers -> Bridges -> Public Domain
   WebBrowser -> MtlsBridge [color="#FBBF24", label=" TLS ClientAuth"];
   WebBrowser -> WebEidBridge [color="#FBBF24", label=" web-eid.js"];
-  MtlsBridge -> DocumentReader [color="#F59E0B", label=" discover auth certificates"];
-  WebEidBridge -> DocumentReader [color="#F59E0B", label=" discover certificates"];
-  MtlsBridge -> LocalDocumentReader [color="#818CF8", style=dashed, label=" authenticate"];
-  MtlsBridge -> RemoteDocumentReader [color="#EC4899", style=dashed, label=" request authentication"];
-  WebEidBridge -> LocalDocumentReader [color="#818CF8", style=dashed, label=" authenticate / sign"];
-  WebEidBridge -> RemoteDocumentReader [color="#EC4899", style=dashed, label=" request auth / sign"];
+  MtlsBridge -> DocumentRegistry [color="#F59E0B", label=" resolve auth reader"];
+  WebEidBridge -> DocumentRegistry [color="#F59E0B", label=" resolve reader"];
 
   // Registry -> DocumentReader interface -> Concrete Local / Remote implementations
   DocumentRegistry -> DocumentReader [
-    dir=both, arrowtail=diamond, arrowhead=vee,
+    dir=both, arrowtail=odiamond, arrowhead=vee,
     color="#A78BFA", penwidth=2.2, minlen=3,
     taillabel="1 ", headlabel="0..* ", label=" tracks"
   ];
   DocumentReader -> LocalDocumentReader [dir=back, style=dashed, arrowtail=empty, color="#818CF8", label=" «implements»"];
   DocumentReader -> RemoteDocumentReader [dir=back, style=dashed, arrowtail=empty, color="#EC4899", label=" «implements»"];
 
-  // Concrete Readers -> Encapsulated Hardware; Interface -> IdentityDocument (exclusive ownership)
   DocumentReader -> IdentityDocument [
+    arrowhead=vee, color="#A78BFA", taillabel="1 ", headlabel="0..* ", label=" provides access to"
+  ];
+  DocumentRegistry -> IdentityDocument [
     dir=both, arrowtail=diamond, arrowhead=vee,
     color="#F59E0B", penwidth=2.2,
-    taillabel="1 ", headlabel="0..* ", label="  binds per insertion or offer"
+    taillabel="1 ", headlabel="0..* ", label=" owns"
   ];
   LocalDocumentReader -> SmartCardAdapter [
     dir=both, arrowtail=diamond, arrowhead=vee, color="#22D3EE", penwidth=2.0,
@@ -452,9 +452,11 @@ digraph RefineID_Full_Architecture_UML {
   ];
   SmartCardAdapter -> SmartCardAdapterSlot [
     dir=both, arrowtail=diamond, arrowhead=vee, color="#22D3EE", penwidth=2.0,
-    taillabel="1 ", headlabel="1..* ", label=" slots"
+    taillabel="1 ", headlabel="0..* ", label=" slots"
   ];
-  SmartCardAdapter -> CardChannel [style=dashed, arrowhead=vee, color="#10B981", label=" opens for slot"];
+  SmartCardAdapterSlot -> CardChannel [
+    arrowhead=vee, color="#10B981", taillabel="1 ", headlabel="0..1 ", label=" active session"
+  ];
   RemoteDocumentReader -> PairedPhone [color="#EC4899", style=dashed, label=" credential-free RAPP"];
 
   // IdentityDocument -> Value Objects
