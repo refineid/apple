@@ -55,8 +55,7 @@
     /// Whether any contactless slot holds a card that has not minted a
     /// CryptoTokenKit token yet.
     internal var hasUnmintedContactlessCard: Bool {
-      let mintedSlots = Set(model.publishedCardSlots.map(\.slotName))
-      return !cardPresence.contactlessSlotNames.subtracting(mintedSlots).isEmpty
+      !cardPresence.contactlessSlotNames.isSubset(of: model.publishedSlotNames)
     }
 
     /// Whether a biometric passport rests on the antenna with no other ready
