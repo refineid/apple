@@ -66,6 +66,21 @@ internal struct TokenInstanceIDTests {
   }
 
   @Test
+  internal func publicationFilterRecognizesLocalCardEntries() {
+    let isPublished = CardTokenNamespace.isPublishedCardIdentity(tokenIdentifier:)
+    let configurationEntry =
+      CardTokenNamespace.tokenPrefix + DriverConfiguredCredentials.configurationInstanceID
+
+    #expect(isPublished("fi.refineid.ReFineID.token:refineid-card-test00001"))
+    #expect(isPublished("fi.refineid.ReFineID.ctk:refineid-card-test00001"))
+    #expect(!isPublished(configurationEntry))
+    #expect(!isPublished(configurationEntry + "-metadata"))
+    #expect(!isPublished("fi.refineid.ReFineID.ctk:refineid-rapp-card-0011aabb"))
+    #expect(!isPublished("fi.refineid.ReFineID.rapp-token:refineid-rapp-card-0011aabb"))
+    #expect(!isPublished("com.apple.setoken:refineid-card-test00001"))
+  }
+
+  @Test
   internal func displacedRemoteCardTokensAreRecognizedUnderEveryCardClass() {
     #expect(
       CardTokenNamespace.isDisplacedRemoteCardToken(

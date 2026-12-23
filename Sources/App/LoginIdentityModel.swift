@@ -49,12 +49,6 @@
     /// out.
     internal static let shared = LoginIdentityModel()
 
-    /// The credential entry the app itself publishes, which the
-    /// system lists as a token without it ever being a card.
-    private static let credentialEntryPrefix =
-      CardTokenNamespace.tokenPrefix
-      + DriverConfiguredCredentials.configurationInstanceID
-
     /// Watches publication and removal.
     ///
     /// No card I/O of any kind.
@@ -149,17 +143,12 @@
     /// reader, is exactly when the question is asked.
     internal func refresh() {
       let listed = watcher.tokenIDs
-      // The credential entry and a displaced remote-card registration
-      // are both listed without a card being present, so neither may
-      // answer for one.
       let owned = listed.filter { identifier in
         #if !REFINEID_REMOTE_CARD
           if PersistentTokenIdentity.owns(tokenIdentifier: identifier) { return false }
         #endif
         return PersistentTokenIdentity.owns(tokenIdentifier: identifier)
-          || (CardTokenNamespace.owns(tokenIdentifier: identifier)
-            && !identifier.hasPrefix(Self.credentialEntryPrefix)
-            && !CardTokenNamespace.isDisplacedRemoteCardToken(tokenIdentifier: identifier))
+          || CardTokenNamespace.isPublishedCardIdentity(tokenIdentifier: identifier)
       }
       let ready = !owned.isEmpty
       let nextOwned = Set(owned)
