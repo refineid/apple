@@ -55,13 +55,8 @@ internal enum TravelDocumentReader {
     guard let manager = TKSmartCardSlotManager.default else {
       return .requireManualCan
     }
-    let allOccupied = await CardSlotSearch.allOccupied(in: manager)
-    let occupied =
-      if let slotName {
-        allOccupied.filter { $0.name == slotName }
-      } else {
-        allOccupied
-      }
+    let target = slotName.map(ReaderTarget.slot) ?? .anyReader
+    let occupied = await CardSlotSearch.allOccupied(in: manager, target: target)
     guard !occupied.isEmpty else {
       return .requireManualCan
     }
@@ -121,13 +116,8 @@ internal enum TravelDocumentReader {
     slotName: String?
   ) async throws(ReadError) -> ReadResult? {
     guard let manager = TKSmartCardSlotManager.default else { return nil }
-    let allOccupied = await CardSlotSearch.allOccupied(in: manager)
-    let occupied =
-      if let slotName {
-        allOccupied.filter { $0.name == slotName }
-      } else {
-        allOccupied
-      }
+    let target = slotName.map(ReaderTarget.slot) ?? .anyReader
+    let occupied = await CardSlotSearch.allOccupied(in: manager, target: target)
     guard !occupied.isEmpty else {
       if slotName == nil, case .cardMute = await CardSlotSearch.diagnose(in: manager) {
         throw .cardMute
