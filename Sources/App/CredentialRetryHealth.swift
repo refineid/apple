@@ -146,6 +146,30 @@ internal final class CredentialRetryHealth: ObservableObject {
     return nil
   }
 
+  private static func classify(
+    _ report: CredentialProbeReport
+  ) -> (level: Level, recovery: Recovery?)? {
+    guard
+      let pin1 = attempts(report.pin1),
+      let pin2 = attempts(report.pin2),
+      let puk = attempts(report.puk)
+    else { return nil }
+
+    let counts = [pin1, pin2, puk]
+    let pristine = report.pristineAllowance
+    guard counts.allSatisfy({ $0 <= pristine }) else { return nil }
+
+    let severity: Level
+    if counts.contains(where: { $0 <= RetryThreshold.lowAttempts }) {
+      severity = .critical
+    } else if counts.allSatisfy({ $0 == pristine }) {
+      severity = .pristine
+    } else {
+      severity = .warning
+    }
+    return (severity, recovery(pin1: pin1, pin2: pin2, puk: puk))
+  }
+
   // MARK: Functions
 
   /// Starts a reader retry probe only when no report is loaded and no probe
@@ -205,34 +229,16 @@ internal final class CredentialRetryHealth: ObservableObject {
   private func apply(_ report: CredentialProbeReport?) {
     pin2RequiresChangeBeforeSigning = report?.pin2RequiresChangeBeforeSigning ?? false
     isEstonianCard = report?.isEstonianCard ?? false
-    guard let report,
-      let pin1 = Self.attempts(report.pin1),
-      let pin2 = Self.attempts(report.pin2),
-      let puk = Self.attempts(report.puk)
-    else {
+    guard let report, let presentation = Self.classify(report) else {
       recovery = nil
       level = nil
       self.report = nil
       return
     }
 
-    let attempts = [pin1, pin2, puk]
-    let pristine = report.pristineAllowance
-    guard attempts.allSatisfy({ $0 <= pristine }) else {
-      recovery = nil
-      level = nil
-      self.report = nil
-      return
-    }
     self.report = report
-    recovery = Self.recovery(pin1: pin1, pin2: pin2, puk: puk)
-    if attempts.contains(where: { $0 <= RetryThreshold.lowAttempts }) {
-      level = .critical
-    } else if attempts.allSatisfy({ $0 == pristine }) {
-      level = .pristine
-    } else {
-      level = .warning
-    }
+    recovery = presentation.recovery
+    level = presentation.level
   }
 
   private func cancelReaderRefresh() {
