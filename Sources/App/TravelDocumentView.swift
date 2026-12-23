@@ -119,7 +119,7 @@ internal struct TravelDocumentView: View {
       Picker(
         String(localized: "Card"),
         selection: Binding(
-          get: { model.selectedSlotName ?? model.slots.first?.slotName ?? "" },
+          get: { model.activeSlotName ?? "" },
           set: { newSlot in
             canRefused = false
             model.selectedSlotName = newSlot

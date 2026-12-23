@@ -89,6 +89,28 @@ internal struct TravelDocumentSlotsTests {
       Policy.evaluate(answerToResets: [organizationATR, Self.passportATR]) == .allowStoredCan)
   }
 
+  @Test("active slot falls back to an attached tab when the selected name is stale")
+  internal func activeSlotFallback() {
+    let model = TravelDocumentModel()
+    let slot = TravelDocumentSlot(
+      slotName: "Reader",
+      title: "Reader",
+      isContactless: false,
+      supportsCanTravelDocument: true)
+    let otherSlot = TravelDocumentSlot(
+      slotName: "Other Reader",
+      title: "Other Reader",
+      isContactless: true,
+      supportsCanTravelDocument: true)
+    #expect(model.activeSlotName == nil)
+    model.applyAttachedSlots([slot, otherSlot], preferredSlotName: otherSlot.slotName)
+    #expect(model.activeSlotName == otherSlot.slotName)
+    model.selectedSlotName = "Departed Reader"
+    #expect(model.activeSlotName == slot.slotName)
+    model.clearAll()
+    #expect(model.activeSlotName == nil)
+  }
+
   @Test("model tracks independent per-slot state and prunes departed cards")
   internal func perSlotStateAndPruning() {
     let model = TravelDocumentModel()
