@@ -73,8 +73,7 @@
     /// activation form's operations go.
     @ObservationIgnored private var activationTokenIDs = Set<String>() {
       didSet {
-        CardSelection.shared.activationSlots =
-          activationTokenIDs.compactMap(ActivationTokenIdentity.slotName(tokenID:)).sorted()
+        CardSelection.shared.activationSlots = activationSlotNames.sorted()
       }
     }
 
@@ -109,6 +108,11 @@
     /// Whether a card has stayed present without an identity past the
     /// settle deadline.
     internal var warnsUnavailableCard: Bool { settled && isReading }
+
+    /// The reader slots represented by current activation tokens.
+    private var activationSlotNames: [String] {
+      activationTokenIDs.compactMap(ActivationTokenIdentity.slotName(tokenID:))
+    }
 
     internal init() {
       let watcher = TKTokenWatcher()
@@ -254,7 +258,7 @@
     /// identity replaces the activation token without the holder
     /// reinserting the card.
     internal func cardActivated() {
-      let slots = activationTokenIDs.compactMap(ActivationTokenIdentity.slotName(tokenID:))
+      let slots = activationSlotNames
       Task.detached(priority: .utility) {
         for slot in slots {
           _ = SlotCardReset.resetCard(slotNamed: slot)
