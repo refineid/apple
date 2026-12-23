@@ -315,8 +315,8 @@ internal struct CardCredentialsView: View {
     }
 
     /// Changes whenever the identities rendered by the reader rows change.
-    internal var readerHolderReadKey: [String] {
-      readerModel?.holderReadKey ?? []
+    internal var readerHolderReadKey: ReaderIdentityModeModel.HolderReadKey {
+      readerModel?.holderReadKey ?? .inactive
     }
   #endif
 

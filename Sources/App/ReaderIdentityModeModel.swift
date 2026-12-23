@@ -14,10 +14,15 @@
   /// probe for the shared health key. There is no card-presence polling.
   @MainActor
   internal final class ReaderIdentityModeModel: ObservableObject {
-    // MARK: Static Computed Properties
+    /// The source and revision of the identity read requested by the view.
+    internal enum HolderReadKey: Equatable {
+      case demo(holderName: String)
+      case inactive
+      case readerSlot(generation: Int)
+      case tokens(identifiers: [String], generation: Int)
+    }
 
-    /// The read key a reader card carries while it has no token.
-    private static let slotReadKey = "slot"
+    // MARK: Static Computed Properties
 
     /// Whether the platform is presenting a contact reader slot at all.
     ///
@@ -51,14 +56,14 @@
     /// what wakes the field is a registered token that has to be minted
     /// to answer at all. A token already live answers from what it
     /// published.
-    @Published internal private(set) var liveReaderTokenIdentifiers: [String] = []
+    @Published private var liveReaderTokenIdentifiers: [String] = []
 
     /// Monotonically increasing revision of the reader tokens.
-    @Published internal private(set) var generation = 0
+    @Published private var generation = 0
 
     /// Whether the reader slot holds a card the system reports ready,
     /// read from the slot itself rather than inferred from a token.
-    @Published internal private(set) var readerCardIsReady = false
+    @Published private var readerCardIsReady = false
 
     /// The slot observation, alive for the model's lifetime.
     private var readinessObservation: AnyCancellable?
@@ -103,14 +108,14 @@
     }
 
     /// Changes whenever the identities rendered by the shared reader view change.
-    internal var holderReadKey: [String] {
+    internal var holderReadKey: HolderReadKey {
       if DemoMode.shared.isActive {
-        return isActive ? [DemoMode.shared.holderName] : []
+        return isActive ? .demo(holderName: DemoMode.shared.holderName) : .inactive
       }
       if liveReaderTokenIdentifiers.isEmpty {
-        return readerCardIsReady ? [Self.slotReadKey + ":\(generation)"] : []
+        return readerCardIsReady ? .readerSlot(generation: generation) : .inactive
       }
-      return liveReaderTokenIdentifiers.map { "\($0):\(generation)" }
+      return .tokens(identifiers: liveReaderTokenIdentifiers, generation: generation)
     }
 
     // MARK: Lifecycle
