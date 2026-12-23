@@ -127,7 +127,7 @@ classDiagram
     TravelDocumentView ..> TravelDocumentModel : observes
 ```
 
-On Apple, `CardPresence` derives occupied slots, readiness, and contactless classification from one set of `ReaderSlotObservation` values on each refresh. The contactless slot list and passport presence are published together. The reader attachment is updated before card departure is reported. Travel Document tabs use the same observation type.
+On Apple, `CardPresence` derives occupied slots, readiness, and contactless classification from one set of `ReaderSlotObservation` values on each refresh. The contactless and passport slot sets are published together. Passport presence is derived from the passport slot set. The reader attachment is updated before card departure is reported. Travel Document tabs use the same observation type.
 
 ### Problems with the fragmented model
 
