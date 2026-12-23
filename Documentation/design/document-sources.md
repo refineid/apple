@@ -1,0 +1,123 @@
+<!-- Copyright 2026 Petri Koistinen -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# How documents and readers work together
+
+A Mac can see the same identity card through an attached reader and a
+paired phone. The holder should see one document. If the local card leaves,
+the phone may still offer that document. If a signing operation was already
+underway, it must stop with the source the holder authorized.
+
+These three decisions explain the [target architecture](identity-document-architecture.md#2-target-architecture-and-document-sources).
+The registry owns the catalog. Each document identifies its sources. Each
+operation runs through one source for its entire lifetime.
+
+[![Registry, identity documents and their local and remote sources](diagrams/full-architecture-uml.svg)](diagrams/full-architecture-uml.svg)
+
+## Why the registry owns the document
+
+A reader can present several documents, and several readers can present
+one document. If each reader owned a separate catalog entry, a second
+path to the same card would look like a second card. Removing either path
+could also remove a document that remains available through the other.
+
+`DocumentRegistry` combines reports only when it can verify that they
+describe the same document. Two cards issued to the same holder can have
+different certificates and capabilities. A matching holder name alone
+cannot establish that they are the same card.
+
+An `IdentityDocument` records its local and remote sources by typed reader
+ID. The IDs let the registry resolve a live reader without putting a card
+session or a phone connection inside a document value. Either collection
+can be empty. Once the last source is withdrawn, the registry removes the
+entry. The [RAPP offer rules](rapp.md) determine when a phone withdraws an
+offer. Retaining an offer during a disconnect never authorizes a new operation.
+
+## Why source selection belongs to the registry
+
+Imagine that the phone offers card B. Looking at B alone cannot tell a
+view that somebody has inserted card A into the Mac. The registry sees
+both reports, so it can enforce [local precedence](rapp.md) consistently
+for the app, browser and OS.
+
+| At the Mac | Phone offers | What the holder can use |
+|---|---|---|
+| Empty reader | B | B through the phone |
+| A | A | One entry for A, through the local reader |
+| A | B | A locally, with B suppressed |
+| A and B | A | Both local cards, subject to each card's readiness |
+| A with one PIN 1 attempt left | A | Authentication is unavailable. The phone cannot bypass the retry limit. |
+
+Each workflow keeps its own selection. The registry resolves an eligible
+source for the chosen document and operation. If that source disappears,
+the workflow ends the operation. The registry reevaluates any remaining
+sources for the next request. A new card in the same slot cannot inherit
+the previous card's selection or pending credential request.
+
+## What the document knows
+
+A card can support signing, require activation, and have a readable signing
+certificate at the same time. These facts answer different questions.
+
+| Document property | Question | Example |
+|---|---|---|
+| `DocumentCapabilities` | What does this kind of document support? | Digital signatures |
+| `DocumentLifecycle` | Which setup step remains? | Awaiting activation |
+| `DocumentReadiness` | What can the selected source do now? | Activation may be available while signing is unavailable |
+
+The registry exposes readiness for the effective source. Combining one
+reader's certificate with another reader's readiness could advertise an
+operation that neither can perform. OS publication requires an eligible
+authentication certificate and `canAuthenticate`. Web eID checks the flag
+and certificate for the requested operation. An unactivated card stays
+visible for setup without offering its certificates for use.
+
+CardCore interprets the card profile and [retry limits](pin-and-credentials.md#retry-floors-and-puk-handling).
+PIN 1 protects authentication. PIN 2 protects document signing. A final
+remaining attempt makes the operation requiring that verification
+unavailable. Activation has its own prerequisites. The document exposes
+`canAuthenticate`, `canSign` and `canActivate`. The reader checks the
+card again before an operation can spend an attempt.
+
+## Why the readers have different APIs
+
+Both readers report availability, but the caller supplies different
+information to each. The registry already provides common discovery.
+Separate reader types let the compiler enforce which operations accept
+credentials.
+
+For example, `PinCodesWindow` asks the registry which documents have an
+eligible local source for PIN management. It obtains detailed `PinStatus`
+and submits changes directly through that `LocalDocumentReader`. This lets
+the holder manage a PIN even when authentication is unavailable. The
+reader refreshes readiness after the operation. The registry never needs
+the PIN, PUK or retry counters.
+
+For a remote signature, `RemoteDocumentReader` sends the signing request
+and document context to the paired phone. The holder reviews the request
+and enters PIN 2 there. The phone uses its own local reader. Its remote
+API has no parameter for a PIN, PUK or CAN.
+
+## Why the slot opens the channel
+
+A `SmartCardAdapter` enumerates slots. A dual-interface reader may report
+both a contact slot and a contactless slot. Choosing the adapter alone
+cannot identify which card should receive a command.
+
+Each `SmartCardAdapterSlot` tracks its current insertion and opens at most
+one active `CardChannel` for it. Removal or replacement invalidates the
+channel. The local reader matches results to the insertion before it
+updates a document. The slot does not need to understand certificates,
+activation or holder identity.
+
+## Why a scan result belongs to the workflow
+
+A travel scan can start before the document is known. The registry can
+offer a scanner before the first NFC tap. For a remote scan, the phone
+shows the request, obtains approval, collects the CAN and reads the chip.
+Only the approved data returns to the requesting device.
+
+The NFC session can close while the holder is still looking at the result.
+The travel view keeps the result in memory until dismissal or loss of app
+activity. A continuous local reader also clears the result on removal.
+Neither a catalog entry nor a retained phone offer extends that lifetime.

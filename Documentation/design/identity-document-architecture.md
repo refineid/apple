@@ -5,6 +5,8 @@
 
 This design note captures the target domain model for RefineID across Apple (`refineid/apple`) and Rust (`refineid/core` / `refineid/unix`), using classic UML composition over inheritance, strict encapsulation (Law of Demeter), type-enforced credential custody between local and remote RAPP readers, and algebraic enums.
 
+Read [How documents and readers work together](document-sources.md) for the reasoning behind ownership, source selection and credential custody.
+
 See the [target architecture UML diagrams](#target-architecture-uml-diagrams) for document readers, local smart-card adapters, browser authentication, credential custody, and document signing and verification.
 
 ---
@@ -157,7 +159,7 @@ On Apple, `CardPresence` derives occupied slots, readiness, and contactless clas
   - **Continuous local reader (desktop PC/SC contact/NFC, iOS USB-C)**: `LocalDocumentReader` tracks the slot and insertion for each document ID. It matches driver requests to that insertion, rejects stale results, and reports withdrawal to the registry so it removes that source immediately on removal. The workflow clears its associated volatile travel data. The adapter reports hardware state independently of document recognition.
   - **Ephemeral iPhone CoreNFC tap (`TravelDocumentView`)**: `NearFieldCardSession` closes as soon as the scan returns (`TravelDocumentReader.swift`), so the completed volatile `TravelDocument` result is retained in view memory for inspection until the view disappears or the app leaves `.active`, without keeping an active `IdentityDocument` in `DocumentRegistry`.
   - **Remote RAPP reader (`RemoteDocumentReader`)**: tracks the remote identity offer lifetime required by `Documentation/design/rapp.md` (`INV-CARD-DEPART-2` and `INV-CARD-DEPART-4`): after **either** an authenticated absence report **or** RAPP session disconnect (`RemoteIdentityOffer.loseConfirmation(at:)`), the reader keeps reporting the offer during grace for up to **120 seconds** (preserving the original deadline across repeated absence reports), and withdraws **immediately** on `service_withdrawn`, a different certificate fingerprint, pairing revocation, or grace expiry.
-  - **Proposed remote travel scan** ([refineid/core#89](https://github.com/refineid/core/issues/89)). RAPP v26.11.8 does not provide this operation. Only offer it when both peers support the extension. Before a tap, the registry may offer an eligible scanner without creating a fictitious document. The paired phone obtains consent, collects the CAN and performs NFC locally. The workflow retains only approved results in memory until dismissal or loss of app activity. RAPP offer grace never extends scan retention.
+  - **Remote travel scan**. The registry offers this operation when both peers support it. Before a tap, the registry may offer an eligible scanner without creating a fictitious document. The paired phone obtains consent, collects the CAN and performs NFC locally. The workflow retains only approved results in memory until dismissal or loss of app activity. RAPP offer grace never extends scan retention.
 
 ### What can the holder do now?
 
@@ -209,7 +211,6 @@ classDiagram
         +requestSignature(card, cert, algorithm, items: DocumentDigest[])
         +requestTravelRead()
     }
-    note for RemoteDocumentReader "Travel reads proposed in core #89"
 
     class SmartCardAdapterSlot {
         <<private entity>>
@@ -374,7 +375,7 @@ classDiagram
 | --- | --- | --- |
 | **Main Window (`StatusView`)** | Combines `CardSelection` + `CardPresence` + `LoginIdentityModel` + `CardAskWatch` + `ActivationWatch` | Observes `registry.documents`; renders N-card stack and inline CAN rows without touching slot plumbing |
 | **PIN Codes (`PinCodesWindow`)** | Reads the selected card's printed serial; observes `CardPresence` + `CardSelection` + `ActivationWatch` | Requests local sources from the registry, calls the selected local reader for PIN operations and dismisses on loss of that source |
-| **Travel Document (`TravelDocumentView`)** | Maintains parallel `TravelDocumentSlot` + `statesBySlot` + scrapes `CardSelection` | Uses eligible sources from the registry. A local scan takes the CAN locally. A proposed remote scan asks for consent and CAN on the phone |
+| **Travel Document (`TravelDocumentView`)** | Maintains parallel `TravelDocumentSlot` + `statesBySlot` + scrapes `CardSelection` | Uses eligible sources from the registry. A local scan takes the CAN locally. A remote scan asks for consent and CAN on the phone |
 
 ---
 
@@ -512,7 +513,7 @@ Keeping the domain model grounded in **composition + interfaces + rich enums** m
    - Then introduce `DocumentRegistry`, `LocalDocumentReader`, and the private `SmartCardAdapter` and its `SmartCardAdapterSlot` values in `Sources/App` and migrate `CardChoiceList`, `PinCodesWindow`, and `TravelDocumentView` onto them (deleting `SelectableCard` and `TravelDocumentSlot` in the same change).
 3. **PR 3 (Per-document PIN status & activation)**: Scope `CredentialRetryHealth` and `ActivationWatch` to each insertion. Publish the resulting readiness on the document. Keep detailed PIN status local.
 4. **PR 4 (Unify RAPP & Browser bridges)**: Expose paired RAPP phones as `RemoteDocumentReader` instances (with zero requester-side credentials), distinguish fresh-PIN remote Web eID requests from held-PIN 1 mTLS requests on the custodian, and route Web eID / token publication checks through `DocumentRegistry` and per-certificate `CertBundle.keyProfile`.
-5. **Remote travel reads**. Follow [refineid/core#89](https://github.com/refineid/core/issues/89) for the protocol and conformance work before enabling this operation.
+5. **Remote travel reads**. RAPP v26.11.8 does not include this operation. Follow [refineid/core#89](https://github.com/refineid/core/issues/89) for the protocol and conformance work before enabling this operation.
 
 ---
 
