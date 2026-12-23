@@ -19,7 +19,7 @@ internal final class CardPresence: ObservableObject {
   #if FEATURE_CONTACTLESS
     private struct ContactlessInventory: Equatable {
       var slotNames: Set<String> = []
-      var containsPassport = false
+      var passportSlotNames: Set<String> = []
     }
   #endif
 
@@ -88,7 +88,7 @@ internal final class CardPresence: ObservableObject {
     internal var contactlessSlotNames: Set<String> { contactlessInventory.slotNames }
 
     /// Whether an ICAO Doc 9303 biometric passport is currently present.
-    internal var isTravelDocumentPresent: Bool { contactlessInventory.containsPassport }
+    internal var isTravelDocumentPresent: Bool { !contactlessInventory.passportSlotNames.isEmpty }
 
     @Published private var contactlessInventory = ContactlessInventory()
   #endif
@@ -248,7 +248,7 @@ internal final class CardPresence: ObservableObject {
     private func syncContactlessPresence(from occupied: [ReaderSlotObservation]) {
       let inventory = ContactlessInventory(
         slotNames: Set(occupied.filter { $0.interface == .contactless }.map(\.name)),
-        containsPassport: occupied.contains { $0.cardModel == .finnishPassport }
+        passportSlotNames: Set(occupied.filter { $0.cardModel == .finnishPassport }.map(\.name))
       )
       if inventory != contactlessInventory {
         contactlessInventory = inventory
