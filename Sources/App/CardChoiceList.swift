@@ -20,19 +20,20 @@
     internal let selection: CardSelection
 
     internal var body: some View {
+      let chosenTokenID = selection.chosenCard?.tokenID
       VStack(alignment: .leading, spacing: Self.rowSpacing) {
         ForEach(selection.cards, id: \.tokenID) { card in
           if card.tokenID != selection.cards.first?.tokenID {
             Divider()
           }
-          cardRow(for: card)
+          cardRow(for: card, isChosen: chosenTokenID == card.tokenID)
         }
       }
       .padding(.vertical, Self.listVerticalPadding)
       .accessibilityIdentifier("cardChoice")
     }
 
-    private func cardRow(for card: SelectableCard) -> some View {
+    private func cardRow(for card: SelectableCard, isChosen: Bool) -> some View {
       HStack(spacing: Self.rowContentSpacing) {
         VStack(alignment: .leading, spacing: Self.labelSpacing) {
           Text(verbatim: card.holderLine)
@@ -45,7 +46,6 @@
         .frame(maxWidth: .infinity, alignment: .leading)
         // The button keeps its footprint on the chosen line too, so no
         // line changes size when the choice moves.
-        let isChosen = selection.chosen == card.tokenID
         ZStack(alignment: .trailing) {
           Button("Select") { selection.choose(card.tokenID) }
             .accessibilityLabel(Text("Select \(card.holderLine)"))

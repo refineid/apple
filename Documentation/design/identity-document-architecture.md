@@ -39,7 +39,7 @@ classDiagram
     class CardSelection {
         <<singleton>>
         +cards: SelectableCard[]
-        +chosen: String?
+        +chosenCard: SelectableCard?
         +activationSlots: String[]
         +local: LocalCardRecovery?
         +target: ReaderTarget

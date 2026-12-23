@@ -29,12 +29,18 @@
     internal private(set) var cards: [SelectableCard] = []
 
     /// The token of the card the holder chose; nil while none is.
-    internal private(set) var chosen: String?
+    private var chosenTokenID: String?
 
     /// The reader slots of cards awaiting activation.
     internal var activationSlots: [String] = []
 
     internal var local: LocalCardRecovery?
+
+    /// The listed card explicitly chosen by the holder.
+    internal var chosenCard: SelectableCard? {
+      guard let chosenTokenID else { return nil }
+      return cards.first { $0.tokenID == chosenTokenID }
+    }
 
     /// Whether the holder must choose a card before it can be used.
     internal var awaitsChoice: Bool {
@@ -44,7 +50,8 @@
     /// The slots a card operation may reach now.
     internal var target: ReaderTarget {
       if let local, activationSlots.isEmpty { return .slot(local.slotName) }
-      return ReaderTarget.resolve(activationSlots: activationSlots, cards: cards, chosen: chosen)
+      return ReaderTarget.resolve(
+        activationSlots: activationSlots, cards: cards, chosen: chosenTokenID)
     }
 
     /// `cards` ordered by holder line in Finnish collation; equal lines
@@ -67,10 +74,11 @@
     /// its card is still among two or more.
     internal func show(_ read: [SelectableCard]) {
       let ordered = Self.ordered(read)
-      if let chosen,
-        ordered.count < Self.choiceCount || !ordered.contains(where: { $0.tokenID == chosen })
+      if let chosenTokenID,
+        ordered.count < Self.choiceCount
+          || !ordered.contains(where: { $0.tokenID == chosenTokenID })
       {
-        self.chosen = nil
+        self.chosenTokenID = nil
       }
       if ordered != cards {
         cards = ordered
@@ -85,10 +93,10 @@
         let tokenID,
         cards.contains(where: { $0.tokenID == tokenID })
       else {
-        chosen = nil
+        chosenTokenID = nil
         return
       }
-      chosen = tokenID
+      chosenTokenID = tokenID
     }
 
     /// Reads the holder lines of the published card tokens in local slots.
