@@ -5,12 +5,7 @@
 
 This design note captures the target domain model for RefineID across Apple (`refineid/apple`) and Rust (`refineid/core` / `refineid/unix`), using classic UML composition over inheritance, strict encapsulation (Law of Demeter), type-enforced credential custody between local and remote RAPP readers, and algebraic enums.
 
-Four focused, renderable Graphviz diagrams accompany this document (one concern per diagram, cross-referenced as a C4-style architecture atlas):
-
-- Full domain & hardware architecture: [diagrams/full-architecture-uml.dot](diagrams/full-architecture-uml.dot)
-- Certificates, passports (no certificates), browser login bridges (mTLS, Web eID), and compile-gated DVV SCS (`FEATURE_SCS`): [diagrams/browser-auth-uml.dot](diagrams/browser-auth-uml.dot)
-- Credential custody, caching locations, and wipe policies (PIN 1, PIN 2, PUK, CAN, certificates/primes, EU Trusted Lists, volatile eMRTD): [diagrams/credential-custody-uml.dot](diagrams/credential-custody-uml.dot)
-- Qualified document signing (`PAdES-B-LTA` / `ASiC-E XAdES-B-LTA`) and card-independent verification pipeline: [diagrams/signing-verification-uml.dot](diagrams/signing-verification-uml.dot)
+See the [target architecture UML diagrams](#target-architecture-uml-diagrams) for the domain and hardware model, browser authentication, credential custody, and document signing and verification.
 
 ---
 
@@ -457,3 +452,33 @@ Keeping the domain model grounded in **composition + interfaces + rich enums** m
    - Then introduce `DocumentRegistry`, `LocalDocumentReader`, and private `ReaderSlot` in `Sources/App` and migrate `CardChoiceList`, `PinCodesWindow`, and `TravelDocumentView` onto them (deleting `SelectableCard` and `TravelDocumentSlot` in the same change).
 3. **PR 3 (Per-document PIN status & activation)**: Move `CredentialRetryHealth` and `ActivationWatch` state inside each `IdentityDocument` entry so retry counters and activation belong to the specific card instead of global singletons.
 4. **PR 4 (Unify RAPP & Browser bridges)**: Expose paired RAPP phones as `RemoteDocumentReader` instances (with zero requester-side credentials), distinguish fresh-PIN remote Web eID requests from held-PIN 1 mTLS requests on the custodian, and route Web eID / token publication checks through `DocumentRegistry` and per-certificate `CertBundle.keyProfile`.
+
+---
+
+## Target Architecture UML Diagrams
+
+Select a diagram to open the full-size SVG.
+
+### Domain and hardware
+
+[![Target architecture linking app views and browser bridges to the document registry, local and remote readers, and card hardware](diagrams/full-architecture-uml.svg)](diagrams/full-architecture-uml.svg)
+
+[Graphviz source](diagrams/full-architecture-uml.dot)
+
+### Browser authentication
+
+[![Browser authentication through mTLS, Web eID, and compile-gated DVV SCS, with certificate profiles and passport capabilities](diagrams/browser-auth-uml.svg)](diagrams/browser-auth-uml.svg)
+
+[Graphviz source](diagrams/browser-auth-uml.dot)
+
+### Credential custody
+
+[![Credential custody, local caches, and wipe policies for local readers and remote RAPP operations](diagrams/credential-custody-uml.svg)](diagrams/credential-custody-uml.svg)
+
+[Graphviz source](diagrams/credential-custody-uml.dot)
+
+### Signing and verification
+
+[![Qualified PAdES and ASiC-E signing and card-independent document verification](diagrams/signing-verification-uml.svg)](diagrams/signing-verification-uml.svg)
+
+[Graphviz source](diagrams/signing-verification-uml.dot)
