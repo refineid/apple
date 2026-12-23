@@ -47,16 +47,24 @@ internal enum TravelDocumentReader {
     }
   }
 
+  /// The reader connection that produced a document.
+  internal enum ReadSource: Sendable {
+    case nearField
+    case readerSlot(String)
+
+    internal var slotName: String? {
+      guard case .readerSlot(let name) = self else { return nil }
+      return name
+    }
+  }
+
   /// Outcome of one travel-document read attempt.
   internal struct ReadResult: Sendable {
     /// Parsed travel document data and cryptographic verification results.
     internal let document: TravelDocumentData
 
-    /// Optional classified chip model name derived from the slot ATR.
-    internal let modelName: String?
-
-    /// Reader slot name on desktop, or nil when read over iOS near-field.
-    internal let slotName: String?
+    /// The source of this captured result.
+    internal let source: ReadSource
   }
 
   /// Brief settle pause after a PC/SC card reset before starting PACE.
@@ -127,7 +135,6 @@ internal enum TravelDocumentReader {
       guard let smartCard = entry.slot.makeSmartCard() else { continue }
       let isContactless =
         atrBytes.map { AnswerToReset.indicatesContactlessInterface(bytes: $0) } ?? false
-      let modelName = atrBytes.flatMap { Self.classifyModelName(atrBytes: $0) }
       do {
         let document = try await runSmartCardSession(
           smartCard: smartCard,
@@ -135,7 +142,7 @@ internal enum TravelDocumentReader {
           isContactless: isContactless,
           accessNumber: accessNumber
         )
-        return ReadResult(document: document, modelName: modelName, slotName: entry.name)
+        return ReadResult(document: document, source: .readerSlot(entry.name))
       } catch {
         lastError = error
       }
@@ -212,7 +219,6 @@ internal enum TravelDocumentReader {
       }
 
       session.update(message: String(localized: "Reading travel document…"))
-      let modelName = Self.classifyModelName(atrBytes: session.answerToReset)
       let outcome: Result<TravelDocumentData, ReadError> = await withCheckedContinuation {
         continuation in
         DispatchQueue.global(qos: .userInitiated).async {
@@ -228,7 +234,7 @@ internal enum TravelDocumentReader {
       }
       let document = try outcome.get()
       session.update(message: String(localized: "Travel document read."))
-      return ReadResult(document: document, modelName: modelName, slotName: nil)
+      return ReadResult(document: document, source: .nearField)
     }
   #endif
 
@@ -254,14 +260,5 @@ internal enum TravelDocumentReader {
         rhs.slot.atr.map { AnswerToReset.indicatesContactlessInterface(bytes: $0.bytes) } ?? false
       return leftContactless && !rightContactless
     }
-  }
-
-  private static func classifyModelName(atrBytes: Data) -> String? {
-    if let parsed = AnswerToReset(bytes: atrBytes),
-      let model = FineidCardModel.classify(answerToReset: parsed)
-    {
-      return model.displayName
-    }
-    return CardTypeIdentification.identify(answerToReset: atrBytes)?.name
   }
 }
