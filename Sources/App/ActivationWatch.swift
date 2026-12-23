@@ -73,7 +73,7 @@
     /// activation form's operations go.
     @ObservationIgnored private var activationTokenIDs = Set<String>() {
       didSet {
-        CardSelection.shared.activationSlots = activationSlotNames.sorted()
+        CardSelection.shared.updateActivationSlots(activationSlotNames)
       }
     }
 

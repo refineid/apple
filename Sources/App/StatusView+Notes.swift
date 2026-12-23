@@ -99,7 +99,7 @@
       let activation = ActivationWatch.shared
       // Two cards awaiting activation: neither is activated until one is
       // taken away, so no PIN can reach the wrong card.
-      if CardSelection.shared.activationSlots.count > 1 {
+      if CardSelection.shared.activationTarget == .ambiguous {
         Section {
           Text("Two cards are waiting for activation. Remove one of them.")
             .foregroundStyle(.secondary)

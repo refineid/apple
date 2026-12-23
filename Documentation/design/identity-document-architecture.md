@@ -41,7 +41,7 @@ classDiagram
         +cards: SelectableCard[]
         +chosenCard: SelectableCard?
         +selectedCard: SelectableCard?
-        +activationSlots: String[]
+        +activationTarget: ActivationTarget
         +local: LocalCardRecovery?
         +target: ReaderTarget
     }

@@ -88,10 +88,20 @@
     internal func activationSlotIsTarget() {
       let selection = CardSelection()
       selection.show([Self.citizen])
-      selection.activationSlots = [Self.firstSlot]
+      selection.updateActivationSlots([Self.firstSlot])
+      #expect(selection.activationTarget == .slot(Self.firstSlot))
       #expect(selection.target == .slot(Self.firstSlot))
-      selection.activationSlots = [Self.firstSlot, Self.secondSlot]
+
+      selection.updateActivationSlots([Self.firstSlot, Self.secondSlot])
+      #expect(selection.activationTarget == .ambiguous)
       #expect(selection.target == .unchosen)
+
+      selection.updateActivationSlots([Self.firstSlot, Self.firstSlot])
+      #expect(selection.target == .unchosen)
+
+      selection.updateActivationSlots([])
+      #expect(selection.activationTarget == .noActivation)
+      #expect(selection.target == .slot(Self.secondSlot))
     }
 
     @Test("no card listed leaves every reader open")
