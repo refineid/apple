@@ -203,13 +203,19 @@
     /// reader card without one is read directly: the slot is the fact
     /// that a card is there, and a token is only the shortcut to it.
     internal func holderNames() async -> [String] {
-      if DemoMode.shared.isActive {
-        return isActive ? [DemoMode.shared.holderName] : []
+      switch holderReadKey {
+      case .demo(let holderName):
+        return [holderName]
+
+      case .inactive:
+        return []
+
+      case .readerSlot:
+        break
+
+      case .tokens(let identifiers, _):
+        return await Self.publishedNames(identifiers)
       }
-      if !liveReaderTokenIdentifiers.isEmpty {
-        return await Self.publishedNames(liveReaderTokenIdentifiers)
-      }
-      guard readerCardIsReady else { return [] }
       #if REFINEID_LOCAL_CARD
         // The system may still be minting the card's token; a read now
         // would take the card from under it. Wait that out, and use the
