@@ -12,7 +12,7 @@
 <title>RefineID_Signing_Verification_UML</title>
 <polygon fill="#0f172a" stroke="none" points="-39.6,39.6 -39.6,-636.6 1829.6,-636.6 1829.6,39.6 -39.6,39.6"/>
 <text xml:space="preserve" text-anchor="start" x="525.62" y="-565.25" font-family="Helvetica Neue Bold" font-size="22.00" fill="#f8fafc">RefineID &#8212; Document Signing (PAdES / ASiC&#45;E) &amp; Verification Pipeline</text>
-<text xml:space="preserve" text-anchor="start" x="580" y="-540" font-family="Helvetica Neue" font-size="12.00" fill="#94a3b8">Companion View to IdentityDocument UML &#183; Signing Uses DocumentReader; Verification Has Zero Card Dependency</text>
+<text xml:space="preserve" text-anchor="start" x="573.25" y="-540" font-family="Helvetica Neue" font-size="12.00" fill="#94a3b8">Companion View to IdentityDocument UML &#183; Signing Uses the Selected Source; Verification Has Zero Card Dependency</text>
 <g id="clust1" class="cluster">
 <title>cluster_signing</title>
 <path fill="#141830" stroke="#4c1d95" d="M20,-15.25C20,-15.25 653,-15.25 653,-15.25 659,-15.25 665,-21.25 665,-27.25 665,-27.25 665,-507 665,-507 665,-513 659,-519 653,-519 653,-519 20,-519 20,-519 14,-519 8,-513 8,-507 8,-507 8,-27.25 8,-27.25 8,-21.25 14,-15.25 20,-15.25"/>
@@ -82,9 +82,9 @@
 <polygon fill="none" stroke="#f59e0b" points="26.25,-82.75 26.25,-122.25 357.75,-122.25 357.75,-82.75 26.25,-82.75"/>
 <text xml:space="preserve" text-anchor="start" x="120.75" y="-104.28" font-family="Helvetica Neue" font-size="10.50" fill="#e2e8f0"> &#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text>
 <text xml:space="preserve" text-anchor="start" x="150.75" y="-104.28" font-family="Helvetica Neue" font-size="9.00" fill="#fde68a">&#171;see Full Architecture UML&#187;</text>
-<text xml:space="preserve" text-anchor="start" x="78.38" y="-93.3" font-family="Helvetica Neue" font-size="10.50" fill="#e2e8f0"> &#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text>
-<text xml:space="preserve" text-anchor="start" x="108.38" y="-93.3" font-family="Helvetica Neue Bold" font-size="11.00" fill="#fffbeb">Local / Remote DocumentReader</text>
-<text xml:space="preserve" text-anchor="start" x="281.62" y="-93.3" font-family="Helvetica Neue" font-size="10.50" fill="#e2e8f0"> &#160;&#160;&#160;&#160;&#160;&#160;&#160;</text>
+<text xml:space="preserve" text-anchor="start" x="79.88" y="-93.3" font-family="Helvetica Neue" font-size="10.50" fill="#e2e8f0"> &#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text>
+<text xml:space="preserve" text-anchor="start" x="109.88" y="-93.3" font-family="Helvetica Neue Bold" font-size="11.00" fill="#fffbeb">Local or Remote Signing Source</text>
+<text xml:space="preserve" text-anchor="start" x="280.12" y="-93.3" font-family="Helvetica Neue" font-size="10.50" fill="#e2e8f0"> &#160;&#160;&#160;&#160;&#160;&#160;&#160;</text>
 <polygon fill="none" stroke="#f59e0b" points="26.25,-33.25 26.25,-82.75 357.75,-82.75 357.75,-33.25 26.25,-33.25"/>
 <text xml:space="preserve" text-anchor="start" x="35.25" y="-64.78" font-family="Helvetica Neue" font-size="10.50" fill="#e2e8f0"> &#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;</text>
 <text xml:space="preserve" text-anchor="start" x="65.25" y="-64.78" font-family="Menlo" font-size="9.00" fill="#a5f3fc">Local: sign(card, cert, alg, digest, pin2) &#160;</text>

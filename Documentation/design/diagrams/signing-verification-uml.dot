@@ -11,7 +11,7 @@ digraph RefineID_Signing_Verification_UML {
     labelloc="t",
     label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
       <TR><TD><FONT FACE="Helvetica Neue Bold" POINT-SIZE="22" COLOR="#F8FAFC">RefineID — Document Signing (PAdES / ASiC-E) &amp; Verification Pipeline</FONT></TD></TR>
-      <TR><TD><FONT FACE="Helvetica Neue" POINT-SIZE="12" COLOR="#94A3B8">Companion View to IdentityDocument UML · Signing Uses DocumentReader; Verification Has Zero Card Dependency</FONT></TD></TR>
+      <TR><TD><FONT FACE="Helvetica Neue" POINT-SIZE="12" COLOR="#94A3B8">Companion View to IdentityDocument UML · Signing Uses the Selected Source; Verification Has Zero Card Dependency</FONT></TD></TR>
     </TABLE>>
   ];
 
@@ -73,7 +73,7 @@ digraph RefineID_Signing_Verification_UML {
       <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#F59E0B" BGCOLOR="#1E293B">
         <TR><TD BGCOLOR="#78350F" ALIGN="CENTER">
           <FONT POINT-SIZE="9" COLOR="#FDE68A">«see Full Architecture UML»</FONT><BR/>
-          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#FFFBEB">Local / Remote DocumentReader</FONT>
+          <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#FFFBEB">Local or Remote Signing Source</FONT>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">Local: sign(card, cert, alg, digest, pin2)  </FONT><BR ALIGN="LEFT"/>

@@ -280,6 +280,8 @@ digraph RefineID_Browser_Auth_UML {
   LocalReader -> WebEidBridge [color="#34D399", dir=both, label=" cert / local PIN"];
   RemoteReader -> WebEidBridge [color="#EC4899", dir=both, label=" cert / phone PIN"];
   LocalReader -> ScsBridge [color="#A78BFA", style=dashed, dir=both, label=" FEATURE_SCS"];
+  Passport -> RemoteReader [color="#EC4899", style=dashed, label=" proposed (core #89)"];
+  RemoteReader -> TravelDocUI [color="#EC4899", style=dashed, label=" proposed scan / CAN on phone"];
   LocalReader -> TravelDocUI [color="#FB923C", label=" DG1/DG2/DG7 (CAN)"];
 
   MtlsBridge -> MtlsWeb [color="#FBBF24", dir=both, label=" mTLS handshake"];
