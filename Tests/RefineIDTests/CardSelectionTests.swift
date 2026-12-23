@@ -101,11 +101,11 @@
 
     @Test("operations reach only the target's slot")
     internal func targetAdmitsSlots() {
-      let occupied = [Self.firstSlot, Self.secondSlot]
-      #expect(ReaderTarget.anyReader.admits(occupied) == occupied)
-      #expect(ReaderTarget.slot(Self.secondSlot).admits(occupied) == [Self.secondSlot])
-      #expect(ReaderTarget.slot("Gone Reader").admits(occupied).isEmpty)
-      #expect(ReaderTarget.unchosen.admits(occupied).isEmpty)
+      let chosen = ReaderTarget.slot(Self.secondSlot)
+      #expect(ReaderTarget.anyReader.admits(slotNamed: Self.firstSlot))
+      #expect(chosen.admits(slotNamed: Self.secondSlot))
+      #expect(!chosen.admits(slotNamed: Self.firstSlot))
+      #expect(!ReaderTarget.unchosen.admits(slotNamed: Self.secondSlot))
     }
 
     @Test("lines are ordered by holder line in Finnish collation")
