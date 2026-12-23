@@ -153,7 +153,7 @@ On Apple, `CardPresence` derives occupied slots, readiness, and contactless clas
   - **Organizational PACE — no CAN (FINEID S1 v4.0 §2.1, FINEID S4-2 v4.0 §4.3 & §6)**: organizational cards have **no CAN**; contactless PACE authenticates directly with `PIN 1` (`0x03`, `SE#02`), `PIN 2` (`0x04`, `SE#07`), or `PUK` (`0x12`, `SE#03`). These secret credentials are **never** stored in Keychain, **never** probed with stored Personal Card CANs (which would spend PIN retries), and inherit strict PIN 1 / PIN 2 / PUK custody. Before PACE runs, public identity comes from `OrganizationPrimeStore` (keyed by SHA-256 of the ATR's historical bytes with whole-ATR fallback so contact primes match on NFC, followed by a `ChipSerial` check after PACE).
 - **Dual-interface & multi-card RAPP native**: both `LocalDocumentReader` (e.g. ACS ACR1581 holding a contact card and an NFC card/passport simultaneously) and `RemoteDocumentReader` expose `0..*` `IdentityDocument` instances.
 - **Multiple sources**. Combine reports only when verified document identity matches. A holder name alone cannot establish that two cards are the same. Keep uncertain reports separate. Remove only the departing source and drop the entry when its last source expires or is withdrawn.
-- **Local precedence**. Any local card suppresses remote choices across the catalog, including offers for other identities. An empty attached reader does not. Compute readiness from the selected eligible source. Never combine flags from different readers or fall back to the phone when a local operation is unavailable. Reevaluate remaining offers after removal, respecting RAPP withdrawal and grace. End an in-flight operation if its source disappears.
+- **Local precedence**. Any local card suspends remote use and withdraws phone offers across the catalog, including offers for other identities. An empty attached reader does not. Compute readiness from the selected eligible source. Never combine flags from different readers or fall back to the phone when a local operation is unavailable. After the last local card leaves, resume discovery when enabled and wait for a fresh phone offer. End an in-flight operation if its source disappears.
 - **Workflow selection**: Each window or browser request keeps its own chosen `DocumentID`. If the entry disappears, the workflow clears that choice or ends the operation. A replacement in the same slot cannot inherit it.
 - **Document sources and scan lifetimes**:
   - **Continuous local reader (desktop PC/SC contact/NFC, iOS USB-C)**: `LocalDocumentReader` tracks the slot and insertion for each document ID. It matches driver requests to that insertion, rejects stale results, and reports withdrawal to the registry so it removes that source immediately on removal. The workflow clears its associated volatile travel data. The adapter reports hardware state independently of document recognition.
@@ -480,7 +480,7 @@ sequenceDiagram
     Adapter-->>Rdr: Slot empty
     Rdr->>Rdr: Invalidate access for this insertion
     Rdr-->>Reg: Report departure of Doc3
-    Reg->>Reg: Remove local source and reevaluate remaining offers
+    Reg->>Reg: Remove local source and retain other local cards
     Reg-->>UI: Catalog contains Doc1 and Doc2
     UI->>UI: Clear selection only if Doc3 was selected
 ```
