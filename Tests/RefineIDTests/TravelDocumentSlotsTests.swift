@@ -10,6 +10,11 @@ import Testing
 @Suite
 @MainActor
 internal struct TravelDocumentSlotsTests {
+  private static let passportATR = Data([
+    0x3B, 0x8C, 0x80, 0x01, 0x80, 0x31, 0xD8, 0x65, 0xB0, 0x85, 0x05, 0x00,
+    0x11, 0x82, 0x90, 0x00, 0x32,
+  ])
+
   @Test("tab header prefers printed card number, then document number, then Passport/NFC/slot")
   internal func resolvedTitlePriority() {
     #expect(
@@ -51,12 +56,8 @@ internal struct TravelDocumentSlotsTests {
 
   @Test("passport tab comes from a responsive reader observation")
   internal func projectsPassportSlot() throws {
-    let passportATR = Data([
-      0x3B, 0x8C, 0x80, 0x01, 0x80, 0x31, 0xD8, 0x65, 0xB0, 0x85, 0x05, 0x00,
-      0x11, 0x82, 0x90, 0x00, 0x32,
-    ])
     let observed = ReaderSlotObservation(
-      name: "Reader", state: .validCard, answerToReset: passportATR)
+      name: "Reader", state: .validCard, answerToReset: Self.passportATR)
     let tab = try #require(
       TravelDocumentSlot.from(observation: observed, printedSerial: nil, documentNumber: nil))
     #expect(tab.slotName == observed.name)
@@ -65,10 +66,27 @@ internal struct TravelDocumentSlotsTests {
     #expect(tab.supportsCanTravelDocument)
 
     let probing = ReaderSlotObservation(
-      name: observed.name, state: .probing, answerToReset: passportATR)
+      name: observed.name, state: .probing, answerToReset: Self.passportATR)
     #expect(
       TravelDocumentSlot.from(
         observation: probing, printedSerial: nil, documentNumber: nil) == nil)
+  }
+
+  @Test("automatic travel reads require an eligible ATR")
+  internal func automaticReadPolicy() {
+    typealias Policy = TravelDocumentReader.AutoReadPolicy
+    let organizationATR = Data([
+      0x3B, 0xDD, 0x96, 0x00, 0x80, 0x31, 0xFE, 0x45, 0x00, 0x31, 0xB8, 0x64,
+      0x04, 0x29, 0xEC, 0xC1, 0x73, 0x94, 0x01, 0x80, 0x82, 0x48,
+    ])
+    let unknownATR = Data([0x3B, 0x00])
+    #expect(Policy.evaluate(answerToResets: []) == .requireManualCan)
+    #expect(Policy.evaluate(answerToResets: [unknownATR]) == .requireManualCan)
+    #expect(
+      Policy.evaluate(answerToResets: [organizationATR, unknownATR]) == .blockedNotTravelDocument)
+    #expect(Policy.evaluate(answerToResets: [Self.passportATR]) == .allowStoredCan)
+    #expect(
+      Policy.evaluate(answerToResets: [organizationATR, Self.passportATR]) == .allowStoredCan)
   }
 
   @Test("model tracks independent per-slot state and prunes departed cards")
