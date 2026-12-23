@@ -147,12 +147,15 @@ internal struct TravelDocumentSlotsTests {
     #expect(model.slots.count == 2)
     #expect(model.selectedSlotName == passportSlot.slotName)
     #expect(model.cardAccessNumber == "222222")
-    #expect(model.statesBySlot[citizenSlot.slotName] == nil)
+    model.applyAttachedSlots([orgSlot, passportSlot, citizenSlot], preferredSlotName: nil)
+    model.selectedSlotName = citizenSlot.slotName
+    #expect(model.cardAccessNumber.isEmpty)
 
     model.clearAll()
     #expect(model.slots.isEmpty)
     #expect(model.selectedSlotName == nil)
-    #expect(model.statesBySlot.isEmpty)
+    model.applyAttachedSlots([passportSlot], preferredSlotName: nil)
+    #expect(model.cardAccessNumber.isEmpty)
   }
 
   @Test("preferred slot from main window choice is selected when present")

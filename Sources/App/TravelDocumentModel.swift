@@ -13,12 +13,12 @@ import Foundation
 @MainActor
 internal final class TravelDocumentModel: ObservableObject {
   /// Per-slot volatile read state.
-  internal struct SlotState {
-    internal var cardAccessNumber = ""
-    internal var isReading = false
-    internal var document: TravelDocumentData?
-    internal var failureMessage: String?
-    internal var hasAttemptedAutoRead = false
+  private struct SlotState {
+    var cardAccessNumber = ""
+    var isReading = false
+    var document: TravelDocumentData?
+    var failureMessage: String?
+    var hasAttemptedAutoRead = false
   }
 
   /// Shared volatile instance used by the macOS status window and standalone
@@ -32,7 +32,7 @@ internal final class TravelDocumentModel: ObservableObject {
   @Published internal var selectedSlotName: String?
 
   /// Volatile per-slot states keyed by reader slot name.
-  @Published internal private(set) var statesBySlot: [String: SlotState] = [:]
+  @Published private var statesBySlot: [String: SlotState] = [:]
 
   /// Fallback volatile state used when no desktop slot is enumerated (for
   /// example iOS near-field scans).
@@ -142,6 +142,20 @@ internal final class TravelDocumentModel: ObservableObject {
       selectedSlotName = slotName
     }
     recordSuccess(result, fallbackSlot: fallbackSlot)
+  }
+
+  /// Refreshes the list of attached card slots, pruning volatile state for
+  /// departed slots and preserving already-read documents for remaining ones.
+  internal func refreshSlots(preferredSlotName: String?) async {
+    let serialBySlot = Self.knownPrintedSerialsBySlot()
+    let documentNumberBySlot = statesBySlot.compactMapValues { entry in
+      entry.document?.parsedMrz?.documentNumber
+    }
+    let attached = await TravelDocumentReader.attachedSlots(
+      printedSerialBySlot: serialBySlot,
+      documentNumberBySlot: documentNumberBySlot
+    )
+    applyAttachedSlots(attached, preferredSlotName: preferredSlotName)
   }
 
   /// Applies an enumerated slot list synchronously (also used by unit tests).

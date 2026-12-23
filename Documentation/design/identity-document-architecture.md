@@ -84,7 +84,7 @@ classDiagram
         <<singleton>>
         +slots: TravelDocumentSlot[]
         +selectedSlotName: String?
-        +statesBySlot: Map~String, SlotState~
+        -statesBySlot: Map~String, SlotState~
     }
 
     class TravelDocumentSlot {
