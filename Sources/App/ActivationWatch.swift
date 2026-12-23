@@ -78,7 +78,7 @@
       }
     }
 
-    @ObservationIgnored private var tokenWatcher: TKTokenWatcher?
+    private let tokenWatcher: TKTokenWatcher
 
     @ObservationIgnored private var managementRefresh: Task<Void, Never>?
 
@@ -142,11 +142,7 @@
       }
     }
 
-    internal func observe(
-      availability: IdentityAvailability,
-      paused: Bool,
-      identity _: LoginIdentityModel
-    ) {
+    internal func observe(availability: IdentityAvailability, paused: Bool) {
       latestAvailability = availability
       self.paused = paused
 
@@ -163,7 +159,7 @@
     private func tokenInserted(_ tokenID: String) {
       guard ActivationTokenIdentity.recognizes(tokenID: tokenID) else { return }
       activationTokenIDs.insert(tokenID)
-      tokenWatcher?.addRemovalHandler(
+      tokenWatcher.addRemovalHandler(
         Self.removalHandler(for: self),
         forTokenID: tokenID
       )
@@ -237,7 +233,7 @@
 
     /// A local read never changes the login model or publishes a token.
     private func recoverStalledCard() async {
-      guard state == .reading, !paused, !DemoMode.shared.isActive, let tokenWatcher,
+      guard state == .reading, !paused, !DemoMode.shared.isActive,
         let local = await LocalCardRecovery.read(using: tokenWatcher),
         !Task.isCancelled, !settled, state == .reading, !paused, !DemoMode.shared.isActive,
         !LoginIdentityModel.shared.isReady
