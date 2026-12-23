@@ -23,6 +23,28 @@ internal enum TravelDocumentReader {
 
     /// Card is absent or unrecognized: never send stored CANs automatically.
     case requireManualCan
+
+    /// Evaluates only the ATRs captured from slots admitted by the reader target.
+    internal static func evaluate(answerToResets: [Data]) -> Self {
+      var sawAllowlistedCanCard = false
+      var sawBlockedCard = false
+      for atrBytes in answerToResets {
+        if FineidCardModel.refusesCanTravelDocument(answerToReset: atrBytes) {
+          sawBlockedCard = true
+          continue
+        }
+        if let parsed = AnswerToReset(bytes: atrBytes),
+          let model = FineidCardModel.classify(answerToReset: parsed),
+          model.supportsCanTravelDocument
+        {
+          sawAllowlistedCanCard = true
+        }
+      }
+      if sawAllowlistedCanCard {
+        return .allowStoredCan
+      }
+      return sawBlockedCard ? .blockedNotTravelDocument : .requireManualCan
+    }
   }
 
   /// Outcome of one travel-document read attempt.
@@ -40,15 +62,6 @@ internal enum TravelDocumentReader {
   /// Brief settle pause after a PC/SC card reset before starting PACE.
   private static let postResetSettleSeconds: TimeInterval = 0.15
 
-  /// Inspects attached readers' ATRs with zero card I/O to decide whether
-  /// stored CAN candidates may safely be tried automatically.
-  ///
-  /// Organizational cards authenticate PACE with PIN/PUK instead of a CAN, so
-  /// a stored CAN must never be tried against them or against unrecognized cards.
-  internal static func attachedCardAutoReadPolicy() async -> AutoReadPolicy {
-    await attachedCardAutoReadPolicy(slotName: nil)
-  }
-
   /// Inspects either one named reader slot or all occupied slots with zero
   /// card I/O to decide whether stored CAN candidates may safely be tried.
   internal static func attachedCardAutoReadPolicy(slotName: String?) async -> AutoReadPolicy {
@@ -57,28 +70,7 @@ internal enum TravelDocumentReader {
     }
     let target = slotName.map(ReaderTarget.slot) ?? .anyReader
     let occupied = await CardSlotSearch.allOccupied(in: manager, target: target)
-    guard !occupied.isEmpty else {
-      return .requireManualCan
-    }
-    var sawAllowlistedCanCard = false
-    var sawBlockedCard = false
-    for entry in occupied {
-      guard let atrBytes = entry.slot.atr?.bytes else { continue }
-      if FineidCardModel.refusesCanTravelDocument(answerToReset: atrBytes) {
-        sawBlockedCard = true
-        continue
-      }
-      if let parsed = AnswerToReset(bytes: atrBytes),
-        let model = FineidCardModel.classify(answerToReset: parsed),
-        model.supportsCanTravelDocument
-      {
-        sawAllowlistedCanCard = true
-      }
-    }
-    if sawAllowlistedCanCard {
-      return .allowStoredCan
-    }
-    return sawBlockedCard ? .blockedNotTravelDocument : .requireManualCan
+    return AutoReadPolicy.evaluate(answerToResets: occupied.compactMap { $0.slot.atr?.bytes })
   }
 
   /// Reads the travel document using the active platform's card reader or NFC
