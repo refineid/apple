@@ -40,6 +40,7 @@ classDiagram
         <<singleton>>
         +cards: SelectableCard[]
         +chosenCard: SelectableCard?
+        +selectedCard: SelectableCard?
         +activationSlots: String[]
         +local: LocalCardRecovery?
         +target: ReaderTarget

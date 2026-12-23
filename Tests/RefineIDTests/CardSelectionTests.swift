@@ -25,6 +25,7 @@
     internal func oneCardIsImplicit() {
       let selection = CardSelection()
       selection.show([Self.citizen])
+      #expect(selection.selectedCard == Self.citizen)
       #expect(selection.target == .slot(Self.secondSlot))
       #expect(!selection.awaitsChoice)
       selection.choose(Self.citizen.tokenID)
@@ -38,7 +39,9 @@
       #expect(selection.chosenCard == nil)
       #expect(selection.target == .unchosen)
       #expect(selection.awaitsChoice)
+      #expect(selection.selectedCard == nil)
       selection.choose(Self.organisation.tokenID)
+      #expect(selection.selectedCard == Self.organisation)
       #expect(selection.target == .slot(Self.firstSlot))
       #expect(!selection.awaitsChoice)
       selection.choose(Self.citizen.tokenID)
@@ -93,7 +96,7 @@
 
     @Test("no card listed leaves every reader open")
     internal func noCardListed() {
-      #expect(ReaderTarget.resolve(activationSlots: [], cards: [], chosen: nil) == .anyReader)
+      #expect(CardSelection().target == .anyReader)
     }
 
     @Test("operations reach only the target's slot")
