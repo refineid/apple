@@ -248,7 +248,7 @@ internal enum CardMaintenance {
           return (.unchosen, nil)
         }
         guard let local = selection.local else { return (selection.target, nil) }
-        guard selection.activationSlots.isEmpty else { return (.unchosen, nil) }
+        guard selection.activationTarget == .noActivation else { return (.unchosen, nil) }
         return (.unchosen, local.candidate())
       }
       if let bound { return [bound] }

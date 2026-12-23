@@ -15,6 +15,13 @@
   @MainActor
   @Observable
   internal final class CardSelection {
+    /// Whether the activation form can target exactly one reader slot.
+    internal enum ActivationTarget: Equatable {
+      case ambiguous
+      case noActivation
+      case slot(String)
+    }
+
     /// The one selection the window and its card operations share.
     internal static let shared = CardSelection()
 
@@ -31,8 +38,8 @@
     /// The token of the card the holder chose; nil while none is.
     private var chosenTokenID: String?
 
-    /// The reader slots of cards awaiting activation.
-    internal var activationSlots: [String] = []
+    /// The target identified by the current activation tokens.
+    internal private(set) var activationTarget: ActivationTarget = .noActivation
 
     internal var local: LocalCardRecovery?
 
@@ -54,10 +61,17 @@
 
     /// The slots a card operation may reach now.
     internal var target: ReaderTarget {
-      if let local, activationSlots.isEmpty { return .slot(local.slotName) }
-      if let activationSlot = activationSlots.first {
-        return activationSlots.count == 1 ? .slot(activationSlot) : .unchosen
+      switch activationTarget {
+      case .ambiguous:
+        return .unchosen
+
+      case .noActivation:
+        break
+
+      case .slot(let slotName):
+        return .slot(slotName)
       }
+      if let local { return .slot(local.slotName) }
       if let selectedCard { return .slot(selectedCard.slotName) }
       return cards.isEmpty ? .anyReader : .unchosen
     }
@@ -75,6 +89,20 @@
           return lhs.slotName < rhs.slotName
         }
         return lhs.tokenID < rhs.tokenID
+      }
+    }
+
+    /// Updates the activation target from the slot names reported by the driver.
+    internal func updateActivationSlots(_ slotNames: [String]) {
+      switch slotNames.count {
+      case 0:
+        activationTarget = .noActivation
+
+      case 1:
+        activationTarget = .slot(slotNames[0])
+
+      default:
+        activationTarget = .ambiguous
       }
     }
 
