@@ -40,6 +40,14 @@ internal enum CardSlotSearch {
     return found
   }
 
+  /// Occupied slots admitted by the target, in the system's naming order.
+  internal static func allOccupied(
+    in manager: TKSmartCardSlotManager,
+    target: ReaderTarget
+  ) async -> [(name: String, slot: TKSmartCardSlot)] {
+    await allOccupied(in: manager).filter { target.admits(slotNamed: $0.name) }
+  }
+
   /// The slot worth naming on screen: the one holding a card, else the
   /// first the system names, so an empty reader still has a name.
   internal static func nameToReportOn(in manager: TKSmartCardSlotManager) async -> String? {

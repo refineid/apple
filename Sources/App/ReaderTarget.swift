@@ -46,15 +46,20 @@ internal enum ReaderTarget: Equatable, Sendable {
 
   /// The slot names among `occupied` an operation may use, in their order.
   internal func admits(_ occupied: [String]) -> [String] {
+    occupied.filter { admits(slotNamed: $0) }
+  }
+
+  /// Whether this target permits an operation to use a named slot.
+  internal func admits(slotNamed slotName: String) -> Bool {
     switch self {
     case .anyReader:
-      occupied
+      true
 
     case .slot(let name):
-      occupied.filter { $0 == name }
+      slotName == name
 
     case .unchosen:
-      []
+      false
     }
   }
 }
