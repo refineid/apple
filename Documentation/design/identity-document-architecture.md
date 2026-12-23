@@ -138,21 +138,21 @@ On Apple, `CardPresence` derives occupied slots, readiness, and contactless clas
 
 ---
 
-## 2. To-Be Architecture (`DocumentReader` Roles + Private `ReaderSlot` + `IdentityDocument`)
+## 2. To-Be Architecture (`DocumentReader` Roles + Private `SmartCardAdapterSlot` + `IdentityDocument`)
 
 Applying classic OOP (**encapsulation / Law of Demeter + composition over inheritance + interface-based polymorphism + type-enforced credential custody**):
 
 - **Views and browser bridges** use `DocumentRegistry`, `DocumentReader` (`LocalDocumentReader` / `RemoteDocumentReader`), and `IdentityDocument`. The local reader keeps its slots, hardware adapter, and channels private.
 - **Credential custody enforced by the type system (RAPP v26.11.8)**:
   - **`DocumentReader`** (`«interface»` — Swift `protocol` / Rust `trait`) exposes read-only observation (`id`, `displayName`, `documents`, `contains(_:)`).
-  - **`LocalDocumentReader`** (wired USB readers and iPhone CoreNFC) accepts local credentials and an explicit `SignatureAlgorithm` (`authenticate(card, algorithm, digest, pin1)`, `sign(card, cert, algorithm, digest, pin2)`, `changePin / unblockPin(card, ...)`, `readTravelDocument(card, can)`), and owns private `ReaderSlot` values (`1..*`). Its `SmartCardAdapter` opens a local `CardChannel` for the slot through CryptoTokenKit, PC/SC, or CoreNFC. The channel carries card commands within that session. Carrying `SignatureAlgorithm` explicitly preserves the distinction between PKCS#1 v1.5, RSA-PSS, and ECDSA (`RappEngine/Operation/SignatureAlgorithm.swift`, RAPP §9).
+  - **`LocalDocumentReader`** (wired USB readers and iPhone CoreNFC) accepts local credentials and an explicit `SignatureAlgorithm` (`authenticate(card, algorithm, digest, pin1)`, `sign(card, cert, algorithm, digest, pin2)`, `changePin / unblockPin(card, ...)`, `readTravelDocument(card, can)`), and owns a private `SmartCardAdapter`. The adapter owns its `SmartCardAdapterSlot` values (`1..*`) and opens a local `CardChannel` for a slot through CryptoTokenKit, PC/SC, or CoreNFC. The channel carries card commands within that session. Carrying `SignatureAlgorithm` explicitly preserves the distinction between PKCS#1 v1.5, RSA-PSS, and ECDSA (`RappEngine/Operation/SignatureAlgorithm.swift`, RAPP §9).
   - **`RemoteDocumentReader`** (paired RAPP phone) **accepts zero PIN, PUK, or CAN parameters**: it exposes only credential-free remote requests carrying the explicit algorithm and RAPP authorization context (`requestAuthentication(card, displayContext, algorithm, digest)` for authentication and `requestSignature(card, cert, algorithm, items: [(DocumentToSign, Data)])` pairing each document with its digest for single or ordered batch document signing per `CardOperation.swift`), and the custodian phone displays that context, collects credentials, and runs its own `LocalDocumentReader` and `SmartCardAdapter`.
 - **Two distinct contactless PACE unseal credential classes (`DocumentCapabilities.unsealCredential`)**:
   - **Personal Card CAN (citizen cards, EstEID & passports)**: unseal with the non-secret 6-digit printed CAN (`PACE(CAN)`), which may be cached in the device-only shared App-Group Keychain (`fi.refineid.credentials`, keyed by `ChipSerial` after PACE succeeds) and wiped on refusal.
   - **Organizational PACE — no CAN (FINEID S1 v4.0 §2.1, FINEID S4-2 v4.0 §4.3 & §6)**: organizational cards have **no CAN**; contactless PACE authenticates directly with `PIN 1` (`0x03`, `SE#02`), `PIN 2` (`0x04`, `SE#07`), or `PUK` (`0x12`, `SE#03`). These secret credentials are **never** stored in Keychain, **never** probed with stored Personal Card CANs (which would spend PIN retries), and inherit strict PIN 1 / PIN 2 / PUK custody. Before PACE runs, public identity comes from `OrganizationPrimeStore` (keyed by SHA-256 of the ATR's historical bytes with whole-ATR fallback so contact primes match on NFC, followed by a `ChipSerial` check after PACE).
 - **Dual-interface & multi-card RAPP native**: both `LocalDocumentReader` (e.g. ACS ACR1581 holding a contact card and an NFC card/passport simultaneously) and `RemoteDocumentReader` expose `0..*` `IdentityDocument` instances.
 - **Three distinct document/result lifetimes (continuous PC/SC vs. ephemeral iPhone NFC vs. remote RAPP offer)**:
-  - **Continuous local reader (desktop PC/SC contact/NFC, iOS USB-C)**: `IdentityDocument` exists while a responsive card or passport is physically occupied in a `ReaderSlot` and is removed immediately on card departure (wiping its volatile `TravelDocument` RAM data).
+  - **Continuous local reader (desktop PC/SC contact/NFC, iOS USB-C)**: `IdentityDocument` exists while a responsive card or passport is physically occupied in a `SmartCardAdapterSlot` and is removed immediately on card departure (wiping its volatile `TravelDocument` RAM data).
   - **Ephemeral iPhone CoreNFC tap (`TravelDocumentView`)**: `NearFieldCardSession` closes as soon as the scan returns (`TravelDocumentReader.swift`), so the completed volatile `TravelDocument` result is retained in view memory for inspection until the view disappears or the app leaves `.active`, without keeping an active `IdentityDocument` in `DocumentRegistry`.
   - **Remote RAPP reader (`RemoteDocumentReader`)**: tracks the remote identity offer lifetime required by `Documentation/design/rapp.md` (`INV-CARD-DEPART-2` and `INV-CARD-DEPART-4`): after **either** an authenticated absence report **or** RAPP session disconnect (`RemoteIdentityOffer.loseConfirmation(at:)`), the confirmed identity enters `lifecycle = .remoteGrace(until:)` for up to **120 seconds** (preserving the original deadline across repeated absence reports), and withdraws **immediately** on `service_withdrawn`, a different certificate fingerprint, pairing revocation, or grace expiry.
   - Each `IdentityDocument` owns pure document/protocol facts (`DocumentKind`, `DocumentCapabilities`, `DocumentLifecycle`, optional `DocumentCertificates`, optional `PinStatus`, and volatile RAM-only `TravelDocument`).
@@ -183,13 +183,13 @@ classDiagram
     class LocalDocumentReader {
         <<local gateway>>
         +hasMuteCard: Bool
-        -slots: ReaderSlot[]
+        -adapter: SmartCardAdapter
         +authenticate(card, algorithm, digest, pin1)
         +sign(card, cert, algorithm, digest, pin2)
         +changePin(card)
         +unblockPin(card)
         +readTravelDocument(card, can)
-        -resolveSlot(for: DocumentID) ReaderSlot
+        -resolveSlot(for: DocumentID) SmartCardAdapterSlot
     }
 
     class RemoteDocumentReader {
@@ -199,17 +199,17 @@ classDiagram
         +requestSignature(card, cert, algorithm, items: DocumentDigest[])
     }
 
-    class ReaderSlot {
+    class SmartCardAdapterSlot {
         <<private entity>>
         -id: String
-        -kind: ReaderSlotKind?
-        -state: ReaderSlotState
+        -kind: SmartCardAdapterSlotKind?
+        -state: SmartCardAdapterSlotState
         -pendingAsk: ScopedDriverAsk?
     }
 
     class SmartCardAdapter {
         <<local hardware adapter>>
-        +openChannel(slot) CardChannel
+        +openChannel(slot: SmartCardAdapterSlot) CardChannel
     }
 
     class PairedPhone {
@@ -218,13 +218,13 @@ classDiagram
         +authorizeLocally()
     }
 
-    class ReaderSlotKind {
+    class SmartCardAdapterSlotKind {
         <<enum>>
         contact
         nfc
     }
 
-    class ReaderSlotState {
+    class SmartCardAdapterSlotState {
         <<enum / ADT>>
         empty
         probing
@@ -333,13 +333,13 @@ classDiagram
     LocalDocumentReader ..|> DocumentReader
     RemoteDocumentReader ..|> DocumentReader
 
-    LocalDocumentReader "1" *-- "1..*" ReaderSlot : private slots
-    ReaderSlot "1" *-- "0..1" ReaderSlotKind
-    ReaderSlot "1" *-- "1" ReaderSlotState
-    ReaderSlot ..> SmartCardAdapter : requests local session
-    SmartCardAdapter ..> CardChannel : opens
+    LocalDocumentReader "1" *-- "1" SmartCardAdapter : private adapter
+    SmartCardAdapter "1" *-- "1..*" SmartCardAdapterSlot : slots
+    SmartCardAdapterSlot "1" *-- "0..1" SmartCardAdapterSlotKind
+    SmartCardAdapterSlot "1" *-- "1" SmartCardAdapterSlotState
+    SmartCardAdapter ..> CardChannel : opens for slot
     RemoteDocumentReader ..> PairedPhone : credential-free RAPP
-    ReaderSlot "0..1" *-- "0..1" IdentityDocument : hosts when local
+    SmartCardAdapterSlot "0..1" *-- "0..1" IdentityDocument : hosts when local
 
     IdentityDocument "1" *-- "1" DocumentKind
     IdentityDocument "1" *-- "1" DocumentCapabilities
@@ -392,11 +392,11 @@ The browser bridges discover documents and certificates through the read-only `D
 
 ## 4. Clean Split of Hardware State vs. Document State
 
-Hardware slot states live inside private `ReaderSlot.state`, while protocol states live inside `IdentityDocument.lifecycle` (and RAPP link state lives on `RemoteDocumentReader.connectionState`):
+Hardware slot states live inside private `SmartCardAdapterSlot.state`, while protocol states live inside `IdentityDocument.lifecycle` (and RAPP link state lives on `RemoteDocumentReader.connectionState`):
 
 ```mermaid
 stateDiagram-v2
-    state "ReaderSlot.state (local hardware)" as slot {
+    state "SmartCardAdapterSlot.state (local hardware)" as slot {
         [*] --> empty
         empty --> probing : card inserted / placed on NFC
         probing --> mute : SCARD_STATE_MUTE / empty ATR
@@ -429,7 +429,7 @@ sequenceDiagram
     participant HW as PC/SC + CTK
     participant Reg as DocumentRegistry
     participant Rdr as LocalDocumentReader (Dual Reader)
-    participant Slot as ReaderSlot (private NFC)
+    participant Slot as SmartCardAdapterSlot (private NFC)
     participant UI as StatusView / TravelDocView
 
     Note over Reg: Already tracks Doc1 (Org 600000001, ready)<br/>and Doc2 (EstEID TEST00002, ready)
@@ -457,13 +457,13 @@ Keeping the domain model grounded in **composition + interfaces + rich enums** m
 | UML Concept | Swift (`apple` / `CardCore`) | Rust (`core` / `unix`) |
 | --- | --- | --- |
 | `<<interface>>` `DocumentReader` | `public protocol DocumentReader` | `pub trait DocumentReader` |
-| `<<local gateway>>` `LocalDocumentReader` | `@Observable` / actor owning private `[ReaderSlot]` | `pub struct LocalDocumentReader<T: CardTransport>` owning private `Vec<ReaderSlot>` |
+| `<<local gateway>>` `LocalDocumentReader` | `@Observable` / actor owning a private `SmartCardAdapter` | Reader owning a private PC/SC adapter |
 | `<<remote RAPP gateway>>` `RemoteDocumentReader` | `@Observable` / actor with credential-free RAPP requests | `pub struct RemoteDocumentReader` (no PIN/PUK/CAN parameters) |
-| `<<private entity>>` `ReaderSlot` | `private` / `internal struct ReaderSlot` | Private `struct ReaderSlot` inside reader module |
+| `<<private entity>>` `SmartCardAdapterSlot` | Private slot state owned by `SmartCardAdapter` | Private slot state owned by the PC/SC adapter |
 | `<<aggregate root>>` `IdentityDocument` | `public struct IdentityDocument: Sendable, Equatable` | `pub struct IdentityDocument` |
 | `<<value object>>` `DocumentCapabilities`, `DocumentCertificates`, `CertBundle`, `PinStatus` | `public struct ...: Sendable, Equatable` | `pub struct ...` (with refinement types like `PrintedSerial`, `CardAccessNumber`) |
 | `<<volatile>>` `TravelDocument` | `public struct TravelDocumentData: Sendable` (RAM only, cleared on exit) | `pub struct TravelDocument` (RAM only, zeroized on drop) |
-| `<<enum / ADT>>` `DocumentLifecycle`, `ReaderSlotState` | `enum` with associated values | `enum` with variant payloads |
+| `<<enum / ADT>>` `DocumentLifecycle`, `SmartCardAdapterSlotState` | `enum` with associated values | `enum` with variant payloads |
 | `<<local hardware adapter>>` `SmartCardAdapter` | Target boundary for opening a session through CryptoTokenKit or CoreNFC | Target boundary for opening a PC/SC session |
 | `<<interface>>` `CardChannel / CardTransport` | `public protocol CardChannel` | `pub trait CardTransport` |
 
@@ -474,7 +474,7 @@ Keeping the domain model grounded in **composition + interfaces + rich enums** m
 1. **PR 1 (Core value types)**: Introduce `DocumentKind` (including `estonianId2018` and `estonianId2025`), `DocumentCapabilities`, `CertBundle` (per-certificate `keyProfile`), `DocumentCertificates` (`auth` + `signing: [CertBundle]`), `PinStatus`, and `IdentityDocument` as pure, zero-I/O value types in `CardCore` (and mirror in `refineid/core`).
 2. **PR 2 (Slot-scoped driver events + `DocumentReader` & `DocumentRegistry`)**:
    - First replace global `CardDriverAsk` with slot- and insertion-scoped `ScopedDriverAsk(slotName, insertionIdentity, ask)` reporting and clearing in `RefineIDTokenExtension` / `CardCredentialStore`, so multiple unminted contactless cards never collide.
-   - Then introduce `DocumentRegistry`, `LocalDocumentReader`, and private `ReaderSlot` and `SmartCardAdapter` boundaries in `Sources/App` and migrate `CardChoiceList`, `PinCodesWindow`, and `TravelDocumentView` onto them (deleting `SelectableCard` and `TravelDocumentSlot` in the same change).
+   - Then introduce `DocumentRegistry`, `LocalDocumentReader`, and the private `SmartCardAdapter` and its `SmartCardAdapterSlot` values in `Sources/App` and migrate `CardChoiceList`, `PinCodesWindow`, and `TravelDocumentView` onto them (deleting `SelectableCard` and `TravelDocumentSlot` in the same change).
 3. **PR 3 (Per-document PIN status & activation)**: Move `CredentialRetryHealth` and `ActivationWatch` state inside each `IdentityDocument` entry so retry counters and activation belong to the specific card instead of global singletons.
 4. **PR 4 (Unify RAPP & Browser bridges)**: Expose paired RAPP phones as `RemoteDocumentReader` instances (with zero requester-side credentials), distinguish fresh-PIN remote Web eID requests from held-PIN 1 mTLS requests on the custodian, and route Web eID / token publication checks through `DocumentRegistry` and per-certificate `CertBundle.keyProfile`.
 
@@ -486,7 +486,7 @@ Select a diagram to open the full-size SVG.
 
 ### Domain and hardware
 
-[![Target architecture showing the local SmartCardAdapter and the credential-free RAPP link to the paired phone](diagrams/full-architecture-uml.svg)](diagrams/full-architecture-uml.svg)
+[![Target architecture showing SmartCardAdapter owning SmartCardAdapterSlot and the credential-free RAPP link to the paired phone](diagrams/full-architecture-uml.svg)](diagrams/full-architecture-uml.svg)
 
 [Graphviz source](diagrams/full-architecture-uml.dot)
 
