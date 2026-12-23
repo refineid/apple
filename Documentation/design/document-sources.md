@@ -3,14 +3,13 @@
 
 # How documents and readers work together
 
-A Mac can see the same identity card through an attached reader and a
-paired phone. The holder should see one document. If the local card leaves,
-the phone may still offer that document. If a signing operation was already
-underway, it must stop with the source the holder authorized.
+This guide applies the [shared document model](https://github.com/refineid/core/blob/main/Documentation/architecture/document-sources.md)
+to the [Apple target architecture](identity-document-architecture.md#2-target-architecture-and-document-sources).
 
-These three decisions explain the [target architecture](identity-document-architecture.md#2-target-architecture-and-document-sources).
-The registry owns the catalog. Each document identifies its sources. Each
-operation runs through one source for its entire lifetime.
+A holder can move the same card from a paired phone to a reader on the
+Mac. The Mac withdraws the phone offer when it detects the local card.
+The pairing survives. A signature started on one device cannot continue
+on the other under the original authorization.
 
 [![Registry, identity documents and their local and remote sources](diagrams/full-architecture-uml.svg)](diagrams/full-architecture-uml.svg)
 
@@ -40,18 +39,21 @@ view that somebody has inserted card A into the Mac. The registry sees
 both reports, so it can enforce [local precedence](rapp.md) consistently
 for the app, browser and OS.
 
-| At the Mac | Phone offers | What the holder can use |
+| At the Mac | Prior phone offer | What the holder can use |
 |---|---|---|
 | Empty reader | B | B through the phone |
 | A | A | One entry for A, through the local reader |
-| A | B | A locally, with B suppressed |
+| A | B | A locally, with B withdrawn |
 | A and B | A | Both local cards, subject to each card's readiness |
 | A with one PIN 1 attempt left | A | Authentication is unavailable. The phone cannot bypass the retry limit. |
 
 Each workflow keeps its own selection. The registry resolves an eligible
 source for the chosen document and operation. If that source disappears,
-the workflow ends the operation. The registry reevaluates any remaining
-sources for the next request. A new card in the same slot cannot inherit
+the workflow ends the operation. When the last local card leaves,
+the Mac resumes discovery if remote use is enabled. It waits for a new
+offer before presenting a phone identity again. The
+[transport hierarchy](../protocol/rapp-transport-and-discovery-hierarchy.md)
+distinguishes local suspension from a temporary loss of connectivity. A new card in the same slot cannot inherit
 the previous card's selection or pending credential request.
 
 ## What the document knows
