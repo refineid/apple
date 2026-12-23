@@ -189,7 +189,7 @@ digraph RefineID_Full_Architecture_UML {
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ hasMuteCard: Bool  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#94A3B8">- slots: [ReaderSlot]  (private 1..*)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#94A3B8">- adapter: SmartCardAdapter (private)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ authenticate(card, alg, digest, pin1)  </FONT><BR ALIGN="LEFT"/>
@@ -220,24 +220,37 @@ digraph RefineID_Full_Architecture_UML {
     >];
 
     subgraph cluster_private_hw {
-      label=<<FONT FACE="Helvetica Neue Bold" POINT-SIZE="10" COLOR="#22D3EE">ENCAPSULATED INSIDE LocalDocumentReader (private — hidden from Views &amp; Browsers)</FONT>>;
+      label=<<FONT FACE="Helvetica Neue Bold" POINT-SIZE="10" COLOR="#22D3EE">LOCAL SMART CARD HARDWARE (private to LocalDocumentReader)</FONT>>;
       labeljust="l";
       style="rounded,dashed";
       color="#0E7490";
       bgcolor="#0B1F2E";
       margin=16;
 
-      ReaderSlot [label=<
+      SmartCardAdapterSlot [label=<
         <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#22D3EE" BGCOLOR="#1E293B">
           <TR><TD BGCOLOR="#164E63" ALIGN="CENTER">
             <FONT POINT-SIZE="9" COLOR="#A5F3FC">«private entity»</FONT><BR/>
-            <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#ECFEFF">ReaderSlot</FONT>
+            <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11.5" COLOR="#ECFEFF">SmartCardAdapterSlot</FONT>
           </TD></TR>
           <TR><TD ALIGN="LEFT" BALIGN="LEFT">
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">- id: String  (PC/SC slot / CoreNFC)  </FONT><BR ALIGN="LEFT"/>
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">- kind: contact | nfc  </FONT><BR ALIGN="LEFT"/>
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">- state: empty | probing | mute | occupied  </FONT><BR ALIGN="LEFT"/>
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">- pendingAsk: ScopedDriverAsk?  </FONT><BR ALIGN="LEFT"/>
+          </TD></TR>
+        </TABLE>
+      >];
+
+      SmartCardAdapter [label=<
+        <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="8" COLOR="#22D3EE" BGCOLOR="#1E293B">
+          <TR><TD BGCOLOR="#164E63" ALIGN="CENTER">
+            <FONT POINT-SIZE="9" COLOR="#A5F3FC">&laquo;local hardware adapter&raquo;</FONT><BR/>
+            <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#ECFEFF">SmartCardAdapter</FONT>
+          </TD></TR>
+          <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+            <FONT POINT-SIZE="9" COLOR="#E2E8F0">CryptoTokenKit / PC/SC / CoreNFC</FONT><BR ALIGN="LEFT"/>
+            <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">+ openChannel(for slot) -&gt; CardChannel</FONT><BR ALIGN="LEFT"/>
           </TD></TR>
         </TABLE>
       >];
@@ -283,6 +296,20 @@ digraph RefineID_Full_Architecture_UML {
   // =========================================================
   // LAYER 3: COMPOSED VALUE OBJECTS & RICH ENUMS
   // =========================================================
+  PairedPhone [label=<
+    <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="9" COLOR="#EC4899" BGCOLOR="#1E293B">
+      <TR><TD BGCOLOR="#831843" ALIGN="CENTER">
+        <FONT POINT-SIZE="9" COLOR="#FBCFE8">&laquo;separate device&raquo;</FONT><BR/>
+        <FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#FDF2F8">Paired Phone</FONT>
+      </TD></TR>
+      <TR><TD ALIGN="LEFT" BALIGN="LEFT">
+        <FONT POINT-SIZE="9" COLOR="#FBCFE8">Collects credentials locally</FONT><BR ALIGN="LEFT"/>
+        <FONT POINT-SIZE="9" COLOR="#E2E8F0">LocalDocumentReader + SmartCardAdapter</FONT><BR ALIGN="LEFT"/>
+        <FONT POINT-SIZE="9" COLOR="#E2E8F0">Opens and owns its card session</FONT><BR ALIGN="LEFT"/>
+      </TD></TR>
+    </TABLE>
+  >];
+
   subgraph cluster_parts {
     label=<<FONT FACE="Helvetica Neue Bold" POINT-SIZE="11" COLOR="#34D399">DOCUMENT VALUE OBJECTS &amp; ALGEBRAIC ENUMS (Zero Class Inheritance)</FONT>>;
     labeljust="l";
@@ -420,13 +447,17 @@ digraph RefineID_Full_Architecture_UML {
     color="#F59E0B", penwidth=2.2,
     taillabel="1 ", headlabel="0..* ", label=" + exposes (local XOR remote)"
   ];
-  LocalDocumentReader -> ReaderSlot [
-    dir=both, arrowtail=diamond, arrowhead=vee,
-    color="#22D3EE", penwidth=2.0,
-    taillabel="1 ", headlabel="1..* ", label=" - slots"
+  LocalDocumentReader -> SmartCardAdapter [
+    dir=both, arrowtail=diamond, arrowhead=vee, color="#22D3EE", penwidth=2.0,
+    taillabel="1 ", headlabel="1 ", label=" private adapter"
   ];
-  ReaderSlot -> CardChannel [style=dashed, arrowhead=vee, color="#10B981", label=" «opens»"];
-  ReaderSlot -> IdentityDocument [
+  SmartCardAdapter -> SmartCardAdapterSlot [
+    dir=both, arrowtail=diamond, arrowhead=vee, color="#22D3EE", penwidth=2.0,
+    taillabel="1 ", headlabel="1..* ", label=" slots"
+  ];
+  SmartCardAdapter -> CardChannel [style=dashed, arrowhead=vee, color="#10B981", label=" opens for slot"];
+  RemoteDocumentReader -> PairedPhone [color="#EC4899", style=dashed, label=" credential-free RAPP"];
+  SmartCardAdapterSlot -> IdentityDocument [
     style=dashed, dir=both, arrowtail=diamond, arrowhead=vee,
     color="#94A3B8", taillabel="0..1 ", headlabel="0..1 ", label=" hosts (local only)"
   ];
