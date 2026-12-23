@@ -97,6 +97,27 @@ internal struct CredentialRecoveryRoutingTests {
   }
 
   @Test
+  internal func incompleteReportsClearRetryPresentationButKeepCardFlags() throws {
+    let count = try #require(RetryCount(attemptsRemaining: Self.full))
+    let health = CredentialRetryHealth.shared
+    defer { health.clear() }
+
+    health.update(CredentialProbeReport(pin1: .locked, pin2: .locked, puk: .remaining(count)))
+    #expect(health.level == .critical)
+    #expect(health.recovery == .resetBothPins)
+
+    health.update(
+      CredentialProbeReport(
+        pin1: .locked, pin2: .noInformation, puk: .remaining(count),
+        pristineAllowance: Self.full,
+        pin2RequiresChangeBeforeSigning: true))
+    #expect(health.report == nil)
+    #expect(health.level == nil)
+    #expect(health.recovery == nil)
+    #expect(health.pin2RequiresChangeBeforeSigning)
+  }
+
+  @Test
   internal func unchangedInitialPin2RoutesPinCodesToChangePin2() throws {
     let estonianAllowance = CredentialReferenceSet.estonian2025.pristineRetryAllowance
     let three = try #require(RetryCount(attemptsRemaining: estonianAllowance))
