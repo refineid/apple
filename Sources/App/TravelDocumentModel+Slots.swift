@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// Slot discovery and printed-serial resolution for
+/// Printed-serial resolution for
 /// ``TravelDocumentModel``.
 extension TravelDocumentModel {
   internal static func knownPrintedSerialsBySlot() -> [String: String] {
@@ -24,19 +24,5 @@ extension TravelDocumentModel {
     #else
       return [:]
     #endif
-  }
-
-  /// Refreshes the list of attached card slots, pruning volatile state for
-  /// departed slots and preserving already-read documents for remaining ones.
-  internal func refreshSlots(preferredSlotName: String?) async {
-    let serialBySlot = Self.knownPrintedSerialsBySlot()
-    let documentNumberBySlot = statesBySlot.compactMapValues { entry in
-      entry.document?.parsedMrz?.documentNumber
-    }
-    let attached = await TravelDocumentReader.attachedSlots(
-      printedSerialBySlot: serialBySlot,
-      documentNumberBySlot: documentNumberBySlot
-    )
-    applyAttachedSlots(attached, preferredSlotName: preferredSlotName)
   }
 }
