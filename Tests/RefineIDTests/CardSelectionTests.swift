@@ -15,9 +15,10 @@
     private static let secondSlot = "Contactless Reader"
 
     private static let citizen = SelectableCard(
-      tokenID: "citizen-token", slotName: secondSlot, holderLine: "Virtanen Liisa")
+      publication: PublishedCardSlot(tokenID: "citizen-token", slotName: secondSlot),
+      holderLine: "Virtanen Liisa")
     private static let organisation = SelectableCard(
-      tokenID: "organisation-token", slotName: firstSlot,
+      publication: PublishedCardSlot(tokenID: "organisation-token", slotName: firstSlot),
       holderLine: "Virtanen Liisa, Testiorganisaatio Oy")
 
     @Test("one card is the target without a choice")
@@ -48,7 +49,8 @@
     internal func chosenCardLeaving() {
       let selection = CardSelection()
       let third = SelectableCard(
-        tokenID: "third-token", slotName: "Third Reader", holderLine: "Aalto Aino")
+        publication: PublishedCardSlot(tokenID: "third-token", slotName: "Third Reader"),
+        holderLine: "Aalto Aino")
       selection.show([Self.citizen, Self.organisation, third])
       selection.choose(Self.citizen.tokenID)
       selection.show([Self.organisation, third])
@@ -73,7 +75,8 @@
       selection.show([Self.citizen, Self.organisation])
       selection.choose(Self.citizen.tokenID)
       let replacement = SelectableCard(
-        tokenID: "replacement-token", slotName: Self.secondSlot, holderLine: "Korhonen Matti")
+        publication: PublishedCardSlot(tokenID: "replacement-token", slotName: Self.secondSlot),
+        holderLine: "Korhonen Matti")
       selection.show([replacement, Self.organisation])
       #expect(selection.target == .unchosen)
     }
@@ -112,7 +115,9 @@
         "\u{C5}berg Eva",
       ]
       let cards = names.enumerated().map { index, name in
-        SelectableCard(tokenID: "token-\(index)", slotName: "Reader \(index)", holderLine: name)
+        SelectableCard(
+          publication: PublishedCardSlot(tokenID: "token-\(index)", slotName: "Reader \(index)"),
+          holderLine: name)
       }
       #expect(
         CardSelection.ordered(cards).map(\.holderLine) == [
@@ -127,7 +132,8 @@
     @Test("equal names keep a stable order by organisation, then by slot")
     internal func tiesAreStable() {
       let twin = SelectableCard(
-        tokenID: "twin-token", slotName: Self.firstSlot, holderLine: "Virtanen Liisa")
+        publication: PublishedCardSlot(tokenID: "twin-token", slotName: Self.firstSlot),
+        holderLine: "Virtanen Liisa")
       let ordered = CardSelection.ordered([Self.organisation, Self.citizen, twin])
       #expect(
         ordered.map(\.tokenID) == [twin.tokenID, Self.citizen.tokenID, Self.organisation.tokenID])
@@ -147,12 +153,12 @@
     internal func threeOrMoreCardsSelection() {
       let selection = CardSelection()
       let third = SelectableCard(
-        tokenID: "fi.refineid.ReFineID.token:refineid-card-test00003",
-        slotName: "Third Reader",
+        publication: PublishedCardSlot(
+          tokenID: "fi.refineid.ReFineID.token:refineid-card-test00003", slotName: "Third Reader"),
         holderLine: "Korhonen Matti")
       let fourth = SelectableCard(
-        tokenID: "fi.refineid.ReFineID.token:refineid-card-test00004",
-        slotName: "Fourth Reader",
+        publication: PublishedCardSlot(
+          tokenID: "fi.refineid.ReFineID.token:refineid-card-test00004", slotName: "Fourth Reader"),
         holderLine: "Aalto Aino")
       selection.show([Self.citizen, Self.organisation, third])
       #expect(selection.cards.count == 3)
@@ -175,16 +181,16 @@
     @Test("PIN codes window title includes the chosen card number when multiple cards are present")
     internal func pinCodesWindowTitleIdentifiesChosenCard() {
       let first = SelectableCard(
-        tokenID: "fi.refineid.ReFineID.token:refineid-card-123456789",
-        slotName: Self.firstSlot,
+        publication: PublishedCardSlot(
+          tokenID: "fi.refineid.ReFineID.token:refineid-card-123456789", slotName: Self.firstSlot),
         holderLine: "Virtanen Liisa")
       let second = SelectableCard(
-        tokenID: "fi.refineid.ReFineID.token:refineid-card-ab0012345",
-        slotName: Self.secondSlot,
+        publication: PublishedCardSlot(
+          tokenID: "fi.refineid.ReFineID.token:refineid-card-ab0012345", slotName: Self.secondSlot),
         holderLine: "Virtanen Liisa")
       let third = SelectableCard(
-        tokenID: "fi.refineid.ReFineID.token:refineid-card-987654321",
-        slotName: "Third Reader",
+        publication: PublishedCardSlot(
+          tokenID: "fi.refineid.ReFineID.token:refineid-card-987654321", slotName: "Third Reader"),
         holderLine: "Virtanen Liisa, Testiorganisaatio Oy")
 
       let selection = CardSelection()

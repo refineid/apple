@@ -15,14 +15,11 @@ extension TravelDocumentModel {
           result[card.slotName] = serial
         }
       }
-      for (tokenID, slot) in LoginIdentityModel.shared.ownedTokensWithSlots {
-        guard
-          result[slot] == nil,
-          let serial = TokenInstanceID.printedSerial(fromTokenIdentifier: tokenID)
-        else {
+      for publication in LoginIdentityModel.shared.publishedCardSlots {
+        guard result[publication.slotName] == nil, let serial = publication.printedSerial else {
           continue
         }
-        result[slot] = serial
+        result[publication.slotName] = serial
       }
       return result
     #else

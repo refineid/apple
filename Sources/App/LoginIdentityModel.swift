@@ -77,12 +77,12 @@
     internal private(set) var generation = 0
 
     /// Published identities associated with a local reader slot.
-    internal var ownedTokensWithSlots: [(tokenID: String, slotName: String)] {
+    internal var publishedCardSlots: [PublishedCardSlot] {
       ownedTokenIDs.compactMap { tokenID in
         guard let slotName = watcher.tokenInfo(forTokenID: tokenID)?.slotName else {
           return nil
         }
-        return (tokenID, slotName)
+        return PublishedCardSlot(tokenID: tokenID, slotName: slotName)
       }
     }
 

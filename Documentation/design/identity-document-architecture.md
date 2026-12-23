@@ -33,7 +33,7 @@ classDiagram
         +ownedTokenIDs: Set~String~
         +isReady: Bool
         +generation: Int
-        +ownedTokensWithSlots
+        +publishedCardSlots: PublishedCardSlot[]
     }
 
     class CardSelection {
@@ -50,6 +50,13 @@ classDiagram
         +tokenID: String
         +slotName: String
         +holderLine: String
+        +printedSerial: String?
+    }
+
+    class PublishedCardSlot {
+        <<struct>>
+        +tokenID: String
+        +slotName: String
         +printedSerial: String?
     }
 
@@ -99,6 +106,8 @@ classDiagram
     }
 
     CardSelection "1" *-- "0..*" SelectableCard
+    SelectableCard "1" *-- "1" PublishedCardSlot
+    LoginIdentityModel ..> PublishedCardSlot : publishes
     TravelDocumentModel "1" *-- "0..*" TravelDocumentSlot
 
     StatusView ..> CardPresence : observes
