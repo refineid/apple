@@ -152,16 +152,14 @@ digraph RefineID_Full_Architecture_UML {
     DocumentRegistry [label=<
       <TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0" CELLPADDING="9" COLOR="#8B5CF6" BGCOLOR="#1E293B">
         <TR><TD BGCOLOR="#3B0764" ALIGN="CENTER">
-          <FONT POINT-SIZE="9" COLOR="#C4B5FD">«observable catalog»</FONT><BR/>
+          <FONT POINT-SIZE="9" COLOR="#C4B5FD">«catalog · selection belongs to each workflow»</FONT><BR/>
           <FONT FACE="Helvetica Neue Bold" POINT-SIZE="13" COLOR="#F8FAFC">DocumentRegistry</FONT>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ readers: [DocumentReader]  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ documents: [IdentityDocument]  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ selectedDocument: IdentityDocument?  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
-          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ select(_ id: DocumentID)  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ reader(hosting: DocumentID) -&gt; DocumentReader?  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
@@ -190,6 +188,7 @@ digraph RefineID_Full_Architecture_UML {
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ hasMuteCard: Bool  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#94A3B8">- adapter: SmartCardAdapter (private)  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">- insertions: Map&lt;DocumentID, InsertionID&gt;  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#A5F3FC">+ authenticate(card, alg, digest, pin1)  </FONT><BR ALIGN="LEFT"/>
@@ -208,6 +207,7 @@ digraph RefineID_Full_Architecture_UML {
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">+ connectionState: RappLinkState  </FONT><BR ALIGN="LEFT"/>
+          <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#E2E8F0">- offers: Map&lt;DocumentID, RemoteIdentityOffer&gt;  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9.5" COLOR="#FBCFE8">No PIN, PUK, or CAN parameters accepted  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
         <TR><TD ALIGN="LEFT" BALIGN="LEFT">
@@ -237,7 +237,7 @@ digraph RefineID_Full_Architecture_UML {
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#A5F3FC">- id: String  (PC/SC slot / CoreNFC)  </FONT><BR ALIGN="LEFT"/>
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">- kind: contact | nfc  </FONT><BR ALIGN="LEFT"/>
             <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">- state: empty | probing | mute | occupied  </FONT><BR ALIGN="LEFT"/>
-            <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">- pendingAsk: ScopedDriverAsk?  </FONT><BR ALIGN="LEFT"/>
+            <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">- insertionID: InsertionID?  </FONT><BR ALIGN="LEFT"/>
           </TD></TR>
         </TABLE>
       >];
@@ -362,7 +362,6 @@ digraph RefineID_Full_Architecture_UML {
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">awaitingCardSlot  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">awaitingActivation  </FONT><BR ALIGN="LEFT"/>
           <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#E2E8F0">ready  </FONT><BR ALIGN="LEFT"/>
-          <FONT FACE="Menlo" POINT-SIZE="9" COLOR="#FBCFE8">remoteGrace(until)  </FONT><BR ALIGN="LEFT"/>
         </TD></TR>
       </TABLE>
     >];
@@ -443,9 +442,9 @@ digraph RefineID_Full_Architecture_UML {
 
   // Concrete Readers -> Encapsulated Hardware; Interface -> IdentityDocument (exclusive ownership)
   DocumentReader -> IdentityDocument [
-    dir=both, arrowtail=odiamond, arrowhead=vee,
+    dir=both, arrowtail=diamond, arrowhead=vee,
     color="#F59E0B", penwidth=2.2,
-    taillabel="1 ", headlabel="0..* ", label=" + exposes (local XOR remote)"
+    taillabel="1 ", headlabel="0..* ", label="  binds per insertion or offer"
   ];
   LocalDocumentReader -> SmartCardAdapter [
     dir=both, arrowtail=diamond, arrowhead=vee, color="#22D3EE", penwidth=2.0,
@@ -457,16 +456,12 @@ digraph RefineID_Full_Architecture_UML {
   ];
   SmartCardAdapter -> CardChannel [style=dashed, arrowhead=vee, color="#10B981", label=" opens for slot"];
   RemoteDocumentReader -> PairedPhone [color="#EC4899", style=dashed, label=" credential-free RAPP"];
-  SmartCardAdapterSlot -> IdentityDocument [
-    style=dashed, dir=both, arrowtail=diamond, arrowhead=vee,
-    color="#94A3B8", taillabel="0..1 ", headlabel="0..1 ", label=" hosts (local only)"
-  ];
 
   // IdentityDocument -> Value Objects
-  IdentityDocument -> DocumentKind [dir=both, arrowtail=diamond, arrowhead=none, color="#34D399", headlabel="1 "];
-  IdentityDocument -> DocumentCapabilities [dir=both, arrowtail=diamond, arrowhead=none, color="#34D399", headlabel="1 "];
-  IdentityDocument -> DocumentLifecycle [dir=both, arrowtail=diamond, arrowhead=none, color="#F472B6", headlabel="1 "];
-  IdentityDocument -> DocumentCertificates [dir=both, arrowtail=diamond, arrowhead=none, color="#FBBF24", penwidth=2.0, headlabel="0..1 "];
-  IdentityDocument -> PinStatus [dir=both, arrowtail=diamond, arrowhead=none, color="#60A5FA", headlabel="0..1 "];
-  IdentityDocument -> TravelDocument [dir=both, arrowtail=diamond, arrowhead=none, color="#FB923C", headlabel="0..1 "];
+  IdentityDocument -> DocumentKind [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#34D399", headlabel="1 "];
+  IdentityDocument -> DocumentCapabilities [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#34D399", headlabel="1 "];
+  IdentityDocument -> DocumentLifecycle [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#F472B6", headlabel="1 "];
+  IdentityDocument -> DocumentCertificates [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#FBBF24", penwidth=2.0, headlabel="0..1 "];
+  IdentityDocument -> PinStatus [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#60A5FA", headlabel="0..1 "];
+  IdentityDocument -> TravelDocument [minlen=4, dir=both, arrowtail=diamond, arrowhead=none, color="#FB923C", headlabel="0..1 "];
 }

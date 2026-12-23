@@ -151,10 +151,11 @@ Applying classic OOP (**encapsulation / Law of Demeter + composition over inheri
   - **Personal Card CAN (citizen cards, EstEID & passports)**: unseal with the non-secret 6-digit printed CAN (`PACE(CAN)`), which may be cached in the device-only shared App-Group Keychain (`fi.refineid.credentials`, keyed by `ChipSerial` after PACE succeeds) and wiped on refusal.
   - **Organizational PACE — no CAN (FINEID S1 v4.0 §2.1, FINEID S4-2 v4.0 §4.3 & §6)**: organizational cards have **no CAN**; contactless PACE authenticates directly with `PIN 1` (`0x03`, `SE#02`), `PIN 2` (`0x04`, `SE#07`), or `PUK` (`0x12`, `SE#03`). These secret credentials are **never** stored in Keychain, **never** probed with stored Personal Card CANs (which would spend PIN retries), and inherit strict PIN 1 / PIN 2 / PUK custody. Before PACE runs, public identity comes from `OrganizationPrimeStore` (keyed by SHA-256 of the ATR's historical bytes with whole-ATR fallback so contact primes match on NFC, followed by a `ChipSerial` check after PACE).
 - **Dual-interface & multi-card RAPP native**: both `LocalDocumentReader` (e.g. ACS ACR1581 holding a contact card and an NFC card/passport simultaneously) and `RemoteDocumentReader` expose `0..*` `IdentityDocument` instances.
+- **Workflow selection**: Each window or browser request keeps its own chosen `DocumentID`. The registry combines reader catalogs and resolves the hosting reader. If a binding disappears, the workflow clears that choice or ends the operation. A replacement in the same slot cannot inherit it.
 - **Three distinct document/result lifetimes (continuous PC/SC vs. ephemeral iPhone NFC vs. remote RAPP offer)**:
-  - **Continuous local reader (desktop PC/SC contact/NFC, iOS USB-C)**: `IdentityDocument` exists while a responsive card or passport is physically occupied in a `SmartCardAdapterSlot` and is removed immediately on card departure (wiping its volatile `TravelDocument` RAM data).
+  - **Continuous local reader (desktop PC/SC contact/NFC, iOS USB-C)**: `LocalDocumentReader` binds a document to a slot and its current insertion. It matches driver requests to that insertion, rejects stale results, and drops the binding and volatile travel data immediately on removal. The adapter reports hardware state independently of document recognition.
   - **Ephemeral iPhone CoreNFC tap (`TravelDocumentView`)**: `NearFieldCardSession` closes as soon as the scan returns (`TravelDocumentReader.swift`), so the completed volatile `TravelDocument` result is retained in view memory for inspection until the view disappears or the app leaves `.active`, without keeping an active `IdentityDocument` in `DocumentRegistry`.
-  - **Remote RAPP reader (`RemoteDocumentReader`)**: tracks the remote identity offer lifetime required by `Documentation/design/rapp.md` (`INV-CARD-DEPART-2` and `INV-CARD-DEPART-4`): after **either** an authenticated absence report **or** RAPP session disconnect (`RemoteIdentityOffer.loseConfirmation(at:)`), the confirmed identity enters `lifecycle = .remoteGrace(until:)` for up to **120 seconds** (preserving the original deadline across repeated absence reports), and withdraws **immediately** on `service_withdrawn`, a different certificate fingerprint, pairing revocation, or grace expiry.
+  - **Remote RAPP reader (`RemoteDocumentReader`)**: tracks the remote identity offer lifetime required by `Documentation/design/rapp.md` (`INV-CARD-DEPART-2` and `INV-CARD-DEPART-4`): after **either** an authenticated absence report **or** RAPP session disconnect (`RemoteIdentityOffer.loseConfirmation(at:)`), the reader retains the document binding in its offer's grace period for up to **120 seconds** (preserving the original deadline across repeated absence reports), and withdraws **immediately** on `service_withdrawn`, a different certificate fingerprint, pairing revocation, or grace expiry.
   - Each `IdentityDocument` owns pure document/protocol facts (`DocumentKind`, `DocumentCapabilities`, `DocumentLifecycle`, optional `DocumentCertificates`, optional `PinStatus`, and volatile RAM-only `TravelDocument`).
 
 ```mermaid
@@ -165,9 +166,6 @@ classDiagram
         <<observable catalog>>
         +readers: DocumentReader[]
         +documents: IdentityDocument[]
-        +selectedDocumentID: DocumentID?
-        +selectedDocument: IdentityDocument?
-        +select(documentID: DocumentID)
         +reader(hosting: DocumentID) DocumentReader?
         +syncFromSystemEvents()
     }
@@ -184,6 +182,8 @@ classDiagram
         <<local gateway>>
         +hasMuteCard: Bool
         -adapter: SmartCardAdapter
+        -insertions: Map~DocumentID, InsertionID~
+        -pendingAsks: ScopedDriverAsk[]
         +authenticate(card, algorithm, digest, pin1)
         +sign(card, cert, algorithm, digest, pin2)
         +changePin(card)
@@ -195,6 +195,7 @@ classDiagram
     class RemoteDocumentReader {
         <<remote RAPP gateway>>
         +connectionState: RappLinkState
+        -offers: Map~DocumentID, RemoteIdentityOffer~
         +requestAuthentication(card, displayContext, algorithm, digest)
         +requestSignature(card, cert, algorithm, items: DocumentDigest[])
     }
@@ -204,7 +205,6 @@ classDiagram
         -id: String
         -kind: SmartCardAdapterSlotKind?
         -state: SmartCardAdapterSlotState
-        -pendingAsk: ScopedDriverAsk?
     }
 
     class SmartCardAdapter {
@@ -229,7 +229,7 @@ classDiagram
         empty
         probing
         mute
-        occupied(IdentityDocument)
+        occupied(insertionID)
     }
 
     class CardChannel {
@@ -280,7 +280,6 @@ classDiagram
         awaitingCardSlot
         awaitingActivation
         ready
-        remoteGrace(until: Date)
     }
 
     class DocumentCertificates {
@@ -329,7 +328,7 @@ classDiagram
     PinCodesWindow --> LocalDocumentReader : local PIN/PUK ops
 
     DocumentRegistry "1" *-- "0..*" DocumentReader : tracks attached
-    DocumentReader "1" o-- "0..*" IdentityDocument : exposes (local XOR remote)
+    DocumentReader "1" *-- "0..*" IdentityDocument : binds per insertion or offer
     LocalDocumentReader ..|> DocumentReader
     RemoteDocumentReader ..|> DocumentReader
 
@@ -339,7 +338,6 @@ classDiagram
     SmartCardAdapterSlot "1" *-- "1" SmartCardAdapterSlotState
     SmartCardAdapter ..> CardChannel : opens for slot
     RemoteDocumentReader ..> PairedPhone : credential-free RAPP
-    SmartCardAdapterSlot "0..1" *-- "0..1" IdentityDocument : hosts when local
 
     IdentityDocument "1" *-- "1" DocumentKind
     IdentityDocument "1" *-- "1" DocumentCapabilities
@@ -378,7 +376,7 @@ The browser bridges discover documents and certificates through the read-only `D
 1. **Path A — TLS Client Auth (mTLS) via OS Token Bridge**:
    - Apple (`RefineIDTokenExtension` / CryptoTokenKit, plus `PersistentTokenExtension` for RAPP) and Unix (`librefineid_pkcs11.so` / PKCS#11) publish `doc.certificates.auth` into Keychain / NSS when `lifecycle == .ready`.
    - For a **local** card, the bridge prompts for PIN 1 and calls `LocalDocumentReader.authenticate(card, algorithm, tlsDigest, pin1)`.
-   - For a **remote RAPP** phone, `PersistentTokenExtension` keeps the published auth identity alive across `.ready` and `.remoteGrace(until:)` (120s grace started on absence report or session disconnect per `INV-CARD-DEPART-2`, preserving the original deadline across repeated absence reports; immediate withdrawal on `service_withdrawn`, fingerprint change, or revocation per `INV-CARD-DEPART-4`) and submits a **credential-free** `RemoteDocumentReader.requestAuthentication(card, displayContext, algorithm, tlsDigest)`. Because CryptoTokenKit does not supply the website origin, `PersistentTokenDriver` / `RappHeldSessionHandoff` materialize a fixed platform requesting-surface label (`"macOS CryptoTokenKit"` / `"iOS CryptoTokenKit"`, RAPP §11 item 1) — never claiming a website origin. The Mac never prompts for or touches PIN 1; the custodian phone collects PIN 1 locally.
+   - For a **remote RAPP** phone, `PersistentTokenExtension` keeps the published auth identity alive while the reader retains a confirmed or grace-period offer (120s grace started on absence report or session disconnect per `INV-CARD-DEPART-2`, preserving the original deadline across repeated absence reports; immediate withdrawal on `service_withdrawn`, fingerprint change, or revocation per `INV-CARD-DEPART-4`) and submits a **credential-free** `RemoteDocumentReader.requestAuthentication(card, displayContext, algorithm, tlsDigest)`. Because CryptoTokenKit does not supply the website origin, `PersistentTokenDriver` / `RappHeldSessionHandoff` materialize a fixed platform requesting-surface label (`"macOS CryptoTokenKit"` / `"iOS CryptoTokenKit"`, RAPP §11 item 1) — never claiming a website origin. The Mac never prompts for or touches PIN 1; the custodian phone collects PIN 1 locally.
    - Documents with `certificates == nil` (passports) are never published.
 2. **Path B — Web eID Browser Extension**:
    - Website JS (`web-eid.js`) -> Safari Web eID Extension / Chrome & Firefox Native Host -> `DocumentRegistry` / `DocumentReader`.
@@ -392,7 +390,7 @@ The browser bridges discover documents and certificates through the read-only `D
 
 ## 4. Clean Split of Hardware State vs. Document State
 
-Hardware slot states live inside private `SmartCardAdapterSlot.state`, while protocol states live inside `IdentityDocument.lifecycle` (and RAPP link state lives on `RemoteDocumentReader.connectionState`):
+The adapter reports hardware presence. The document describes protocol readiness. The remote reader tracks each offer independently of the link and retains its original grace deadline on repeated loss of confirmation.
 
 ```mermaid
 stateDiagram-v2
@@ -402,7 +400,7 @@ stateDiagram-v2
         probing --> mute : SCARD_STATE_MUTE / empty ATR
         probing --> occupied : valid ATR received
         mute --> empty : card removed
-        occupied --> empty : card removed (volatile data wiped)
+        occupied --> empty : card removed
     }
 
     state "IdentityDocument.lifecycle (protocol)" as doc {
@@ -413,10 +411,15 @@ stateDiagram-v2
         awaitingCan --> ready : passport read or token minted
         awaitingCan --> awaitingActivation : unsealed card has factory PINs (Token+Unseal)
         awaitingActivation --> ready : activation completed
-        ready --> remoteGrace : absence report or session disconnect (120s, preserves deadline)
-        remoteGrace --> ready : same fingerprint returns
-        remoteGrace --> [*] : grace expires / service_withdrawn / different fingerprint / revocation
-        ready --> [*] : service_withdrawn / different fingerprint / revocation (INV-CARD-DEPART-4)
+    }
+
+    state "RemoteDocumentReader (per offer)" as offer {
+        [*] --> confirmed : authenticated offer
+        confirmed --> grace : absence or disconnect (120s)
+        grace --> grace : repeated loss preserves deadline
+        grace --> confirmed : same fingerprint confirmed before expiry
+        grace --> [*] : grace expires / service_withdrawn / different fingerprint / revocation
+        confirmed --> [*] : service_withdrawn / different fingerprint / revocation (INV-CARD-DEPART-4)
     }
 ```
 
@@ -429,23 +432,32 @@ sequenceDiagram
     participant HW as PC/SC + CTK
     participant Reg as DocumentRegistry
     participant Rdr as LocalDocumentReader (Dual Reader)
-    participant Slot as SmartCardAdapterSlot (private NFC)
+    participant Adapter as SmartCardAdapter
     participant UI as StatusView / TravelDocView
 
     Note over Reg: Already tracks Doc1 (Org 600000001, ready)<br/>and Doc2 (EstEID TEST00002, ready)
 
-    HW->>Rdr: NFC slot arrived (ATR = FINEID v4.0)
-    Rdr->>Slot: state = .probing
+    HW->>Adapter: Card placed on NFC
+    Adapter-->>Rdr: Slot probing
+    Adapter-->>Rdr: Slot occupied (insertionID, FINEID v4.0 ATR)
     HW-->>Rdr: TokenExtension reports ScopedDriverAsk(slot, insertionID, .cardAccessNumber)
-    Rdr->>Slot: state = .occupied(Doc3[lifecycle = .awaitingCan])
+    Rdr->>Rdr: Bind Doc3 to matching insertion in awaitingCan
+    Rdr-->>Reg: Publish Doc3
     Reg-->>UI: documents updated (Doc1 ready, Doc2 ready, Doc3 awaitingCan)
 
     Note over UI: StatusView keeps Doc1 & Doc2 intact,<br/>shows inline CAN row for Doc3 only.<br/>TravelDocView adds 3rd tab automatically.
 
     UI->>Rdr: submitCan(for: Doc3, digits)
     HW-->>Rdr: Token minted (refineid-card-500000003) & scoped ask cleared
-    Rdr->>Slot: Doc3.printedNumber = "500000003", lifecycle = .ready
+    Rdr->>Rdr: Verify insertion and mark Doc3 ready
+    Rdr-->>Reg: Update Doc3 with printed number 500000003
     Reg-->>UI: Doc3 joins vertical ready stack; tab header updates to "500000003"
+    HW->>Adapter: Card removed
+    Adapter-->>Rdr: Slot empty
+    Rdr->>Rdr: Drop binding and volatile data for Doc3
+    Rdr-->>Reg: Withdraw Doc3
+    Reg-->>UI: Catalog contains Doc1 and Doc2
+    UI->>UI: Clear selection only if Doc3 was selected
 ```
 
 ---
