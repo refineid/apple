@@ -46,15 +46,21 @@ internal enum CardSlotSearch {
     await occupied(in: manager)?.name ?? manager.slotNames.first
   }
 
-  /// Captures every attached slot's state and classifies mute/unseated cards
-  /// distinctly from responsive cards and empty readers.
-  internal static func diagnose(in manager: TKSmartCardSlotManager) async -> ReaderSlotDiagnosis {
+  /// Captures the reported state and ATR of each attached slot.
+  internal static func observations(
+    in manager: TKSmartCardSlotManager
+  ) async -> [ReaderSlotObservation] {
     var observations: [ReaderSlotObservation] = []
     for name in manager.slotNames {
       if let slot = await manager.getSlot(withName: name) {
         observations.append(ReaderSlotObservation(name: name, slot: slot))
       }
     }
-    return ReaderSlotDiagnosis.diagnose(observations)
+    return observations
+  }
+
+  /// Classifies attached slots and distinguishes mute cards from responsive cards.
+  internal static func diagnose(in manager: TKSmartCardSlotManager) async -> ReaderSlotDiagnosis {
+    await ReaderSlotDiagnosis.diagnose(observations(in: manager))
   }
 }

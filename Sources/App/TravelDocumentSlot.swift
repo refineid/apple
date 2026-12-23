@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CardCore
 import Foundation
 
 /// One attached smart-card reader slot shown as a tab in the Travel Document
@@ -18,6 +19,32 @@ internal struct TravelDocumentSlot: Equatable, Sendable {
 
   /// Whether this slot's ATR is positively recognized as CAN-PACE capable.
   internal let supportsCanTravelDocument: Bool
+
+  /// Builds a tab for a slot whose card has answered reset.
+  internal static func from(
+    observation: ReaderSlotObservation,
+    printedSerial: String?,
+    documentNumber: String?
+  ) -> Self? {
+    guard observation.state == .validCard else { return nil }
+    let atrBytes = observation.answerToReset
+    let contactless = atrBytes.map(AnswerToReset.indicatesContactlessInterface(bytes:)) ?? false
+    let model = atrBytes.flatMap(AnswerToReset.init(bytes:))
+      .flatMap(FineidCardModel.classify(answerToReset:))
+    let tabTitle = Self.resolvedTitle(
+      printedSerial: printedSerial,
+      documentNumber: documentNumber,
+      isPassport: model == .finnishPassport,
+      isContactless: contactless,
+      slotName: observation.name
+    )
+    return Self(
+      slotName: observation.name,
+      title: tabTitle,
+      isContactless: contactless,
+      supportsCanTravelDocument: model?.supportsCanTravelDocument ?? false
+    )
+  }
 
   /// Chooses the clearest visible identification label for one card tab.
   internal static func resolvedTitle(
