@@ -1,10 +1,9 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
 
-/// Slot discovery, tab selection, and printed-serial resolution for
+/// Slot discovery and printed-serial resolution for
 /// ``TravelDocumentModel``.
 extension TravelDocumentModel {
   internal static func knownPrintedSerialsBySlot() -> [String: String] {
@@ -39,45 +38,5 @@ extension TravelDocumentModel {
       documentNumberBySlot: documentNumberBySlot
     )
     applyAttachedSlots(attached, preferredSlotName: preferredSlotName)
-  }
-
-  /// Applies an enumerated slot list synchronously (also used by unit tests).
-  internal func applyAttachedSlots(
-    _ attached: [TravelDocumentSlot],
-    preferredSlotName: String?
-  ) {
-    let liveNames = Set(attached.map(\.slotName))
-    statesBySlot = statesBySlot.filter { liveNames.contains($0.key) }
-    slots = attached
-    if let current = selectedSlotName, liveNames.contains(current) {
-      return
-    }
-    if let preferred = preferredSlotName, liveNames.contains(preferred) {
-      selectedSlotName = preferred
-      return
-    }
-    selectedSlotName =
-      attached.first(where: \.supportsCanTravelDocument)?.slotName
-      ?? attached.first?.slotName
-  }
-
-  internal func updateTabTitleIfNeeded(for slotName: String?, document: TravelDocumentData) {
-    guard
-      let slotName,
-      let documentNumber = document.parsedMrz?.documentNumber,
-      !documentNumber.isEmpty,
-      let index = slots.firstIndex(where: { $0.slotName == slotName }),
-      slots[index].title != documentNumber,
-      Self.knownPrintedSerialsBySlot()[slotName] == nil
-    else {
-      return
-    }
-    let existing = slots[index]
-    slots[index] = TravelDocumentSlot(
-      slotName: existing.slotName,
-      title: documentNumber,
-      isContactless: existing.isContactless,
-      supportsCanTravelDocument: existing.supportsCanTravelDocument
-    )
   }
 }
