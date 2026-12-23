@@ -41,7 +41,7 @@ internal final class TravelDocumentModel: ObservableObject {
   /// Entered 6-digit Card Access Number for the active card (volatile).
   internal var cardAccessNumber: String {
     get { activeState.cardAccessNumber }
-    set { updateState(for: activeSlotKey) { $0.cardAccessNumber = newValue } }
+    set { updateState(for: activeSlotName) { $0.cardAccessNumber = newValue } }
   }
 
   /// Whether a card/NFC read is currently running for the active card.
@@ -62,25 +62,21 @@ internal final class TravelDocumentModel: ObservableObject {
     !isReading && CardAccessNumber(digits: cardAccessNumber) != nil
   }
 
-  private var activeSlotKey: String? {
+  /// The attached slot providing the visible state and receiving reads.
+  internal var activeSlotName: String? {
     if let selectedSlotName, slots.contains(where: { $0.slotName == selectedSlotName }) {
       return selectedSlotName
     }
     return slots.first?.slotName
   }
 
-  private var activeState: SlotState {
-    if let key = activeSlotKey {
-      return statesBySlot[key] ?? SlotState()
-    }
-    return fallbackState
-  }
+  private var activeState: SlotState { state(for: activeSlotName) }
 
   /// Automatically reads the active card using any CAN already known to
   /// ``CardCredentialStore``, falling back silently to manual CAN entry when
   /// no stored CAN matches.
   internal func readWithStoredCanIfAvailable() async {
-    let targetSlot = activeSlotKey
+    let targetSlot = activeSlotName
     let current = state(for: targetSlot)
     guard current.document == nil, !current.isReading, !current.hasAttemptedAutoRead else { return }
     switch await TravelDocumentReader.attachedCardAutoReadPolicy(slotName: targetSlot) {
@@ -108,13 +104,13 @@ internal final class TravelDocumentModel: ObservableObject {
   /// ``hasAttemptedAutoRead`` so a post-read card reset cannot re-enter an
   /// infinite read loop.
   internal func readWithStoredCanIfAvailable(candidates: [CardAccessNumber]) async {
-    await readWithStoredCanIfAvailable(candidates: candidates, slotName: activeSlotKey)
+    await readWithStoredCanIfAvailable(candidates: candidates, slotName: activeSlotName)
   }
 
   /// Starts reading the active travel document over its targeted card reader
   /// or iOS NFC antenna.
   internal func read() {
-    let targetSlot = activeSlotKey
+    let targetSlot = activeSlotName
     let current = state(for: targetSlot)
     guard !current.isReading, let can = CardAccessNumber(digits: current.cardAccessNumber) else {
       return
@@ -142,7 +138,7 @@ internal final class TravelDocumentModel: ObservableObject {
 
   /// Displays a travel document already read from the status window.
   internal func present(_ result: TravelDocumentReader.ReadResult) {
-    let targetSlot = result.slotName ?? activeSlotKey
+    let targetSlot = result.slotName ?? activeSlotName
     if let slotName = result.slotName {
       selectedSlotName = slotName
     }
