@@ -192,6 +192,11 @@
       #expect(PinCodesWindow.windowTitle(cards: [first], chosen: first.tokenID) == plainTitle)
       #expect(PinCodesWindow.windowTitle(cards: [first, second, third], chosen: nil) == plainTitle)
       #expect(
+        PinCodesWindow.windowTitle(cards: [first, second], chosen: third.tokenID) == plainTitle)
+      #expect(
+        PinCodesWindow.windowTitle(cards: [first, Self.citizen], chosen: Self.citizen.tokenID)
+          == plainTitle)
+      #expect(
         PinCodesWindow.windowTitle(cards: [first, second, third], chosen: first.tokenID)
           == String(localized: "PIN Codes - Card: \("123456789")"))
       #expect(

@@ -50,6 +50,7 @@ classDiagram
         +tokenID: String
         +slotName: String
         +holderLine: String
+        +printedSerial: String?
     }
 
     class CardAskWatch {
@@ -121,7 +122,7 @@ classDiagram
 
 1. **Duplicate card projections**: `SelectableCard` and `TravelDocumentSlot` both describe the same physical card in a slot with different field subsets.
 2. **Global booleans vs. per-card state**: `isContactlessCardPresent`, `isTravelDocumentPresent`, `CardAskWatch.ask`, and `CredentialRetryHealth` are global rather than scoped to a specific reader/document, causing multi-card collisions (for example placing a 3rd card on NFC while 2 contact cards are already ready).
-3. **String-key re-joining in views**: `LoginIdentityModel` supplies published token-to-slot associations. `StatusView` still compares those slots with `contactlessSlotNames`, `TravelDocumentModel` combines them with `CardSelection` to build `printedSerialBySlot`, and `PinCodesWindow` parses `tokenID` strings to recover printed serials.
+3. **String-key re-joining in views**: `LoginIdentityModel` supplies published token-to-slot associations. `StatusView` still compares those slots with `contactlessSlotNames`, and `TravelDocumentModel` combines them with the printed serials on `SelectableCard` to build `printedSerialBySlot`.
 
 ---
 
@@ -331,7 +332,7 @@ classDiagram
 | View | Today (As-Is) | With `DocumentReader` + `IdentityDocument` (To-Be) |
 | --- | --- | --- |
 | **Main Window (`StatusView`)** | Combines `CardSelection` + `CardPresence` + `LoginIdentityModel` + `CardAskWatch` + `ActivationWatch` | Observes `registry.readers` and `registry.documents`; renders N-card stack and inline CAN rows without touching slot plumbing |
-| **PIN Codes (`PinCodesWindow`)** | Parses `tokenID` string to recover serial; observes `CardPresence` + `CardSelection` + `ActivationWatch` | Talks strictly to `LocalDocumentReader` (`changePin`, `unblockPin`) for the chosen `IdentityDocument`; title is `PIN Codes - Card: <serial>` (localized); dismisses when `!reader.contains(doc)` |
+| **PIN Codes (`PinCodesWindow`)** | Reads the selected card's printed serial; observes `CardPresence` + `CardSelection` + `ActivationWatch` | Talks strictly to `LocalDocumentReader` (`changePin`, `unblockPin`) for the chosen `IdentityDocument`; title is `PIN Codes - Card: <serial>` (localized); dismisses when `!reader.contains(doc)` |
 | **Travel Document (`TravelDocumentView`)** | Maintains parallel `TravelDocumentSlot` + `statesBySlot` + scrapes `CardSelection` | One tab per `IdentityDocument` with header `doc.displayTitle`; calls `localReader.readTravelDocument(doc, can)`; `doc.capabilities.supportsCanTravelDocument` guards org cards automatically |
 
 ---

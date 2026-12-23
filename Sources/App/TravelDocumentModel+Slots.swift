@@ -11,7 +11,7 @@ extension TravelDocumentModel {
     #if os(macOS)
       var result: [String: String] = [:]
       for card in CardSelection.shared.cards {
-        if let serial = TokenInstanceID.printedSerial(fromTokenIdentifier: card.tokenID) {
+        if let serial = card.printedSerial {
           result[card.slotName] = serial
         }
       }
