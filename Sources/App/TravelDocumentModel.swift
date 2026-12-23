@@ -124,7 +124,7 @@ internal final class TravelDocumentModel: ObservableObject {
       guard let self else { return }
       do {
         let result = try await TravelDocumentReader.read(accessNumber: can, slotName: targetSlot)
-        let resolvedSlot = result.slotName ?? targetSlot
+        let resolvedSlot = result.source.slotName ?? targetSlot
         recordSuccess(result.document, for: resolvedSlot)
       } catch {
         updateState(for: targetSlot) { state in
@@ -138,8 +138,8 @@ internal final class TravelDocumentModel: ObservableObject {
 
   /// Displays a travel document already read from the status window.
   internal func present(_ result: TravelDocumentReader.ReadResult) {
-    let targetSlot = result.slotName ?? activeSlotName
-    if let slotName = result.slotName {
+    let targetSlot = result.source.slotName ?? activeSlotName
+    if let slotName = result.source.slotName {
       selectedSlotName = slotName
     }
     recordSuccess(result.document, for: targetSlot)
@@ -170,7 +170,7 @@ internal final class TravelDocumentModel: ObservableObject {
     for number in candidates {
       do {
         let result = try await TravelDocumentReader.read(accessNumber: number, slotName: targetSlot)
-        let resolvedSlot = result.slotName ?? targetSlot
+        let resolvedSlot = result.source.slotName ?? targetSlot
         recordSuccess(result.document, for: resolvedSlot)
         return
       } catch TravelDocumentReader.ReadError.accessKeyRejected {
