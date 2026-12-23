@@ -49,6 +49,28 @@ internal struct TravelDocumentSlotsTests {
         slotName: "Reader 1") == "Reader 1")
   }
 
+  @Test("passport tab comes from a responsive reader observation")
+  internal func projectsPassportSlot() throws {
+    let passportATR = Data([
+      0x3B, 0x8C, 0x80, 0x01, 0x80, 0x31, 0xD8, 0x65, 0xB0, 0x85, 0x05, 0x00,
+      0x11, 0x82, 0x90, 0x00, 0x32,
+    ])
+    let observed = ReaderSlotObservation(
+      name: "Reader", state: .validCard, answerToReset: passportATR)
+    let tab = try #require(
+      TravelDocumentSlot.from(observation: observed, printedSerial: nil, documentNumber: nil))
+    #expect(tab.slotName == observed.name)
+    #expect(tab.title == String(localized: "Passport"))
+    #expect(tab.isContactless)
+    #expect(tab.supportsCanTravelDocument)
+
+    let probing = ReaderSlotObservation(
+      name: observed.name, state: .probing, answerToReset: passportATR)
+    #expect(
+      TravelDocumentSlot.from(
+        observation: probing, printedSerial: nil, documentNumber: nil) == nil)
+  }
+
   @Test("model tracks independent per-slot state and prunes departed cards")
   internal func perSlotStateAndPruning() {
     let model = TravelDocumentModel()
