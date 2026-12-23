@@ -308,9 +308,7 @@
           return
         }
         let tokenIDs = Array(model.ownedTokenIDs)
-        await selection.reload(tokenIDs: tokenIDs) { tokenID in
-          model.slotName(ofTokenID: tokenID)
-        }
+        await selection.reload(tokensWithSlots: model.ownedTokensWithSlots)
         if let borrowed = borrowedHolderLine {
           holder = borrowed
           return
