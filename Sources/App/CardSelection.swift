@@ -42,6 +42,11 @@
       return cards.first { $0.tokenID == chosenTokenID }
     }
 
+    /// The explicitly chosen card or the sole published card.
+    internal var selectedCard: SelectableCard? {
+      cards.count == 1 ? cards.first : chosenCard
+    }
+
     /// Whether the holder must choose a card before it can be used.
     internal var awaitsChoice: Bool {
       target == .unchosen
@@ -50,8 +55,11 @@
     /// The slots a card operation may reach now.
     internal var target: ReaderTarget {
       if let local, activationSlots.isEmpty { return .slot(local.slotName) }
-      return ReaderTarget.resolve(
-        activationSlots: activationSlots, cards: cards, chosen: chosenTokenID)
+      if let activationSlot = activationSlots.first {
+        return activationSlots.count == 1 ? .slot(activationSlot) : .unchosen
+      }
+      if let selectedCard { return .slot(selectedCard.slotName) }
+      return cards.isEmpty ? .anyReader : .unchosen
     }
 
     /// `cards` ordered by holder line in Finnish collation; equal lines

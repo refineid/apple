@@ -15,35 +15,6 @@ internal enum ReaderTarget: Equatable, Sendable {
   /// No slot: several cards are present and none is chosen.
   case unchosen
 
-  /// The target for the cards the window lists.
-  ///
-  /// A card awaiting activation is the one the activation form acts on, so
-  /// its slot is the target while it is the only one; two such cards leave
-  /// no target. Otherwise one listed card is the target by itself, several
-  /// need the holder's choice, and none leaves every slot open.
-  internal static func resolve(
-    activationSlots: [String],
-    cards: [SelectableCard],
-    chosen: String?
-  ) -> Self {
-    if !activationSlots.isEmpty {
-      return activationSlots.count == 1 ? .slot(activationSlots[0]) : .unchosen
-    }
-    switch cards.count {
-    case 0:
-      return .anyReader
-
-    case 1:
-      return .slot(cards[0].slotName)
-
-    default:
-      guard let chosen, let card = cards.first(where: { $0.tokenID == chosen }) else {
-        return .unchosen
-      }
-      return .slot(card.slotName)
-    }
-  }
-
   /// The slot names among `occupied` an operation may use, in their order.
   internal func admits(_ occupied: [String]) -> [String] {
     occupied.filter { admits(slotNamed: $0) }
