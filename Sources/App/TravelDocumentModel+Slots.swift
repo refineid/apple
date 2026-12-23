@@ -14,12 +14,7 @@ extension TravelDocumentModel {
           result[card.slotName] = serial
         }
       }
-      for publication in LoginIdentityModel.shared.publishedCardSlots {
-        guard result[publication.slotName] == nil, let serial = publication.printedSerial else {
-          continue
-        }
-        result[publication.slotName] = serial
-      }
+      result.merge(LoginIdentityModel.shared.printedSerialsBySlot) { selected, _ in selected }
       return result
     #else
       return [:]

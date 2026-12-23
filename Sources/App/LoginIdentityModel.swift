@@ -80,6 +80,23 @@
       }
     }
 
+    /// Reader slots that already have a published identity.
+    internal var publishedSlotNames: Set<String> {
+      Set(publishedCardSlots.map(\.slotName))
+    }
+
+    /// The first available printed number per published reader slot.
+    internal var printedSerialsBySlot: [String: String] {
+      var serials: [String: String] = [:]
+      for publication in publishedCardSlots {
+        guard serials[publication.slotName] == nil, let serial = publication.printedSerial else {
+          continue
+        }
+        serials[publication.slotName] = serial
+      }
+      return serials
+    }
+
     internal init() {
       watcher.setInsertionHandler(Self.insertionHandler(for: self))
       refresh()

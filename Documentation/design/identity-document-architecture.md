@@ -133,7 +133,7 @@ On Apple, `CardPresence` derives occupied slots, readiness, and contactless clas
 
 1. **Duplicate card projections**: `SelectableCard` and `TravelDocumentSlot` both describe the same physical card in a slot with different field subsets.
 2. **Global booleans vs. per-card state**: `isContactlessCardPresent`, `isTravelDocumentPresent`, `CardAskWatch.ask`, and `CredentialRetryHealth` are global rather than scoped to a specific reader/document, causing multi-card collisions (for example placing a 3rd card on NFC while 2 contact cards are already ready).
-3. **String-key re-joining in views**: `LoginIdentityModel` supplies published token-to-slot associations. `StatusView` still compares those slots with `contactlessSlotNames`, and `TravelDocumentModel` combines them with the printed serials on `SelectableCard` to build `printedSerialBySlot`.
+3. **String-key re-joining in views**: `LoginIdentityModel` supplies published token-to-slot associations and provides slot names and printed serials. `StatusView` still compares those slots with `contactlessSlotNames`, and `TravelDocumentModel` combines them with the printed serials on `SelectableCard` to build `printedSerialBySlot`.
 
 ---
 
