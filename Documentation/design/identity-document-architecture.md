@@ -33,7 +33,7 @@ classDiagram
         +ownedTokenIDs: Set~String~
         +isReady: Bool
         +generation: Int
-        +slotName(ofTokenID) String?
+        +ownedTokensWithSlots
     }
 
     class CardSelection {
@@ -121,7 +121,7 @@ classDiagram
 
 1. **Duplicate card projections**: `SelectableCard` and `TravelDocumentSlot` both describe the same physical card in a slot with different field subsets.
 2. **Global booleans vs. per-card state**: `isContactlessCardPresent`, `isTravelDocumentPresent`, `CardAskWatch.ask`, and `CredentialRetryHealth` are global rather than scoped to a specific reader/document, causing multi-card collisions (for example placing a 3rd card on NFC while 2 contact cards are already ready).
-3. **String-key re-joining in views**: `PinCodesWindow` parses `tokenID` strings back into a printed serial; `StatusView` subtracts `ownedTokenIDs` slots from `contactlessSlotNames`; `TravelDocumentModel` scrapes `CardSelection` + `LoginIdentityModel` to build `printedSerialBySlot`.
+3. **String-key re-joining in views**: `LoginIdentityModel` supplies published token-to-slot associations. `StatusView` still compares those slots with `contactlessSlotNames`, `TravelDocumentModel` combines them with `CardSelection` to build `printedSerialBySlot`, and `PinCodesWindow` parses `tokenID` strings to recover printed serials.
 
 ---
 
@@ -349,7 +349,7 @@ classDiagram
 | **Finnish Passport** | **Absent (`nil`)** | **Empty** | Present (DG1/2/7/14) | **eMRTD only** — invisible to browsers & signing |
 | **Unactivated / Sealed NFC** | Not yet readable | Not yet readable | Pending CAN | Held back until `lifecycle == .ready` |
 
-Browsers never touch `ReaderSlot` or `CardChannel`; they use two bridges that strictly honor the **local vs. remote custody boundary**:
+The browser bridges discover documents and certificates through the read-only `DocumentReader` interface. They execute operations through `LocalDocumentReader` or submit credential-free requests through `RemoteDocumentReader`.
 
 1. **Path A — TLS Client Auth (mTLS) via OS Token Bridge**:
    - Apple (`RefineIDTokenExtension` / CryptoTokenKit, plus `PersistentTokenExtension` for RAPP) and Unix (`librefineid_pkcs11.so` / PKCS#11) publish `doc.certificates.auth` into Keychain / NSS when `lifecycle == .ready`.

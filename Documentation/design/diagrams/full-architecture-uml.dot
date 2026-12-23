@@ -398,8 +398,12 @@ digraph RefineID_Full_Architecture_UML {
   // Browsers -> Bridges -> Public Domain
   WebBrowser -> MtlsBridge [color="#FBBF24", label=" TLS ClientAuth"];
   WebBrowser -> WebEidBridge [color="#FBBF24", label=" web-eid.js"];
-  MtlsBridge -> DocumentReader [color="#F59E0B", label=" publish cert & auth"];
-  WebEidBridge -> DocumentReader [color="#F59E0B", label=" auth / sign"];
+  MtlsBridge -> DocumentReader [color="#F59E0B", label=" discover auth certificates"];
+  WebEidBridge -> DocumentReader [color="#F59E0B", label=" discover certificates"];
+  MtlsBridge -> LocalDocumentReader [color="#818CF8", style=dashed, label=" authenticate"];
+  MtlsBridge -> RemoteDocumentReader [color="#EC4899", style=dashed, label=" request authentication"];
+  WebEidBridge -> LocalDocumentReader [color="#818CF8", style=dashed, label=" authenticate / sign"];
+  WebEidBridge -> RemoteDocumentReader [color="#EC4899", style=dashed, label=" request auth / sign"];
 
   // Registry -> DocumentReader interface -> Concrete Local / Remote implementations
   DocumentRegistry -> DocumentReader [

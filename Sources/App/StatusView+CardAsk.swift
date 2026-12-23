@@ -55,9 +55,7 @@
     /// Whether any contactless slot holds a card that has not minted a
     /// CryptoTokenKit token yet.
     internal var hasUnmintedContactlessCard: Bool {
-      let mintedSlots = Set(
-        model.ownedTokenIDs.compactMap { model.slotName(ofTokenID: $0) }
-      )
+      let mintedSlots = Set(model.ownedTokensWithSlots.map(\.slotName))
       return !cardPresence.contactlessSlotNames.subtracting(mintedSlots).isEmpty
     }
 

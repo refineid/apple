@@ -76,6 +76,16 @@
     /// changing `isReady`.
     internal private(set) var generation = 0
 
+    /// Published identities associated with a local reader slot.
+    internal var ownedTokensWithSlots: [(tokenID: String, slotName: String)] {
+      ownedTokenIDs.compactMap { tokenID in
+        guard let slotName = watcher.tokenInfo(forTokenID: tokenID)?.slotName else {
+          return nil
+        }
+        return (tokenID, slotName)
+      }
+    }
+
     internal init() {
       watcher.setInsertionHandler(Self.insertionHandler(for: self))
       refresh()
@@ -128,12 +138,6 @@
           model?.refresh()
         }
       }
-    }
-
-    /// The reader slot the token `tokenID` was minted for, or nil when it
-    /// has none, as the paired phone's has not.
-    internal func slotName(ofTokenID tokenID: String) -> String? {
-      watcher.tokenInfo(forTokenID: tokenID)?.slotName
     }
 
     /// Re-reads what is published and keeps watching what is there.

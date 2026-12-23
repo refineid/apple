@@ -15,10 +15,8 @@ extension TravelDocumentModel {
           result[card.slotName] = serial
         }
       }
-      let identityModel = LoginIdentityModel.shared
-      for tokenID in identityModel.ownedTokenIDs {
+      for (tokenID, slot) in LoginIdentityModel.shared.ownedTokensWithSlots {
         guard
-          let slot = identityModel.slotName(ofTokenID: tokenID),
           result[slot] == nil,
           let serial = TokenInstanceID.printedSerial(fromTokenIdentifier: tokenID)
         else {

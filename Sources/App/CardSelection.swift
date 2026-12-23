@@ -91,18 +91,10 @@
       chosen = tokenID
     }
 
-    /// Reads the holder line of every local card token in `tokenIDs` and
-    /// lists them once all are read.
-    ///
-    /// `slotName` answers where a token was minted; a token with no slot,
-    /// such as the paired phone's, is not a card in this Mac's reader.
-    internal func reload(tokenIDs: [String], slotName: (String) -> String?) async {
-      let located = tokenIDs.compactMap { tokenID -> (String, String)? in
-        guard
-          CardTokenNamespace.owns(tokenIdentifier: tokenID),
-          let slot = slotName(tokenID)
-        else { return nil }
-        return (tokenID, slot)
+    /// Reads the holder lines of the published card tokens in local slots.
+    internal func reload(tokensWithSlots: [(tokenID: String, slotName: String)]) async {
+      let located = tokensWithSlots.filter { token in
+        CardTokenNamespace.owns(tokenIdentifier: token.tokenID)
       }
       let read = await Task.detached(priority: .utility) {
         located.compactMap { tokenID, slot -> SelectableCard? in
