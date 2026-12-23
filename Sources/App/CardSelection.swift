@@ -100,14 +100,14 @@
     }
 
     /// Reads the holder lines of the published card tokens in local slots.
-    internal func reload(tokensWithSlots: [(tokenID: String, slotName: String)]) async {
-      let located = tokensWithSlots.filter { token in
-        CardTokenNamespace.owns(tokenIdentifier: token.tokenID)
+    internal func reload(publications: [PublishedCardSlot]) async {
+      let cardPublications = publications.filter { publication in
+        CardTokenNamespace.owns(tokenIdentifier: publication.tokenID)
       }
       let read = await Task.detached(priority: .utility) {
-        located.compactMap { tokenID, slot -> SelectableCard? in
-          PublishedIdentityName.name(ofTokenIdentifier: tokenID).map { name in
-            SelectableCard(tokenID: tokenID, slotName: slot, holderLine: name)
+        cardPublications.compactMap { publication -> SelectableCard? in
+          PublishedIdentityName.name(ofTokenIdentifier: publication.tokenID).map { name in
+            SelectableCard(publication: publication, holderLine: name)
           }
         }
       }.value
