@@ -208,7 +208,7 @@
       #else
         let paused = false
       #endif
-      activation.observe(availability: systemAvailability, paused: paused, identity: model)
+      activation.observe(availability: systemAvailability, paused: paused)
     }
 
     /// Clears what a card took with it, and keeps the stored-number flag

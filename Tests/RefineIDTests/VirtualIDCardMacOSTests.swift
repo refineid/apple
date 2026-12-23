@@ -125,11 +125,7 @@
 
       #expect(demo.activationNeeds.any == true)
       let watch = ActivationWatch()
-      watch.observe(
-        availability: .noCard,
-        paused: false,
-        identity: LoginIdentityModel.shared
-      )
+      watch.observe(availability: .noCard, paused: false)
       #expect(watch.awaitsActivation == true)
 
       // Perform activation
@@ -150,11 +146,7 @@
       #expect(demo.activationNeeds.any == false)
 
       // Observe updated state
-      watch.observe(
-        availability: .ready,
-        paused: false,
-        identity: LoginIdentityModel.shared
-      )
+      watch.observe(availability: .ready, paused: false)
       #expect(watch.awaitsActivation == false)
     }
 
