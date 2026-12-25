@@ -118,6 +118,8 @@ internal struct ContactlessPinManagementTests {
       Self.okReply,
       Self.notFoundReply,
       Self.pukFiveRetriesContainer,
+      (EstonianEidTestFixture.pinChangedFlagResponse(changed: true), Self.statusSuccess),
+      (EstonianEidTestFixture.pinChangedFlagResponse(changed: true), Self.statusSuccess),
       Self.okReply,
     ])
     let accessNumber = try #require(CardAccessNumber(digits: Self.canDigits))

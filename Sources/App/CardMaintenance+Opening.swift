@@ -13,10 +13,15 @@ extension CardMaintenance {
   /// organizational cards, section 2.1; FINEID S4-2 v4.0 sections 4.2 and
   /// 6), and a completed PACE counts as that credential verified.
   internal enum ChannelPin: Sendable {
+    case activationCode(String)
     case pin1(String)
     case pin2(String)
     case pin2Entry(Pin2Entry)
     case puk(String)
+    internal var purpose: PinUpdatePurpose {
+      if case .activationCode = self { return .activation }
+      return .maintenance
+    }
   }
 
   /// What opens a sealed card for one operation.
@@ -317,7 +322,8 @@ extension CardMaintenance {
       return .refused(paceRefusal(error), plain)
     }
     let secure = SecureMessagingChannel(wrapping: channel, sessionKeys: established.keys)
-    let operations = CardOperations(channel: secure, openedWith: role, plainChannel: channel)
+    let operations = CardOperations(
+      channel: secure, openedWith: role, plainChannel: channel, purpose: pin.purpose)
     // PIN 2's service is DF.ESIGN and the PUK's is a reset that selects
     // what it needs, both from the main file where PACE leaves the card;
     // PIN 1's is the application.
@@ -359,7 +365,7 @@ extension CardMaintenance {
           with: PacePassword(pin2: credential.consumeForSingleTransmission()))
       )
 
-    case .puk(let digits):
+    case .activationCode(let digits), .puk(let digits):
       guard let credential = Puk(digits: digits) else { throw ChannelEntryRefused() }
       return (
         .puk,

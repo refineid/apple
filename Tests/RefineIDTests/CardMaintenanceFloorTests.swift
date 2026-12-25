@@ -116,22 +116,17 @@
       .intoTransportPayload()
     }
 
-    /// The preset activation PIN presented as the current PIN 1 on the
-    /// wire.
-    private static func presetPin1ChangeCommand() -> Data {
-      guard
-        let preset = Pin1(digits: Self.activationPinDigits),
-        let pin = Pin1(digits: Self.pin1Digits)
-      else {
-        Issue.record("valid credential failed to construct")
-        return Data()
-      }
-      return CredentialBearingCommand.changePin1(
-        current: preset.consumeForSingleTransmission(),
-        new: pin.consumeForSingleTransmission(),
-        references: .citizen
+    private static func changed(_ role: CredentialRole, _ numbering: CredentialReferenceSet)
+      -> (Data, Data)
+    {
+      let body = Data([
+        FineidValues.pinChangedTagHigh, FineidValues.pinChangedTagLow,
+        FineidValues.pinChangedLength, FineidValues.pinChangedFlagChanged,
+      ])
+      return (
+        CommandApdu.readCredentialAttributes(role: role, references: numbering).encoded,
+        Self.answer(.success, body: body)
       )
-      .intoTransportPayload()
     }
 
     @Test
@@ -145,6 +140,12 @@
           CommandApdu.readCredentialAttributes(role: .puk).encoded,
           Self.answer(.success, body: Self.attributes(tries: none.attemptsRemaining))
         ),
+        (
+          CommandApdu.readRetryCounter(role: .pin1, references: .citizen).encoded,
+          Self.answer(.success)
+        ),
+        Self.changed(.pin1, .citizen),
+        Self.changed(.pin2, .citizen),
         (Self.citizenUnblockPin1Command(), Self.answer(.authenticationBlocked)),
       ])
       let operations = CardOperations(channel: card)
@@ -172,6 +173,16 @@
           CommandApdu.readRetryCounter(role: .puk, references: .organization).encoded,
           Self.answer(.authenticationBlocked)
         ),
+        (
+          CommandApdu.readRetryCounter(role: .pin1, references: .citizen).encoded,
+          Self.answer(.referenceDataNotFound)
+        ),
+        (
+          CommandApdu.readRetryCounter(role: .pin1, references: .organization).encoded,
+          Self.answer(.success)
+        ),
+        Self.changed(.pin1, .organization),
+        Self.changed(.pin2, .organization),
         (Self.organizationVerifyPukCommand(), Self.answer(.authenticationBlocked)),
       ])
       let operations = CardOperations(channel: card)
@@ -186,15 +197,12 @@
     }
 
     @Test
-    internal func aPresetActivationPinAtNoTriesLeftIsPassedToTheCard() {
-      // PIN 1 probes blocked; the activation change still goes out, and
-      // the card answers blocked.
+    internal func aBlockedPresetPinStopsBeforeAnActivationWrite() {
       let card = ScriptedCard([
         (
           CommandApdu.readRetryCounter(role: .pin1, references: .citizen).encoded,
           Self.answer(.authenticationBlocked)
-        ),
-        (Self.presetPin1ChangeCommand(), Self.answer(.authenticationBlocked)),
+        )
       ])
       let request = CardMaintenance.ActivationRequest(
         entry: Self.activationPinDigits,

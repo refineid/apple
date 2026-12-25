@@ -80,19 +80,17 @@ extension CardOperations {
       ?? (try? readCertificate(.secondQualifiedSignature))
   }
 
-  private func publicationState(
+  internal func publicationState(
     for role: CredentialRole,
     scheme: ActivationScheme
   ) throws -> ActivationReadiness {
     let probe = try probeRetryCounter(role: role)
     if case .other = probe { return .undecided }
-    let (record, status) = try pinChangeProbe(role: role)
-    switch status {
-    case .securityNotSatisfied, .smDataObjectsIncorrect, .staleSecureChannel:
+    let record: PinChangeRecord
+    do {
+      record = try checkedChangeRecord(role: role)
+    } catch is ActivationGateError {
       return .undecided
-
-    default:
-      break
     }
     if record == .unreadable, probe == .noInformation { return .undecided }
     return ActivationPreflight.evaluate(scheme: scheme, probe: probe, changeRecord: record)

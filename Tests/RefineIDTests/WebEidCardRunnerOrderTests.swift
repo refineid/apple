@@ -37,6 +37,7 @@ internal struct WebEidCardRunnerOrderTests {
 
     var changeRecord = PinChangeRecord.unreadable
     private(set) var pinVerifyCount = 0
+    private(set) var changes = 0
 
     var readChunkLength: ReadChunkLength { .plain }
 
@@ -59,6 +60,11 @@ internal struct WebEidCardRunnerOrderTests {
         ]) + backing.transmit(payload)
       }
       let bytes = [UInt8](payload)
+      if bytes.count > Fixtures.insOffset,
+        bytes[Fixtures.insOffset] == Iso7816Values.insChangeReferenceData
+      {
+        changes += 1
+      }
       if bytes.count > Fixtures.insOffset, bytes[Fixtures.insOffset] == Iso7816Values.insVerify {
         let hasPinData = bytes.count > Fixtures.lcOffset && bytes[Fixtures.lcOffset] > 0
         guard hasPinData else {
@@ -75,6 +81,24 @@ internal struct WebEidCardRunnerOrderTests {
   }
 
   // MARK: Functions
+
+  @Test(arguments: [PinChangeRecord.unchanged, .changed, .unreadable])
+  internal func explicitActivationRechecksTheCurrentSlot(_ record: PinChangeRecord) throws {
+    var certificate = try MockCardCertificate.makeCertificate()
+    let date = try #require(certificate.range(of: Data("20250101000000Z".utf8)))
+    certificate.replaceSubrange(date, with: Data("20260201000000Z".utf8))
+    let channel = RecordingCardChannel(
+      files: [(.authCertificate, certificate)], remainingAttempts: RetryCount.pristineAllowance)
+    channel.changeRecord = record
+    let request = CardMaintenance.ActivationRequest(
+      entry: "1234567", newPin1: Fixtures.syntheticPin1, newPin2: nil,
+      scheme: .presetActivationPin, needs: CardActivationNeeds(pin1: true, pin2: false))
+    let report = CardMaintenance.runActivation(
+      CardOperations(channel: channel), request: request, lengths: .notListed(numbering: .citizen))
+    #expect(channel.pinVerifyCount == 0)
+    #expect(channel.changes == (record == .unchanged ? 1 : 0))
+    #expect((report?.pin1 == .success) == (record == .unchanged))
+  }
 
   #if os(macOS)
     @Test

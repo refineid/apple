@@ -1,9 +1,10 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import CryptoKit
 import Foundation
+
+@testable import CardCore
 
 /// A synthetic card that plays the card half of PACE with the same
 /// mathematics, independently implemented, over any ``PaceCurve``.
@@ -44,6 +45,7 @@ internal final class SyntheticPaceCard<Curve: PaceCurve>: CardChannel {
     internal var cardAccess: Data
 
     /// The status word MSE:Set AT answers, as hex.
+    internal var otherPinStatusHex: String = SyntheticPaceCardValues.successHex
     internal var authenticationTemplateStatusHex: String = SyntheticPaceCardValues.successHex
 
     /// The status word the last round answers when the terminal's token
@@ -217,9 +219,18 @@ internal final class SyntheticPaceCard<Curve: PaceCurve>: CardChannel {
     let domain = objects.first { $0.tag == SyntheticPaceCardValues.domainOrCardKeyTag }?.value
     guard
       mechanism == WireHex.data(SyntheticPaceCardValues.protocolOidHex),
-      password == Data([configuration.passwordReference]),
       domain == Data([configuration.domainParameter])
     else {
+      return WireHex.data(SyntheticPaceCardValues.incorrectDataHex)
+    }
+    if password != Data([configuration.passwordReference]) {
+      let pin1 = FineidValues.organizationReference(for: .pin1)
+      let pin2 = FineidValues.organizationReference(for: .pin2)
+      if (configuration.passwordReference == pin1 && password == Data([pin2]))
+        || (configuration.passwordReference == pin2 && password == Data([pin1]))
+      {
+        return WireHex.data(configuration.otherPinStatusHex)
+      }
       return WireHex.data(SyntheticPaceCardValues.incorrectDataHex)
     }
     return WireHex.data(configuration.authenticationTemplateStatusHex)

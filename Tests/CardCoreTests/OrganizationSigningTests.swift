@@ -21,14 +21,13 @@ internal struct OrganizationSigningTests {
     // local to DF.ESIGN, so its reference carries the local bit
     // (IAS-ECC v1.0.1 §4.4): 84 01 82. RSA-3072 answers 384 bytes
     // through the usual GET RESPONSE continuation.
-    let channel = ScriptedChannel([
-      ("0020001100", "6A88"),
-      ("0020000300", "63C5"),
-      ("0020000406363534333231", "9000"),
-      ("002241B606800142840182", "9000"),
-      ("002A9E9A20" + digest + "00", firstSignaturePart + "6180"),
-      ("00C0000080", secondSignaturePart + "9000"),
-    ])
+    let channel = ScriptedChannel(
+      ScriptedChannel.activated(.organization) + [
+        ("0020000406363534333231", "9000"),
+        ("002241B606800142840182", "9000"),
+        ("002A9E9A20" + digest + "00", firstSignaturePart + "6180"),
+        ("00C0000080", secondSignaturePart + "9000"),
+      ])
     let operations = CardOperations(channel: channel)
     guard let pin = Pin2(digits: "654321") else {
       Issue.record("valid PIN failed to construct")
@@ -53,13 +52,13 @@ internal struct OrganizationSigningTests {
     let signature = String(repeating: "11", count: 256)
     // A session resolved as citizen keeps the historical PSO:HASH +
     // empty PSO:CDS sequence byte for byte.
-    let channel = ScriptedChannel([
-      ("0020001100", "63C5"),
-      ("002000110C313233343536000000000000", "9000"),
-      ("002241B606800142840101", "9000"),
-      ("002A90A0229020" + digest, "9000"),
-      ("002A9E9A00", signature + "9000"),
-    ])
+    let channel = ScriptedChannel(
+      ScriptedChannel.activated(.citizen) + [
+        ("002000110C313233343536000000000000", "9000"),
+        ("002241B606800142840101", "9000"),
+        ("002A90A0229020" + digest, "9000"),
+        ("002A9E9A00", signature + "9000"),
+      ])
     let operations = CardOperations(channel: channel)
     guard let pin = Pin1(digits: "123456") else {
       Issue.record("valid PIN failed to construct")

@@ -274,6 +274,9 @@ internal enum CardMaintenance {
 
   internal static func outcome(of error: Error) -> Outcome {
     switch error {
+    case ActivationGateError.alreadyActivated:
+      .alreadyActivated
+
     case CardOperationError.pinRejected(let remaining):
       .rejected(remaining: remaining)
 

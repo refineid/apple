@@ -73,6 +73,32 @@ the card's non-repudiation key.
   completes, fails, or is cancelled, or if the app is backgrounded or the
   device locked, PIN 2 bytes are zeroed from memory.
 
+## FINEID activation before PIN use
+
+A previous failed operation can leave a factory PIN 2 below its initial
+allowance. Interpreting that as completed setup could let a cached identity
+or stale form spend another retry and eventually lock the card.
+
+- Require evidence for **both** PINs on this insertion before publishing
+  an identity, verifying either PIN, signing, or changing a PIN. Even a
+  half-configured card only supports explicit activation of the remaining
+  PIN. Check in CardCore even if discovery or the UI already checked.
+- The changed flag governs each PIN. On preset cards (FINEID S4-1 §4.6.2)
+  any missing flag stops ordinary use, even with full or reduced retries.
+  If the issuance scheme cannot be established, refuse the fallback.
+- Only §4.6.1 cards without readable flags use the blocked-at-issuance
+  fallback. Each such PIN must have a credible nonblocked state. The PUK
+  reset used for setup is also the recovery operation on these cards.
+  A blocked counter alone cannot exclude recovery. An explicit unchanged
+  flag still routes the holder to activation.
+- Recheck the requested slot before each activation write. Clear cached
+  activation evidence on credential updates. CAN/MRZ access for eMRTD
+  and EstEID first-use restrictions are independent of this decision.
+
+Use synthetic channels to prove that no credential or signing command
+was sent on refusal. Hardware checks on a factory card are read-only.
+Compare both counters before and after discovery without submitting PINs.
+
 ## Retry floors and PUK handling
 
 - **Hardware source of truth.** Under FINEID S1 v4.0 section 2.1, the physical
@@ -82,12 +108,14 @@ the card's non-repudiation key.
   is refused locally when the counter is at 1 try remaining (the last attempt) or
   unreadable, protecting the cardholder from accidentally locking any card while
   still allowing a retry on 3-try cards (such as Estonian eID).
-- **Blocked PINs and PUK submission.** At 0 tries remaining (blocked), the
+- **Blocked PINs and PUK submission.** For an admitted operation at 0 tries, the
   command is sent to the card so the card answers truthfully for itself (and
   spends nothing); software cannot know whether the code in the holder's hand
   is a PUK or an activation code, so it must not pre-emptively close a recovery
-  the card would allow. On PACE channels floored on `MSE:Set AT`, `69 83` is
-  itself the answer, while `63 C0` continues to the card.
+  the card would allow. A blocked preset activation PIN stops locally.
+  Organization PIN-PACE checks both password states with `MSE:Set AT`,
+  selecting the intended PIN last. A blocked PIN stops before the first
+  `GENERAL AUTHENTICATE`. The PUK retains its own retry policy.
 - **Desktop NFC (PC/SC contactless) PIN management.** On macOS dual-interface
   and contactless PC/SC readers (such as ACS ACR1581), citizen cards and
   EstEID 2025 open CAN-PACE via `ContactlessInspection` and

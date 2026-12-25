@@ -44,12 +44,15 @@ extension PaceEstablishment {
   /// section B.14.1): `9000` while the PIN has its initial tries, five on
   /// the organization card (FINEID S4-2 v4.0 section 4.3), `63CX` for X
   /// tries left, `6283` for a deactivated PIN. Below the floor nothing
-  /// further is sent. At `63C0` the handshake goes on: the card has no try
-  /// to take, and it answers for itself. `6983` is the card's own answer.
+  /// further is sent. A blocked PIN can still be awaiting activation.
+  /// Only the PUK opens a recovery or activation channel in that state.
   internal func setAuthenticationTemplate(
     suite: PaceInfo,
     password: borrowing PacePassword
   ) throws -> RetryProbeOutcome? {
+    if let role = password.credential, role != .puk {
+      try checkOtherPin(before: role, suite: suite)
+    }
     guard
       let command = PaceCommand.securityEnvironment(
         suite: suite,
@@ -65,16 +68,25 @@ extension PaceEstablishment {
       }
       return nil
     }
-    let state: RetryProbeOutcome
-    switch response.statusWord {
+    let state = try credentialState(response.statusWord)
+    if password.credential != .puk {
+      if state == .locked { throw Failure.credentialBlocked }
+      try CardOperations.requireIssuedPin(state)
+    }
+    try admit(state, spending: password.spending)
+    return state
+  }
+
+  private func credentialState(_ status: StatusWord) throws -> RetryProbeOutcome {
+    switch status {
     case .success:
       guard let initial = RetryCount(attemptsRemaining: RetryCount.pristineAllowance) else {
         throw Failure.malformedResponse
       }
-      state = .remaining(initial)
+      return .remaining(initial)
 
     case .pinIncorrect(let remaining):
-      state = remaining.isBlocked ? .locked : .remaining(remaining)
+      return remaining.isBlocked ? .locked : .remaining(remaining)
 
     case .authenticationBlocked:
       throw Failure.credentialBlocked
@@ -83,10 +95,19 @@ extension PaceEstablishment {
       throw Failure.passwordDeactivated
 
     default:
-      throw Failure.cardRejected(response.statusWord)
+      throw Failure.cardRejected(status)
     }
-    try admit(state, spending: password.spending)
-    return state
+  }
+
+  /// Check the other PIN first so the last template selects the PACE password.
+  private func checkOtherPin(before role: CredentialRole, suite: PaceInfo) throws {
+    let other: CredentialRole = role == .pin1 ? .pin2 : .pin1
+    guard
+      let command = PaceCommand.securityEnvironment(
+        suite: suite, passwordReference: FineidValues.organizationReference(for: other))
+    else { throw Failure.malformedResponse }
+    let status = try ContinuedResponse.transmitting(command, over: channel).statusWord
+    try CardOperations.requireIssuedPin(RetryProbeOutcome(passwordStateAnswer: status))
   }
 
   /// The retry floor on MSE:Set AT's answer, and for a held PIN 1 its

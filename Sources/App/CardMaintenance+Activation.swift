@@ -84,7 +84,7 @@ extension CardMaintenance {
   ) -> CardOpener<ActivationExecution?> {
     switch request.scheme {
     case .activationCodeIsPuk:
-      .pin(.puk(request.entry), cardAccessNumber: cardAccessNumber) { outcome, _ in
+      .pin(.activationCode(request.entry), cardAccessNumber: cardAccessNumber) { outcome, _ in
         ActivationExecution(
           activation: ActivationReport(scheme: request.scheme, pin1: outcome, pin2: nil),
           remaining: request.needs)
@@ -171,13 +171,14 @@ extension CardMaintenance {
       do {
         if operations.channelPin == .puk {
           try operations.resetPin1OnPukChannel(
-            new: pin.consumeForSingleTransmission(), lengths: lengths)
+            new: pin.consumeForSingleTransmission(), lengths: lengths, purpose: .activation)
           return .success
         }
         try operations.unblockPin1(
           puk: code.consumeForSingleTransmission(),
           new: pin.consumeForSingleTransmission(),
-          lengths: lengths
+          lengths: lengths,
+          purpose: .activation
         )
         return .success
       } catch {
@@ -195,7 +196,8 @@ extension CardMaintenance {
         try operations.changePin1(
           current: preset.consumeForSingleTransmission(),
           new: pin.consumeForSingleTransmission(),
-          lengths: lengths
+          lengths: lengths,
+          purpose: .activation
         )
         return .success
       } catch {
@@ -222,13 +224,14 @@ extension CardMaintenance {
       do {
         if operations.channelPin == .puk {
           try operations.resetPin2OnPukChannel(
-            new: pin.consumeForSingleTransmission(), lengths: lengths)
+            new: pin.consumeForSingleTransmission(), lengths: lengths, purpose: .activation)
           return .success
         }
         try operations.unblockPin2(
           puk: code.consumeForSingleTransmission(),
           new: pin.consumeForSingleTransmission(),
-          lengths: lengths
+          lengths: lengths,
+          purpose: .activation
         )
         return .success
       } catch {
@@ -246,7 +249,8 @@ extension CardMaintenance {
         try operations.changePin2(
           current: preset.consumeForSingleTransmission(),
           new: pin.consumeForSingleTransmission(),
-          lengths: lengths
+          lengths: lengths,
+          purpose: .activation
         )
         return .success
       } catch {

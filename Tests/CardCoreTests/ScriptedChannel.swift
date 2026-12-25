@@ -1,9 +1,10 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
 import Testing
+
+@testable import CardCore
 
 /// A scripted `CardChannel`.
 ///
@@ -31,6 +32,22 @@ internal final class ScriptedChannel: CardChannel {
     self.script = script.map { entry in
       (request: WireHex.data(entry.0), response: WireHex.data(entry.1))
     }
+  }
+
+  /// Positive evidence of completed activation, before any credential bytes.
+  internal static func activated(_ numbering: CredentialReferenceSet) -> [(String, String)] {
+    let resolution =
+      numbering == .citizen
+      ? [("0020001100", "63C5")] : [("0020001100", "6A88"), ("0020000300", "63C5")]
+    let attributes = [CredentialRole.pin1, .pin2].map { role in
+      let query = CommandApdu.readCredentialAttributes(role: role, references: numbering)
+      let flag = EstonianEidTestFixture.pinChangedFlagResponse(changed: true)
+      return (
+        query.encoded.map { String(format: "%02X", $0) }.joined(),
+        flag.map { String(format: "%02X", $0) }.joined() + "9000"
+      )
+    }
+    return resolution + attributes
   }
 
   internal func transmit(_ payload: Data) throws -> Data {

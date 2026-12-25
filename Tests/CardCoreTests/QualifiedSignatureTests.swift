@@ -16,13 +16,13 @@ internal struct QualifiedSignatureTests {
   internal func qualifiedChainVerifiesPin2ThenSigns() throws {
     let digest = String(repeating: "AB", count: 48)
     let signature = String(repeating: "CD", count: 96)
-    let channel = ScriptedChannel([
-      ("0020001100", "63C5"),
-      ("002000820C363534333231000000000000", "9000"),
-      ("002241B606800154840102", "9000"),
-      ("002A90A0329030" + digest, "9000"),
-      ("002A9E9A60", signature + "9000"),
-    ])
+    let channel = ScriptedChannel(
+      ScriptedChannel.activated(.citizen) + [
+        ("002000820C363534333231000000000000", "9000"),
+        ("002241B606800154840102", "9000"),
+        ("002A90A0329030" + digest, "9000"),
+        ("002A9E9A60", signature + "9000"),
+      ])
     let operations = CardOperations(channel: channel)
     guard let pin = Pin2(digits: "654321") else {
       Issue.record("valid PIN failed to construct")
@@ -44,9 +44,10 @@ internal struct QualifiedSignatureTests {
     // A card that refuses MSE:SET for the qualified key (for example a
     // profile without the slot) surfaces the refusal as signRejected
     // before any PSO command is sent.
-    let channel = ScriptedChannel([
-      ("002241B606800154840102", "6A88")
-    ])
+    let channel = ScriptedChannel(
+      ScriptedChannel.activated(.citizen) + [
+        ("002241B606800154840102", "6A88")
+      ])
     let operations = CardOperations(channel: channel)
     do {
       _ = try operations.computeQualifiedSignature(
@@ -67,11 +68,12 @@ internal struct QualifiedSignatureTests {
   internal func rsa2048QualifiedSignatureUsesTheFullShortResponse() throws {
     let digest = String(repeating: "AB", count: 48)
     let signature = String(repeating: "11", count: 256)
-    let channel = ScriptedChannel([
-      ("002241B606800152840102", "9000"),
-      ("002A90A0329030" + digest, "9000"),
-      ("002A9E9A00", signature + "9000"),
-    ])
+    let channel = ScriptedChannel(
+      ScriptedChannel.activated(.citizen) + [
+        ("002241B606800152840102", "9000"),
+        ("002A90A0329030" + digest, "9000"),
+        ("002A9E9A00", signature + "9000"),
+      ])
     let exactLength = try #require(ExpectedResponseLength(count: 256))
 
     let raw = try CardOperations(channel: channel)
@@ -91,12 +93,13 @@ internal struct QualifiedSignatureTests {
     let digest = String(repeating: "AB", count: 48)
     let firstSignaturePart = String(repeating: "11", count: 256)
     let secondSignaturePart = String(repeating: "22", count: 128)
-    let channel = ScriptedChannel([
-      ("002241B606800152840102", "9000"),
-      ("002A90A0329030" + digest, "9000"),
-      ("002A9E9A00", firstSignaturePart + "6180"),
-      ("00C0000080", secondSignaturePart + "9000"),
-    ])
+    let channel = ScriptedChannel(
+      ScriptedChannel.activated(.citizen) + [
+        ("002241B606800152840102", "9000"),
+        ("002A90A0329030" + digest, "9000"),
+        ("002A9E9A00", firstSignaturePart + "6180"),
+        ("00C0000080", secondSignaturePart + "9000"),
+      ])
 
     let signature = try CardOperations(channel: channel)
       .computeQualifiedSignature(
