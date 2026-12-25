@@ -44,6 +44,35 @@ withdraw a stale phone offer by itself.
 
 [![Registry, identity documents and their local and remote sources](diagrams/full-architecture-uml.svg)](diagrams/full-architecture-uml.svg)
 
+## Certificate publication
+
+The app may read an authentication leaf to identify the activation scheme
+and guide setup. A browser must never see a certificate for an unactivated
+card. `CardOperations.certificatePublication` makes this decision in the
+live session using counter-safe probes. Discovery never sends a PIN.
+
+| Evidence on the insertion | What the caller can offer |
+|---|---|
+| Either FINEID PIN still in factory state | Setup for the remaining PINs. No certificate or private key items |
+| Unknown citizen issuance scheme, interrupted probe or missing preset-PIN change flag | No certificate. Retry the read before suggesting activation |
+| Older FINEID activation-code scheme or organization card | Use the change record when present. Only this scheme permits a counter fallback when the optional record is absent |
+| Both FINEID PINs activated | Offer only a key with a usable credential above the retry floor or already verified in this session |
+| EstEID | Check each key independently. The 2025 signing key also requires proof of a first-use PIN 2 change |
+
+CryptoTokenKit checks the authentication identity before creating keychain
+items and checks the optional signing key separately. Web eID checks
+certificate discovery and execution. When enabled, SCS checks even a cached
+leaf against the current card. RAPP checks live certificate reads on the
+phone and resolves an attached reader again for each identity request.
+The phone cannot reuse a contactless identity for the attached reader.
+These checks use the existing unavailable response and require no wire change.
+
+Contactless setup stores a publication marker only after the check passes.
+Earlier personal and organization records cannot establish that check.
+Repeat setup on the phone or insert the organization card in a contact
+reader to refresh its record. Cached identity data never replaces the live
+retry check before a credential is used.
+
 ## Why the registry owns the document
 
 A reader can present several documents, and several readers can present

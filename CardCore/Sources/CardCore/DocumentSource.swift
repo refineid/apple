@@ -30,7 +30,7 @@ public struct DocumentSource: Equatable, Sendable {
   /// Setup state on this source.
   public let lifecycle: DocumentLifecycle
 
-  /// The leaves this reader actually discovered.
+  /// The leaves available to the catalog once setup is complete.
   public let certificates: DocumentCertificates?
 
   /// The operations available on this source alone.
@@ -67,11 +67,11 @@ public struct DocumentSource: Equatable, Sendable {
     self.reader = .local(reader)
     self.kind = kind
     self.lifecycle = lifecycle
-    self.certificates = certificates
     let activated = kind.references?.isEstonian == true || activation == .alreadyActivated
     let ready = lifecycle == .ready && activated
+    self.certificates = ready ? certificates : nil
     readiness = DocumentReadiness(
-      certificates: certificates,
+      certificates: self.certificates,
       at: date,
       authentication: ready && capabilities.canAuthenticate
         && pinStatus?.permits(.authentication, on: kind) == true,

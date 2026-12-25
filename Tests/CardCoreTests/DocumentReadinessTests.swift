@@ -130,17 +130,20 @@ internal struct DocumentReadinessTests {
           activation: activation
         ).source)
       #expect(source.readiness.canActivate == (activation == .ready))
+      #expect(source.certificates == nil)
       #expect(!source.readiness.canAuthenticate)
       #expect(!source.readiness.canSign)
     }
     let unknown = try #require(
       DocumentFixture(certificates: inventory, status: status, activation: .undecided).source)
+    #expect(unknown.certificates == nil)
     #expect(!unknown.readiness.canAuthenticate)
     #expect(!unknown.readiness.canSign)
     let sealed = try #require(
       DocumentFixture(
         certificates: inventory, status: status, lifecycle: .awaitingCan(refused: true)
       ).source)
+    #expect(sealed.certificates == nil)
     #expect(!sealed.readiness.canAuthenticate)
     #expect(!sealed.readiness.canSign)
     #expect(!sealed.readiness.canActivate)

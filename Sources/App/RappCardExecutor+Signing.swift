@@ -78,7 +78,7 @@
         let identity = identity(
           params: params,
           operations: operations,
-          allowCache: context != nil
+          allowCache: context?.source == .nearField
         )
       else {
         observer?.clearHeld()
@@ -107,6 +107,13 @@
         )
       }
 
+      // An attached reader can contain a different card since discovery.
+      if context?.source != .nearField {
+        let key: CardSigningKey = params.qualified ? .qualifiedSignature : .authentication
+        guard operations.canPublishCertificate(key, leaf: identity.certificateDER) else {
+          return .refusedBeforeCredentialTransmit(.certificateUnavailable)
+        }
+      }
       if let verificationOutcome = verifyCredential(
         params.pin,
         operations: operations,
@@ -306,29 +313,30 @@
       }
     }
 
+    private static func cachedCertificate(params: SignParameters) -> Data? {
+      if OrganizationCardStore.kind() == .organization {
+        guard case .organization(let prime)? = PhoneCardPrime.current else { return nil }
+        return organizationCertificate(prime, slot: params.slot)
+      }
+      let stored = PrimeStore.storedIdentities().first
+      switch params.slot {
+      case .authentication:
+        return stored?.certDER
+      case .qualifiedSignature:
+        return params.cardAccessNumber.flatMap { accessNumber in
+          PrimeStore.signatureCertificate(cardAccessNumber: accessNumber)
+        }
+      default:
+        return nil
+      }
+    }
+
     internal static func identity(
       params: SignParameters,
       operations: CardOperations,
       allowCache: Bool
     ) -> Identity? {
-      let cachedCertData: Data? = {
-        guard allowCache else { return nil }
-        if OrganizationCardStore.kind() == .organization {
-          guard case .organization(let prime)? = PhoneCardPrime.current else { return nil }
-          return organizationCertificate(prime, slot: params.slot)
-        }
-        let stored = PrimeStore.storedIdentities().first
-        switch params.slot {
-        case .authentication:
-          return stored?.certDER
-        case .qualifiedSignature:
-          return params.cardAccessNumber.flatMap { accessNumber in
-            PrimeStore.signatureCertificate(cardAccessNumber: accessNumber)
-          }
-        default:
-          return nil
-        }
-      }()
+      let cachedCertData = allowCache ? cachedCertificate(params: params) : nil
       let readFromCard: Data? = {
         guard cachedCertData == nil else { return nil }
         return (try? operations.readCertificate(params.slot))
@@ -340,6 +348,9 @@
       if allowCache, cachedCertData == nil, let readFromCard,
         params.slot == .qualifiedSignature, let accessNumber = params.cardAccessNumber
       {
+        guard operations.canPublishCertificate(.qualifiedSignature, leaf: readFromCard) else {
+          return nil
+        }
         PrimeStore.updateSignatureCertificate(readFromCard, cardAccessNumber: accessNumber)
       }
       guard

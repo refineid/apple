@@ -36,7 +36,7 @@
       /// Credential reference numbering observed on the live card.
       internal let cardNumbering: CredentialReferenceSet?
 
-      /// Proof that the live card did not report a factory activation state.
+      /// Proof that the live card passed the publication check.
       internal let activationCheck: PrimedIdentity.ActivationCheck
     }
 
@@ -127,30 +127,31 @@
         cardRoot: { try? operations.readCertificate(.root) })
     }
 
-    /// Accepts only a card with no PIN awaiting activation.
-    ///
-    /// A card without an activation decision passes. A card awaiting
-    /// activation leaves with the PIN lengths it accepts, for the
-    /// activation form it routes to. The reads do not change credential
-    /// counters.
-    private static func activationCheck(
+    /// Store only identities admitted by the same live check as the token driver.
+    internal static func activationCheck(
       certificate: Data,
       operations: CardOperations
     ) throws -> PrimedIdentity.ActivationCheck {
-      guard
-        let activation = operations.activationClassification(
-          authenticationCertificate: certificate)
-      else {
-        return .passed
-      }
-      let needs = operations.activationNeeds(scheme: activation.scheme)
-      guard !needs.any else {
+      switch try operations.certificatePublication(
+        for: .authentication, authenticationCertificate: certificate)
+      {
+      case .activationRequired(let activation, let needs):
         throw Failure.activationRequired(
           activation: activation,
           needs: needs,
           pinLengths: try operations.readCardPinLengths())
+
+      case .ready:
+        return .passed
+
+      case .unavailable:
+        if case .remaining(let count) = operations.probedRetryCounter(role: .pin1),
+          RetryFloor.evaluate(freshReading: count) == .refuseLowAttempts
+        {
+          throw Failure.pin1LowAttempts(count)
+        }
+        throw Failure.certificateUnreadable
       }
-      return .passed
     }
   }
 

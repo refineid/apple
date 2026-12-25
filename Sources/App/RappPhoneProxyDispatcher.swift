@@ -33,7 +33,6 @@
     /// PIN 2 the holder typed for each signature or batch, until the card
     /// command spends it; never kept beyond it (RAPP v26.11.8 §11 item 2).
     internal var pin2ByOperation: [RappOperationIdentifier: Pin2Entry] = [:]
-    internal var lastReadAuthCertDER: Data?
     /// The prompt each operation shows the holder, by operation.
     internal var requestIDs: [RappOperationIdentifier: String] = [:]
     /// The operations whose PIN prompt reached the screen, so the requester
@@ -112,7 +111,6 @@
       let prompts = Array(requestIDs.values)
       let waiting = Array(requestIDs.keys)
       sessionEnded = true
-      lastReadAuthCertDER = nil
       pin1ByOperation.removeAll(keepingCapacity: false)
       pin2ByOperation.removeAll(keepingCapacity: false)
       requestIDs.removeAll(keepingCapacity: false)

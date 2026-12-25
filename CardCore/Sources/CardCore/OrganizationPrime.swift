@@ -30,17 +30,22 @@ public struct OrganizationPrime: Codable, Equatable, Sendable {
   /// The card's chip serial.
   public let chipSerial: ChipSerial
 
+  /// Older records without a live publication check cannot mint a token.
+  public let activationCheck: PrimedIdentity.ActivationCheck
+
   /// Refuses a record without an authentication certificate.
   public init?(
     certificate: Data,
     issuer: Data?,
     signatureCertificate: Data?,
-    chipSerial: ChipSerial
+    chipSerial: ChipSerial,
+    activationCheck: PrimedIdentity.ActivationCheck
   ) {
     guard !certificate.isEmpty else { return nil }
     self.certificateDER = certificate
     self.issuerDER = issuer
     self.signatureCertificateDER = signatureCertificate
     self.chipSerial = chipSerial
+    self.activationCheck = activationCheck
   }
 }

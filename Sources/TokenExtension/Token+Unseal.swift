@@ -177,7 +177,8 @@ extension Token {
         certificate: identity.leafDER,
         issuer: identity.issuerDER,
         signatureCertificate: identity.signLeafDER,
-        chipSerial: identity.chipSerial
+        chipSerial: identity.chipSerial,
+        activationCheck: .passed
       )
     else {
       return
@@ -351,9 +352,7 @@ extension Token {
     // refused select leaves a different file current - so attempting
     // this any earlier can make the reads that follow it fail, which
     // is a mint lost for an identity that was never required.
-    let signLeaf =
-      (try? operations.readCertificate(.qualifiedSignature))
-      ?? (try? operations.readCertificate(.secondQualifiedSignature))
+    let signLeaf = operations.readSigningCertificateForActivatedCard()
     #if DEBUG
       if operations.resolvedNumbering != .estonian2018 {
         reportInventory(read: operations)
@@ -370,26 +369,22 @@ extension Token {
     )
   }
 
-  /// Refuses token publication while any PIN awaits activation.
-  ///
-  /// Every probe is counter-safe. A card without an activation decision
-  /// publishes.
+  /// Keep factory cards in setup and withhold tokens on an inconclusive probe.
   private static func requireActivatedCard(
     _ authenticationCertificate: Data,
     operations: CardOperations
   ) throws {
-    guard
-      let activation = operations.activationClassification(
-        authenticationCertificate: authenticationCertificate)
-    else {
-      return
-    }
-    let needs = operations.activationNeeds(scheme: activation.scheme)
-    guard !needs.any else {
-      TokenLog.notice(
-        "readIdentity: activation required pin1=\(needs.pin1) pin2=\(needs.pin2)"
-      )
+    switch try operations.certificatePublication(
+      for: .authentication, authenticationCertificate: authenticationCertificate)
+    {
+    case .activationRequired:
       throw TokenError.activationRequired
+
+    case .ready:
+      return
+
+    case .unavailable:
+      throw TokenError.certificateUnreadable
     }
   }
 

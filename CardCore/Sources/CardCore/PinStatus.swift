@@ -43,6 +43,25 @@ public struct PinStatus: Equatable, Sendable {
     self.report = report
   }
 
+  internal static func isUsable(
+    _ outcome: RetryProbeOutcome,
+    numbering: CredentialReferenceSet
+  ) -> Bool {
+    switch outcome {
+    case .remaining(let count):
+      return !count.isBlocked
+        && RetryFloor.evaluate(
+          freshReading: count, maximumAttempts: numbering.pristineRetryAllowance)
+          == .proceed
+
+    case .verified:
+      return true
+
+    case .invalidated, .locked, .noInformation, .other:
+      return false
+    }
+  }
+
   /// Determines availability independently for each key.
   ///
   /// A blocked command can reach the card under RetryFloor to obtain a
@@ -58,18 +77,7 @@ public struct PinStatus: Equatable, Sendable {
       if kind == .estonianId2025, report.pin2ChangeRecord != .changed { return false }
       outcome = report.pin2
     }
-    switch outcome {
-    case .remaining(let count):
-      return !count.isBlocked
-        && RetryFloor.evaluate(freshReading: count, maximumAttempts: report.pristineAllowance)
-          == .proceed
-
-    case .verified:
-      return true
-
-    case .invalidated, .locked, .noInformation, .other:
-      return false
-    }
+    return Self.isUsable(outcome, numbering: report.numbering)
   }
 
   private func remaining(_ outcome: RetryProbeOutcome) -> RetryCount? {

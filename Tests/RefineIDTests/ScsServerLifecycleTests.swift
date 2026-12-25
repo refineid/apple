@@ -15,7 +15,7 @@
   internal final class ScsServerLifecycleTests {
     #if FEATURE_SCS
       private final class BlockingSignBackend: ScsSigningBackend, @unchecked Sendable {
-        let signEntered = DispatchSemaphore(value: 0)
+        let signEntered = TestEvent(description: "Sign entered")
         let releaseSign = DispatchSemaphore(value: 0)
 
         func certificateChain(for _: ScsSignPurpose) -> [Data] {
@@ -101,7 +101,7 @@
             // Status assertions live in testIdleReadTimeoutAndPortConflictSurfaceCleanly.
           }
         )
-        var cleanup: (() -> Void)? = { stop(server, releasing: backend) }
+        var cleanup: (() -> Void)? = { self.stop(server, releasing: backend) }
         defer { cleanup?() }
         server.start()
         await TestEvent.wait(for: [ready], timeout: 5)
@@ -116,7 +116,7 @@
             // Request stays blocked inside signQueue until stop().
           }
         )
-        #expect((backend.signEntered.wait(timeout: .now() + 5)) == (.success))
+        await TestEvent.wait(for: [backend.signEntered], timeout: 5)
 
         let versionAnswer = try await exchangeOverTcp(port: port, request: Self.versionRequest)
         #expect((versionAnswer.contains("HTTP/1.1 200 OK")))

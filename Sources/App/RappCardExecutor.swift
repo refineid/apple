@@ -215,24 +215,15 @@
         signatureCertificate ? .secondQualifiedSignature : .secondAuthentication
       return await withCard(cardAccessNumber: cardAccessNumber, operation: .identity) {
         operations in
-        if let cert = (try? operations.readCertificate(slot))
-          ?? (try? operations.readCertificate(fallbackSlot))
-        {
-          return .result(cert)
+        let key: CardSigningKey = signatureCertificate ? .qualifiedSignature : .authentication
+        guard
+          let cert = (try? operations.readCertificate(slot))
+            ?? (try? operations.readCertificate(fallbackSlot)),
+          operations.canPublishCertificate(key, leaf: cert)
+        else {
+          return .refusedBeforeCredentialTransmit(.certificateUnavailable)
         }
-        return .refusedBeforeCredentialTransmit(.certificateUnavailable)
-      }
-    }
-
-    internal static func readCertificate(
-      cardAccessNumber: String?,
-      slot: CertificateSlot
-    ) async -> Outcome {
-      await withCard(cardAccessNumber: cardAccessNumber, operation: .identity) { operations in
-        if let cert = try? operations.readCertificate(slot) {
-          return .result(cert)
-        }
-        return .refusedBeforeCredentialTransmit(.certificateUnavailable)
+        return .result(cert)
       }
     }
 

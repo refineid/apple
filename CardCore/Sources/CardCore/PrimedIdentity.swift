@@ -36,7 +36,8 @@ public struct PrimedIdentity: Codable, Equatable, Sendable {
   /// The single case makes unchecked and legacy records fail decoding
   /// instead of silently becoming eligible for token publication.
   public enum ActivationCheck: String, Codable, Equatable, Sendable {
-    case passed = "passed"
+    /// Publication was positively established on the live insertion.
+    case passed = "publicationReady"
   }
 
   /// Six digits from the front of the card.

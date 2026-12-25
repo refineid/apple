@@ -390,7 +390,8 @@ classDiagram
 | **EstEID 2018 (v1 / v2)** | ECDSA P-384 | ECDSA P-384 | Absent | Web eID + Signing + PINs |
 | **EstEID 2025** | ECDSA P-384 | ECDSA P-384 | Absent | Web eID + Signing + PINs |
 | **Finnish Passport** | **Absent (`nil`)** | **Empty** | Present (DG1/2/7/14) | **eMRTD only** — invisible to browsers & signing |
-| **Unactivated / Sealed NFC** | Not yet readable | Not yet readable | Pending CAN | No certificate publication until eligible for the requested operation |
+| **Unactivated FINEID** | May be readable for setup | Withheld | Independent of certificate publication | Setup only. No browser, token or RAPP certificate offer |
+| **Sealed NFC** | Behind secure messaging | Behind secure messaging | Depends on the document | Opening the channel still requires a [publication check](document-sources.md#certificate-publication) |
 
 The browser bridges discover documents through `DocumentRegistry` and resolve the reader for the chosen document. They execute operations through `LocalDocumentReader` or submit credential-free requests through `RemoteDocumentReader`.
 
