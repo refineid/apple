@@ -31,7 +31,7 @@
       /// credential was spent.
       case organizationUnsupported
 
-      /// The certificate came off the card but is not a certificate.
+      /// The certificate could not be parsed or safely offered for use.
       case certificateUnreadable
 
       /// One or two attempts remain. The exact card-reported count survives

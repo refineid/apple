@@ -3,7 +3,7 @@
 
 /// What the token driver learnt a card on the antenna needs before it
 /// can be read.
-public enum CardDriverAsk: String, Sendable {
+public enum CardDriverAsk: String, Error, Sendable {
   /// The card refused the application until PACE with its card access
   /// number: a personal card.
   case cardAccessNumber = "can"
@@ -12,4 +12,7 @@ public enum CardDriverAsk: String, Sendable {
   /// organisation card, whose contactless channel opens only with a PIN
   /// that is not offered here. It is read in the reader's card slot.
   case cardSlot = "slot"
+
+  /// The driver rejected the offer for this antenna.
+  case refusedAccessNumber = "refused"
 }

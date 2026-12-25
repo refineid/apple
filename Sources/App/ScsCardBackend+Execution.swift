@@ -111,16 +111,20 @@
         leafCache.withLock { $0.invalidate() }
         return nil
       }
-      if let cached = leafCache.withLock({ $0.cachedLeaf(for: purpose, serial: serial) }) {
-        return cached
-      }
+      let key: CardSigningKey = purpose == .authentication ? .authentication : .qualifiedSignature
+      let cached = leafCache.withLock { $0.cachedLeaf(for: purpose, serial: serial) }
       let slot: CertificateSlot =
         purpose == .authentication ? .authentication : .qualifiedSignature
-      guard let fresh = try? operations.readCertificate(slot) else {
+      guard let leaf = cached ?? (try? operations.readCertificate(slot)),
+        operations.canPublishCertificate(key, leaf: leaf)
+      else {
+        leafCache.withLock { $0.invalidate() }
         return nil
       }
-      leafCache.withLock { $0.store(leaf: fresh, for: purpose, serial: serial) }
-      return fresh
+      if cached == nil {
+        leafCache.withLock { $0.store(leaf: leaf, for: purpose, serial: serial) }
+      }
+      return leaf
     }
 
     private func verifyAndSign(

@@ -26,7 +26,8 @@ internal final class CardManagementBlockedReasonTests {
     )
     model.apply(
       CardMaintenance.Snapshot(
-        report: CredentialProbeReport(pin1: outcome, pin2: outcome, puk: outcome),
+        report: CredentialProbeReport(
+          pin1: outcome, pin2: outcome, puk: outcome, numbering: .citizen),
         activationNeeds: nil,
         activation: nil,
         pinLengths: nil),
@@ -96,7 +97,7 @@ internal final class CardManagementBlockedReasonTests {
     let full = try Self.remaining(RetryCount.pristineAllowance)
     model.apply(
       CardMaintenance.Snapshot(
-        report: CredentialProbeReport(pin1: full, pin2: full, puk: low),
+        report: CredentialProbeReport(pin1: full, pin2: full, puk: low, numbering: .citizen),
         activationNeeds: nil,
         activation: .organization,
         pinLengths: nil),

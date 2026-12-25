@@ -125,7 +125,8 @@ public enum OrganizationPrimeStore {
       certificate: stored.certificateDER,
       issuer: stored.issuerDER,
       signatureCertificate: stored.signatureCertificateDER,
-      chipSerial: stored.chipSerial
+      chipSerial: stored.chipSerial,
+      activationCheck: stored.activationCheck
     )
   }
 

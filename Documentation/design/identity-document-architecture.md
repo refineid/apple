@@ -11,132 +11,26 @@ See the [target architecture UML diagrams](#target-architecture-uml-diagrams) fo
 
 ---
 
-## 1. As-Is Architecture (Today)
+## 1. Current Apple implementation
 
-Today, a single physical document (citizen ID card, organizational card, EstEID 2018/2025, or Finnish passport) is fragmented across **seven parallel singletons**. Every view re-correlates them manually by `slotName`, `tokenID`, or raw `ATR` bytes.
+The [local registry](document-sources.md#local-reader-implementation) connects
+reader observations, token events, card selection, the PIN window and travel
+tabs. Each reader insertion owns a distinct document ID.
 
 ```mermaid
-classDiagram
-    direction TB
-
-    class CardPresence {
-        <<singleton>>
-        +isCardPresent: Bool
-        +isReaderCardPresent: Bool
-        +isReaderCardReady: Bool
-        +occupiedReaderSlotNames: String[]
-        +contactlessSlotNames: Set~String~
-        +isContactlessCardPresent: Bool
-        +isTravelDocumentPresent: Bool
-    }
-
-    class LoginIdentityModel {
-        <<singleton>>
-        +ownedTokenIDs: Set~String~
-        +isReady: Bool
-        +generation: Int
-        +publishedCardSlots: PublishedCardSlot[]
-    }
-
-    class CardSelection {
-        <<singleton>>
-        +cards: SelectableCard[]
-        +chosenCard: SelectableCard?
-        +selectedCard: SelectableCard?
-        +activationTarget: ActivationTarget
-        +local: LocalCardRecovery?
-        +target: ReaderTarget
-    }
-
-    class SelectableCard {
-        <<struct>>
-        +tokenID: String
-        +slotName: String
-        +holderLine: String
-        +printedSerial: String?
-    }
-
-    class PublishedCardSlot {
-        <<struct>>
-        +tokenID: String
-        +slotName: String
-        +printedSerial: String?
-    }
-
-    class CardAskWatch {
-        <<singleton>>
-        +ask: CardDriverAsk?
-    }
-
-    class ActivationWatch {
-        <<singleton>>
-        +awaitsActivation: Bool
-        +isReading: Bool
-        +warnsUnavailableCard: Bool
-    }
-
-    class CredentialRetryHealth {
-        <<singleton>>
-        +level: Level?
-        +recovery: Recovery?
-        +isEstonianCard: Bool
-        +pin2RequiresChangeBeforeSigning: Bool
-    }
-
-    class TravelDocumentModel {
-        <<singleton>>
-        +slots: TravelDocumentSlot[]
-        +selectedSlotName: String?
-        -statesBySlot: Map~String, SlotState~
-    }
-
-    class TravelDocumentSlot {
-        <<struct>>
-        +slotName: String
-        +title: String
-        +isContactless: Bool
-        +supportsCanTravelDocument: Bool
-    }
-
-    class StatusView {
-        <<view>>
-    }
-    class PinCodesWindow {
-        <<view>>
-    }
-    class TravelDocumentView {
-        <<view>>
-    }
-
-    CardSelection "1" *-- "0..*" SelectableCard
-    SelectableCard "1" *-- "1" PublishedCardSlot
-    LoginIdentityModel ..> PublishedCardSlot : publishes
-    TravelDocumentModel "1" *-- "0..*" TravelDocumentSlot
-
-    StatusView ..> CardPresence : observes
-    StatusView ..> LoginIdentityModel : observes
-    StatusView ..> CardSelection : observes
-    StatusView ..> CardAskWatch : observes
-    StatusView ..> ActivationWatch : observes
-    StatusView ..> CredentialRetryHealth : observes
-
-    PinCodesWindow ..> CardPresence : observes
-    PinCodesWindow ..> CardSelection : re-parses tokenID
-    PinCodesWindow ..> ActivationWatch : observes
-
-    TravelDocumentView ..> CardPresence : observes
-    TravelDocumentView ..> LoginIdentityModel : observes
-    TravelDocumentView ..> CardSelection : maps slotName
-    TravelDocumentView ..> TravelDocumentModel : observes
+flowchart LR
+    CardPresence -->|slot observations| DocumentRegistry
+    LoginIdentityModel -->|publications and setup events| DocumentRegistry
+    DocumentRegistry --> LocalDocumentReader --> SmartCardAdapter
+    DocumentRegistry --> CardSelection --> CardChoiceList
+    CardSelection --> PinCodesWindow
+    DocumentRegistry --> TravelDocumentModel --> TravelDocumentView
+    DocumentRegistry -->|scoped prompts| StatusView
 ```
 
-On Apple, `CardPresence` derives occupied slots, readiness, and contactless classification from one set of `ReaderSlotObservation` values on each refresh. The contactless and passport slot sets are published together. Passport presence is derived from the passport slot set. The reader attachment is updated before card departure is reported. Travel Document tabs and reader diagnostics use observations captured by the local `SmartCardAdapter`.
-
-### Problems with the fragmented model
-
-1. **Duplicate card projections**: `SelectableCard` and `TravelDocumentSlot` both describe the same physical card in a slot with different field subsets.
-2. **Global booleans vs. per-card state**: `isContactlessCardPresent`, `isTravelDocumentPresent`, `CardAskWatch.ask`, and `CredentialRetryHealth` are global rather than scoped to a specific reader/document, causing multi-card collisions (for example placing a 3rd card on NFC while 2 contact cards are already ready).
-3. **String-key re-joining in views**: `LoginIdentityModel` supplies published token-to-slot associations and provides slot names and printed serials. `StatusView` still compares those slots with `contactlessSlotNames`, and `TravelDocumentModel` combines them with the printed serials on `SelectableCard` to build `printedSerialBySlot`.
+`ActivationWatch` and `CredentialRetryHealth` still have separate state.
+Projecting that state per insertion, integrating remote sources and
+routing browser operations through the registry remain separate steps.
 
 ---
 
@@ -371,7 +265,7 @@ classDiagram
 
 ### View simplification summary
 
-| View | Today (As-Is) | With `DocumentRegistry` + `IdentityDocument` (To-Be) |
+| View | Before migration | Target |
 | --- | --- | --- |
 | **Main Window (`StatusView`)** | Combines `CardSelection` + `CardPresence` + `LoginIdentityModel` + `CardAskWatch` + `ActivationWatch` | Observes `registry.documents`; renders N-card stack and inline CAN rows without touching slot plumbing |
 | **PIN Codes (`PinCodesWindow`)** | Reads the selected card's printed serial; observes `CardPresence` + `CardSelection` + `ActivationWatch` | Requests local sources from the registry, calls the selected local reader for PIN operations and dismisses on loss of that source |
@@ -390,7 +284,8 @@ classDiagram
 | **EstEID 2018 (v1 / v2)** | ECDSA P-384 | ECDSA P-384 | Absent | Web eID + Signing + PINs |
 | **EstEID 2025** | ECDSA P-384 | ECDSA P-384 | Absent | Web eID + Signing + PINs |
 | **Finnish Passport** | **Absent (`nil`)** | **Empty** | Present (DG1/2/7/14) | **eMRTD only** — invisible to browsers & signing |
-| **Unactivated / Sealed NFC** | Not yet readable | Not yet readable | Pending CAN | No certificate publication until eligible for the requested operation |
+| **Unactivated FINEID** | May be readable for setup | Withheld | Independent of certificate publication | Setup only. No browser, token or RAPP certificate offer |
+| **Sealed NFC** | Behind secure messaging | Behind secure messaging | Depends on the document | Opening the channel still requires a [publication check](document-sources.md#certificate-publication) |
 
 The browser bridges discover documents through `DocumentRegistry` and resolve the reader for the chosen document. They execute operations through `LocalDocumentReader` or submit credential-free requests through `RemoteDocumentReader`.
 
@@ -507,10 +402,8 @@ Keeping the domain model grounded in **composition + interfaces + rich enums** m
 
 ## 7. Incremental Refactor Plan
 
-1. **PR 1 (Core value types)**: Introduce `DocumentKind` (including `estonianId2018` and `estonianId2025`), `DocumentCapabilities`, `CertBundle` (per-certificate `keyProfile`), `DocumentCertificates` (`auth` + `signing: [CertBundle]`), `DocumentReadiness`, and `IdentityDocument` as pure, zero-I/O value types in `CardCore` (and mirror in `refineid/core`).
-2. **PR 2 (Slot-scoped driver events, local readers and registry)**:
-   - First replace global `CardDriverAsk` with slot- and insertion-scoped `ScopedDriverAsk(slotName, insertionIdentity, ask)` reporting and clearing in `RefineIDTokenExtension` / `CardCredentialStore`, so multiple unminted contactless cards never collide.
-   - Then introduce `DocumentRegistry`, `LocalDocumentReader`, and the private `SmartCardAdapter` and its `SmartCardAdapterSlot` values in `Sources/App` and migrate `CardChoiceList`, `PinCodesWindow`, and `TravelDocumentView` onto them (deleting `SelectableCard` and `TravelDocumentSlot` in the same change).
+1. **Core value types**. [CardCore models one effective source per document](document-sources.md#what-cardcore-implements). The local reader projects `PinStatus` into `DocumentReadiness`. The registry receives no counters. Compare the Apple model on hardware before [mirroring it in Rust](https://github.com/refineid/core/issues/88).
+2. **Local readers and registry**. The Swift app uses insertion-scoped driver events, local card selection and travel tabs. Hardware acceptance must cover two active readers, an identical replacement in the same slot, and contactless retap while a different reader publishes a token.
 3. **PR 3 (Per-document PIN status & activation)**: Scope `CredentialRetryHealth` and `ActivationWatch` to each insertion. Publish the resulting readiness on the document. Keep detailed PIN status local.
 4. **PR 4 (Unify RAPP & Browser bridges)**: Expose paired RAPP phones as `RemoteDocumentReader` instances (with zero requester-side credentials), distinguish fresh-PIN remote Web eID requests from held-PIN 1 mTLS requests on the custodian, and route Web eID / token publication checks through `DocumentRegistry` and per-certificate `CertBundle.keyProfile`.
 5. **Remote travel reads**. RAPP v26.11.8 does not include this operation. Follow [refineid/core#89](https://github.com/refineid/core/issues/89) for the protocol and conformance work before enabling this operation.

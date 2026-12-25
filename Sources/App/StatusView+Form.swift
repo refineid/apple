@@ -69,7 +69,7 @@
       #if FEATURE_CONTACTLESS
         if awaitsPassportAccess {
           Section {
-            PassportCardSection()
+            PassportCardSection().id(DocumentRegistry.shared.singlePassport?.documentID)
           }
         } else if awaitsStandaloneAccessNumber {
           Section {
@@ -112,7 +112,7 @@
       @ViewBuilder internal var inlineContactlessPanel: some View {
         if showsInlinePassportAccess {
           VStack(alignment: .leading, spacing: Self.readySpacing) {
-            PassportCardSection()
+            PassportCardSection().id(DocumentRegistry.shared.singlePassport?.documentID)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(Self.readySpacing)

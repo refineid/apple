@@ -27,7 +27,7 @@
     /// because only then is there a holder name to re-read.
     private enum TrackKey: Equatable {
       case availability(IdentityAvailability)
-      case ready(generation: Int, borrowed: String?)
+      case ready(generation: Int, borrowed: String?, bindings: [String: DocumentID])
       case demo(revision: Int, cardPresent: Bool)
     }
 
@@ -91,7 +91,9 @@
       }
       switch availability {
       case .ready:
-        return .ready(generation: model.generation, borrowed: borrowedHolderLine)
+        return .ready(
+          generation: model.generation, borrowed: borrowedHolderLine,
+          bindings: DocumentRegistry.shared.bindings)
 
       case .cardWithoutIdentity, .noCard:
         return .availability(availability)
@@ -308,7 +310,7 @@
           return
         }
         let tokenIDs = Array(model.ownedTokenIDs)
-        await selection.reload(publications: model.publishedCardSlots)
+        await selection.reload()
         if let borrowed = borrowedHolderLine {
           holder = borrowed
           return

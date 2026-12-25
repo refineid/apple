@@ -58,8 +58,7 @@
     /// Whether a token identifier names a card token, rather than a
     /// remote-card identity configured under a card class.
     private static func isCardToken(_ tokenIdentifier: String) -> Bool {
-      CardTokenNamespace.owns(tokenIdentifier: tokenIdentifier)
-        && !CardTokenNamespace.isDisplacedRemoteCardToken(tokenIdentifier: tokenIdentifier)
+      CardTokenNamespace.isLocalCardToken(tokenIdentifier: tokenIdentifier)
     }
 
     /// Builds the ctkd callback outside any actor; `TKTokenWatcher`

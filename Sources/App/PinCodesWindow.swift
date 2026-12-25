@@ -48,6 +48,9 @@
             dismissWindow(id: PinCodesWindow.windowID)
           }
         }
+        .onChange(of: DocumentRegistry.shared.binding(for: selection.target)) { previous, current in
+          if previous != nil, previous != current { dismissWindow(id: PinCodesWindow.windowID) }
+        }
         .onChange(of: selection.target) { used, now in
           // The window stays while its one card becomes the named target,
           // and closes when another card or none is the target.
@@ -84,7 +87,7 @@
     /// The window title for the active card selection: plain "PIN Codes" for
     /// a single card, and suffixed with the chosen card's printed number when
     /// multiple cards are attached.
-    internal static func windowTitle(chosenCard: SelectableCard?) -> String {
+    internal static func windowTitle(chosenCard: DocumentChoice?) -> String {
       guard let serial = chosenCard?.printedSerial else {
         return String(localized: "PIN Codes")
       }

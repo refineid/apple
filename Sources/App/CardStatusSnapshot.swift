@@ -108,7 +108,7 @@ internal struct CardStatusSnapshot: Equatable, Sendable {
         safariIdentityPresent: tokenPresent
       )
     }
-    switch await SmartCardAdapter(manager: manager).diagnose() {
+    switch await SmartCardAdapter.diagnose(manager: manager) {
     case .cardMute(let readers):
       return Self(
         readerName: readers.first,

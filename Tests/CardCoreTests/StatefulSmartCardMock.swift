@@ -1,8 +1,9 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
+
+@testable import CardCore
 
 /// A simulated smartcard channel that strictly models ISO 7816-4 security states.
 ///
@@ -60,6 +61,12 @@ internal final class StatefulSmartCardMock: CardChannel, @unchecked Sendable {
   }
 
   internal func transmit(_ payload: Data) -> Data {
+    for role in [CredentialRole.pin1, .pin2]
+    where payload == CommandApdu.readCredentialAttributes(role: role, references: .citizen).encoded
+    {
+      return EstonianEidTestFixture.response(
+        EstonianEidTestFixture.pinChangedFlagResponse(changed: true), status: .success)
+    }
     lock.lock()
     defer { lock.unlock() }
 

@@ -16,7 +16,7 @@ extension CardMaintenance {
     case pin1(String)
     case pin2(String)
     case pin2Entry(Pin2Entry)
-    case puk(String)
+    case puk(String, OrganizationReset)
   }
 
   /// What opens a sealed card for one operation.
@@ -312,12 +312,19 @@ extension CardMaintenance {
     let role: CredentialRole
     let established: PaceEstablishment.Established
     do {
+      if case .puk(let digits, let target) = pin {
+        guard let credential = Puk(digits: digits) else { throw ChannelEntryRefused() }
+        let opened = try OrganizationCardOpening.puk(
+          over: channel, credential.consumeForSingleTransmission(), target: target)
+        return .opened(opened.operations)
+      }
       (role, established) = try establishedChannel(over: channel, pin: pin)
     } catch {
       return .refused(paceRefusal(error), plain)
     }
     let secure = SecureMessagingChannel(wrapping: channel, sessionKeys: established.keys)
-    let operations = CardOperations(channel: secure, openedWith: role, plainChannel: channel)
+    let operations = CardOperations(
+      channel: secure, openedWith: role, plainChannel: channel)
     // PIN 2's service is DF.ESIGN and the PUK's is a reset that selects
     // what it needs, both from the main file where PACE leaves the card;
     // PIN 1's is the application.
@@ -359,13 +366,8 @@ extension CardMaintenance {
           with: PacePassword(pin2: credential.consumeForSingleTransmission()))
       )
 
-    case .puk(let digits):
-      guard let credential = Puk(digits: digits) else { throw ChannelEntryRefused() }
-      return (
-        .puk,
-        try establishment.establish(
-          with: PacePassword(puk: credential.consumeForSingleTransmission()))
-      )
+    case .puk:
+      throw ChannelEntryRefused()
     }
   }
 

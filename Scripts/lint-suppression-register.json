@@ -629,7 +629,7 @@
       "count": 1
     },
     {
-      "file": "Sources/TokenExtension/ActivationRequiredToken.swift",
+      "file": "Sources/TokenExtension/ReaderStateToken.swift",
       "command": "disable:this",
       "rules": [
         "unneeded_throws_rethrows"

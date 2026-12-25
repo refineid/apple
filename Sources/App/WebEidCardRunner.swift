@@ -143,20 +143,21 @@ internal enum WebEidCardRunner {
       let verdict =
         probe.map { RetryFloor.evaluate(probeOutcome: $0, maximumAttempts: limit) }
         ?? (role == nil ? .proceed : .refuseUnreadable)
-      let requiresPin2Change: Bool
-      if usesSigningCertificate {
-        do {
-          requiresPin2Change = try operations.requiresPin2ChangeBeforeSigning()
-        } catch {
-          return .failure(.cardError)
-        }
-      } else {
-        requiresPin2Change = false
-      }
+      guard
+        let requiresPin2Change =
+          usesSigningCertificate ? try? operations.requiresPin2ChangeBeforeSigning() : false
+      else { return .failure(.cardError) }
       if requiresPin2Change {
         Task { @MainActor in
           CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
         }
+      }
+      // A blocked preview stays in the app for recovery guidance. Certificate
+      // discovery never takes that path, and execution rechecks the live card.
+      let blocked = role != nil && (verdict != .proceed || probe == .locked || requiresPin2Change)
+      let key: CardSigningKey = usesSigningCertificate ? .qualifiedSignature : .authentication
+      guard blocked || operations.canPublishCertificate(key, leaf: resolved.der) else {
+        return .failure(.certificateUnavailable)
       }
       let matchesExpected = expectedCertificateMatches(resolved.der, command: command)
       return .success(

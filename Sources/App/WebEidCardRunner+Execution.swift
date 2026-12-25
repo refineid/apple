@@ -140,6 +140,9 @@ extension WebEidCardRunner {
     if !openedByPin1, let floorFailure = checkRetryFloor(operations, role: .pin1) {
       return .failure(floorFailure)
     }
+    guard operations.canPublishCertificate(.authentication, leaf: resolved.der) else {
+      return .failure(.certificateUnavailable)
+    }
     let params = WebEidCrypto.authParameters(for: resolved.profile)
     guard
       let digest = WebEidCrypto.authenticationDigest(
@@ -177,6 +180,9 @@ extension WebEidCardRunner {
     }
     if let expectedIdentity, resolved.der != expectedIdentity.certificateDER {
       return .failure(.certificateMismatch)
+    }
+    guard operations.canPublishCertificate(.qualifiedSignature, leaf: resolved.der) else {
+      return .failure(.certificateUnavailable)
     }
     return .success(
       .getSigningCertificate(
@@ -222,6 +228,9 @@ extension WebEidCardRunner {
     }
     if operations.channelPin != .pin2, let floorFailure = checkRetryFloor(operations, role: .pin2) {
       return .failure(floorFailure)
+    }
+    guard operations.canPublishCertificate(.qualifiedSignature, leaf: resolved.der) else {
+      return .failure(.certificateUnavailable)
     }
     guard policy.shouldContinue() else {
       return .failure(.cardError)

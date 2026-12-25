@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CardCore
 import Testing
 
 @testable import RefineIDTestHost
@@ -55,12 +56,12 @@ internal struct InitialPin2PresentationTests {
     #expect(
       CredentialRetryHealthKey.accessibilityValueText(
         level: .warning, showsPin2ChangeWarning: true
-      ) == "\(CredentialRetryHealth.Level.warning.accessibilityValue). \(expectedPin2Notice)"
+      ) == "\(PinStatus.Severity.warning.accessibilityValue). \(expectedPin2Notice)"
     )
     #expect(
       CredentialRetryHealthKey.accessibilityValueText(
         level: .critical, showsPin2ChangeWarning: false
-      ) == CredentialRetryHealth.Level.critical.accessibilityValue
+      ) == PinStatus.Severity.critical.accessibilityValue
     )
   }
 

@@ -136,7 +136,8 @@ extension CardCredentialStore {
   }
 
   /// Removes a shared item.
-  internal static func deleteShared(account: String) {
+  @discardableResult
+  internal static func deleteShared(account: String) -> Bool {
     keychainDelete(account: account, accessGroup: sharedKeychainGroup)
   }
 
@@ -206,14 +207,14 @@ extension CardCredentialStore {
     return added
   }
 
-  private static func keychainDelete(account: String, accessGroup: String?) {
+  @discardableResult
+  private static func keychainDelete(account: String, accessGroup: String?) -> Bool {
     #if DEBUG
       if TestCredentialEnvironment.isTestMode {
-        TestCredentialEnvironment.deleteCredential(account: account)
-        return
+        return TestCredentialEnvironment.deleteCredential(account: account)
       }
     #endif
     let coordinates = query(account: account, accessGroup: accessGroup)
-    SecItemDelete(coordinates as CFDictionary)
+    return SecItemDelete(coordinates as CFDictionary) == errSecSuccess
   }
 }

@@ -18,6 +18,15 @@ internal final class CredentialReferenceMemo: ~Sendable {
   /// Probed retry counter outcomes per role, cached for the lifetime of this session.
   internal var probedRetryCounters: [CredentialRole: RetryProbeOutcome] = [:]
 
+  /// Profile for which both FINEID activation checks passed in this session.
+  internal var activatedNumbering: CredentialReferenceSet?
+
+  /// A later publication check supersedes the initial PACE observations.
+  internal var checkedPublication = false
+
+  /// Each target is authorized once, even across copies of these operations.
+  internal var spentResetTargets: Set<CredentialRole> = []
+
   /// The PACE suite password states are read under, once per session.
   internal var passwordStateSuite: PaceInfo?
 

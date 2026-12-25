@@ -12,17 +12,24 @@ public struct CredentialProbeReport: Equatable, Sendable {
   /// PUK probe outcome (GET DATA PIN-container form or VERIFY status probe).
   public let puk: RetryProbeOutcome
 
-  /// Full retry allowance of untouched credentials on the probed card
-  /// (five on FINEID, three on Estonian eID).
-  public let pristineAllowance: UInt8
+  /// The exact credential profile resolved by this session.
+  public let numbering: CredentialReferenceSet
 
-  /// Whether PIN 2 still holds its initial value and must be changed before
-  /// the signature key can be used (EstEID 2025, GED24035 sections 3.1, 7.8.1,
-  /// and 8.3.4).
-  public let pin2RequiresChangeBeforeSigning: Bool
+  /// First-use evidence for EstEID 2025, unreadable if absent or unavailable.
+  public let pin2ChangeRecord: PinChangeRecord
 
-  /// Whether the probed card is an Estonian eID card (`estonian2018` or `estonian2025`).
-  public let isEstonianCard: Bool
+  /// The card profile determines the full retry allowance.
+  public var pristineAllowance: UInt8 { numbering.pristineRetryAllowance }
+
+  /// Positive evidence that EstEID 2025 requires a first-use PIN 2 change.
+  ///
+  /// The absence of this warning cannot establish signing readiness.
+  public var pin2RequiresChangeBeforeSigning: Bool {
+    numbering == .estonian2025 && pin2ChangeRecord == .unchanged
+  }
+
+  /// Whether this report came from an Estonian eID application.
+  public var isEstonianCard: Bool { numbering.isEstonian }
 
   /// The typed retry state, available only when all three probes
   /// returned counters.
@@ -40,38 +47,18 @@ public struct CredentialProbeReport: Equatable, Sendable {
     return CredentialRetryState(pin1: pin1Count, pin2: pin2Count, puk: pukCount)
   }
 
-  /// Groups one simultaneous probe of the three credentials under the FINEID
-  /// five-try allowance.
-  public init(
-    pin1: RetryProbeOutcome,
-    pin2: RetryProbeOutcome,
-    puk: RetryProbeOutcome
-  ) {
-    self.init(
-      pin1: pin1,
-      pin2: pin2,
-      puk: puk,
-      pristineAllowance: RetryCount.pristineAllowance,
-      pin2RequiresChangeBeforeSigning: false,
-      isEstonianCard: false
-    )
-  }
-
-  /// Groups one simultaneous probe of the three credentials with the card's
-  /// full retry allowance.
+  /// Captures the profile and first-use evidence alongside the three probes.
   public init(
     pin1: RetryProbeOutcome,
     pin2: RetryProbeOutcome,
     puk: RetryProbeOutcome,
-    pristineAllowance: UInt8,
-    pin2RequiresChangeBeforeSigning: Bool = false,
-    isEstonianCard: Bool = false
+    numbering: CredentialReferenceSet,
+    pin2ChangeRecord: PinChangeRecord = .unreadable
   ) {
     self.pin1 = pin1
     self.pin2 = pin2
     self.puk = puk
-    self.pristineAllowance = pristineAllowance
-    self.pin2RequiresChangeBeforeSigning = pin2RequiresChangeBeforeSigning
-    self.isEstonianCard = isEstonianCard
+    self.numbering = numbering
+    self.pin2ChangeRecord = pin2ChangeRecord
   }
 }

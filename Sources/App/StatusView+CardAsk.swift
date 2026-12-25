@@ -4,94 +4,36 @@
 #if os(macOS) && FEATURE_CONTACTLESS
 
   import CardCore
-  import Observation
   import SwiftUI
 
-  /// What the token driver learnt the card on the antenna needs, as the
-  /// status window sees it.
-  ///
-  /// The driver has no window: it leaves its answer in the shared
-  /// keychain group, and this follows it while an unread card rests on
-  /// the antenna.
-  @MainActor
-  @Observable
-  internal final class CardAskWatch {
-    // MARK: Static Properties
-
-    internal static let shared = CardAskWatch()
-
-    /// The pause between looks at the driver's answer, in milliseconds.
-    private static let pollMilliseconds = 250
-
-    // MARK: Properties
-
-    internal private(set) var ask: CardDriverAsk?
-
-    // MARK: Functions
-
-    /// Follows the driver's answer until cancelled.
-    internal func follow() async {
-      while !Task.isCancelled {
-        let asked = await Task.detached(priority: .utility) {
-          CardCredentialStore.cardAsk()
-        }.value
-        if asked != ask {
-          ask = asked
-        }
-        try? await Task.sleep(for: .milliseconds(Self.pollMilliseconds))
-      }
-    }
-
-    /// Clears the answer for a card that left the antenna.
-    internal func forget() {
-      ask = nil
-      Task.detached(priority: .utility) {
-        CardCredentialStore.clearCardAsk()
-      }
-    }
-  }
-
   extension StatusView {
-    /// Whether any contactless slot holds a card that has not minted a
-    /// CryptoTokenKit token yet.
-    internal var hasUnmintedContactlessCard: Bool {
-      !cardPresence.contactlessSlotNames.isSubset(of: model.publishedSlotNames)
+    /// One setup action per live contactless insertion.
+    internal var accessPrompts: [ScopedDriverAsk] {
+      let eligible = DocumentRegistry.shared.prompts.values.filter { event in
+        event.ask != .cardSlot && !model.publishedSlotNames.contains(event.slotName)
+      }
+      return eligible.sorted { $0.slotName < $1.slotName }
     }
 
     /// Whether a biometric passport rests on the antenna with no other ready
     /// identity card attached.
     internal var awaitsPassportAccess: Bool {
-      availability == .cardWithoutIdentity && cardPresence.isTravelDocumentPresent
+      availability == .cardWithoutIdentity && DocumentRegistry.shared.singlePassport != nil
     }
 
     /// Whether a biometric passport rests on the antenna alongside already
     /// ready identity cards.
     internal var showsInlinePassportAccess: Bool {
-      availability == .ready && cardPresence.isTravelDocumentPresent
+      availability == .ready && DocumentRegistry.shared.singlePassport != nil
     }
 
-    /// Whether an unread card rests on the antenna, which is when the
-    /// driver's answer is followed.
-    internal var watchesCardAsk: Bool {
-      #if FEATURE_CONTACTLESS
-        hasUnmintedContactlessCard && !cardPresence.isTravelDocumentPresent
-      #else
-        false
-      #endif
-    }
-
-    /// Whether an unready card on the antenna asked for an access number.
-    ///
-    /// That is the one state that shows the CAN line; a card that
-    /// refuses without asking, such as an organisation card, does not.
-    internal var awaitingAccessNumber: Bool {
-      watchesCardAsk && CardAskWatch.shared.ask == .cardAccessNumber
-    }
+    internal var awaitingAccessNumber: Bool { !accessPrompts.isEmpty }
 
     /// Whether the standalone contactless CAN form owns the window (no other
     /// identity card is ready).
     internal var awaitsStandaloneAccessNumber: Bool {
-      availability == .cardWithoutIdentity && (isOfferingNumber || awaitingAccessNumber)
+      (availability != .ready && isOfferingNumber)
+        || (availability == .cardWithoutIdentity && awaitingAccessNumber)
     }
 
     /// Whether the inline contactless CAN panel should appear beneath the
@@ -103,7 +45,9 @@
     /// Whether the card on the antenna can be read only in the
     /// reader's card slot.
     internal var asksForCardSlot: Bool {
-      watchesCardAsk && CardAskWatch.shared.ask == .cardSlot
+      DocumentRegistry.shared.prompts.values.contains { event in
+        event.ask == .cardSlot && !model.publishedSlotNames.contains(event.slotName)
+      }
     }
 
     /// Whether the standalone card-slot prompt owns the window.
@@ -125,17 +69,6 @@
       }
     }
 
-    /// Follows the driver's answer while an unread card rests on the
-    /// antenna.
-    internal func watchCardAsk() async {
-      guard watchesCardAsk else { return }
-      await CardAskWatch.shared.follow()
-    }
-
-    /// Clears the answer for a card that left the antenna.
-    internal func forgetCardAsked() {
-      CardAskWatch.shared.forget()
-    }
   }
 
 #endif

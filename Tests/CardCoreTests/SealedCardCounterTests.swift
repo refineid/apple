@@ -167,9 +167,27 @@ internal struct SealedCardCounterTests {
   }
 
   @Test
+  internal func partialSetupRejectsPublicationAndTheWrongResetTarget() throws {
+    let card = SealedCard(pin1: Self.fullAnswer, pin2: .authenticationBlocked, puk: Self.fullAnswer)
+    let operations = CardOperations(channel: card)
+    #expect(throws: ActivationGateError.activationRequired) {
+      try operations.organizationSigningAvailable()
+    }
+    #expect(throws: ActivationGateError.activationRequired) {
+      try operations.checkOrganizationReset(.recoverPin1)
+    }
+    #expect(throws: ActivationGateError.alreadyActivated) {
+      try operations.checkOrganizationReset(
+        .activation(CardActivationNeeds(pin1: true, pin2: true)))
+    }
+    try operations.checkOrganizationReset(.recoverPin2)
+    try operations.checkOrganizationReset(.activation(CardActivationNeeds(pin1: false, pin2: true)))
+  }
+
+  @Test
   internal func aPukOnItsOwnChannelIsNotSentAgainForAReset() throws {
     let channel = RecordingChannel()
-    let operations = CardOperations(channel: channel, openedWith: .puk)
+    let operations = CardOperations(channel: channel, openedWith: .puk, reset: .recoverPin1)
     guard let wire = Pin1(digits: Self.newPin), let sent = Pin1(digits: Self.newPin) else {
       Issue.record("valid PIN failed to construct")
       return
@@ -188,7 +206,7 @@ internal struct SealedCardCounterTests {
   @Test
   internal func aPin2ResetOnThePukChannelRunsFromItsDirectory() throws {
     let channel = RecordingChannel()
-    let operations = CardOperations(channel: channel, openedWith: .puk)
+    let operations = CardOperations(channel: channel, openedWith: .puk, reset: .recoverPin2)
     guard let wire = Pin2(digits: Self.newPin), let sent = Pin2(digits: Self.newPin) else {
       Issue.record("valid PIN failed to construct")
       return

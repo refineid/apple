@@ -228,7 +228,7 @@
         end(verdict)
         return .failed
       }
-      let context = RappNearFieldSessionHolder.Context.live(on: credentials)
+      let context = RappNearFieldSessionHolder.Context.live(on: credentials, source: .reader)
       let outcome: RappCardExecutor.Outcome = await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
           continuation.resume(returning: operation(held.operations, context))

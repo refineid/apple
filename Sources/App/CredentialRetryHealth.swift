@@ -18,53 +18,6 @@ internal final class CredentialRetryHealth: ObservableObject {
 
   // MARK: Nested Types
 
-  internal enum Level: Equatable {
-    case pristine
-    case warning
-    case critical
-
-    // MARK: Computed Properties
-
-    internal var color: Color {
-      switch self {
-      case .pristine:
-        .green
-
-      case .warning:
-        .yellow
-
-      case .critical:
-        .red
-      }
-    }
-
-    internal var badge: String {
-      switch self {
-      case .pristine:
-        "checkmark.circle.fill"
-
-      case .warning:
-        "exclamationmark.triangle.fill"
-
-      case .critical:
-        "xmark.octagon.fill"
-      }
-    }
-
-    internal var accessibilityValue: String {
-      switch self {
-      case .pristine:
-        String(localized: "All credential attempts are available")
-
-      case .warning:
-        String(localized: "A credential has fewer than five attempts remaining")
-
-      case .critical:
-        String(localized: "A credential is blocked or has only one attempt remaining")
-      }
-    }
-  }
-
   /// The only useful destination while the key is critical.
   ///
   /// Both PINs blocked take one form that resets them with one PUK
@@ -85,7 +38,7 @@ internal final class CredentialRetryHealth: ObservableObject {
 
   // MARK: Properties
 
-  @Published internal private(set) var level: Level?
+  @Published internal private(set) var level: PinStatus.Severity?
   @Published internal private(set) var recovery: Recovery?
 
   /// The accepted report behind the level, so the management screen
@@ -115,19 +68,6 @@ internal final class CredentialRetryHealth: ObservableObject {
 
   // MARK: Static Functions
 
-  private static func attempts(_ outcome: RetryProbeOutcome) -> UInt8? {
-    switch outcome {
-    case .remaining(let count):
-      count.attemptsRemaining
-
-    case .locked:
-      0
-
-    case .invalidated, .noInformation, .other, .verified:
-      nil
-    }
-  }
-
   /// The destination for one accepted set of counters, or nil while no
   /// PIN counter is at or below the low-attempt ceiling.
   internal static func recovery(pin1: UInt8, pin2: UInt8, puk: UInt8) -> Recovery? {
@@ -144,30 +84,6 @@ internal final class CredentialRetryHealth: ObservableObject {
       return .resetPin2
     }
     return nil
-  }
-
-  private static func classify(
-    _ report: CredentialProbeReport
-  ) -> (level: Level, recovery: Recovery?)? {
-    guard
-      let pin1 = attempts(report.pin1),
-      let pin2 = attempts(report.pin2),
-      let puk = attempts(report.puk)
-    else { return nil }
-
-    let counts = [pin1, pin2, puk]
-    let pristine = report.pristineAllowance
-    guard counts.allSatisfy({ $0 <= pristine }) else { return nil }
-
-    let severity: Level
-    if counts.contains(where: { $0 <= RetryThreshold.lowAttempts }) {
-      severity = .critical
-    } else if counts.allSatisfy({ $0 == pristine }) {
-      severity = .pristine
-    } else {
-      severity = .warning
-    }
-    return (severity, recovery(pin1: pin1, pin2: pin2, puk: puk))
   }
 
   // MARK: Functions
@@ -229,7 +145,11 @@ internal final class CredentialRetryHealth: ObservableObject {
   private func apply(_ report: CredentialProbeReport?) {
     pin2RequiresChangeBeforeSigning = report?.pin2RequiresChangeBeforeSigning ?? false
     isEstonianCard = report?.isEstonianCard ?? false
-    guard let report, let presentation = Self.classify(report) else {
+    let status = report.map(PinStatus.init(report:))
+    guard let status, let severity = status.severity,
+      let pin1 = status.pin1Remaining, let pin2 = status.pin2Remaining,
+      let puk = status.pukRemaining
+    else {
       recovery = nil
       level = nil
       self.report = nil
@@ -237,8 +157,9 @@ internal final class CredentialRetryHealth: ObservableObject {
     }
 
     self.report = report
-    recovery = presentation.recovery
-    level = presentation.level
+    recovery = Self.recovery(
+      pin1: pin1.attemptsRemaining, pin2: pin2.attemptsRemaining, puk: puk.attemptsRemaining)
+    level = severity
   }
 
   private func cancelReaderRefresh() {

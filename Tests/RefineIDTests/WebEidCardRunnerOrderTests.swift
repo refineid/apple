@@ -35,7 +35,9 @@ internal struct WebEidCardRunnerOrderTests {
     private let backing: FileSystemCardChannel
     private let remainingAttempts: UInt8
 
+    var changeRecord = PinChangeRecord.unreadable
     private(set) var pinVerifyCount = 0
+    private(set) var changes = 0
 
     var readChunkLength: ReadChunkLength { .plain }
 
@@ -45,7 +47,24 @@ internal struct WebEidCardRunnerOrderTests {
     }
 
     func transmit(_ payload: Data) -> Data {
+      if changeRecord != .unreadable,
+        [CredentialRole.pin1, .pin2].contains(where: { role in
+          payload == CommandApdu.readCredentialAttributes(role: role, references: .citizen).encoded
+        })
+      {
+        return Data([
+          FineidValues.pinChangedTagHigh, FineidValues.pinChangedTagLow,
+          FineidValues.pinChangedLength,
+          changeRecord == .changed
+            ? FineidValues.pinChangedFlagChanged : FineidValues.pinChangedFlagUnchanged,
+        ]) + backing.transmit(payload)
+      }
       let bytes = [UInt8](payload)
+      if bytes.count > Fixtures.insOffset,
+        bytes[Fixtures.insOffset] == Iso7816Values.insChangeReferenceData
+      {
+        changes += 1
+      }
       if bytes.count > Fixtures.insOffset, bytes[Fixtures.insOffset] == Iso7816Values.insVerify {
         let hasPinData = bytes.count > Fixtures.lcOffset && bytes[Fixtures.lcOffset] > 0
         guard hasPinData else {
@@ -62,6 +81,107 @@ internal struct WebEidCardRunnerOrderTests {
   }
 
   // MARK: Functions
+
+  @Test(arguments: [PinChangeRecord.unchanged, .changed, .unreadable])
+  internal func explicitActivationRechecksTheCurrentSlot(_ record: PinChangeRecord) throws {
+    var certificate = try MockCardCertificate.makeCertificate()
+    let date = try #require(certificate.range(of: Data("20250101000000Z".utf8)))
+    certificate.replaceSubrange(date, with: Data("20260201000000Z".utf8))
+    let channel = RecordingCardChannel(
+      files: [(.authCertificate, certificate)], remainingAttempts: RetryCount.pristineAllowance)
+    channel.changeRecord = record
+    let request = CardMaintenance.ActivationRequest(
+      entry: "1234567", newPin1: Fixtures.syntheticPin1, newPin2: nil,
+      scheme: .presetActivationPin, needs: CardActivationNeeds(pin1: true, pin2: false))
+    let report = CardMaintenance.runActivation(
+      CardOperations(channel: channel), request: request, lengths: .notListed(numbering: .citizen))
+    #expect(channel.pinVerifyCount == 0)
+    #expect(channel.changes == (record == .unchanged ? 1 : 0))
+    #expect((report?.pin1 == .success) == (record == .unchanged))
+  }
+
+  #if os(macOS)
+    @Test
+    internal func factoryCardRoutesToSetupWithoutStoringAnIdentity() throws {
+      let certificate = try MockCardCertificate.makeCertificate()
+      let channel = RecordingCardChannel(
+        files: [(.authCertificate, certificate)], remainingAttempts: RetryCount.pristineAllowance)
+      channel.changeRecord = .unchanged
+      do {
+        _ = try CardPriming.readSecuredPayload(
+          operations: CardOperations(channel: channel, numbering: .citizen),
+          sheet: NearFieldSheet(.setup) { _ in
+            // The test observes the setup result independently of progress text.
+          },
+          store: { _ in Issue.record("An unactivated card must never be stored") })
+        Issue.record("Expected an activation route")
+      } catch CardPriming.Failure.activationRequired(_, let needs, _) {
+        #expect(needs.pin1 && needs.pin2)
+      }
+      #expect(channel.pinVerifyCount == 0)
+    }
+  #endif
+
+  #if os(macOS) && FEATURE_SCS
+    @Test
+    internal func cachedLeafCannotOverrideTheLiveActivationCheck() throws {
+      let certificate = try MockCardCertificate.makeCertificate()
+      let info = DerEncoder.sequence([
+        DerEncoder.integer(0), DerEncoder.octetString(Data("XA1234567".utf8)),
+      ])
+      let channel = RecordingCardChannel(
+        files: [(.authCertificate, certificate), (.tokenInfo, info)],
+        remainingAttempts: RetryCount.pristineAllowance)
+      let backend = ScsCardBackend()
+      channel.changeRecord = .changed
+      let first = CardOperations(channel: channel, numbering: .citizen)
+      #expect(backend.resolveSessionLeaf(first, purpose: .authentication) == certificate)
+      channel.changeRecord = .unchanged
+      let second = CardOperations(channel: channel, numbering: .citizen)
+      #expect(backend.resolveSessionLeaf(second, purpose: .authentication) == nil)
+      #expect(channel.pinVerifyCount == 0)
+    }
+  #endif
+
+  @Test(arguments: [false, true])
+  internal func browserDiscoveryRequiresActivation(_ activated: Bool) throws {
+    let certificate = try MockCardCertificate.makeCertificate()
+    let channel = RecordingCardChannel(
+      files: [(.signatureCertificate, certificate), (.authCertificate, certificate)],
+      remainingAttempts: RetryCount.pristineAllowance
+    )
+    channel.changeRecord = activated ? .changed : .unchanged
+    let result = WebEidCardRunner.getSigningCertificateInSession(
+      CardOperations(channel: channel, numbering: .citizen), expectedIdentity: nil)
+    if activated {
+      guard case .success(.getSigningCertificate(let encoded, _)) = result else {
+        Issue.record("Activated card should offer its signing certificate")
+        return
+      }
+      #expect(encoded == certificate.base64EncodedString())
+    } else {
+      #expect(result == .failure(.certificateUnavailable))
+    }
+    #expect(channel.pinVerifyCount == 0)
+  }
+
+  @Test
+  internal func authenticationRefusesFactoryCardBeforeVerify() throws {
+    let certificate = try MockCardCertificate.makeCertificate()
+    let channel = RecordingCardChannel(
+      files: [(.authCertificate, certificate)], remainingAttempts: RetryCount.pristineAllowance)
+    channel.changeRecord = .unchanged
+    let origin = try #require(WebEidOrigin(Fixtures.origin))
+    let result = WebEidCardRunner.authenticateInSession(
+      CardOperations(channel: channel, numbering: .citizen),
+      origin: origin,
+      challengeNonce: Fixtures.challengeNonce,
+      pinDigits: Fixtures.syntheticPin1,
+      policy: .unpinned
+    )
+    #expect(result == .failure(.certificateUnavailable))
+    #expect(channel.pinVerifyCount == 0)
+  }
 
   @Test("Signing refuses wrong card certificate with zero VERIFY APDUs transmitted")
   internal func signRefusesWrongCertificateBeforeVerify() throws {

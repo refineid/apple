@@ -54,13 +54,9 @@
     ) async -> RappCardExecutor.Outcome? {
       switch kind {
       case .readAuthenticationCertificate:
-        let outcome = await RappCardExecutor.readCertificate(
+        return await RappCardExecutor.readCertificate(
           cardAccessNumber: accessNumber,
           signatureCertificate: false)
-        if case .result(let der) = outcome {
-          lastReadAuthCertDER = der
-        }
-        return outcome
 
       case .readSignatureCertificate:
         let outcome = await RappCardExecutor.readCertificate(
@@ -263,17 +259,16 @@
       }
     }
 
-    /// The identity is read off the authentication certificate, which the
-    /// phone already holds once the card has been read; only a phone that
-    /// has never seen the card asks for it.
+    /// Resolve the reader card on every identity request.
+    ///
+    /// A reader card can change during a phone session. Only the phone's
+    /// contactless setup has a checked stored leaf.
     private func readIdentity(
       operationID: RappOperationIdentifier,
       coordinator: RappConnectionCoordinator
     ) async {
       let isReader = await MainActor.run { CardPresence.shared.isReaderCardPresent }
-      if let der =
-        (isReader ? lastReadAuthCertDER : PhoneCardPrime.current?.authenticationCertificate)
-      {
+      if !isReader, let der = PhoneCardPrime.current?.authenticationCertificate {
         await completeIdentity(der, operationID: operationID, coordinator: coordinator)
         return
       }
@@ -281,7 +276,7 @@
         try? await coordinator.cardError(operationID: operationID)
         return
       }
-      let accessNumber = resolvedCardAccessNumber(isReader: false)
+      let accessNumber = resolvedCardAccessNumber(isReader: isReader)
       let outcome = await RappCardExecutor.readCertificate(
         cardAccessNumber: accessNumber,
         signatureCertificate: false
@@ -308,7 +303,6 @@
         await invalid(operationID, coordinator: coordinator)
         return
       }
-      lastReadAuthCertDER = der
       do {
         try await coordinator.completeIdentity(operationID: operationID, identity: identity)
       } catch {

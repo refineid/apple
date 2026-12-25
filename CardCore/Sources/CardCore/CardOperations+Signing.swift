@@ -92,6 +92,7 @@ extension CardOperations {
     key: CardSigningKey,
     expectedSignatureLength: ExpectedResponseLength?
   ) throws -> Data {
+    try requireActivatedCard()
     if referenceMemo.resolved == .estonian2018 {
       return try computeEstonian2018Signature(
         overDigest: digest,
@@ -220,6 +221,7 @@ extension CardOperations {
     expectedSignatureLength: ExpectedResponseLength?
   ) throws -> (raw: Data?, steps: [(command: String, statusWord: UInt16)]) {
     var steps: [(command: String, statusWord: UInt16)] = []
+    try requireActivatedCard()
     if referenceMemo.resolved == .estonian2018 {
       try selectEstonian2018Root()
       try selectChildDirectory(.estonianAwpDirectory)

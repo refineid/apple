@@ -37,7 +37,7 @@ public enum OrganizationCardOpening {
     let opened = try Self.opened(
       over: channel,
       password: PacePassword(pin1: pin, spending: spending),
-      role: .pin1)
+      role: .pin1, reset: nil)
     onPinState?(opened.pinState)
     try opened.operations.selectCardApplication()
     return opened
@@ -49,7 +49,7 @@ public enum OrganizationCardOpening {
     over channel: any CardChannel,
     _ pin: consuming Pin2Transmission
   ) throws -> Opened {
-    try Self.opened(over: channel, password: PacePassword(pin2: pin), role: .pin2)
+    try Self.opened(over: channel, password: PacePassword(pin2: pin), role: .pin2, reset: nil)
   }
 
   /// PACE with the PUK; the card stays at the main file.
@@ -59,15 +59,19 @@ public enum OrganizationCardOpening {
   /// section B.7.1).
   public static func puk(
     over channel: any CardChannel,
-    _ puk: consuming PukTransmission
+    _ puk: consuming PukTransmission,
+    target: OrganizationReset
   ) throws -> Opened {
-    try Self.opened(over: channel, password: PacePassword(puk: puk), role: .puk)
+    try CardOperations(channel: channel).checkOrganizationReset(target)
+    return try Self.opened(
+      over: channel, password: PacePassword(puk: puk), role: .puk, reset: target)
   }
 
   internal static func opened(
     over channel: any CardChannel,
     password: consuming PacePassword,
-    role: CredentialRole
+    role: CredentialRole,
+    reset: OrganizationReset?
   ) throws -> Opened {
     let established = try PaceEstablishment(channel: channel).establish(with: password)
     guard let pinState = established.pinState else {
@@ -75,7 +79,8 @@ public enum OrganizationCardOpening {
     }
     let secure = SecureMessagingChannel(wrapping: channel, sessionKeys: established.keys)
     return Opened(
-      operations: CardOperations(channel: secure, openedWith: role, plainChannel: channel),
+      operations: CardOperations(
+        channel: secure, openedWith: role, plainChannel: channel, reset: reset),
       pinState: pinState)
   }
 }

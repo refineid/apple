@@ -279,16 +279,9 @@ internal struct PaceEstablishmentTests {
     #expect(card.sessionKeys == nil)
   }
 
-  @Test
-  internal func noTriesLeftGoesOnAndTheCardAnswers() throws {
-    let card = try Self.organizationCard(status: Self.blockedHex)
-    _ = try Self.run(card, with: try Self.pin1(Self.pinDigits))
-    #expect(card.generalAuthenticateCount > 0)
-  }
-
-  @Test
-  internal func aBlockedAnswerOnMseSetAtIsTheCardsOwn() throws {
-    let card = try Self.organizationCard(status: Self.authenticationBlockedHex)
+  @Test(arguments: [blockedHex, authenticationBlockedHex])
+  internal func aBlockedOrganizationPinStopsBeforeGeneralAuthenticate(status: String) throws {
+    let card = try Self.organizationCard(status: status)
     #expect(throws: PaceEstablishment.Failure.credentialBlocked) {
       try Self.run(card, with: try Self.pin1(Self.pinDigits))
     }

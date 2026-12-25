@@ -97,7 +97,7 @@
       internal func anOrganizationCardGoesToPaceWithThePukAResetPresents() {
         let card = ScriptedCard(application: .success)
         let opener = CardMaintenance.CardOpener<CardMaintenance.Outcome>.pin(
-          .puk(Self.pukDigits), cardAccessNumber: nil
+          .puk(Self.pukDigits, .recoverPin1), cardAccessNumber: nil
         ) { outcome, _ in outcome }
         let opening = CardMaintenance.openedOperations(over: card, opener: opener)
         #expect(card.startedPace)
@@ -162,7 +162,7 @@
     internal func organizationNfcModeOpensOnlyWithTheOperationsCredential() {
       let card = ScriptedCard(application: .securityNotSatisfied)
       let opener = CardMaintenance.CardOpener<CardMaintenance.Outcome>.pin(
-        .puk(Self.generatedDigits(count: Puk.minimumDigitCount)),
+        .puk(Self.generatedDigits(count: Puk.minimumDigitCount), .recoverPin1),
         cardAccessNumber: nil
       ) { outcome, _ in outcome }
       _ = CardMaintenance.openedNearFieldOperations(over: card, kind: .organization, opener: opener)

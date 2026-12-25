@@ -51,8 +51,7 @@
     /// model its activation form works through.
     internal let activation = ActivationWatch.shared
     #if FEATURE_CONTACTLESS
-      @State private var offeringNumber = false
-      @State private var hasStoredNumber = false
+      @State private var submittedPrompt: ScopedDriverAsk?
     #endif
     @State private var accessNumber = ""
     @State private var format = SignatureFormat.pades
@@ -62,11 +61,15 @@
 
     #if FEATURE_CONTACTLESS
       /// Whether a submitted contactless CAN is awaiting its verdict.
-      internal var isOfferingNumber: Bool { offeringNumber }
+      internal var isOfferingNumber: Bool { submittedPrompt != nil }
 
       /// Sealed contactless CAN prompt bound to this view's state.
       internal var sealedCardView: some View {
-        SealedCardSection(offering: $offeringNumber, tryingStored: hasStoredNumber)
+        let visible = submittedPrompt.map { [$0] } ?? accessPrompts
+        return ForEach(visible, id: \.insertionID) { event in
+          if visible.count > 1 { Text(verbatim: event.slotName) }
+          SealedCardSection(submitted: $submittedPrompt, prompt: event)
+        }
       }
     #endif
 
@@ -116,16 +119,9 @@
         seedVirtualRequestIfNeeded()
       }
       #if FEATURE_CONTACTLESS
-        .onChange(of: offeringNumber || awaitingAccessNumber || awaitsPassportAccess) { _, _ in
+        .onChange(of: isOfferingNumber || awaitingAccessNumber || awaitsPassportAccess) { _, _ in
           observeActivation()
         }
-        .onChange(of: cardPresence.isContactlessCardPresent) { _, present in
-          syncContactlessCardAsk(present: present)
-        }
-        .onChange(of: hasUnmintedContactlessCard) { _, unminted in
-          syncContactlessCardAsk(present: unminted)
-        }
-        .task(id: watchesCardAsk) { await watchCardAsk() }
       #endif
       .onChange(of: activation.defersRemoval) { wasDeferred, isDeferred in
         guard wasDeferred, !isDeferred, availability == .noCard else { return }
@@ -167,15 +163,6 @@
       }
     }
 
-    #if FEATURE_CONTACTLESS
-      private func syncContactlessCardAsk(present: Bool) {
-        hasStoredNumber = CardCredentialStore.hasStoredNumbers()
-        if !present {
-          forgetCardAsked()
-        }
-      }
-    #endif
-
     private func handleAppear() {
       model.refresh()
       react(to: availability)
@@ -204,7 +191,7 @@
 
     private func observeActivation() {
       #if FEATURE_CONTACTLESS
-        let paused = offeringNumber || awaitingAccessNumber || awaitsPassportAccess
+        let paused = isOfferingNumber || awaitingAccessNumber || awaitsPassportAccess
       #else
         let paused = false
       #endif
@@ -214,14 +201,8 @@
     /// Clears what a card took with it, and keeps the stored-number flag
     /// current.
     private func react(to availability: IdentityAvailability) {
-      #if FEATURE_CONTACTLESS
-        hasStoredNumber = CardCredentialStore.hasStoredNumbers()
-      #endif
       switch availability {
       case .ready:
-        #if FEATURE_CONTACTLESS
-          offeringNumber = false
-        #endif
         retryHealth.refreshFromReaderIfNeeded()
 
       case .cardWithoutIdentity:

@@ -33,10 +33,10 @@
     private static let choiceCount = 2
 
     /// The listed cards, ordered by holder line.
-    internal private(set) var cards: [SelectableCard] = []
+    internal private(set) var cards: [DocumentChoice] = []
 
-    /// The token of the card the holder chose; nil while none is.
-    private var chosenTokenID: String?
+    /// The insertion of the card the holder chose; nil while none is.
+    private var chosenDocumentID: DocumentID?
 
     /// The target identified by the current activation tokens.
     internal private(set) var activationTarget: ActivationTarget = .noActivation
@@ -44,14 +44,23 @@
     internal var local: LocalCardRecovery?
 
     /// The listed card explicitly chosen by the holder.
-    internal var chosenCard: SelectableCard? {
-      guard let chosenTokenID else { return nil }
-      return cards.first { $0.tokenID == chosenTokenID }
+    internal var chosenCard: DocumentChoice? {
+      guard let chosenDocumentID else { return nil }
+      return cards.first { $0.documentID == chosenDocumentID }
     }
 
     /// The explicitly chosen card or the sole published card.
-    internal var selectedCard: SelectableCard? {
+    internal var selectedCard: DocumentChoice? {
       cards.count == 1 ? cards.first : chosenCard
+    }
+
+    /// A named slot cannot silently redirect an earlier choice to a replacement.
+    internal var requestDocument: DocumentID? {
+      resolve(in: DocumentRegistry.shared)
+    }
+
+    internal var permitsSigning: Bool {
+      activationTarget == .noActivation && !awaitsChoice
     }
 
     /// Whether the holder must choose a card before it can be used.
@@ -78,7 +87,7 @@
 
     /// `cards` ordered by holder line in Finnish collation; equal lines
     /// by reader slot, then by token.
-    nonisolated internal static func ordered(_ cards: [SelectableCard]) -> [SelectableCard] {
+    nonisolated internal static func ordered(_ cards: [DocumentChoice]) -> [DocumentChoice] {
       cards.sorted { lhs, rhs in
         let byName = lhs.holderLine.compare(
           rhs.holderLine, options: [.caseInsensitive], range: nil, locale: collation)
@@ -90,6 +99,15 @@
         }
         return lhs.tokenID < rhs.tokenID
       }
+    }
+
+    internal func resolve(in registry: DocumentRegistry) -> DocumentID? {
+      guard let live = registry.binding(for: target) else { return nil }
+      if case .slot = activationTarget { return live }
+      guard let selectedCard, selectedCard.documentID == live,
+        registry.publishedIDs.contains(selectedCard.tokenID)
+      else { return nil }
+      return live
     }
 
     /// Updates the activation target from the slot names reported by the driver.
@@ -108,45 +126,37 @@
 
     /// Lists `read`: ordered by holder line, the choice kept only while
     /// its card is still among two or more.
-    internal func show(_ read: [SelectableCard]) {
+    internal func show(_ read: [DocumentChoice]) {
       let ordered = Self.ordered(read)
-      if let chosenTokenID,
+      if let chosenDocumentID,
         ordered.count < Self.choiceCount
-          || !ordered.contains(where: { $0.tokenID == chosenTokenID })
+          || !ordered.contains(where: { $0.documentID == chosenDocumentID })
       {
-        self.chosenTokenID = nil
+        self.chosenDocumentID = nil
       }
       if ordered != cards {
         cards = ordered
       }
     }
 
-    /// Chooses the listed card with `tokenID`; one not listed chooses
+    /// Chooses the listed card with this insertion ID; one not listed chooses
     /// nothing.
-    internal func choose(_ tokenID: String?) {
+    internal func choose(_ documentID: DocumentID?) {
       guard
         cards.count >= Self.choiceCount,
-        let tokenID,
-        cards.contains(where: { $0.tokenID == tokenID })
+        let documentID,
+        let card = cards.first(where: { $0.documentID == documentID })
       else {
-        chosenTokenID = nil
+        chosenDocumentID = nil
         return
       }
-      chosenTokenID = tokenID
+      chosenDocumentID = card.documentID
     }
 
     /// Reads the holder lines of the published card tokens in local slots.
-    internal func reload(publications: [PublishedCardSlot]) async {
-      let cardPublications = publications.filter { publication in
-        CardTokenNamespace.owns(tokenIdentifier: publication.tokenID)
-      }
-      let read = await Task.detached(priority: .utility) {
-        cardPublications.compactMap { publication -> SelectableCard? in
-          PublishedIdentityName.name(ofTokenIdentifier: publication.tokenID).map { name in
-            SelectableCard(publication: publication, holderLine: name)
-          }
-        }
-      }.value
+    internal func reload() async {
+      let registry = DocumentRegistry.shared
+      let read = await registry.choices()
       guard !Task.isCancelled else { return }
       show(read)
     }

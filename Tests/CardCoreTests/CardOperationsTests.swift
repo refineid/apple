@@ -143,12 +143,13 @@ internal struct CardOperationsTests {
     let digestHex = String(repeating: "AB", count: 32)
     let firstSignaturePart = String(repeating: "11", count: 256)
     let secondSignaturePart = String(repeating: "22", count: 128)
-    let channel = ScriptedChannel([
-      ("002241B606800145840101", "9000"),
-      ("002A90A0229020" + digestHex, "9000"),
-      ("002A9E9A00", firstSignaturePart + "6180"),
-      ("00C0000080", secondSignaturePart + "9000"),
-    ])
+    let channel = ScriptedChannel(
+      ScriptedChannel.activated(.citizen) + [
+        ("002241B606800145840101", "9000"),
+        ("002A90A0229020" + digestHex, "9000"),
+        ("002A9E9A00", firstSignaturePart + "6180"),
+        ("00C0000080", secondSignaturePart + "9000"),
+      ])
 
     let signature = try CardOperations(channel: channel)
       .computeAuthenticationSignature(

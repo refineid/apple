@@ -18,35 +18,35 @@ internal struct TravelDocumentSlotsTests {
   @Test("tab header prefers printed card number, then document number, then Passport/NFC/slot")
   internal func resolvedTitlePriority() {
     #expect(
-      TravelDocumentSlot.resolvedTitle(
+      TravelTab.resolvedTitle(
         printedSerial: "123456789",
         documentNumber: "CP000001",
         isPassport: true,
         isContactless: true,
         slotName: "Reader 1") == "123456789")
     #expect(
-      TravelDocumentSlot.resolvedTitle(
+      TravelTab.resolvedTitle(
         printedSerial: nil,
         documentNumber: "CP000001",
         isPassport: true,
         isContactless: true,
         slotName: "Reader 1") == "CP000001")
     #expect(
-      TravelDocumentSlot.resolvedTitle(
+      TravelTab.resolvedTitle(
         printedSerial: nil,
         documentNumber: nil,
         isPassport: true,
         isContactless: true,
         slotName: "Reader 1") == String(localized: "Passport"))
     #expect(
-      TravelDocumentSlot.resolvedTitle(
+      TravelTab.resolvedTitle(
         printedSerial: nil,
         documentNumber: nil,
         isPassport: false,
         isContactless: true,
         slotName: "Reader 1") == "NFC")
     #expect(
-      TravelDocumentSlot.resolvedTitle(
+      TravelTab.resolvedTitle(
         printedSerial: nil,
         documentNumber: nil,
         isPassport: false,
@@ -59,7 +59,8 @@ internal struct TravelDocumentSlotsTests {
     let observed = ReaderSlotObservation(
       name: "Reader", state: .validCard, answerToReset: Self.passportATR)
     let tab = try #require(
-      TravelDocumentSlot.from(observation: observed, printedSerial: nil, documentNumber: nil))
+      TravelTab.from(
+        insertion: LocalInsertion(observation: observed), printedSerial: nil, documentNumber: nil))
     #expect(tab.slotName == observed.name)
     #expect(tab.title == String(localized: "Passport"))
     #expect(tab.isContactless)
@@ -68,8 +69,9 @@ internal struct TravelDocumentSlotsTests {
     let probing = ReaderSlotObservation(
       name: observed.name, state: .probing, answerToReset: Self.passportATR)
     #expect(
-      TravelDocumentSlot.from(
-        observation: probing, printedSerial: nil, documentNumber: nil) == nil)
+      TravelTab.from(
+        insertion: LocalInsertion(observation: probing), printedSerial: nil, documentNumber: nil)
+        == nil)
   }
 
   @Test("automatic travel reads require an eligible ATR")
@@ -92,13 +94,13 @@ internal struct TravelDocumentSlotsTests {
   @Test("active slot falls back to an attached tab when the selected name is stale")
   internal func activeSlotFallback() {
     let model = TravelDocumentModel()
-    let slot = TravelDocumentSlot(
-      slotName: "Reader",
+    let slot = TravelTab(
+      documentID: DocumentID(), slotName: "Reader",
       title: "Reader",
       isContactless: false,
       supportsCanTravelDocument: true)
-    let otherSlot = TravelDocumentSlot(
-      slotName: "Other Reader",
+    let otherSlot = TravelTab(
+      documentID: DocumentID(), slotName: "Other Reader",
       title: "Other Reader",
       isContactless: true,
       supportsCanTravelDocument: true)
@@ -114,18 +116,18 @@ internal struct TravelDocumentSlotsTests {
   @Test("model tracks independent per-slot state and prunes departed cards")
   internal func perSlotStateAndPruning() {
     let model = TravelDocumentModel()
-    let orgSlot = TravelDocumentSlot(
-      slotName: "Generic Reader",
+    let orgSlot = TravelTab(
+      documentID: DocumentID(), slotName: "Generic Reader",
       title: "600000001",
       isContactless: false,
       supportsCanTravelDocument: false)
-    let citizenSlot = TravelDocumentSlot(
-      slotName: "Dual Reader(2)",
+    let citizenSlot = TravelTab(
+      documentID: DocumentID(), slotName: "Dual Reader(2)",
       title: "500000002",
       isContactless: false,
       supportsCanTravelDocument: true)
-    let passportSlot = TravelDocumentSlot(
-      slotName: "Dual Reader(1)",
+    let passportSlot = TravelTab(
+      documentID: DocumentID(), slotName: "Dual Reader(1)",
       title: "CP123456",
       isContactless: true,
       supportsCanTravelDocument: true)
@@ -161,13 +163,13 @@ internal struct TravelDocumentSlotsTests {
   @Test("preferred slot from main window choice is selected when present")
   internal func preferredSlotSelection() {
     let model = TravelDocumentModel()
-    let first = TravelDocumentSlot(
-      slotName: "Reader A",
+    let first = TravelTab(
+      documentID: DocumentID(), slotName: "Reader A",
       title: "111111111",
       isContactless: false,
       supportsCanTravelDocument: true)
-    let second = TravelDocumentSlot(
-      slotName: "Reader B",
+    let second = TravelTab(
+      documentID: DocumentID(), slotName: "Reader B",
       title: "222222222",
       isContactless: false,
       supportsCanTravelDocument: true)

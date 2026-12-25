@@ -118,7 +118,7 @@ extension OrganizationCardOpening {
       opened = try Self.opened(
         over: channel,
         password: PacePassword(pin1: pin.consumeForSingleTransmission(), spending: spending),
-        role: .pin1)
+        role: .pin1, reset: nil)
     } catch let failure as PaceEstablishment.Failure {
       throw Self.forget(after: failure, fingerprint: fingerprint, serial: serial, records: records)
     } catch {

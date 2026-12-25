@@ -60,18 +60,22 @@ public struct PrintedSerial: Codable, Equatable, Hashable, Sendable {
     self.value = documentNumber.value
   }
 
+  /// Parses the printed serial carried by a local card token.
+  public init?(printed: String) {
+    guard printed.utf8.count == Self.length, printed.utf8.allSatisfy(Self.isAsciiAlphanumeric)
+    else { return nil }
+    self.value = printed
+  }
+
   /// Decodes a stored printed serial, validating its nine-character ASCII shape.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.singleValueContainer()
     let text = try container.decode(String.self)
-    guard
-      text.utf8.count == Self.length,
-      text.utf8.allSatisfy(Self.isAsciiAlphanumeric)
-    else {
+    guard let serial = Self(printed: text) else {
       throw DecodingError.dataCorruptedError(
         in: container, debugDescription: "Not a printed serial")
     }
-    self.value = text
+    self = serial
   }
 
   /// Token identifiers accept only the card format's ASCII letters and digits.

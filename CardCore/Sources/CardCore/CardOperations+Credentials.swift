@@ -28,6 +28,7 @@ extension CardOperations {
   /// `pinVerifyFailed`. The caller must already have cleared the retry
   /// floor.
   public func verifyPin1(_ transmission: consuming Pin1Transmission) throws {
+    try requireActivatedCard()
     let references = try resolveCredentialReferences()
     if references == .estonian2018 {
       try selectEstonian2018Root()
@@ -75,6 +76,7 @@ extension CardOperations {
   /// maps to `credentialInvalidated`. The caller must already have
   /// cleared the retry floor.
   public func verifyPin2(_ transmission: consuming Pin2Transmission) throws {
+    try requireActivatedCard()
     let references = try resolveCredentialReferences()
     if references == .estonian2018 {
       try enterPin2Directory(references)
@@ -126,10 +128,14 @@ extension CardOperations {
   public func changePin1(
     current: consuming Pin1Transmission,
     new: consuming Pin1Transmission,
-    lengths: CardPinLengths
+    lengths: CardPinLengths,
+    purpose: PinUpdatePurpose = .maintenance
   ) throws {
     try lengths.check(.pin1, digitCount: current.store.bytes.count)
+    try purpose.checkEntry(.pin1, count: current.store.bytes.count, scheme: .presetActivationPin)
     try lengths.check(.pin1, digitCount: new.store.bytes.count)
+    try requirePinUpdate(
+      purpose, role: .pin1, numbering: lengths.numbering, scheme: .presetActivationPin)
     let references = lengths.numbering
     if references == .estonian2018 {
       try selectEstonian2018Root()
@@ -151,10 +157,14 @@ extension CardOperations {
   public func changePin2(
     current: consuming Pin2Transmission,
     new: consuming Pin2Transmission,
-    lengths: CardPinLengths
+    lengths: CardPinLengths,
+    purpose: PinUpdatePurpose = .maintenance
   ) throws {
     try lengths.check(.pin2, digitCount: current.store.bytes.count)
+    try purpose.checkEntry(.pin2, count: current.store.bytes.count, scheme: .presetActivationPin)
     try lengths.check(.pin2, digitCount: new.store.bytes.count)
+    try requirePinUpdate(
+      purpose, role: .pin2, numbering: lengths.numbering, scheme: .presetActivationPin)
     let references = lengths.numbering
     try enterPin2Directory(references)
     try performCredentialUpdate(
@@ -185,10 +195,14 @@ extension CardOperations {
   public func unblockPin1(
     puk: consuming PukTransmission,
     new: consuming Pin1Transmission,
-    lengths: CardPinLengths
+    lengths: CardPinLengths,
+    purpose: PinUpdatePurpose = .maintenance
   ) throws {
     try lengths.check(.puk, digitCount: puk.store.bytes.count)
+    try purpose.checkEntry(.puk, count: puk.store.bytes.count, scheme: .activationCodeIsPuk)
     try lengths.check(.pin1, digitCount: new.store.bytes.count)
+    try requirePinUpdate(
+      purpose, role: .pin1, numbering: lengths.numbering, scheme: .activationCodeIsPuk)
     let references = lengths.numbering
     switch references {
     case .citizen, .estonian2025:
@@ -234,10 +248,14 @@ extension CardOperations {
   public func unblockPin2(
     puk: consuming PukTransmission,
     new: consuming Pin2Transmission,
-    lengths: CardPinLengths
+    lengths: CardPinLengths,
+    purpose: PinUpdatePurpose = .maintenance
   ) throws {
     try lengths.check(.puk, digitCount: puk.store.bytes.count)
+    try purpose.checkEntry(.puk, count: puk.store.bytes.count, scheme: .activationCodeIsPuk)
     try lengths.check(.pin2, digitCount: new.store.bytes.count)
+    try requirePinUpdate(
+      purpose, role: .pin2, numbering: lengths.numbering, scheme: .activationCodeIsPuk)
     let references = lengths.numbering
     switch references {
     case .citizen, .estonian2025:
@@ -286,9 +304,13 @@ extension CardOperations {
   /// `doc/reference/pace.md`, observed on hardware).
   public func resetPin1OnPukChannel(
     new: consuming Pin1Transmission,
-    lengths: CardPinLengths
+    lengths: CardPinLengths,
+    purpose: PinUpdatePurpose = .maintenance
   ) throws {
     try lengths.check(.pin1, digitCount: new.store.bytes.count)
+    guard channelPin == .puk else { throw ActivationGateError.unconfirmed }
+    try requirePinUpdate(
+      purpose, role: .pin1, numbering: lengths.numbering, scheme: .activationCodeIsPuk)
     try performCredentialUpdate(
       CredentialBearingCommand.resetPin1AfterVerifiedUnblock(new: new, references: .organization)
     )
@@ -297,9 +319,13 @@ extension CardOperations {
   /// Resets PIN 2 on a channel PACE opened with the PUK, from DF.ESIGN.
   public func resetPin2OnPukChannel(
     new: consuming Pin2Transmission,
-    lengths: CardPinLengths
+    lengths: CardPinLengths,
+    purpose: PinUpdatePurpose = .maintenance
   ) throws {
     try lengths.check(.pin2, digitCount: new.store.bytes.count)
+    guard channelPin == .puk else { throw ActivationGateError.unconfirmed }
+    try requirePinUpdate(
+      purpose, role: .pin2, numbering: lengths.numbering, scheme: .activationCodeIsPuk)
     try enterPin2Directory(.organization)
     try performCredentialUpdate(
       CredentialBearingCommand.resetPin2AfterVerifiedUnblock(new: new, references: .organization)
@@ -338,6 +364,7 @@ extension CardOperations {
   private func performCredentialUpdate(
     _ command: consuming CredentialBearingCommand
   ) throws {
+    referenceMemo.activatedNumbering = nil
     referenceMemo.probedRetryCounters.removeAll()
     let raw = try channel.transmit(command.intoTransportPayload())
     guard let response = ResponseApdu(raw: raw) else {

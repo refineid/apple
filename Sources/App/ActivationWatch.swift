@@ -172,6 +172,7 @@
 
     private func tokenRemoved(_ tokenID: String) {
       activationTokenIDs.remove(tokenID)
+      management.cardRemoved()
       reconcile()
     }
 

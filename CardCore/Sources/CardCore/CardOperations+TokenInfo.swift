@@ -27,13 +27,20 @@ extension CardOperations {
   /// S4-1 section 4.6 schemes. Any refusal answers `unreadable` rather than
   /// throwing: no decision may turn an unreadable record into permission.
   public func readPinChangeRecord(role: CredentialRole) throws -> PinChangeRecord {
+    guard referenceMemo.resolved != .estonian2018 else { return .unreadable }
+    return try pinChangeProbe(role: role).record
+  }
+
+  /// Preserve the status for callers that must stop on a channel refusal.
+  internal func pinChangeProbe(
+    role: CredentialRole
+  ) throws -> (record: PinChangeRecord, status: StatusWord) {
     let references = referenceMemo.resolved ?? .citizen
-    guard references != .estonian2018 else { return .unreadable }
     let response = try transmit(.readCredentialAttributes(role: role, references: references))
     guard response.statusWord == .success else {
-      return .unreadable
+      return (.unreadable, response.statusWord)
     }
-    return CredentialAttributes.pinChangeRecord(fromResponseBody: response.payload)
+    return (CredentialAttributes.pinChangeRecord(fromResponseBody: response.payload), .success)
   }
 
   /// Whether the card enforces changing its initial PIN 2 before the signature

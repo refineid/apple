@@ -131,10 +131,10 @@ internal struct CardTypeIdentificationTests {
       0x3B, 0x8D, 0x80, 0x01, 0x00, 0x31, 0xB8, 0x64, 0x04, 0x29, 0xEC, 0xC1,
       0x73, 0x94, 0x01, 0x80, 0x83, 0x00,
     ])
-    #expect(!FineidCardModel.idemiaCosmoX.supportsCanTravelDocument)
-    #expect(FineidCardModel.thalesMultiAppV50.supportsCanTravelDocument)
-    #expect(FineidCardModel.gemaltoMultiAppV42.supportsCanTravelDocument)
-    #expect(FineidCardModel.finnishPassport.supportsCanTravelDocument)
+    #expect(!DocumentKind(model: .idemiaCosmoX).capabilities.supportsCanTravelDocument)
+    #expect(DocumentKind(model: .thalesMultiAppV50).capabilities.supportsCanTravelDocument)
+    #expect(DocumentKind(model: .gemaltoMultiAppV42).capabilities.supportsCanTravelDocument)
+    #expect(DocumentKind(model: .finnishPassport).capabilities.supportsCanTravelDocument)
 
     #expect(FineidCardModel.refusesCanTravelDocument(answerToReset: cosmoXContact))
     #expect(FineidCardModel.refusesCanTravelDocument(answerToReset: cosmoXContactless))

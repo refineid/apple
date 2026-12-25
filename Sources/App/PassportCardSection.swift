@@ -80,14 +80,21 @@
 
     private func submit(_ digits: String) {
       guard !isReading, let can = CardAccessNumber(digits: digits) else { return }
+      guard let passport = DocumentRegistry.shared.singlePassport else { return }
+      let session = TravelDocumentModel.shared.lifetime
       isReading = true
       refused = false
       errorMessage = nil
 
       Task {
         do {
-          let result = try await TravelDocumentReader.read(accessNumber: can)
-          TravelDocumentModel.shared.present(result)
+          let result = try await TravelDocumentReader.read(
+            accessNumber: can, slotName: passport.slotName, documentID: passport.documentID)
+          guard TravelDocumentModel.shared.lifetime == session,
+            TravelDocumentModel.shared.present(result)
+          else {
+            throw TravelDocumentReader.ReadError.noCardPresent
+          }
           holderName = Self.displayName(from: result.document)
           number = ""
           isReading = false

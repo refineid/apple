@@ -25,12 +25,16 @@
     }
 
     /// Where the primed card's fingerprint is kept for the locked phone.
+    ///
+    /// Scope the cached offer to the publication check that authorized it.
+    /// After an upgrade the first unlocked read must validate the prime.
     private static var primedFingerprintKey: String {
+      let check = PrimedIdentity.ActivationCheck.passed.rawValue
       switch OrganizationCardStore.kind() {
       case .personal:
-        "fi.refineid.rapp.primed-personal-card-fingerprint"
+        return "fi.refineid.rapp.primed-personal-card-fingerprint.\(check)"
       case .organization:
-        "fi.refineid.rapp.primed-organization-card-fingerprint"
+        return "fi.refineid.rapp.primed-organization-card-fingerprint.\(check)"
       }
     }
 

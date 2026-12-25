@@ -192,10 +192,8 @@
             pin1: .noInformation,
             pin2: .noInformation,
             puk: .noInformation,
-            pristineAllowance: latest.card.profile.pristineAllowance,
-            pin2RequiresChangeBeforeSigning:
-              latest.card.profile.isEstonian && latest.card.pin2RequiresChangeBeforeSigning,
-            isEstonianCard: latest.card.profile.isEstonian))
+            numbering: latest.card.profile.credentialNumbering,
+            pin2ChangeRecord: Self.pin2ChangeRecord(for: latest.card)))
 
       case .unavailable:
         return nil
@@ -214,10 +212,8 @@
           pin1: .noInformation,
           pin2: .noInformation,
           puk: .noInformation,
-          pristineAllowance: latest.card.profile.pristineAllowance,
-          pin2RequiresChangeBeforeSigning:
-            latest.card.profile.isEstonian && latest.card.pin2RequiresChangeBeforeSigning,
-          isEstonianCard: latest.card.profile.isEstonian)
+          numbering: latest.card.profile.credentialNumbering,
+          pin2ChangeRecord: Self.pin2ChangeRecord(for: latest.card))
 
       case .unavailable:
         return nil

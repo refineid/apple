@@ -18,6 +18,7 @@
   /// would cover.
   internal actor RappNearFieldSessionHolder {
     internal struct Context: Sendable {
+      internal let source: HolderAttention.CardSource
       internal let isRoleProbed: @Sendable (CredentialRole) -> Bool
       internal let isNegativePin: @Sendable (PinFingerprint) -> Bool
       internal let markRoleProbed: @Sendable (CredentialRole) -> Void
@@ -67,7 +68,7 @@
       _ work: @escaping @Sendable (CardOperations, Context) -> RappCardExecutor.Outcome
     ) async -> RappCardExecutor.Outcome? {
       await field.execute(opening: opening, operation: operation) { held, box in
-        work(held.operations, Context.live(on: box))
+        work(held.operations, Context.live(on: box, source: .nearField))
       }
     }
 

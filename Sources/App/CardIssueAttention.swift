@@ -29,7 +29,7 @@
       internal let isTokenReady: Bool
       internal let awaitsActivation: Bool
       internal let hasRetryReport: Bool
-      internal let retryHealthLevel: CredentialRetryHealth.Level?
+      internal let retryHealthLevel: PinStatus.Severity?
       internal let pin2RequiresChangeBeforeSigning: Bool
       internal let isEstonianCard: Bool
       internal let safariExtensionState: SafariWebEidExtensionStatus.State

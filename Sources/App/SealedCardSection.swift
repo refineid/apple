@@ -32,13 +32,6 @@
       case verdict
     }
 
-    /// What the section shows, as a pure function for tests.
-    nonisolated internal enum Display {
-      case instruction
-      case entry
-      case trying
-    }
-
     /// How long a submitted number is watched for its verdict.
     ///
     /// Nonisolated: the watching runs off the main actor. Long,
@@ -53,56 +46,27 @@
     /// Whether this run already took back an earlier run's number.
     @MainActor private static var withdrewEarlierOffer = false
 
-    /// Whether a submitted number is awaiting the card's verdict.
-    ///
-    /// Owned by the status window: while this stands, the window
-    /// shows only the card instruction, and it must survive the card
-    /// leaving the reader - which is a step of the flow, not its end.
-    @Binding internal var offering: Bool
+    @Binding internal var submitted: ScopedDriverAsk?
+    internal let prompt: ScopedDriverAsk
 
     @State private var number = ""
     @State private var refused = false
-    @State private var refusedOnce = false
     @State private var step: Step?
 
-    /// Whether a stored number exists to try before asking for one.
-    ///
-    /// Owned by the status window, which refreshes it whenever the
-    /// card set changes.
-    internal var tryingStored = false
+    private var present: Bool {
+      CardPresence.shared.contactlessSlotNames.contains(prompt.slotName)
+    }
 
     internal var body: some View {
       Group {
-        switch Self.display(
-          offering: offering,
-          refused: refused,
-          refusedOnce: refusedOnce,
-          tryingStored: tryingStored)
-        {
-        case .instruction:
+        if submitted == prompt {
           instruction
-
-        case .entry:
+        } else {
           entry
-
-        case .trying:
-          trying
         }
       }
-      .onChange(of: CardPresence.shared.isContactlessCardPresent) { _, present in
-        advance(cardPresent: present)
-      }
-    }
-
-    /// The line while the CAN in memory is tried: no boxes, so no
-    /// typing disturbs the attempt.
-    ///
-    /// The driver wipes every CAN in memory when the card refuses one;
-    /// the watch wipes the app's own copy too and brings the boxes.
-    private var trying: some View {
-      Text("Trying the CAN in memory.")
-        .foregroundStyle(.secondary)
-        .task { await watchStoredRefusal() }
+      .onAppear { refused = prompt.ask == .refusedAccessNumber }
+      .onChange(of: present) { _, now in advance(cardPresent: now) }
     }
 
     /// The step the flow is on, forward only.
@@ -161,27 +125,9 @@
       }
     }
 
-    /// Entry appears only when nothing is stored or the CAN in memory
-    /// just failed; otherwise the CAN in memory is tried first and
-    /// typing would disturb the attempt.
-    nonisolated internal static func display(
-      offering: Bool,
-      refused: Bool,
-      refusedOnce: Bool,
-      tryingStored: Bool
-    ) -> Display {
-      if offering {
-        return .instruction
-      }
-      if refused || refusedOnce || !tryingStored {
-        return .entry
-      }
-      return .trying
-    }
-
     /// Moves the flow forward on the reader's answer, never back.
     private func advance(cardPresent: Bool) {
-      guard offering else { return }
+      guard submitted == prompt else { return }
       if step == .liftCard, !cardPresent {
         step = .layCard
       } else if step == .layCard, cardPresent {
@@ -189,69 +135,39 @@
       }
     }
 
-    /// Waits for the card to refuse the CAN in memory, then forgets
-    /// every CAN and asks for one.
-    private func watchStoredRefusal() async {
-      while !Task.isCancelled {
-        try? await Task.sleep(for: .milliseconds(Self.refusalPollMilliseconds))
-        let wasRefused = await Task.detached(priority: .utility) {
-          CardCredentialStore.offeredNumberWasRefused()
-        }.value
-        if wasRefused {
-          await Task.detached(priority: .utility) {
-            CardCredentialStore.forgetEveryCardAccessNumber()
-          }.value
-          refusedOnce = true
-          return
-        }
-      }
-    }
-
-    /// Offers the number and watches for the card's verdict while
-    /// the instruction walks the holder through serving it.
+    /// The offer survives the requested lift and retap on this antenna.
     ///
-    /// The system looks at a card when it arrives - a warm reset
-    /// proved invisible to it - so the offer is served by the card
-    /// leaving and returning. The driver then tries the number once:
-    /// a refusal brings the boxes back red and shaking, and a mint
-    /// that succeeds publishes the identity, which ends the flow and
-    /// this section with it.
-    ///
-    /// Off the main actor: the offer, the reset and the marker are
-    /// file and PC/SC calls, which must not block the window.
+    /// Only a new event or a publication on this reader ends the wait.
     private func submit(_ digits: String) {
-      offering = true
-      step = CardPresence.shared.isContactlessCardPresent ? .liftCard : .layCard
-      let baselineTokens = LoginIdentityModel.shared.ownedTokenIDs
-      Task.detached(priority: .utility) {
-        CardCredentialStore.publishCardAccessNumberToDriver(digits: digits)
-        _ = SlotCardReset.resetContactlessCards()
-        for _ in 0..<Self.verdictPolls {
-          try? await Task.sleep(for: .milliseconds(Self.refusalPollMilliseconds))
-          if CardCredentialStore.offeredNumberWasRefused() {
-            await MainActor.run {
-              offering = false
-              step = nil
-              refused = true
-              refusedOnce = true
+      CardPresence.shared.reconcileReaderInsertions()
+      guard submitted == nil, DocumentRegistry.shared.accepts(prompt) else { return }
+      submitted = prompt
+      step = present ? .liftCard : .layCard
+      let target = prompt
+      let offer = ReaderCanOffer(slotName: target.slotName)
+      Task {
+        let offered = await Task.detached(priority: .utility) {
+          offer.publish(digits: digits)
+        }.value
+        if offered {
+          for _ in 0..<Self.verdictPolls {
+            try? await Task.sleep(for: .milliseconds(Self.refusalPollMilliseconds))
+            guard submitted == target else { break }
+            if LoginIdentityModel.shared.activationSlots.contains(target.slotName),
+              let document = DocumentRegistry.shared.bindings[target.slotName]
+            {
+              ActivationWatch.shared.management.activationNumber = (document, digits)
+              break
             }
-            return
+            if DocumentRegistry.shared.answered(target) { break }
           }
-          let published = await MainActor.run {
-            !LoginIdentityModel.shared.ownedTokenIDs.subtracting(baselineTokens).isEmpty
-          }
-          if published {
-            await MainActor.run {
-              offering = false
-              step = nil
-            }
-            return
-          }
+          await Task.detached(priority: .utility) {
+            offer.withdraw()
+          }.value
         }
-        await MainActor.run {
-          offering = false
-          step = nil
-        }
+        guard submitted == target else { return }
+        submitted = nil
+        step = nil
       }
     }
   }

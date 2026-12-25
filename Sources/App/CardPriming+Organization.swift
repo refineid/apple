@@ -64,22 +64,22 @@
       operations: CardOperations,
       execution: HoldExecution
     ) throws {
+      let check = try activationCheck(certificate: certificate, operations: operations)
       let issuer = ChainMaterialCache.shared.issuer(
         for: certificate,
         cardIssuer: { try? operations.readCertificate(.issuing) },
         cardRoot: { nil })
       // Optional, so read last: a refused select of an absent file can
       // leave another file current.
-      let signatureCertificate =
-        (try? operations.readCertificate(.qualifiedSignature))
-        ?? (try? operations.readCertificate(.secondQualifiedSignature))
+      let signatureCertificate = operations.readSigningCertificateForActivatedCard()
       execution.sheet.reach(.stored)
       guard
         let prime = OrganizationPrime(
           certificate: certificate,
           issuer: issuer,
           signatureCertificate: signatureCertificate,
-          chipSerial: serial)
+          chipSerial: serial,
+          activationCheck: check)
       else {
         Self.reportOrganization("prime", Failure.primeNotStored)
         throw Failure.primeNotStored

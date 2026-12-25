@@ -94,7 +94,15 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     lookupID: PrimeLookupIdentifier,
     answerToReset: Data
   ) -> FieldPrime? {
+    let registration = PrimeStore.registrationID
     for attempt in 1...primeWaitAttempts {
+      if let registration {
+        guard PrimeStore.registrationID == registration else { return nil }
+        if !PrimeStore.registrationApproved(registration) {
+          Thread.sleep(forTimeInterval: primeWaitInterval)
+          continue
+        }
+      }
       #if os(iOS)
         let found = ContactlessCardKindStore.load()
           .gated(organizationSupported: OrganizationCardSupport.isEnabled)
@@ -117,6 +125,7 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
           ?? organizationPrime
       #endif
       if let found {
+        guard PrimeStore.registrationID == registration else { return nil }
         if attempt > 1 {
           TokenLog.trace("mintFromPrime: prime arrived on attempt \(attempt)")
         }
@@ -170,11 +179,14 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
       return try Token(smartCard: smartCard, aid: aid, tokenDriver: tokenDriver)
     } catch TokenError.activationRequired {
       TokenLog.notice("createToken: publishing activation-required state")
-      return ActivationRequiredToken(
-        smartCard: smartCard,
-        aid: aid,
-        tokenDriver: tokenDriver
-      )
+      return ReaderStateToken(
+        smartCard: smartCard, aid: aid, tokenDriver: tokenDriver,
+        instanceID: ActivationTokenIdentity.instanceID(forSlotNamed: smartCard.slot.name))
+    } catch let ask as CardDriverAsk {
+      guard smartCard.isValid else { throw TKError(.tokenNotFound) }
+      let event = ScopedDriverAsk(slotName: smartCard.slot.name, ask: ask)
+      return ReaderStateToken(
+        smartCard: smartCard, aid: aid, tokenDriver: tokenDriver, instanceID: event.instanceID)
     }
   }
 
@@ -278,6 +290,7 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
       )
       throw TokenError.primeMissing
     }
+    guard smartCard.isValid else { throw TokenError.primeMissing }
     let material = try validatedPrimedMaterial(from: match)
     // Recorded rather than written: this is inside the two seconds the
     // system gives the mint, and the line is written out by whichever

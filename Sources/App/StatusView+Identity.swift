@@ -64,7 +64,7 @@
     internal var canSign: Bool {
       availability == .ready
         && !signingBlockedByInitialPin2
-        && !selection.awaitsChoice
+        && selection.permitsSigning
         && signingModel.pending != nil
         && !signingModel.working
         // Not while the card is being read for the stamp: it is one
@@ -151,7 +151,9 @@
 
     /// A modal prompt can outlive the card it opened for.
     internal func confirmsSelection(_ request: CardRequest) -> Bool {
-      guard canSign, request.local === selection.local,
+      guard canSign, request.target == selection.target,
+        request.document == selection.requestDocument,
+        request.local === selection.local,
         request.local == nil || !model.isReady
       else {
         signingModel.report(

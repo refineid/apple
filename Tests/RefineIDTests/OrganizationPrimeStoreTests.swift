@@ -24,6 +24,22 @@
     private static let serialText = "XA1234567"
 
     @Test
+    internal func legacyPrimeWithoutPublicationEvidenceCannotDecode() throws {
+      let serial = try #require(ChipSerial(value: Self.serialText))
+      let prime = try #require(
+        OrganizationPrime(
+          certificate: Data("synthetic".utf8), issuer: nil, signatureCertificate: nil,
+          chipSerial: serial, activationCheck: .passed))
+      let data = try JSONEncoder().encode(prime)
+      var record = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+      record.removeValue(forKey: "activationCheck")
+      let old = try JSONSerialization.data(withJSONObject: record)
+      #expect(throws: DecodingError.self) {
+        try JSONDecoder().decode(OrganizationPrime.self, from: old)
+      }
+    }
+
+    @Test
     internal func anAnswerWithoutHistoricalBytesKeepsItsPrime() throws {
       OrganizationPrimeStore.forgetAll()
       defer { OrganizationPrimeStore.forgetAll() }
@@ -31,7 +47,8 @@
       let serial = try #require(ChipSerial(value: Self.serialText))
       let prime = try #require(
         OrganizationPrime(
-          certificate: chain.leaf, issuer: nil, signatureCertificate: nil, chipSerial: serial))
+          certificate: chain.leaf, issuer: nil, signatureCertificate: nil, chipSerial: serial,
+          activationCheck: .passed))
 
       #expect(
         OrganizationPrimeStore.store(prime, answerToReset: Self.antennaAnswer) == errSecSuccess)

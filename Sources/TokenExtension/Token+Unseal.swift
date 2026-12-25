@@ -45,14 +45,17 @@ extension Token {
     from smartCard: TKSmartCard
   ) throws -> (identity: PublishedIdentity, unsealing: CardUnsealing) {
     TokenLog.info("readIdentity: opening session")
+    let slotName = smartCard.slot.name
     let answerToReset = smartCard.slot.atr?.bytes
     return try SmartCardChannel(smartCard, waits: .readerMint).withSession { channel in
-      try Self.readIdentityInSession(channel: channel, answerToReset: answerToReset)
+      try Self.readIdentityInSession(
+        channel: channel, slotName: slotName, answerToReset: answerToReset)
     }
   }
 
   private static func readIdentityInSession(
     channel: SmartCardChannel,
+    slotName: String,
     answerToReset: Data?
   ) throws -> (identity: PublishedIdentity, unsealing: CardUnsealing) {
     let operations = CardOperations(channel: channel)
@@ -62,9 +65,9 @@ extension Token {
     } catch CardOperationError.selectRejected(.securityNotSatisfied) {
       #if FEATURE_CONTACTLESS
         TokenLog.info("readIdentity: application is sealed; unsealing")
-        CardCredentialStore.recordCardAsk(.cardAccessNumber)
         let (identity, accessNumber) = try Self.unsealed(
           over: channel,
+          slotName: slotName,
           answerToReset: answerToReset,
           prefersEstonian2018: false)
         return (identity, .cardAccessNumber(accessNumber))
@@ -73,7 +76,7 @@ extension Token {
         throw CardOperationError.selectRejected(.securityNotSatisfied)
       #endif
     } catch CardOperationError.selectRejected(.conditionsNotSatisfied) {
-      return try Self.organizationIdentity(answerToReset: answerToReset)
+      return try Self.organizationIdentity(operations: operations, answerToReset: answerToReset)
     }
     let identity: PublishedIdentity
     do {
@@ -81,9 +84,9 @@ extension Token {
     } catch let failure where CardOperationError.requiresCanPace(failure) {
       #if FEATURE_CONTACTLESS
         TokenLog.info("readIdentity: card files are sealed; unsealing")
-        CardCredentialStore.recordCardAsk(.cardAccessNumber)
         let (unsealedIdentity, accessNumber) = try Self.unsealed(
           over: channel,
+          slotName: slotName,
           answerToReset: answerToReset,
           prefersEstonian2018: operations.resolvedNumbering == .estonian2018)
         return (unsealedIdentity, .cardAccessNumber(accessNumber))
@@ -91,7 +94,7 @@ extension Token {
         throw failure
       #endif
     } catch let failure where CardOperationError.refusesBeforePace(failure) {
-      return try Self.organizationIdentity(answerToReset: answerToReset)
+      return try Self.organizationIdentity(operations: operations, answerToReset: answerToReset)
     }
     try Self.refuseUnsupportedOrganization(operations: operations)
     Self.primeOrganizationCard(identity, operations: operations, answerToReset: answerToReset)
@@ -120,6 +123,7 @@ extension Token {
   /// The identity of an organization card on the antenna, from the prime
   /// its contact read left; without one, the card slot is asked for.
   private static func organizationIdentity(
+    operations: CardOperations,
     answerToReset: Data?
   ) throws -> (identity: PublishedIdentity, unsealing: CardUnsealing) {
     guard OrganizationCardSupport.isEnabled else {
@@ -136,18 +140,17 @@ extension Token {
       let prime = OrganizationPrimeStore.read(answerToReset: answerToReset)
     else {
       TokenLog.info("readIdentity: card refuses reads on this interface; asks for the card slot")
-      CardCredentialStore.recordCardAsk(.cardSlot)
-      throw CardOperationError.selectRejected(.conditionsNotSatisfied)
+      throw CardDriverAsk.cardSlot
     }
+    let signingAvailable = try operations.organizationSigningAvailable()
     TokenLog.info("readIdentity: organization card on the antenna; publishing its prime")
-    CardCredentialStore.clearCardAsk()
     guard let printedSerial = PrintedSerial(chipSerial: prime.chipSerial) else {
       throw TokenError.primeMissing
     }
     let identity = PublishedIdentity(
       leafDER: prime.certificateDER,
       issuerDER: prime.issuerDER,
-      signLeafDER: prime.signatureCertificateDER,
+      signLeafDER: signingAvailable ? prime.signatureCertificateDER : nil,
       chipSerial: prime.chipSerial,
       printedSerial: printedSerial,
       cardNumbering: .organization
@@ -177,7 +180,8 @@ extension Token {
         certificate: identity.leafDER,
         issuer: identity.issuerDER,
         signatureCertificate: identity.signLeafDER,
-        chipSerial: identity.chipSerial
+        chipSerial: identity.chipSerial,
+        activationCheck: .passed
       )
     else {
       return
@@ -202,6 +206,7 @@ extension Token {
     /// setup that has not been done, not a fault to keep retrying at.
     private static func unsealed(
       over channel: SmartCardChannel,
+      slotName: String,
       answerToReset: Data?,
       prefersEstonian2018: Bool
     ) throws -> (identity: PublishedIdentity, accessNumber: CardAccessNumber) {
@@ -209,7 +214,7 @@ extension Token {
       // individual identifier before PACE, so one number cannot be
       // selected for it: the first is tried, and a refusal wipes them
       // all.
-      let candidates = CardCredentialStore.cardAccessNumberCandidates()
+      let candidates = ReaderCanOffer.candidates(slotName: slotName)
       guard !candidates.isEmpty else {
         // The status separates the two faults that look identical here:
         // nothing stored is setup not done, while a refusal is this
@@ -219,7 +224,7 @@ extension Token {
             + "(status=\(CardCredentialStore.cardAccessNumberReadStatus()); "
             + "offer: \(CardCanOffer.missDescription()))"
         )
-        throw TokenError.primeMissing
+        throw CardDriverAsk.cardAccessNumber
       }
       // The latch, before any card time is spent: a failed PACE tears the
       // field, the card re-arrives, and the system asks again with
@@ -229,11 +234,10 @@ extension Token {
       guard !fresh.isEmpty else {
         TokenLog.info(
           "readIdentity: these numbers were just refused by this card; not retrying yet")
-        CardCredentialStore.recordOfferedNumberRefusal()
-        throw TokenError.unsealAlreadyRefused
+        throw CardDriverAsk.refusedAccessNumber
       }
       // One try: the first CAN the card refuses wipes them all.
-      guard let candidate = fresh.first else { throw TokenError.unsealAlreadyRefused }
+      guard let candidate = fresh.first else { throw CardDriverAsk.cardAccessNumber }
       let estonian2018Hint =
         prefersEstonian2018
         || answerToReset.map(AnswerToReset.indicatesEstonian2018(bytes:)) == true
@@ -247,13 +251,12 @@ extension Token {
       case .minted(let identity, let accessNumber):
         return (identity, accessNumber)
 
-      case .refused(let failure):
+      case .refused:
         // The card would not open with this CAN: every CAN in memory
         // goes, and the holder types the one printed on the card.
         CardCredentialStore.forgetEveryCardAccessNumber()
-        CardCredentialStore.recordOfferedNumberRefusal()
         TokenLog.error("readIdentity: card refused the CAN; every CAN in memory forgotten")
-        throw failure
+        throw CardDriverAsk.refusedAccessNumber
 
       case .transportDead(let error):
         // A transport death is not a refusal of this number: the card
@@ -294,7 +297,6 @@ extension Token {
         )
         RefusedUnseal.shared.clear()
         CardCredentialStore.clearOfferedNumberRefusal()
-        CardCredentialStore.clearCardAsk()
         TokenLog.info(
           "readIdentity: PACE ok, candidate \(index + 1)/\(total) "
             + "ms=\(Self.elapsed(since: started))")
@@ -351,9 +353,7 @@ extension Token {
     // refused select leaves a different file current - so attempting
     // this any earlier can make the reads that follow it fail, which
     // is a mint lost for an identity that was never required.
-    let signLeaf =
-      (try? operations.readCertificate(.qualifiedSignature))
-      ?? (try? operations.readCertificate(.secondQualifiedSignature))
+    let signLeaf = operations.readSigningCertificateForActivatedCard()
     #if DEBUG
       if operations.resolvedNumbering != .estonian2018 {
         reportInventory(read: operations)
@@ -370,26 +370,22 @@ extension Token {
     )
   }
 
-  /// Refuses token publication while any PIN awaits activation.
-  ///
-  /// Every probe is counter-safe. A card without an activation decision
-  /// publishes.
+  /// Keep factory cards in setup and withhold tokens on an inconclusive probe.
   private static func requireActivatedCard(
     _ authenticationCertificate: Data,
     operations: CardOperations
   ) throws {
-    guard
-      let activation = operations.activationClassification(
-        authenticationCertificate: authenticationCertificate)
-    else {
-      return
-    }
-    let needs = operations.activationNeeds(scheme: activation.scheme)
-    guard !needs.any else {
-      TokenLog.notice(
-        "readIdentity: activation required pin1=\(needs.pin1) pin2=\(needs.pin2)"
-      )
+    switch try operations.certificatePublication(
+      for: .authentication, authenticationCertificate: authenticationCertificate)
+    {
+    case .activationRequired:
       throw TokenError.activationRequired
+
+    case .ready:
+      return
+
+    case .unavailable:
+      throw TokenError.certificateUnreadable
     }
   }
 

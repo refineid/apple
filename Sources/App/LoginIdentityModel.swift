@@ -57,12 +57,15 @@
     /// Token ids already given a removal handler, so each is asked once.
     private var observed: Set<String> = []
 
-    /// Owned identities last reported, so a listing that did not move
-    /// does not rebuild the login row.
-    internal private(set) var ownedTokenIDs: Set<String> = []
+    private var listedIdentities: Set<String> = []
 
-    /// Whether Safari can be offered an identity from this card.
-    internal private(set) var isReady = false
+    /// Only a live publication can contribute a local holder or identity.
+    internal var ownedTokenIDs: Set<String> {
+      let remote = listedIdentities.filter(PersistentTokenIdentity.owns(tokenIdentifier:))
+      return remote.union(DocumentRegistry.shared.publishedIDs)
+    }
+
+    internal var isReady: Bool { !ownedTokenIDs.isEmpty }
 
     /// Counts the refreshes, so a row that keys on it re-reads what
     /// it shows whenever the token listing moves - a re-mint after a
@@ -70,31 +73,13 @@
     /// changing `isReady`.
     internal private(set) var generation = 0
 
-    /// Published identities associated with a local reader slot.
-    internal var publishedCardSlots: [PublishedCardSlot] {
-      ownedTokenIDs.compactMap { tokenID in
-        guard let slotName = watcher.tokenInfo(forTokenID: tokenID)?.slotName else {
-          return nil
-        }
-        return PublishedCardSlot(tokenID: tokenID, slotName: slotName)
-      }
-    }
+    internal private(set) var activationSlots: Set<String> = []
 
-    /// Reader slots that already have a published identity.
+    /// Setup events never contribute to identity readiness.
+    internal private(set) var driverAsks: [ScopedDriverAsk] = []
+
     internal var publishedSlotNames: Set<String> {
-      Set(publishedCardSlots.map(\.slotName))
-    }
-
-    /// The first available printed number per published reader slot.
-    internal var printedSerialsBySlot: [String: String] {
-      var serials: [String: String] = [:]
-      for publication in publishedCardSlots {
-        guard serials[publication.slotName] == nil, let serial = publication.printedSerial else {
-          continue
-        }
-        serials[publication.slotName] = serial
-      }
-      return serials
+      DocumentRegistry.shared.publishedSlots
     }
 
     internal init() {
@@ -145,6 +130,7 @@
     ) -> @Sendable (String) -> Void {
       { [weak model] removed in
         Task { @MainActor [weak model] in
+          DocumentRegistry.shared.removed(tokenID: removed)
           model?.observed.remove(removed)
           model?.refresh()
         }
@@ -159,7 +145,11 @@
     /// comes up - which at launch, with the card already in the
     /// reader, is exactly when the question is asked.
     internal func refresh() {
+      CardPresence.shared.reconcileReaderInsertions()
       let listed = watcher.tokenIDs
+      activationSlots = Set(
+        listed.filter(CardTokenNamespace.owns(tokenIdentifier:))
+          .compactMap(ActivationTokenIdentity.slotName(tokenID:)))
       let owned = listed.filter { identifier in
         #if !REFINEID_REMOTE_CARD
           if PersistentTokenIdentity.owns(tokenIdentifier: identifier) { return false }
@@ -167,19 +157,36 @@
         return PersistentTokenIdentity.owns(tokenIdentifier: identifier)
           || CardTokenNamespace.isPublishedCardIdentity(tokenIdentifier: identifier)
       }
-      let ready = !owned.isEmpty
-      let nextOwned = Set(owned)
-      if ready != isReady || nextOwned != ownedTokenIDs {
-        generation += 1
+      let events = listed.compactMap { identifier -> ScopedDriverAsk? in
+        guard identifier.hasPrefix(CardTokenNamespace.tokenPrefix) else { return nil }
+        return ScopedDriverAsk(
+          tokenID: identifier, slotName: watcher.tokenInfo(forTokenID: identifier)?.slotName)
       }
-      isReady = ready
-      ownedTokenIDs = nextOwned
+      if events != driverAsks {
+        driverAsks = events
+        DocumentRegistry.shared.receive(events)
+      }
+      let nextOwned = Set(owned)
+      if nextOwned != listedIdentities {
+        generation += 1
+        listedIdentities = nextOwned
+      }
+      DocumentRegistry.shared.publish(
+        owned.compactMap { identifier in
+          guard CardTokenNamespace.isPublishedCardIdentity(tokenIdentifier: identifier),
+            let name = watcher.tokenInfo(forTokenID: identifier)?.slotName
+          else { return nil }
+          return PublishedCardSlot(tokenID: identifier, slotName: name)
+        })
       #if DEBUG
         Self.log.info(
           "refresh: \(listed.count) listed, ready \(self.isReady)"
         )
       #endif
-      for identifier in owned {
+      for identifier in listed
+      where CardTokenNamespace.owns(tokenIdentifier: identifier)
+        || owned.contains(identifier)
+      {
         guard observed.insert(identifier).inserted else { continue }
         watcher.addRemovalHandler(Self.removalHandler(for: self), forTokenID: identifier)
       }

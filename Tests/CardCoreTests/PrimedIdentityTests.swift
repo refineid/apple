@@ -34,6 +34,11 @@ internal struct PrimedIdentityTests {
   private static let activationCheck = PrimedIdentity.ActivationCheck.passed
 
   @Test
+  internal func legacyPermissiveActivationCheckCannotPublish() {
+    #expect(PrimedIdentity.ActivationCheck(rawValue: "passed") == nil)
+  }
+
+  @Test
   internal func refusesACardAccessNumberThatIsNotSixDigits() {
     let certificate = WireHex.data(Self.sampleCertificateHexDigits)
     #expect(

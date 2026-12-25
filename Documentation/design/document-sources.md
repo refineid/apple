@@ -11,7 +11,86 @@ Mac. The Mac withdraws the phone offer when it detects the local card.
 The pairing survives. A signature started on one device cannot continue
 on the other under the original authorization.
 
+## What CardCore implements
+
+[`IdentityDocument`](../../CardCore/Sources/CardCore/IdentityDocument.swift)
+is an immutable value. Its effective [`DocumentSource`](../../CardCore/Sources/CardCore/DocumentSource.swift)
+supplies the entire certificate inventory, lifecycle and readiness.
+Additional readers must report the same profile and exact authentication
+leaf. A reader without that evidence gets its own entry. The printed
+number and holder line are display labels. Source IDs live in memory.
+
+The travel reader and its tabs use `DocumentKind.capabilities`. The app
+uses [`PinStatus`](../../CardCore/Sources/CardCore/PinStatus.swift) for
+retry health. A complete report is needed for a health badge. An
+operation checks its own credential independently. For example, an
+unreadable PUK suppresses the badge while a usable PIN 1 can still
+allow authentication. A blocked credential cannot make a key available,
+even when the command layer permits asking a blocked card for its status.
+The report carries the resolved credential numbering. Two profiles can
+share a retry limit and still use different rules. EstEID 2025 requires
+positive evidence of a PIN 2 change for signing. An unreadable change
+record leaves signing unavailable without asserting a first-use warning.
+
+Each `CertBundle` derives its key profile from its own leaf. An inventory
+can contain several signing keys. Readiness at the observation time
+requires a current leaf for the requested role. The reader must still
+verify the chosen certificate, intended algorithm and live binding at
+use time. Inventory parsing alone establishes no trust.
+
+## Local reader implementation
+
+On Apple, `CardPresence` feeds the slot observations to `DocumentRegistry`.
+The registry owns a `LocalDocumentReader` with a private `SmartCardAdapter`.
+Each valid insertion gets a fresh document ID and a reader handle. The
+adapter checks the original handle after opening a session object. A
+replacement with the same ATR, slot name, or published token ID cannot
+reuse an earlier selection. Each local insertion currently has its own
+catalog entry. Joining sources needs stronger evidence than a holder name.
+
+CryptoTokenKit supplies the reader slot for each setup token. A fresh
+instance ID distinguishes one request from the next. The app samples
+the live slots before applying a watcher snapshot, retires old requests,
+and waits for the withdrawal of a displaced publication before reusing its
+identifier. A setup or activation token has no keys and grants no login
+readiness. A publication alone cannot authorize a PIN operation.
+
+Card choice, the PIN window and travel tabs use the insertion ID.
+Travel data stays in the travel workflow. Dismissal invalidates pending
+results even when no reader was attached at the start of an NFC scan.
+The remaining sections describe the target for per-document PIN status,
+verified source matching, remote readers and browser integration.
+
 [![Registry, identity documents and their local and remote sources](diagrams/full-architecture-uml.svg)](diagrams/full-architecture-uml.svg)
+
+## Certificate publication
+
+The app may read an authentication leaf to identify the activation scheme
+and guide setup. A browser must never see a certificate for an unactivated
+card. `CardOperations.certificatePublication` makes this decision in the
+live session using counter-safe probes. Discovery never sends a PIN.
+
+| Evidence on the insertion | What the caller can offer |
+|---|---|
+| Either FINEID PIN still in factory state | Setup for the remaining PINs. No certificate or private key items |
+| Unknown citizen issuance scheme, interrupted probe or missing preset-PIN change flag | No certificate. Retry the read before suggesting activation |
+| Older FINEID activation-code scheme or organization card | Use the change record when present. Only this scheme permits a counter fallback when the optional record is absent |
+| Both FINEID PINs activated | Offer only a key with a usable credential above the retry floor or already verified in this session |
+| EstEID | Check each key independently. The 2025 signing key also requires proof of a first-use PIN 2 change |
+
+CryptoTokenKit checks the authentication identity before creating keychain
+items and checks the optional signing key separately. Web eID checks
+certificate discovery and execution. When enabled, SCS checks even a cached
+leaf against the current card. RAPP checks live certificate reads on the
+phone and resolves an attached reader again for each identity request.
+The phone cannot reuse a contactless identity for the attached reader.
+These checks use the existing unavailable response and require no wire change.
+
+Contactless setup stores a publication marker only after the check passes.
+Earlier personal and organization records cannot establish that check.
+Repeat setup on the phone or insert the organization card in a contact
+reader to refresh its record. Cached identity data never replaces the live
+retry check before a credential is used.
 
 ## Why the registry owns the document
 
@@ -123,3 +202,20 @@ The NFC session can close while the holder is still looking at the result.
 The travel view keeps the result in memory until dismissal or loss of app
 activity. A continuous local reader also clears the result on removal.
 Neither a catalog entry nor a retained phone offer extends that lifetime.
+
+## RAPP revision dependencies
+
+The source values use no new wire fields. These proposals need agreement
+in the [shared protocol](rapp.md#protocol-authority-and-conformance-gate)
+before a platform advertises them.
+
+| Proposal | Apple behavior to verify with both reference engines |
+|---|---|
+| [Rotating BLE hints](https://github.com/refineid/core/issues/48) | Use a hint to find a candidate. Authenticate the peer before accepting its offer. Test collisions, stale advertisements and multiple paired phones. |
+| [Signing unavailable](https://github.com/refineid/core/issues/49) | Disable signing independently of authentication and document verification. Confirm that a status change or departure cannot leave a stale signing offer. Keep retry counters on the phone. |
+| [Consented travel reads](https://github.com/refineid/core/issues/89) | Offer a scanner only to supporting peers. Test consent, cancellation, wrong sessions and interrupted transfers. Release no partial data and clear an approved result on dismissal or loss of activity. |
+
+RAPP 26.11.8 presence alone cannot assert signing readiness. Retained
+offers cannot start operations. Remote Web eID also needs a way for the
+phone to distinguish fresh authorization from ordinary browser login
+before the requester enables it.

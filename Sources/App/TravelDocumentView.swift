@@ -38,38 +38,41 @@ internal struct TravelDocumentView: View {
   internal var body: some View {
     formContainer
       .task { await syncSlotsAndAutoRead() }
-      .onChange(of: cardPresence.isCardPresent) { wasPresent, isPresent in
+      .onChange(of: cardPresence.isReaderCardPresent) { wasPresent, isPresent in
         if wasPresent, !isPresent {
           canRefused = false
           model.clearAll()
         }
       }
       #if os(macOS)
-        .onChange(of: cardPresence.occupiedReaderSlotNames) { _, _ in
-          Task { await syncSlotsAndAutoRead() }
+        .onChange(of: DocumentRegistry.shared.bindings) { _, _ in
+          scheduleAutoRead()
         }
         .onChange(of: identityModel.generation) { _, _ in
-          Task { await model.refreshSlots(preferredSlotName: preferredSlotName) }
+          model.refreshSlots(preferredSlotName: preferredSlotName)
         }
         .onChange(of: model.selectedSlotName) { _, _ in
           canRefused = false
-          Task { await model.readWithStoredCanIfAvailable() }
+          scheduleAutoRead(refresh: false)
         }
       #else
-        .onChange(of: cardPresence.readerCardInsertionGeneration) { _, _ in
+        .onChange(of: DocumentRegistry.shared.bindings) { _, _ in
           canRefused = false
           model.clearAll()
+          if scenePhase == .active { scheduleAutoRead() }
         }
       #endif
       .onChange(of: cardPresence.isReaderCardReady) { wasReady, isReady in
         guard !wasReady, isReady, model.document == nil, !model.hasAttemptedAutoRead else { return }
-        Task { await syncSlotsAndAutoRead() }
+        scheduleAutoRead()
       }
       .onDisappear { model.clearAll() }
       .onChange(of: scenePhase) { _, phase in
         #if os(iOS)
           if phase != .active {
             model.clearAll()
+          } else {
+            scheduleAutoRead()
           }
         #else
           _ = phase
@@ -123,7 +126,7 @@ internal struct TravelDocumentView: View {
           }
         )
       ) {
-        ForEach(model.slots, id: \.slotName) { slot in
+        ForEach(model.slots, id: \.documentID) { slot in
           Text(verbatim: slot.title).tag(slot.slotName)
         }
       }
@@ -202,9 +205,25 @@ internal struct TravelDocumentView: View {
     }
   #endif
 
+  private func scheduleAutoRead(refresh: Bool = true) {
+    let session = model.lifetime
+    Task {
+      guard model.lifetime == session else { return }
+      if refresh {
+        await syncSlotsAndAutoRead()
+      } else {
+        await model.readWithStoredCanIfAvailable()
+      }
+    }
+  }
+
   private func syncSlotsAndAutoRead() async {
+    guard !Task.isCancelled else { return }
     #if os(macOS)
-      await model.refreshSlots(preferredSlotName: preferredSlotName)
+      model.refreshSlots(preferredSlotName: preferredSlotName)
+    #else
+      guard scenePhase == .active else { return }
+      model.refreshSlots(preferredSlotName: nil)
     #endif
     await model.readWithStoredCanIfAvailable()
   }

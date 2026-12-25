@@ -42,9 +42,6 @@ public enum CardCanOffer {
   /// The marker the driver leaves when the card refused the offer.
   internal static let refusalAccount = "refineid-offer-refused"
 
-  /// What the driver last learnt the card on the antenna needs.
-  internal static let askedAccount = "refineid-card-asks"
-
   /// How many stored numbers one unseal tries at most.
   internal static let maximumCandidates = 5
 
@@ -64,7 +61,7 @@ public enum CardCanOffer {
   /// Withdraws the offer, markers included.
   public static func withdraw() {
     clearRefusal()
-    clearAsked()
+    ReaderCanOffer.withdrawAll()
     CardCredentialStore.deleteShared(account: offerAccount)
     // Migration: builds before the data-protection opt-in wrote these
     // ungrouped, where no grouped query can see them.
@@ -87,23 +84,9 @@ public enum CardCanOffer {
     CardCredentialStore.deleteShared(account: refusalAccount)
   }
 
-  /// Records what the card on the antenna needs.
-  internal static func record(ask: CardDriverAsk) {
-    _ = CardCredentialStore.writeShared(ask.rawValue, account: askedAccount)
-  }
-
-  /// What the card on the antenna needs, when the driver learnt it.
-  internal static func recordedAsk() -> CardDriverAsk? {
-    CardCredentialStore.readShared(account: askedAccount).flatMap(CardDriverAsk.init(rawValue:))
-  }
-
-  /// Clears the ask, for a card that left the antenna.
-  internal static func clearAsked() {
-    CardCredentialStore.deleteShared(account: askedAccount)
-  }
-
-  /// Forgets the offer and every stored number, keeping the refusal
-  /// marker so the window that offered can still see the verdict.
+  /// A refusal invalidates remembered numbers and the legacy shared offer.
+  ///
+  /// A pending manual submission on another antenna belongs to its own request.
   public static func forgetEveryNumber() {
     CardCredentialStore.deleteShared(account: offerAccount)
     for account in libraryAccounts() {
@@ -171,10 +154,14 @@ public enum CardCanOffer {
 
   /// The library accounts holding stored numbers.
   internal static func libraryAccounts() -> [String] {
+    accounts(prefix: libraryPrefix, suffix: librarySuffix)
+  }
+
+  internal static func accounts(prefix: String, suffix: String) -> [String] {
     #if DEBUG
       if TestCredentialEnvironment.isTestMode {
         return TestCredentialEnvironment.credentialAccounts(
-          prefix: libraryPrefix, suffix: librarySuffix)
+          prefix: prefix, suffix: suffix)
       }
     #endif
     var query = CardCredentialStore.query(
@@ -189,7 +176,7 @@ public enum CardCanOffer {
       return []
     }
     return found.compactMap { $0[kSecAttrAccount as String] as? String }
-      .filter { $0.hasPrefix(libraryPrefix) && $0.hasSuffix(librarySuffix) }
+      .filter { $0.hasPrefix(prefix) && $0.hasSuffix(suffix) }
       .sorted()
   }
 

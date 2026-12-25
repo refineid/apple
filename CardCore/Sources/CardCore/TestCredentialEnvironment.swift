@@ -60,8 +60,9 @@ public enum TestCredentialEnvironment {
       lock.withLock { credentials[account] = value }
     }
 
-    internal static func deleteCredential(account: String) {
-      _ = lock.withLock { credentials.removeValue(forKey: account) }
+    @discardableResult
+    internal static func deleteCredential(account: String) -> Bool {
+      lock.withLock { credentials.removeValue(forKey: account) != nil }
     }
 
     internal static func credentialAccounts(prefix: String, suffix: String) -> [String] {

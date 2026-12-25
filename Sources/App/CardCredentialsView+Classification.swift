@@ -256,11 +256,11 @@ extension CardCredentialsView {
         // field as soon as the hold that spent it has ended.
         cardAccessNumberEntry = ""
       }
+      if retryHealth.recovery != nil {
+        transition(.classificationRecoveryRequired)
+        return
+      }
       guard !succeeded else {
-        if retryHealth.recovery != nil {
-          transition(.classificationRecoveryRequired)
-          return
-        }
         transition(.classificationActivated)
         finishBrowserRegistration(succeeded: true)
         return
