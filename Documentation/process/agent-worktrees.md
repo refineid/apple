@@ -30,9 +30,9 @@ colliding and keeps the main checkout pristine for integration.
 
 Swift Package Manager's package download cache lives outside the checkout
 (`~/Library/Caches/org.swift.swiftpm`), and package downloads can be reused
-between worktrees. `Scripts/test.py` builds into the checkout's own
-`build/DerivedData`, so each worktree keeps its writable DerivedData to
-itself and the builds leave with the worktree.
+between worktrees. `Scripts/test.py` puts writable DerivedData and SwiftPM
+builds in a [per-worktree temporary directory](macos-vm.md#keep-build-products-temporary).
+Deleting a worktree leaves that temporary data for macOS to reclaim.
 
 Successful local lint receipts live outside worktrees in
 `~/Library/Caches/RefineID/QualityReceipts`. They match the full Git tree and

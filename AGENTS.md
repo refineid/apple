@@ -36,12 +36,15 @@ reference implementation of the card stack and RAPP.
   iOS/iPadOS devices, iPad simulator); `install-macos` purges stale
   Launch Services registrations so macOS local-network privacy follows
   `/Applications/RefineID.app`.
-- **Tests:** `Scripts/test.py` uses worktree-local `build/DerivedData`
+- **Tests:** `Scripts/test.py` uses [temporary per-worktree build paths](Documentation/process/macos-vm.md#keep-build-products-temporary)
   and `RefineIDTestHost` (isolated bundle ID). UI tests live in
   `RefineIDUITests.xctestplan` only ([testing-strategy.md](Documentation/testing-strategy.md)).
 - **Two implementations, types, STPA & no backwards compat:** Swift
   `CardCore`/`RappEngine` is a deliberate second reference implementation
-  sharing conformance vectors with `refineid/core`. Follow `refineid/core`
+  sharing conformance vectors with `refineid/core`. Keep the Apple
+  implementation Swift-only. Never build, link, or load Rust in Apple
+  targets or generate UniFFI wrappers for them. Run Core separately
+  for comparison. Follow `refineid/core`
   [refinement-types.md](https://github.com/refineid/core/blob/main/Documentation/policy/refinement-types.md)
   (no magic numbers), size STPA to the change, and delete replaced
   code/APIs in the same change.

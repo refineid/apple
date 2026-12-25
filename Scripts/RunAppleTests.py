@@ -6,7 +6,7 @@
 Usage: python3 Scripts/RunAppleTests.py <xcodebuild test arguments>
 
 The command is always xcodebuild test. Derived data must remain inside this
-checkout. Test output is streamed to stdout/stderr unchanged and scanned for
+checkout or the user's temporary RefineID cache. Test output is scanned for
 compiler or linker warnings so downgraded warnings fail like errors; supervisor
 errors contain no arguments, process identifiers, device identifiers, or
 captured test output.
@@ -25,10 +25,11 @@ import select
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from typing import IO
+
+import BuildPaths
 
 SUCCESS_EXIT_STATUS = 0
 FAILURE_EXIT_STATUS = 1
@@ -51,7 +52,6 @@ SLEEPING_PROCESS_STATE = "S"
 ZOMBIE_PROCESS_STATE_PREFIX = "Z"
 XCODEBUILD = "/usr/bin/xcodebuild"
 PS = "/bin/ps"
-DEFAULT_DERIVED_DATA = "build/DerivedData"
 DERIVED_DATA_OPTION = "-derivedDataPath"
 TEST_ACTION = "test"
 COMPILER_WARNING_PATTERNS: tuple[re.Pattern[str], ...] = (
@@ -250,7 +250,7 @@ def signal_external_records(records: Sequence[ProcessRecord], group: int, signum
         return True
     try:
         current = process_snapshot()
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return False
     for record in current:
         original = requested.get(record.pid)
@@ -268,7 +268,7 @@ def signal_external_records(records: Sequence[ProcessRecord], group: int, signum
 def ownership_is_clear(group: int, products: Path | None, preexisting: Mapping[int, Path]) -> bool:
     try:
         return not owned_records(process_snapshot(), group, products, preexisting)
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return False
 
 
@@ -286,7 +286,7 @@ def cleanup(
         survey_succeeded = True
         try:
             records = owned_records(process_snapshot(), process.pid, products, preexisting)
-        except (OSError, subprocess.SubprocessError):
+        except OSError, subprocess.SubprocessError:
             records = ()
             survey_succeeded = False
         for record in records:
@@ -301,7 +301,7 @@ def cleanup(
             return survey_succeeded and ownership_is_clear(process.pid, products, preexisting)
         try:
             remaining = owned_records(process_snapshot(), process.pid, products, preexisting)
-        except (OSError, subprocess.SubprocessError):
+        except OSError, subprocess.SubprocessError:
             remaining = ()
             survey_succeeded = False
         for record in remaining:
@@ -479,8 +479,12 @@ def command_for_arguments(arguments: Sequence[str], root: Path) -> tuple[list[st
             derived_data = Path(next(options, ""))
             if not str(derived_data) or str(derived_data) == ".":
                 raise ValueError("provide a derived-data directory")
-    derived_data = (root / (derived_data or Path(DEFAULT_DERIVED_DATA))).resolve()
-    temp_cache = (Path(tempfile.gettempdir()) / f"refineid-apple-cache-{os.getuid()}").resolve()
+    if derived_data is None:
+        derived_data = BuildPaths.derived_data_path(root)
+    else:
+        derived_data = root / derived_data
+    derived_data = derived_data.resolve()
+    temp_cache = BuildPaths.user_cache()
     in_checkout = derived_data.is_relative_to(root.resolve()) and derived_data != root.resolve()
     in_temp_cache = derived_data.is_relative_to(temp_cache) and derived_data != temp_cache
     if not (in_checkout or in_temp_cache):
@@ -505,7 +509,7 @@ def main(arguments: Sequence[str]) -> int:
 
     try:
         return supervise(command, derived_data)
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except OSError, ValueError, subprocess.SubprocessError:
         print("Apple test runner failed: could not supervise the test process.", file=sys.stderr)
         return FAILURE_EXIT_STATUS
 

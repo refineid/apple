@@ -60,10 +60,14 @@ UI automation stays in its separate plan and runs inside a headless guest.
 `Scripts/RunAppleTests.py` runs only `xcodebuild test`; it is not a build,
 signing, archive, or installation entry point. The existing test selectors,
 plans, and destinations are passed through unchanged. By default
-`Scripts/test.py` places DerivedData and SwiftPM scratch caches under
-`$TMPDIR/refineid-apple-cache-<uid>/{DerivedData,spm}` (overridable via
-`REFINEID_APPLE_DERIVED_DATA` and `REFINEID_APPLE_SPM_CACHE`; `repeat` mode
-uses `build/spm/<package>`).
+`Scripts/test.py` and `Scripts/RunAppleTests.py` use a separate
+[temporary build directory](process/macos-vm.md#keep-build-products-temporary)
+for each worktree. Run `python3 -B Scripts/BuildPaths.py derived-data`
+or `python3 -B Scripts/BuildPaths.py spm` to print the paths. The
+`REFINEID_APPLE_DERIVED_DATA` and `REFINEID_APPLE_SPM_CACHE` overrides
+apply to the test gate, including `repeat`. The app test supervisor
+accepts DerivedData only inside the checkout or the user's temporary
+RefineID cache.
 
 Each supervised test process has a 15-minute execution deadline, including its build,
 runner initialization, and result finalization. Completion and cancellation
@@ -107,7 +111,7 @@ fixtures during the commit and push tiers.
 - **PR gate (`Scripts/test.py pr`, driven by `Scripts/githooks/pre-push`):**
   1. **Gate & helper tests:** `TestQualityReceipt.py`, `TestTestGate.py`, `TestDocumentationGate.py`, and `TestSafariContentScript.mjs`.
   2. **Lint gate:** `Scripts/QualityReceipt.py lint-head` runs `Scripts/lint.py` against the clean `HEAD` tree (GitHub Swift workflow is manual-only).
-  3. **Package build & tests:** `CardCore` and `PKCS11Bridge` via `swift build`/`swift test` (scratch under `$TMPDIR/refineid-apple-cache-<uid>/spm`).
+  3. **Package build & tests:** `CardCore`, `PKCS11Bridge`, and `HardwareHarness` use separate SwiftPM scratch paths within the worktree's temporary cache.
   4. **Multi-platform build:** Generic iOS compilation check.
   5. **macOS app unit tests:** `RefineIDTests` via `Scripts/RunAppleTests.py`.
   6. **Checkout integrity:** Rejects dirty trees and verifies pushed refs match `HEAD`.
@@ -191,7 +195,7 @@ saves only a long-term archival signature, so the gate requires:
   Scripts/test-ui-tart.py [VM_NAME] [all|macos-mvp]
   ```
   Use an existing, stopped VM with macOS 26 or later, the project's current
-  Xcode SDK/toolchain, Python 3, and the Tart guest agent. The script does not
+  Xcode SDK/toolchain, Python 3.15, and the Tart guest agent. The script does not
   download an image or alter host automation permissions. Missing setup fails
   before any UI test starts. It refuses a running or suspended VM.
 

@@ -54,8 +54,12 @@ build flags are defined in [Features.xcconfig](Config/Features.xcconfig) and
 Requires macOS 26 and an Xcode toolchain supporting Swift 6.4 (matching
 [CardCore](CardCore/Package.swift) and
 [PKCS11Bridge](PKCS11Bridge/Package.swift)), plus an iPhone simulator runtime
-for cross-platform tests. Full quality gates also use Python 3, SwiftLint,
-and JDK 17+ for DSS signature validation.
+for cross-platform tests. The scripts and Git hooks target Python 3.15.
+Full quality gates also use SwiftLint, Ruff, mypy, Node.js, and JDK 17+
+for DSS signature validation.
+
+To keep development installs and test data off your everyday Mac, follow
+[Build in a macOS virtual machine](Documentation/process/macos-vm.md).
 
 Enable the tracked git hooks once per clone:
 
@@ -63,11 +67,14 @@ Enable the tracked git hooks once per clone:
 git config core.hooksPath Scripts/githooks
 ```
 
-Run Swift package tests directly:
+Run Swift package tests with disposable, worktree-specific build products.
+The [VM guide](Documentation/process/macos-vm.md#keep-build-products-temporary)
+also covers Xcode and development installs.
 
 ```sh
-swift test --package-path CardCore
-swift test --package-path PKCS11Bridge
+spm=$(python3 -B Scripts/BuildPaths.py spm)
+swift test --package-path CardCore --scratch-path "$spm/CardCore"
+swift test --package-path PKCS11Bridge --scratch-path "$spm/PKCS11Bridge"
 ```
 
 See [testing-strategy.md](Documentation/testing-strategy.md) for

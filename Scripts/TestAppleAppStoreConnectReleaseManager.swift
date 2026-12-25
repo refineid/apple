@@ -344,6 +344,18 @@ private let lifecycleDriver = #"""
   """
   private let lifecycleMode = CommandLine.arguments.dropFirst().first ?? ""
   switch lifecycleMode {
+  case "install-local":
+    guard installMacDerivedData.path == releaseRepositoryRoot.path + "/build/install-macos"
+    else { releaseFail("unexpected local install path") }
+    print("synthetic-local-ok")
+  case "install-temporary":
+    let temp = releaseFileManager.temporaryDirectory.resolvingSymlinksInPath()
+    let path = installMacDerivedData.resolvingSymlinksInPath().path
+    guard path.hasPrefix(temp.path + "/refineid-apple-cache-\(getuid())/"),
+      path.hasSuffix("/installs/install-macos"),
+      !path.hasPrefix(releaseRepositoryRoot.path + "/")
+    else { releaseFail("unexpected temporary install path") }
+    print("synthetic-temporary-ok")
   case "inherit":
     releaseRun("/usr/bin/env", ["python3", "-c", lifecycleEmitter,
       String(lifecycleSingleOutputRepeatCount), String(EXIT_SUCCESS)])
@@ -441,6 +453,8 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     fail("could not compile lifecycle fixture:\n\(compiled.output)")
   }
   let cases: [(String, Int32, String, Int32?)] = [
+    ("install-local", successExitStatus, "synthetic-local-ok", nil),
+    ("install-temporary", successExitStatus, "synthetic-temporary-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),
@@ -451,7 +465,6 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("stamp-interrupt", interruptedExitStatus, "synthetic-signal-ready", SIGTERM),
     ("stamp-interrupt", interruptedExitStatus, "synthetic-signal-ready", SIGHUP),
   ]
-  let environment = isolatedEnvironment(home: root, overrides: [:])
   var failures = 0
   let executionModes = [false, true]
   for interpreted in executionModes {
@@ -462,6 +475,8 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
       } catch { fail("could not reset lifecycle fixtures") }
       let executable = interpreted ? "/usr/bin/swift" : binary.path
       let arguments = interpreted ? [source.path, mode] : [mode]
+      var environment = isolatedEnvironment(home: root, overrides: [:])
+      environment["REFINEID_APPLE_TEMPORARY_BUILDS"] = mode == "install-temporary" ? "1" : nil
       let result = run(
         executable, arguments, directory: root, environment: environment,
         signalAfterReady: interrupt)

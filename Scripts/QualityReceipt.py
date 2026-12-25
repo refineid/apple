@@ -99,7 +99,7 @@ def acquire_lock(descriptor: int, timeout: float = DEFAULT_LOCK_TIMEOUT_SECONDS)
         try:
             fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
             return True
-        except (BlockingIOError, OSError):
+        except BlockingIOError, OSError:
             if time.monotonic() - start >= timeout:
                 return False
             time.sleep(0.05)
@@ -143,7 +143,7 @@ def command_output(
             text=True,
             timeout=timeout,
         )
-    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+    except OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired:
         return None
     return result.stdout.strip()
 
@@ -263,7 +263,7 @@ def receipt_is_valid(path: Path, expected: dict[str, object]) -> bool:
         contents = os.read(descriptor, RECEIPT_READ_LIMIT)
         canonical = (json.dumps(expected, sort_keys=True) + "\n").encode("utf-8")
         return contents == canonical
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return False
     finally:
         if descriptor is not None:
@@ -358,14 +358,14 @@ def extract_snapshot(root: Path, tree: str, destination: Path) -> None:
 def index_still_matches(root: Path, tree: str) -> bool:
     try:
         return tree_for(root, "index") == tree
-    except (OSError, subprocess.CalledProcessError):
+    except OSError, subprocess.CalledProcessError:
         return False
 
 
 def head_still_matches(root: Path, tree: str) -> bool:
     try:
         return tree_for(root, "head") == tree
-    except (OSError, subprocess.CalledProcessError):
+    except OSError, subprocess.CalledProcessError:
         return False
 
 

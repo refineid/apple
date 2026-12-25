@@ -24,13 +24,13 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 from typing import NoReturn
 
+import BuildPaths
 import RunAppleTests as apple_runner
 
-DEFAULT_CACHE_ROOT = Path(tempfile.gettempdir()) / f"refineid-apple-cache-{os.getuid()}"
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 class GateStepError(RuntimeError):
@@ -144,10 +144,8 @@ def find_iphone_simulator_destination() -> str:
     return select_iphone_simulator_destination(data)
 
 
-derived_data = Path(
-    os.environ.get("REFINEID_APPLE_DERIVED_DATA", str(DEFAULT_CACHE_ROOT / "DerivedData"))
-)
-spm_cache_root = Path(os.environ.get("REFINEID_APPLE_SPM_CACHE", str(DEFAULT_CACHE_ROOT / "spm")))
+derived_data = BuildPaths.derived_data_path(REPO_ROOT)
+spm_cache_root = BuildPaths.package_cache(REPO_ROOT)
 lsregister = Path(
     "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 )
@@ -252,8 +250,7 @@ def check_testing_tools() -> None:
 
 
 def main() -> None:
-    repo_root = Path(__file__).resolve().parent.parent
-    os.chdir(repo_root)
+    os.chdir(REPO_ROOT)
 
     mode = sys.argv[1] if len(sys.argv) > 1 else "pr"
 
@@ -712,7 +709,7 @@ def main() -> None:
                 "--package-path",
                 package,
                 "--scratch-path",
-                f"build/spm/{package}",
+                str(spm_cache_root / package),
                 "--repeat-until",
                 "fail",
                 "--maximum-repetitions",
