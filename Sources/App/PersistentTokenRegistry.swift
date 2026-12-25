@@ -185,6 +185,8 @@
     /// Withdraws the identity once ``identityOffer`` has lapsed.
     internal var offerLapseTask: Task<Void, Never>?
     internal var validityTask: Task<Void, Never>?
+    internal var validityWindow: ClosedRange<Date>?
+    internal var validityObservers: [any NSObjectProtocol] = []
 
     /// The one session this computer holds with the phone: whether it is
     /// being dialled or is up, over which transport, and when the next
@@ -227,7 +229,7 @@
     // MARK: Lifecycle
 
     private init() {
-      // singleton
+      observeValidityChanges()
     }
 
     // MARK: Static Functions
@@ -256,8 +258,7 @@
       shared.holderLine = nil
       shared.certificateDER = nil
       shared.certificatePairID = nil
-      shared.validityTask?.cancel()
-      shared.validityTask = nil
+      shared.stopWatchingValidity()
       #if os(macOS)
         LoginIdentityModel.shared.refresh()
       #endif
@@ -366,8 +367,8 @@
         return
       }
       switch Self.publish(fetched) {
-      case .invalidCertificate(let start):
-        rejectCertificate(named, reconsiderAt: start)
+      case .invalidCertificate(let window):
+        rejectCertificate(named, window: window)
 
       case .notPublished:
         #if DEBUG

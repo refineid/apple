@@ -138,6 +138,7 @@
     /// Clears what the registry knows of the session it let go.
     internal func forgetHeldSession() {
       DocumentRegistry.shared.retainPhone()
+      if identityOffer.rejectedLeaf != nil { stopWatchingValidity() }
       identityOffer.rejectedLeaf = nil
       holderSession = nil
       holderSessionToken = nil
@@ -207,6 +208,9 @@
         connectedAfterPairing()
       }
       continuousFailureSince = nil
+      if identityOffer.rejectedLeaf != nil, holderCardStatus?.card != status.card {
+        stopWatchingValidity()
+      }
       holderCardStatus = status
       if case .present = status.card, !canRestoreOffer() {
         Self.withdrawPublishedIdentity()

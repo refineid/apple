@@ -89,8 +89,8 @@
         RappCertificateFingerprint(certificate: der) == named
       else { return }
       switch Self.publish(der) {
-      case .invalidCertificate(let start):
-        rejectCertificate(named, reconsiderAt: start)
+      case .invalidCertificate(let window):
+        rejectCertificate(named, window: window)
       case .published:
         fetchBackoff.reset()
       case .notPublished:

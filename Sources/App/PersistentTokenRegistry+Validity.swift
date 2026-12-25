@@ -5,54 +5,86 @@
   import CardCore
   import Foundation
   import RappEngine
+  #if os(macOS)
+    import AppKit
+  #else
+    import UIKit
+  #endif
 
   extension PersistentTokenRegistry {
     private static let afterInclusiveEnd: TimeInterval = 0.001
     private static let wallClockRecheck: TimeInterval = 3_600
 
-    /// Recheck wall time after waking, including for distant expiration dates.
-    private static func waitForValidityChange(at date: Date) async {
-      while !Task.isCancelled {
-        let remaining = date.timeIntervalSinceNow
-        guard remaining > 0 else { return }
-        try? await Task.sleep(for: .seconds(min(remaining, wallClockRecheck)))
+    /// The singleton receives clock corrections even during departure grace.
+    internal func observeValidityChanges() {
+      #if os(macOS)
+        let active = NSApplication.didBecomeActiveNotification
+      #else
+        let active = UIApplication.didBecomeActiveNotification
+      #endif
+      for name in [active, Notification.Name.NSSystemClockDidChange] {
+        let observer = NotificationCenter.default.addObserver(
+          forName: name, object: nil, queue: .main
+        ) {
+          [weak self] _ in
+          MainActor.assumeIsolated { self?.checkValidity() }
+        }
+        validityObservers.append(observer)
       }
     }
 
-    /// Stop background reads of an ineligible leaf.
-    ///
-    /// A future validity window allows a fresh read on the same live session.
+    /// Keep a time-based rejection eligible for clock correction.
     internal func rejectCertificate(
-      _ fingerprint: RappCertificateFingerprint, reconsiderAt start: Date?
+      _ fingerprint: RappCertificateFingerprint, window: ClosedRange<Date>?
     ) {
       Self.withdrawPublishedIdentity()
       identityOffer.rejectedLeaf = fingerprint
       fetchBackoff.reset()
-      guard let start, let token = holderSessionToken else { return }
-      validityTask = Task { @MainActor in
-        await Self.waitForValidityChange(at: start)
-        guard !Task.isCancelled, holderSessionToken == token,
-          holderCardStatus?.card == .present(fingerprint),
-          identityOffer.rejectedLeaf == fingerprint
+      if let window { watchValidity(window) }
+    }
+
+    internal func stopWatchingValidity() {
+      validityTask?.cancel()
+      validityTask = nil
+      validityWindow = nil
+    }
+
+    internal func watchValidity(_ window: ClosedRange<Date>) {
+      validityWindow = window
+      checkValidity()
+    }
+
+    /// Every wake rechecks wall time before acting on the current publication.
+    private func checkValidity() {
+      guard let window = validityWindow else { return }
+      validityTask?.cancel()
+      let now = Date()
+      if let der = certificateDER, !window.contains(now) {
+        let fingerprint = RappCertificateFingerprint(certificate: der)
+        Self.withdrawPublishedIdentity()
+        guard case .present(let named)? = holderCardStatus?.card, named == fingerprint else {
+          return
+        }
+        identityOffer.rejectedLeaf = named
+        validityWindow = window
+      } else if certificateDER == nil, window.contains(now) {
+        stopWatchingValidity()
+        guard case .present(let named)? = holderCardStatus?.card,
+          identityOffer.rejectedLeaf == named
         else { return }
         identityOffer.rejectedLeaf = nil
         readCertificate()
+        return
       }
-    }
-
-    /// The leaf can expire before either a card status or the grace deadline.
-    internal func watchExpiry(of auth: CertBundle) {
-      validityTask?.cancel()
+      guard now <= window.upperBound else { return }
+      let next =
+        now < window.lowerBound
+        ? window.lowerBound : window.upperBound.addingTimeInterval(Self.afterInclusiveEnd)
+      let delay = min(next.timeIntervalSince(now), Self.wallClockRecheck)
       validityTask = Task { @MainActor in
-        await Self.waitForValidityChange(
-          at: auth.validity.upperBound.addingTimeInterval(Self.afterInclusiveEnd))
-        guard !Task.isCancelled, certificateDER == auth.leafDER else { return }
-        Self.withdrawPublishedIdentity()
-        if case .present(let fingerprint)? = holderCardStatus?.card,
-          RappCertificateFingerprint(certificate: auth.leafDER) == fingerprint
-        {
-          identityOffer.rejectedLeaf = fingerprint
-        }
+        try? await Task.sleep(for: .seconds(delay))
+        guard !Task.isCancelled else { return }
+        checkValidity()
       }
     }
   }

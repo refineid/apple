@@ -30,7 +30,9 @@ internal final class DocumentRegistry {
   @ObservationIgnored internal var appliedGeneration = 0
   @ObservationIgnored internal var catalogChanged: (() -> Void)?
   internal let reader = LocalDocumentReader()
-  @ObservationIgnored internal var phone: RemoteDocumentReader?
+  #if REFINEID_REMOTE_CARD
+    @ObservationIgnored internal var phone: RemoteDocumentReader?
+  #endif
   // Only an observed departure establishes a vacancy. A new reader's
   // watcher events can precede its first slot observation.
   private var vacantSlots: Set<String> = []
@@ -267,7 +269,9 @@ internal final class DocumentRegistry {
         printedNumber: publication?.printedSerial.flatMap(PrintedSerial.init(printed:)),
         holderLine: names[insertion.documentID])
     }
-    includePhone(in: &catalog)
+    #if REFINEID_REMOTE_CARD
+      includePhone(in: &catalog)
+    #endif
     if visible != prompts { prompts = visible }
     if catalog != documents { documents = catalog }
     if pending != activations {
