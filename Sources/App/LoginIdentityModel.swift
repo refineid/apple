@@ -73,8 +73,6 @@
     /// changing `isReady`.
     internal private(set) var generation = 0
 
-    internal private(set) var activationSlots: Set<String> = []
-
     /// Setup events never contribute to identity readiness.
     internal private(set) var driverAsks: [ScopedDriverAsk] = []
 
@@ -147,9 +145,6 @@
     internal func refresh() {
       CardPresence.shared.reconcileReaderInsertions()
       let listed = watcher.tokenIDs
-      activationSlots = Set(
-        listed.filter(CardTokenNamespace.owns(tokenIdentifier:))
-          .compactMap(ActivationTokenIdentity.slotName(tokenID:)))
       let owned = listed.filter { identifier in
         #if !REFINEID_REMOTE_CARD
           if PersistentTokenIdentity.owns(tokenIdentifier: identifier) { return false }
@@ -172,9 +167,12 @@
         listedIdentities = nextOwned
       }
       DocumentRegistry.shared.publish(
-        owned.compactMap { identifier in
-          guard CardTokenNamespace.isPublishedCardIdentity(tokenIdentifier: identifier),
-            let name = watcher.tokenInfo(forTokenID: identifier)?.slotName
+        listed.compactMap { identifier in
+          guard
+            ActivationTokenIdentity.isEvent(tokenID: identifier)
+              || (nextOwned.contains(identifier)
+                && CardTokenNamespace.isPublishedCardIdentity(tokenIdentifier: identifier)),
+            let name = watcher.tokenInfo(forTokenID: identifier)?.slotName, !name.isEmpty
           else { return nil }
           return PublishedCardSlot(tokenID: identifier, slotName: name)
         })

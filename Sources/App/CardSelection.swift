@@ -23,7 +23,7 @@
     }
 
     /// The one selection the window and its card operations share.
-    internal static let shared = CardSelection()
+    internal static let shared = CardSelection(registry: .shared)
 
     /// The collation the lines are ordered by: Finnish, where the letters
     /// a-ring, a-diaeresis and o-diaeresis follow z, as they do in Swedish.
@@ -32,6 +32,8 @@
     /// How many cards it takes for the holder to choose one.
     private static let choiceCount = 2
 
+    private let registry: DocumentRegistry
+
     /// The listed cards, ordered by holder line.
     internal private(set) var cards: [DocumentChoice] = []
 
@@ -39,7 +41,11 @@
     private var chosenDocumentID: DocumentID?
 
     /// The target identified by the current activation tokens.
-    internal private(set) var activationTarget: ActivationTarget = .noActivation
+    internal var activationTarget: ActivationTarget {
+      let slots = registry.activations.values
+      guard let first = slots.first else { return .noActivation }
+      return slots.count == 1 ? .slot(first.slotName) : .ambiguous
+    }
 
     internal var local: LocalCardRecovery?
 
@@ -56,7 +62,7 @@
 
     /// A named slot cannot silently redirect an earlier choice to a replacement.
     internal var requestDocument: DocumentID? {
-      resolve(in: DocumentRegistry.shared)
+      resolve(in: registry)
     }
 
     internal var permitsSigning: Bool {
@@ -85,6 +91,10 @@
       return cards.isEmpty ? .anyReader : .unchosen
     }
 
+    internal init(registry: DocumentRegistry) {
+      self.registry = registry
+    }
+
     /// `cards` ordered by holder line in Finnish collation; equal lines
     /// by reader slot, then by token.
     nonisolated internal static func ordered(_ cards: [DocumentChoice]) -> [DocumentChoice] {
@@ -103,25 +113,13 @@
 
     internal func resolve(in registry: DocumentRegistry) -> DocumentID? {
       guard let live = registry.binding(for: target) else { return nil }
-      if case .slot = activationTarget { return live }
+      if case .slot(let name) = activationTarget {
+        return registry.activationDocument(in: name) == live ? live : nil
+      }
       guard let selectedCard, selectedCard.documentID == live,
         registry.publishedIDs.contains(selectedCard.tokenID)
       else { return nil }
       return live
-    }
-
-    /// Updates the activation target from the slot names reported by the driver.
-    internal func updateActivationSlots(_ slotNames: [String]) {
-      switch slotNames.count {
-      case 0:
-        activationTarget = .noActivation
-
-      case 1:
-        activationTarget = .slot(slotNames[0])
-
-      default:
-        activationTarget = .ambiguous
-      }
     }
 
     /// Lists `read`: ordered by holder line, the choice kept only while
@@ -155,7 +153,6 @@
 
     /// Reads the holder lines of the published card tokens in local slots.
     internal func reload() async {
-      let registry = DocumentRegistry.shared
       let read = await registry.choices()
       guard !Task.isCancelled else { return }
       show(read)

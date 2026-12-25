@@ -55,6 +55,14 @@ and waits for the withdrawal of a displaced publication before reusing its
 identifier. A setup or activation token has no keys and grants no login
 readiness. A publication alone cannot authorize a PIN operation.
 
+The driver mints a fresh activation token for each activation event.
+The registry binds its identifier to one live insertion and suppresses
+conflicting login publications for that slot. An absent slot has no
+activation target. After a protocol reset only the same valid card handle
+can recover the binding. A different handle requires a fresh mint. The
+Mac replaces the activation form when bindings change and waits for a
+unique target before reading its setup state.
+
 Card choice, the PIN window and travel tabs use the insertion ID.
 Travel data stays in the travel workflow. Dismissal invalidates pending
 results even when no reader was attached at the start of an NFC scan.

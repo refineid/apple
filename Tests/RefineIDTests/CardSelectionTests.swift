@@ -87,20 +87,27 @@
 
     @Test("a card awaiting activation is the target of the activation form")
     internal func activationSlotIsTarget() {
-      let selection = CardSelection()
+      let registry = DocumentRegistry()
+      let selection = CardSelection(registry: registry)
       selection.show([Self.citizen])
-      selection.updateActivationSlots([Self.firstSlot])
+      registry.replace(
+        [Self.firstSlot, Self.secondSlot].map { name in
+          LocalInsertion(
+            observation: ReaderSlotObservation(name: name, state: .validCard, answerToReset: nil))
+        })
+      let first = PublishedCardSlot.activation(Self.firstSlot)
+      registry.publish([first])
       #expect(selection.activationTarget == .slot(Self.firstSlot))
       #expect(selection.target == .slot(Self.firstSlot))
 
-      selection.updateActivationSlots([Self.firstSlot, Self.secondSlot])
+      registry.publish([first, .activation(Self.secondSlot)])
       #expect(selection.activationTarget == .ambiguous)
       #expect(selection.target == .unchosen)
 
-      selection.updateActivationSlots([Self.firstSlot, Self.firstSlot])
+      registry.publish([first, .activation(Self.firstSlot)])
       #expect(selection.target == .unchosen)
 
-      selection.updateActivationSlots([])
+      registry.publish([])
       #expect(selection.activationTarget == .noActivation)
       #expect(selection.target == .slot(Self.secondSlot))
     }
@@ -237,4 +244,9 @@
     }
   }
 
+  extension CardSelection {
+    internal convenience init() {
+      self.init(registry: DocumentRegistry())
+    }
+  }
 #endif

@@ -5,21 +5,22 @@ import Testing
 
 @testable import CardCore
 
-/// The activation token names its reader slot, and the slot reads back.
 internal struct ActivationTokenIdentityTests {
-  private static let slotName = "Example Reader 01 00"
-  private static let tokenClass = "fi.refineid.token"
-
   @Test
-  internal func slotNameReadsBackFromTheTokenIdentifier() {
-    let instance = ActivationTokenIdentity.instanceID(forSlotNamed: Self.slotName)
-    let tokenID = Self.tokenClass + ":" + instance
-    #expect(ActivationTokenIdentity.recognizes(tokenID: tokenID))
-    #expect(ActivationTokenIdentity.slotName(tokenID: tokenID) == Self.slotName)
+  internal func everyMintIsDistinctAndRestrictedToTheDriver() {
+    let instance = ActivationTokenIdentity.instanceID()
+    let token = CardTokenNamespace.tokenPrefix + instance
+    #expect(instance != ActivationTokenIdentity.instanceID())
+    #expect(ActivationTokenIdentity.isEvent(tokenID: token))
+    #expect(!ActivationTokenIdentity.isEvent(tokenID: "other:" + instance))
+    #expect(!ActivationTokenIdentity.isEvent(tokenID: token + "-extra"))
+    #expect(!CardTokenNamespace.isPublishedCardIdentity(tokenIdentifier: token))
   }
 
   @Test
-  internal func anIdentityTokenNamesNoSlot() {
-    #expect(ActivationTokenIdentity.slotName(tokenID: Self.tokenClass + ":identity") == nil)
+  internal func malformedActivationTokensCannotBecomeIdentities() {
+    let token = CardTokenNamespace.tokenPrefix + ActivationTokenIdentity.instancePrefix + "bad"
+    #expect(!ActivationTokenIdentity.isEvent(tokenID: token))
+    #expect(!CardTokenNamespace.isPublishedCardIdentity(tokenIdentifier: token))
   }
 }

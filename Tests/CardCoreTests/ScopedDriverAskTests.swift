@@ -9,8 +9,7 @@ import Testing
 internal struct ScopedDriverAskTests {
   @Test
   internal func activationIsVisibleOnlyToLifecycleObservers() {
-    let tokenID =
-      CardTokenNamespace.tokenPrefix + ActivationTokenIdentity.instanceID(forSlotNamed: "Contact")
+    let tokenID = CardTokenNamespace.tokenPrefix + ActivationTokenIdentity.instanceID()
     #expect(CardTokenNamespace.isLocalCardToken(tokenIdentifier: tokenID))
     #expect(!CardTokenNamespace.isPublishedCardIdentity(tokenIdentifier: tokenID))
   }

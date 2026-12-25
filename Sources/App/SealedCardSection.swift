@@ -153,9 +153,7 @@
           for _ in 0..<Self.verdictPolls {
             try? await Task.sleep(for: .milliseconds(Self.refusalPollMilliseconds))
             guard submitted == target else { break }
-            if LoginIdentityModel.shared.activationSlots.contains(target.slotName),
-              let document = DocumentRegistry.shared.bindings[target.slotName]
-            {
+            if let document = DocumentRegistry.shared.activationDocument(in: target.slotName) {
               ActivationWatch.shared.management.activationNumber = (document, digits)
               break
             }

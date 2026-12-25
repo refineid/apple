@@ -1,0 +1,113 @@
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
+
+import CardCore
+import Foundation
+import Testing
+
+@testable import RefineIDTestHost
+
+@Suite
+@MainActor
+internal struct ActivationBindingTests {
+  @Test
+  internal func activationFollowsOnlyTheOriginalInsertion() throws {
+    let registry = DocumentRegistry()
+    let history = try #require(FineidCardModel.thalesMultiAppV50.contactAtrs.first).historicalBytes
+    let observation = ReaderSlotObservation(
+      name: "First", state: .validCard, answerToReset: Data([0x3B, UInt8(history.count)] + history))
+    let first = LocalInsertion(observation: observation)
+    let other = DocumentRegistryTests.antenna("Other")
+    let replacement = LocalInsertion(observation: observation)
+    let event = PublishedCardSlot.activation(first.slotName)
+    let identity = PublishedCardSlot(tokenID: "ready", slotName: other.slotName)
+    registry.publish([event, identity])
+    registry.replace([first, other])
+    let document = try #require(registry.documents[first.documentID])
+    #expect(document.lifecycle == .awaitingActivation)
+    #expect(document.readiness.canActivate)
+    #expect(!document.readiness.canAuthenticate)
+    #expect(!document.readiness.canSign)
+    #expect(document.certificates == nil)
+    #expect(registry.publishedIDs == [identity.tokenID])
+    #expect(registry.activationDocument(in: first.slotName) == first.documentID)
+    registry.replace([replacement, other])
+    registry.publish([event, identity])
+    #expect(registry.activations.isEmpty)
+    #expect(registry.documents[replacement.documentID]?.lifecycle == .unresolved)
+    #expect(registry.publishedIDs == [identity.tokenID])
+    registry.publish([event, .activation(first.slotName), identity])
+    registry.removed(tokenID: event.tokenID)
+    #expect(registry.activationDocument(in: first.slotName) == replacement.documentID)
+    registry.replace([other])
+    #expect(registry.activations.isEmpty)
+    #expect(registry.publishedIDs == [identity.tokenID])
+  }
+
+  @Test
+  internal func aReplayedMintCannotClaimAnotherInsertion() {
+    let registry = DocumentRegistry()
+    let old = PublishedCardSlot.activation("First")
+    registry.replace([DocumentRegistryTests.antenna(old.slotName)])
+    registry.publish([old])
+    registry.publish([])
+    registry.replace([DocumentRegistryTests.antenna(old.slotName)])
+    registry.publish([old])
+    #expect(registry.activations.isEmpty)
+  }
+
+  @Test
+  internal func aFreshMintWaitsForTheReplacementHandle() {
+    let old = DocumentRegistryTests.antenna("First")
+    let replacement = DocumentRegistryTests.antenna(old.slotName)
+    let registry = DocumentRegistry(
+      isCurrent: { _, card in card == replacement },
+      activationChanged: { _ in
+        // No live UI in this fixture.
+      })
+    let mint = PublishedCardSlot.activation(old.slotName)
+    registry.replace([old])
+    registry.publish([mint])
+    #expect(registry.activations.isEmpty)
+    registry.replace([replacement])
+    #expect(registry.activations == [mint.tokenID: replacement])
+  }
+
+  @Test
+  internal func aResetAndAnEarlyMintRespectActivationOwnership() {
+    let registry = DocumentRegistry()
+    let first = DocumentRegistryTests.antenna("First")
+    let replacement = DocumentRegistryTests.antenna(first.slotName)
+    let old = PublishedCardSlot.activation(first.slotName)
+    registry.replace([first])
+    registry.publish([old])
+    registry.replace([])
+    #expect(registry.activations.isEmpty)
+    registry.replace([first])
+    #expect(registry.activationDocument(in: first.slotName) == first.documentID)
+    registry.replace([])
+    let fresh = PublishedCardSlot.activation(first.slotName)
+    registry.publish([old, fresh])
+    registry.replace([])
+    registry.replace([replacement])
+    #expect(registry.activations == [fresh.tokenID: replacement])
+    registry.removed(tokenID: old.tokenID)
+    #expect(registry.activationDocument(in: replacement.slotName) == replacement.documentID)
+  }
+
+  @Test
+  internal func anActivationEventSuppressesConflictingIdentityAndPrompt() {
+    let registry = DocumentRegistry()
+    let insertion = DocumentRegistryTests.antenna("First")
+    registry.replace([insertion])
+    let event = PublishedCardSlot.activation(insertion.slotName)
+    let identity = PublishedCardSlot(tokenID: "conflict", slotName: insertion.slotName)
+    registry.receive([ScopedDriverAsk(slotName: insertion.slotName, ask: .cardAccessNumber)])
+    registry.publish([identity, event])
+    #expect(registry.publishedIDs.isEmpty)
+    #expect(registry.prompts.isEmpty)
+    registry.removed(tokenID: identity.tokenID)
+    #expect(registry.prompts.isEmpty)
+    #expect(registry.activationDocument(in: insertion.slotName) == insertion.documentID)
+  }
+}

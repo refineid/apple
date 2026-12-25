@@ -10,7 +10,18 @@ import Observation
 @Observable
 @MainActor
 internal final class DocumentRegistry {
-  internal static let shared = DocumentRegistry()
+  internal static let shared = DocumentRegistry(
+    isCurrent: { reader, insertion in reader.isCurrent(insertion) },
+    activationChanged: { bindings in
+      #if os(macOS)
+        ActivationWatch.shared.updateActivations(bindings)
+      #endif
+    })
+
+  /// Empty activation tokens keyed by mint, each bound to its live insertion.
+  internal private(set) var activations: [String: LocalInsertion] = [:]
+  private let isCurrent: (LocalDocumentReader, LocalInsertion) -> Bool
+  private let activationChanged: ([String: LocalInsertion]) -> Void
 
   internal private(set) var insertions: [String: LocalInsertion] = [:]
   internal private(set) var documents: [DocumentID: IdentityDocument] = [:]
@@ -23,6 +34,11 @@ internal final class DocumentRegistry {
   private var withdrawn: Set<String> = []
   private var events: [ScopedDriverAsk] = []
   private var retired: Set<UUID> = []
+  // A nonce may arrive before the first slot observation. Once matched,
+  // retain only the opaque nonce and its owner for this process lifetime.
+  // A replay after withdrawal must never acquire a different owner.
+  private var activationOwners: [String: DocumentID] = [:]
+  private var activationTokens: [PublishedCardSlot] = []
   private var publications: [String: PublishedCardSlot] = [:]
   private var names: [DocumentID: String] = [:]
 
@@ -36,6 +52,14 @@ internal final class DocumentRegistry {
 
   internal var bindings: [String: DocumentID] {
     insertions.mapValues(\.documentID)
+  }
+
+  internal init(
+    isCurrent: @escaping (LocalDocumentReader, LocalInsertion) -> Bool,
+    activationChanged: @escaping ([String: LocalInsertion]) -> Void
+  ) {
+    self.isCurrent = isCurrent
+    self.activationChanged = activationChanged
   }
 
   internal func observe(
@@ -71,7 +95,8 @@ internal final class DocumentRegistry {
       guard let insertion = next[name] else { return true }
       return insertions[name].map { $0 != insertion } ?? false
     }
-    for token in pendingPublications where displaced(token.slotName) {
+    for token in pendingPublications
+    where displaced(token.slotName) && !ActivationTokenIdentity.isEvent(tokenID: token.tokenID) {
       withdrawn.insert(token.tokenID)
     }
     for event in events where displaced(event.slotName) {
@@ -102,8 +127,17 @@ internal final class DocumentRegistry {
     prompts[prompt.slotName] == prompt && prompt.ask != .cardSlot
   }
 
+  internal func activationDocument(in slot: String) -> DocumentID? {
+    guard activations.count == 1, let card = activations.values.first,
+      card.slotName == slot
+    else { return nil }
+    return card.documentID
+  }
+
   internal func answered(_ prompt: ScopedDriverAsk) -> Bool {
-    if publications[prompt.slotName] != nil { return true }
+    if publications[prompt.slotName] != nil || activationDocument(in: prompt.slotName) != nil {
+      return true
+    }
     guard let next = prompts[prompt.slotName] else { return false }
     return next.insertionID != prompt.insertionID
   }
@@ -121,11 +155,29 @@ internal final class DocumentRegistry {
   }
 
   private func reconcilePublications() {
-    for token in pendingPublications where vacantSlots.contains(token.slotName) {
+    for token in pendingPublications
+    where vacantSlots.contains(token.slotName)
+      && !ActivationTokenIdentity.isEvent(tokenID: token.tokenID)
+    {
       withdrawn.insert(token.tokenID)
     }
     let eligible = pendingPublications.filter { !withdrawn.contains($0.tokenID) }
-    let groups = Dictionary(grouping: eligible, by: \.slotName)
+    let setup = eligible.filter { ActivationTokenIdentity.isEvent(tokenID: $0.tokenID) }
+    activationTokens = setup.filter { token in
+      guard let insertion = insertions[token.slotName],
+        insertion.observation.cardModel != .finnishPassport, isCurrent(reader, insertion)
+      else { return false }
+      if let owner = activationOwners[token.tokenID] { return owner == insertion.documentID }
+      activationOwners[token.tokenID] = insertion.documentID
+      return true
+    }
+    let activationSlots = Set(activationTokens.map(\.slotName))
+    // An empty activation token excludes a conflicting identity for this slot only.
+    let ready = eligible.filter { token in
+      !activationSlots.contains(token.slotName)
+        && !ActivationTokenIdentity.recognizes(tokenID: token.tokenID)
+    }
+    let groups = Dictionary(grouping: ready, by: \.slotName)
     let next = groups.compactMapValues { $0.count == 1 ? $0.first : nil }
       .filter { insertions[$0.key] != nil }
     guard next != publications else { return }
@@ -172,34 +224,49 @@ internal final class DocumentRegistry {
     return events.filter { !retired.contains($0.insertionID) }
   }
 
+  private func lifecycle(
+    kind: DocumentKind, prompt: ScopedDriverAsk?, activation: Bool, published: Bool
+  ) -> DocumentLifecycle {
+    switch prompt?.ask {
+    case nil where activation && kind != .unrecognized:
+      .awaitingActivation
+    case .cardAccessNumber where kind.capabilities.unsealCredential == .personalCan:
+      .awaitingCan(refused: false)
+    case .refusedAccessNumber where kind.capabilities.unsealCredential == .personalCan:
+      .awaitingCan(refused: true)
+    case .cardSlot where kind.capabilities.unsealCredential == .organizationCredential:
+      .awaitingCardSlot
+    default:
+      published ? .ready : .unresolved
+    }
+  }
+
   private func rebuild() {
     let grouped = Dictionary(grouping: currentEvents(), by: \.slotName)
     var visible: [String: ScopedDriverAsk] = [:]
+    var pending: [String: LocalInsertion] = [:]
+    for token in activationTokens {
+      pending[token.tokenID] = insertions[token.slotName]
+    }
+    let activationSlots = Set(pending.values.map(\.slotName))
     var catalog: [DocumentID: IdentityDocument] = [:]
     for (name, insertion) in insertions {
       let observation = insertion.observation
       let kind = DocumentKind(model: observation.cardModel)
       let publication = publications[name]
-      if publication == nil, observation.interface == .contactless,
+      if !activationSlots.contains(name), publication == nil, observation.interface == .contactless,
         kind != .finnishPassport, let group = grouped[name], group.count == 1
       {
         visible[name] = group.first
       }
-      let lifecycle: DocumentLifecycle
-      switch visible[name]?.ask {
-      case .cardAccessNumber where kind.capabilities.unsealCredential == .personalCan:
-        lifecycle = .awaitingCan(refused: false)
-      case .refusedAccessNumber where kind.capabilities.unsealCredential == .personalCan:
-        lifecycle = .awaitingCan(refused: true)
-      case .cardSlot where kind.capabilities.unsealCredential == .organizationCredential:
-        lifecycle = .awaitingCardSlot
-      default:
-        lifecycle = publication == nil ? .unresolved : .ready
-      }
+      let lifecycle = lifecycle(
+        kind: kind, prompt: visible[name], activation: activationSlots.contains(name),
+        published: publication != nil)
       guard
         let source = DocumentSource(
           local: insertion.readerID, kind: kind, lifecycle: lifecycle,
-          certificates: nil, pinStatus: nil, activation: .undecided, at: Date())
+          certificates: nil, pinStatus: nil,
+          activation: lifecycle == .awaitingActivation ? .ready : .undecided, at: Date())
       else { continue }
       catalog[insertion.documentID] = IdentityDocument(
         documentID: insertion.documentID, source: source, otherSources: [],
@@ -208,5 +275,9 @@ internal final class DocumentRegistry {
     }
     if visible != prompts { prompts = visible }
     if catalog != documents { documents = catalog }
+    if pending != activations {
+      activations = pending
+      activationChanged(pending)
+    }
   }
 }

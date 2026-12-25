@@ -13,22 +13,24 @@ public enum ActivationTokenIdentity {
   /// The prefix reserved for activation-required token instance identifiers.
   public static let instancePrefix = "activation-required-"
 
-  /// Returns a stable activation-required instance identifier for a slot.
-  public static func instanceID(forSlotNamed slotName: String) -> String {
-    let encoded =
-      slotName.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "reader"
-    return instancePrefix + encoded
+  /// A fresh instance for each driver mint.
+  ///
+  /// CryptoTokenKit supplies the slot.
+  public static func instanceID() -> String {
+    instancePrefix + UUID().uuidString
   }
 
-  /// The reader slot an activation token stands for, or nil when the
-  /// identifier is not one.
-  public static func slotName(tokenID: String) -> String? {
-    guard let range = tokenID.range(of: ":" + instancePrefix) else { return nil }
-    return String(tokenID[range.upperBound...]).removingPercentEncoding
-  }
-
-  /// Returns whether a CryptoTokenKit identifier represents activation state.
+  /// Keep the entire activation namespace out of login identity discovery.
   public static func recognizes(tokenID: String) -> Bool {
     tokenID.contains(":" + instancePrefix)
+  }
+
+  /// Only the current driver can issue an activation event for a live slot.
+  public static func isEvent(tokenID: String) -> Bool {
+    let prefix = CardTokenNamespace.tokenPrefix + instancePrefix
+    guard tokenID.hasPrefix(prefix),
+      let nonce = UUID(uuidString: String(tokenID.dropFirst(prefix.count)))
+    else { return false }
+    return tokenID == prefix + nonce.uuidString
   }
 }

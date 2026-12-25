@@ -10,7 +10,7 @@ import Testing
 @Suite
 @MainActor
 internal struct DocumentRegistryTests {
-  private static func antenna(_ name: String) -> LocalInsertion {
+  internal static func antenna(_ name: String) -> LocalInsertion {
     LocalInsertion(
       observation: ReaderSlotObservation(
         name: name, state: .validCard, answerToReset: Data([0x3B, 0x80, 0x80, 0x01, 0x01])))
@@ -207,7 +207,7 @@ internal struct DocumentRegistryTests {
     @Test
     internal func signingRequiresAMatchingLivePublication() {
       let registry = DocumentRegistry()
-      let selection = CardSelection()
+      let selection = CardSelection(registry: registry)
       let first = Self.antenna("First")
       let second = Self.antenna("Second")
       let identity = PublishedCardSlot(tokenID: "one", slotName: first.slotName)
@@ -217,9 +217,9 @@ internal struct DocumentRegistryTests {
         DocumentChoice(publication: identity, holderLine: "Example", documentID: first.documentID)
       ])
       #expect(selection.resolve(in: registry) == first.documentID)
-      selection.updateActivationSlots([second.slotName])
+      registry.publish([identity, .activation(second.slotName)])
       #expect(!selection.permitsSigning)
-      selection.updateActivationSlots([])
+      registry.publish([identity])
       registry.replace([Self.antenna(first.slotName)])
       #expect(selection.resolve(in: registry) == nil)
       selection.show([])
@@ -242,4 +242,22 @@ internal struct DocumentRegistryTests {
       #expect(selection.target == .unchosen)
     }
   #endif
+}
+
+extension PublishedCardSlot {
+  internal static func activation(_ slot: String) -> Self {
+    Self(
+      tokenID: CardTokenNamespace.tokenPrefix + ActivationTokenIdentity.instanceID(),
+      slotName: slot)
+  }
+}
+
+extension DocumentRegistry {
+  internal convenience init() {
+    self.init(
+      isCurrent: { _, _ in true },
+      activationChanged: { _ in
+        // No live UI in this fixture.
+      })
+  }
 }
