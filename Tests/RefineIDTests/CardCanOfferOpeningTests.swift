@@ -30,6 +30,20 @@ internal struct CardCanOfferOpeningTests {
 
     #if os(macOS)
       @Test
+      @MainActor
+      internal func activationCanReopenOnlyTheVerifiedInsertion() {
+        let model = CardManagementModel(
+          transport: .reader, activationRequired: true, cardAccessNumber: "",
+          activation: nil, activationNeeds: nil, pinLengths: nil)
+        let document = DocumentID()
+        model.activationNumber = (document, Self.offeredDigits)
+        #expect(model.readerNumber(for: document) != nil)
+        #expect(model.readerNumber(for: DocumentID()) == nil)
+        model.cardRemoved()
+        #expect(model.readerNumber(for: document) == nil)
+      }
+
+      @Test
       internal func aNumberOnlyInTheDriversLibraryOpensTheCard() {
         Self.cleanupOpening()
         defer { Self.cleanupOpening() }

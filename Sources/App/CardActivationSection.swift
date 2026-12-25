@@ -14,6 +14,9 @@ internal struct CardActivationSection: View {
   internal let lengths: CardPinLengths
   internal let onActivated: () -> Void
 
+  #if os(macOS)
+    @State private var insertion: DocumentID?
+  #endif
   @State private var entry = ""
   @State private var newPin1 = ""
   @State private var newPin1Repeated = ""
@@ -47,40 +50,10 @@ internal struct CardActivationSection: View {
   }
 
   internal var body: some View {
-    Group {
-      // The button is the last group's footer on the Mac, where a row
-      // of its own would draw a box around it.
-      Section {
-        activationEntryRow
-      } header: {
-        CardActivationHeader(isOrganizationCard: model.activation == .organization)
-      } footer: {
-        if asksNoPin { macButton }
-      }
-      if asksPin1 {
-        Section {
-          pin1Rows
-        } header: {
-          Text("Basic PIN 1")
-            .accessibilityAddTraits(.isHeader)
-        } footer: {
-          if !asksPin2 { macButton }
-        }
-      }
-      if asksPin2 {
-        Section {
-          pin2Rows
-        } header: {
-          Text("Signature PIN 2")
-            .accessibilityAddTraits(.isHeader)
-        } footer: {
-          macButton
-        }
-      }
-      #if os(iOS)
-        activationButton
-      #endif
-    }
+    sections(
+      entryRow: activationEntryRow, firstRows: pin1Rows, secondRows: pin2Rows,
+      button: macButton, mobileButton: activationButton
+    )
     .task {
       // This form never placed focus at all, so its first field had
       // to be found with a pointer. See InitialFieldFocus for why the
@@ -90,6 +63,16 @@ internal struct CardActivationSection: View {
       #endif
       focus = .entry
     }
+    #if os(macOS)
+      .onChange(of: CardSelection.shared.requestDocument, initial: true) { previous, current in
+        insertion = current
+        guard previous != current else { return }
+        pending = nil
+        clearEntries()
+        model.cardRemoved()
+        if current != nil { Task { await model.refresh() } }
+      }
+    #endif
     .confirmCredentialOperation(
       $pending,
       report: model.report,
@@ -268,11 +251,19 @@ internal struct CardActivationSection: View {
   /// Runs activation and destroys every entry after the card responds.
   private func activate() {
     guard isComplete, !model.cardOperationInProgress else { return }
+    let request = CardRequest()
+    #if os(macOS)
+      guard DemoMode.shared.isActive || (insertion != nil && insertion == request.document)
+      else {
+        clearEntries()
+        return
+      }
+    #endif
     let activationEntry = entry
     let pin1Entry = asksPin1 ? newPin1 : nil
     let pin2Entry = asksPin2 ? newPin2 : nil
     clearEntries()
-    Task {
+    request.start {
       let accepted = await model.activate(
         entry: activationEntry,
         newPin1: pin1Entry,

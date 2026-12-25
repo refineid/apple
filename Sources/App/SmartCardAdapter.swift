@@ -48,7 +48,9 @@ internal struct SmartCardAdapter {
     var next: [String: SmartCardAdapterSlot<TKSmartCard>] = [:]
     for observation in observations {
       let name = observation.name
-      guard let slot = live[name] else { continue }
+      guard CardTransport.transport(forSlotNamed: name) == .reader, let slot = live[name] else {
+        continue
+      }
       if observation.state == .probing, let current = slots[name],
         current.anchor.slot === slot, current.anchor.isValid
       {

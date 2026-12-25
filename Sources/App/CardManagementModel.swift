@@ -22,6 +22,10 @@ internal final class CardManagementModel: ObservableObject {
   @Published internal var failure: String?
   @Published internal var notice: String?
 
+  #if os(macOS) && FEATURE_CONTACTLESS
+    internal var activationNumber: (document: DocumentID, digits: String)?
+  #endif
+
   private let activationRequired: Bool
   private var nextRefreshIdentifier = 0
   private var activeRefreshIdentifier: Int?
@@ -56,14 +60,6 @@ internal final class CardManagementModel: ObservableObject {
   internal var canContactCard: Bool {
     transport == .reader
       || cardAccessNumber.count == CardAccessNumber.digitCount
-  }
-
-  internal var offeredCardAccessNumber: String? {
-    #if os(macOS) && FEATURE_CONTACTLESS
-      cardAccessNumber.count == CardAccessNumber.digitCount ? cardAccessNumber : nil
-    #else
-      transport == .nearField ? cardAccessNumber : nil
-    #endif
   }
 
   internal var unreadableCardMessage: String {
@@ -104,6 +100,9 @@ internal final class CardManagementModel: ObservableObject {
   }
 
   internal func cardRemoved() {
+    #if os(macOS) && FEATURE_CONTACTLESS
+      activationNumber = nil
+    #endif
     #if DEBUG
       DebugConsole.emit("card-management: card removed; clearing activation offer")
     #endif

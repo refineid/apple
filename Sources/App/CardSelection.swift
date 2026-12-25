@@ -56,11 +56,11 @@
 
     /// A named slot cannot silently redirect an earlier choice to a replacement.
     internal var requestDocument: DocumentID? {
-      let live = DocumentRegistry.shared.binding(for: target)
-      if activationTarget == .noActivation, let selectedCard, selectedCard.documentID != live {
-        return nil
-      }
-      return live
+      resolve(in: DocumentRegistry.shared)
+    }
+
+    internal var permitsSigning: Bool {
+      activationTarget == .noActivation && !awaitsChoice
     }
 
     /// Whether the holder must choose a card before it can be used.
@@ -99,6 +99,15 @@
         }
         return lhs.tokenID < rhs.tokenID
       }
+    }
+
+    internal func resolve(in registry: DocumentRegistry) -> DocumentID? {
+      guard let live = registry.binding(for: target) else { return nil }
+      if case .slot = activationTarget { return live }
+      guard let selectedCard, selectedCard.documentID == live,
+        registry.publishedIDs.contains(selectedCard.tokenID)
+      else { return nil }
+      return live
     }
 
     /// Updates the activation target from the slot names reported by the driver.

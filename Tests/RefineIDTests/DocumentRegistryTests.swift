@@ -35,6 +35,14 @@ internal struct DocumentRegistryTests {
   }
 
   @Test
+  internal func builtInNfcDoesNotChangeTheReaderCatalog() {
+    let registry = DocumentRegistry()
+    let external = Self.antenna("External")
+    registry.replace([external, Self.antenna(CardTransport.nearFieldSlotMarker)])
+    #expect(registry.bindings == [external.slotName: external.documentID])
+  }
+
+  @Test
   internal func aDelayedClearCannotRemoveAnotherPrompt() {
     let registry = DocumentRegistry()
     let first = Self.antenna("First")
@@ -87,11 +95,15 @@ internal struct DocumentRegistryTests {
     registry.replace([next])
     registry.publish([old])
     #expect(registry.documents[next.documentID]?.lifecycle == .unresolved)
+    #expect(registry.publishedIDs.isEmpty)
+    #expect(registry.publishedSlots.isEmpty)
     registry.removed(tokenID: old.tokenID)
     registry.publish([old])
     #expect(registry.documents[next.documentID]?.lifecycle == .ready)
     registry.publish([])
     #expect(registry.documents[next.documentID]?.lifecycle == .unresolved)
+    #expect(registry.publishedIDs.isEmpty)
+    #expect(registry.publishedSlots.isEmpty)
   }
 
   @Test
@@ -137,6 +149,28 @@ internal struct DocumentRegistryTests {
   }
 
   #if os(macOS)
+    @Test
+    internal func signingRequiresAMatchingLivePublication() {
+      let registry = DocumentRegistry()
+      let selection = CardSelection()
+      let first = Self.antenna("First")
+      let second = Self.antenna("Second")
+      let identity = PublishedCardSlot(tokenID: "one", slotName: first.slotName)
+      registry.replace([first, second])
+      registry.publish([identity])
+      selection.show([
+        DocumentChoice(publication: identity, holderLine: "Example", documentID: first.documentID)
+      ])
+      #expect(selection.resolve(in: registry) == first.documentID)
+      selection.updateActivationSlots([second.slotName])
+      #expect(!selection.permitsSigning)
+      selection.updateActivationSlots([])
+      registry.replace([Self.antenna(first.slotName)])
+      #expect(selection.resolve(in: registry) == nil)
+      selection.show([])
+      #expect(selection.resolve(in: registry) == nil)
+    }
+
     @Test
     internal func aReissuedTokenDoesNotKeepTheOldChoice() {
       let selection = CardSelection()

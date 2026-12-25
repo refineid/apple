@@ -141,7 +141,10 @@ request to remain current. Only its reader can retrieve the pending offer
 from the shared device-local Keychain. The holder lifts and returns the
 card on that antenna. No other reader is reset. A refusal arrives as a new
 setup token, and a publication on another slot cannot complete the wait.
-The offer is cleared after the verdict or timeout and at app startup.
+The driver checks the two-minute expiry and removes the offer on retrieval.
+Timeout cleanup names that submission only. If the card needs activation,
+the app retains the number in memory for that insertion and clears it on
+removal.
 Before PACE the reader cannot prove the same card was returned. The holder
 must retap that card. Previously remembered CANs remain a separate library.
 

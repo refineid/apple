@@ -25,15 +25,21 @@ internal struct CardCanOfferTests {
   internal func pendingOffersStayOnTheirReader() {
     Self.cleanup()
     defer { Self.cleanup() }
-    #expect(CardCanOffer.publish(digits: "112233", slotName: "First"))
-    #expect(CardCanOffer.candidates(slotName: "First").count == 1)
-    #expect(CardCanOffer.candidates(slotName: "Second").isEmpty)
-    #expect(CardCanOffer.publish(digits: "332211", slotName: "Second"))
-    CardCanOffer.withdraw(slotName: "First")
-    #expect(CardCanOffer.candidates(slotName: "First").isEmpty)
-    #expect(CardCanOffer.candidates(slotName: "Second").count == 1)
+    let now = Date()
+    let first = ReaderCanOffer(slotName: "First", issued: now)
+    let next = ReaderCanOffer(slotName: "First", issued: now)
+    let second = ReaderCanOffer(slotName: "Second", issued: now)
+    #expect(first.publish(digits: "112233"))
+    #expect(ReaderCanOffer.take(slotName: "Second", now: now) == nil)
+    #expect(second.publish(digits: "332211"))
+    #expect(next.publish(digits: "223344"))
+    first.withdraw()
+    #expect(ReaderCanOffer.take(slotName: "First", now: now) != nil)
+    #expect(ReaderCanOffer.take(slotName: "First", now: now) == nil)
+    #expect(ReaderCanOffer.take(slotName: "Second", now: now.addingTimeInterval(121)) == nil)
+    #expect(second.publish(digits: "332211"))
     CardCanOffer.withdraw()
-    #expect(CardCanOffer.candidates(slotName: "Second").isEmpty)
+    #expect(ReaderCanOffer.take(slotName: "Second", now: now) == nil)
   }
 
   @Test

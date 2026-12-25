@@ -32,7 +32,6 @@ public enum CardCanOffer {
 
   /// The active offer the driver reads: what the holder just typed, or
   /// the stored number the app selected for the card on the reader.
-  private static let readerPrefix = "refineid-reader-offer-"
   internal static let offerAccount = "refineid-offer-can"
 
   /// Per-card library entries live under this prefix and suffix, with
@@ -54,29 +53,6 @@ public enum CardCanOffer {
     return CardCredentialStore.writeShared(digits, account: offerAccount) == errSecSuccess
   }
 
-  /// Stores the pending retap under its reader only.
-  ///
-  /// The shared library
-  /// is populated separately after a successful mint.
-  public static func publish(digits: String, slotName: String) -> Bool {
-    guard !slotName.isEmpty, CardAccessNumber(digits: digits) != nil else { return false }
-    return CardCredentialStore.writeShared(digits, account: readerPrefix + slotName)
-      == errSecSuccess
-  }
-
-  /// Withdraws the outstanding offer on this antenna only.
-  public static func withdraw(slotName: String) {
-    CardCredentialStore.deleteShared(account: readerPrefix + slotName)
-  }
-
-  /// A pending offer takes precedence over previous successful numbers.
-  public static func candidates(slotName: String) -> [Candidate] {
-    guard let digits = CardCredentialStore.readShared(account: readerPrefix + slotName),
-      let number = CardAccessNumber(digits: digits)
-    else { return CardCredentialStore.cardAccessNumberCandidates() }
-    return [Candidate(digits: digits, number: number)]
-  }
-
   /// The active offer, or nil when nothing is offered.
   internal static func offeredDigits() -> String? {
     CardCredentialStore.readShared(account: offerAccount)
@@ -85,9 +61,7 @@ public enum CardCanOffer {
   /// Withdraws the offer, markers included.
   public static func withdraw() {
     clearRefusal()
-    for account in accounts(prefix: readerPrefix, suffix: "") {
-      CardCredentialStore.deleteShared(account: account)
-    }
+    ReaderCanOffer.withdrawAll()
     CardCredentialStore.deleteShared(account: offerAccount)
     // Migration: builds before the data-protection opt-in wrote these
     // ungrouped, where no grouped query can see them.
@@ -113,6 +87,7 @@ public enum CardCanOffer {
   /// Forgets the offer and every stored number, keeping the refusal
   /// marker so the window that offered can still see the verdict.
   public static func forgetEveryNumber() {
+    ReaderCanOffer.withdrawAll()
     CardCredentialStore.deleteShared(account: offerAccount)
     for account in libraryAccounts() {
       CardCredentialStore.deleteShared(account: account)
@@ -182,7 +157,7 @@ public enum CardCanOffer {
     accounts(prefix: libraryPrefix, suffix: librarySuffix)
   }
 
-  private static func accounts(prefix: String, suffix: String) -> [String] {
+  internal static func accounts(prefix: String, suffix: String) -> [String] {
     #if DEBUG
       if TestCredentialEnvironment.isTestMode {
         return TestCredentialEnvironment.credentialAccounts(

@@ -28,6 +28,9 @@ internal final class DocumentRegistry {
     return passports.count == 1 ? passports.first : nil
   }
 
+  internal var publishedIDs: Set<String> { Set(publications.values.map(\.tokenID)) }
+  internal var publishedSlots: Set<String> { Set(publications.keys) }
+
   internal var bindings: [String: DocumentID] {
     insertions.mapValues(\.documentID)
   }
@@ -40,7 +43,10 @@ internal final class DocumentRegistry {
 
   /// Retire the old association before accepting events for a replacement.
   internal func replace(_ current: [LocalInsertion]) {
-    let valid = current.filter { $0.observation.state == .validCard }
+    let valid = current.filter { insertion in
+      insertion.observation.state == .validCard
+        && CardTransport.transport(forSlotNamed: insertion.slotName) == .reader
+    }
     let grouped = Dictionary(grouping: valid, by: \.slotName)
     let next = grouped.compactMapValues { $0.count == 1 ? $0.first : nil }
     guard next != insertions else { return }

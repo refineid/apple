@@ -250,7 +250,7 @@ internal enum CardMaintenance {
           }
           if request.local == nil {
             guard let document = request.document,
-              DocumentRegistry.shared.binding(for: request.target) == document
+              selection.requestDocument == document
             else { return (.unchosen, nil) }
             return (.unchosen, DocumentRegistry.shared.candidate(for: document))
           }

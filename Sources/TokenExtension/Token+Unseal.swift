@@ -214,7 +214,7 @@ extension Token {
       // individual identifier before PACE, so one number cannot be
       // selected for it: the first is tried, and a refusal wipes them
       // all.
-      let candidates = CardCanOffer.candidates(slotName: slotName)
+      let candidates = ReaderCanOffer.candidates(slotName: slotName)
       guard !candidates.isEmpty else {
         // The status separates the two faults that look identical here:
         // nothing stored is setup not done, while a refusal is this
@@ -234,7 +234,6 @@ extension Token {
       guard !fresh.isEmpty else {
         TokenLog.info(
           "readIdentity: these numbers were just refused by this card; not retrying yet")
-        CardCanOffer.withdraw(slotName: slotName)
         throw CardDriverAsk.refusedAccessNumber
       }
       // One try: the first CAN the card refuses wipes them all.
@@ -250,14 +249,12 @@ extension Token {
         prefersEstonian2018: estonian2018Hint
       ) {
       case .minted(let identity, let accessNumber):
-        CardCanOffer.withdraw(slotName: slotName)
         return (identity, accessNumber)
 
       case .refused:
         // The card would not open with this CAN: every CAN in memory
         // goes, and the holder types the one printed on the card.
         CardCredentialStore.forgetEveryCardAccessNumber()
-        CardCanOffer.withdraw(slotName: slotName)
         TokenLog.error("readIdentity: card refused the CAN; every CAN in memory forgotten")
         throw CardDriverAsk.refusedAccessNumber
 

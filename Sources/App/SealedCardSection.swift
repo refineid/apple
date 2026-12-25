@@ -144,22 +144,25 @@
       submitted = prompt
       step = present ? .liftCard : .layCard
       let target = prompt
+      let offer = ReaderCanOffer(slotName: target.slotName)
       Task {
         let offered = await Task.detached(priority: .utility) {
-          CardCanOffer.publish(digits: digits, slotName: target.slotName)
+          offer.publish(digits: digits)
         }.value
         if offered {
           for _ in 0..<Self.verdictPolls {
             try? await Task.sleep(for: .milliseconds(Self.refusalPollMilliseconds))
-            guard submitted == target else { return }
-            if DocumentRegistry.shared.answered(target)
-              || LoginIdentityModel.shared.activationSlots.contains(target.slotName)
+            guard submitted == target else { break }
+            if LoginIdentityModel.shared.activationSlots.contains(target.slotName),
+              let document = DocumentRegistry.shared.bindings[target.slotName]
             {
+              ActivationWatch.shared.management.activationNumber = (document, digits)
               break
             }
+            if DocumentRegistry.shared.answered(target) { break }
           }
           await Task.detached(priority: .utility) {
-            CardCanOffer.withdraw(slotName: target.slotName)
+            offer.withdraw()
           }.value
         }
         guard submitted == target else { return }

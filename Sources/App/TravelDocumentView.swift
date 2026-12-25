@@ -38,7 +38,7 @@ internal struct TravelDocumentView: View {
   internal var body: some View {
     formContainer
       .task { await syncSlotsAndAutoRead() }
-      .onChange(of: cardPresence.isCardPresent) { wasPresent, isPresent in
+      .onChange(of: cardPresence.isReaderCardPresent) { wasPresent, isPresent in
         if wasPresent, !isPresent {
           canRefused = false
           model.clearAll()
