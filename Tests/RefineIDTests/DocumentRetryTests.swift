@@ -90,6 +90,31 @@
     }
 
     @Test
+    internal func estonianProfilesRequireTheLiveApplication() throws {
+      let registry = DocumentRegistry()
+      let insertion = DocumentRegistryTests.antenna("First")
+      registry.replace([insertion])
+      let document = insertion.documentID
+      registry.publish([PublishedCardSlot(tokenID: "one", slotName: insertion.slotName)])
+      let state = try #require(registry.reader.retries(for: document))
+      #expect(registry.documents[document]?.kind == .unrecognized)
+      state.record(try Self.report(.verified))
+      #expect(registry.documents[document]?.kind == .unrecognized)
+      for (numbering, expected) in [
+        (CredentialReferenceSet.estonian2018, DocumentKind.estonianId2018),
+        (.estonian2025, .estonianId2025),
+      ] {
+        state.record(
+          CredentialProbeReport(
+            pin1: .verified, pin2: .locked, puk: .noInformation, numbering: numbering))
+        #expect(registry.documents[document]?.kind == expected)
+        #expect(registry.documents[document]?.readiness.canSign == false)
+      }
+      registry.publish([])
+      #expect(registry.documents[document]?.kind == .unrecognized)
+    }
+
+    @Test
     internal func withdrawalAndReplacementRevokeOutstandingResults() throws {
       let registry = DocumentRegistry()
       let health = CredentialRetryHealth()

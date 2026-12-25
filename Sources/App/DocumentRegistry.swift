@@ -249,7 +249,7 @@ internal final class DocumentRegistry {
     var catalog: [DocumentID: IdentityDocument] = [:]
     for (name, insertion) in insertions {
       let observation = insertion.observation
-      let kind = DocumentKind(model: observation.cardModel)
+      let kind = reader.kind(for: insertion)
       let publication = publications[name]
       if !activationSlots.contains(name), publication == nil, observation.interface == .contactless,
         kind != .finnishPassport, let group = grouped[name], group.count == 1

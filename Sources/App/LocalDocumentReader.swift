@@ -32,6 +32,20 @@ internal final class LocalDocumentReader {
     states = live
   }
 
+  /// Estonian generations require a resolved eID application on this publication.
+  internal func kind(for insertion: LocalInsertion) -> DocumentKind {
+    let observed = DocumentKind(model: insertion.observation.cardModel)
+    guard observed == .unrecognized else { return observed }
+    switch states[insertion.documentID]?.report?.numbering {
+    case .estonian2018:
+      return .estonianId2018
+    case .estonian2025:
+      return .estonianId2025
+    case .citizen, .organization, nil:
+      return .unrecognized
+    }
+  }
+
   /// Only a live identity token has passed the driver's activation check.
   internal func source(
     for insertion: LocalInsertion, kind: DocumentKind, lifecycle: DocumentLifecycle

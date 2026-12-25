@@ -75,7 +75,9 @@ state. Probe replies and management outcomes are bound before suspension.
 If an operation can have changed the counters without a current snapshot,
 the old reading is invalidated even if another card is selected.
 
-Only the reader projects the counters into document readiness. The app
+Only the reader projects the counters into document readiness. For a card
+without a recognized Finnish model, the eID application resolved by the
+same publication's probe can establish EstEID 2018 or 2025. The app
 reads the exact token's public leaves, discards duplicate bytes and
 requires a unique authentication leaf for the inventory. Discovery alone
 provides no trust decision. The Mac Web eID prompt and its execution use
