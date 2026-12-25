@@ -84,6 +84,22 @@ internal struct DocumentRegistryTests {
   }
 
   @Test
+  internal func firstEventsMayPrecedeNewReadersAfterAnEmptyScan() {
+    let registry = DocumentRegistry()
+    let first = Self.antenna("First")
+    let second = Self.antenna("Second")
+    let identity = PublishedCardSlot(tokenID: "fresh", slotName: first.slotName)
+    let prompt = ScopedDriverAsk(slotName: second.slotName, ask: .cardAccessNumber)
+    registry.replace([Self.antenna("Previous")])
+    registry.replace([])
+    registry.publish([identity])
+    registry.receive([prompt])
+    registry.replace([first, second])
+    #expect(registry.publishedIDs == [identity.tokenID])
+    #expect(registry.prompts[second.slotName] == prompt)
+  }
+
+  @Test
   internal func aKnownVacancyRetiresDelayedEventsUntilWithdrawal() {
     let registry = DocumentRegistry()
     let first = Self.antenna("First")

@@ -16,7 +16,9 @@ internal final class DocumentRegistry {
   internal private(set) var documents: [DocumentID: IdentityDocument] = [:]
   internal private(set) var prompts: [String: ScopedDriverAsk] = [:]
   private let reader = LocalDocumentReader()
-  private var hasSnapshot = false
+  // Only an observed departure establishes a vacancy. A new reader's
+  // watcher events can precede its first slot observation.
+  private var vacantSlots: Set<String> = []
   private var pendingPublications: [PublishedCardSlot] = []
   private var withdrawn: Set<String> = []
   private var events: [ScopedDriverAsk] = []
@@ -50,8 +52,9 @@ internal final class DocumentRegistry {
     }
     let grouped = Dictionary(grouping: valid, by: \.slotName)
     let next = grouped.compactMapValues { $0.count == 1 ? $0.first : nil }
-    guard !hasSnapshot || next != insertions else { return }
-    hasSnapshot = true
+    guard next != insertions else { return }
+    vacantSlots.formUnion(insertions.keys)
+    vacantSlots.subtract(next.keys)
     for (name, previous) in insertions where next[name] != previous {
       retired.formUnion(events.filter { $0.slotName == name }.map(\.insertionID))
       if let old = publications.removeValue(forKey: name) { withdrawn.insert(old.tokenID) }
@@ -104,10 +107,8 @@ internal final class DocumentRegistry {
   }
 
   private func reconcilePublications() {
-    if hasSnapshot {
-      for token in pendingPublications where insertions[token.slotName] == nil {
-        withdrawn.insert(token.tokenID)
-      }
+    for token in pendingPublications where vacantSlots.contains(token.slotName) {
+      withdrawn.insert(token.tokenID)
     }
     let eligible = pendingPublications.filter { !withdrawn.contains($0.tokenID) }
     let groups = Dictionary(grouping: eligible, by: \.slotName)
@@ -151,10 +152,8 @@ internal final class DocumentRegistry {
   }
 
   private func currentEvents() -> [ScopedDriverAsk] {
-    if hasSnapshot {
-      for event in events where insertions[event.slotName] == nil {
-        retired.insert(event.insertionID)
-      }
+    for event in events where vacantSlots.contains(event.slotName) {
+      retired.insert(event.insertionID)
     }
     return events.filter { !retired.contains($0.insertionID) }
   }
