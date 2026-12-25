@@ -34,6 +34,7 @@ internal struct CardCanOfferTests {
     #expect(second.publish(digits: "332211"))
     #expect(next.publish(digits: "223344"))
     first.withdraw()
+    CardCanOffer.forgetEveryNumber()
     #expect(ReaderCanOffer.take(slotName: "First", now: now) != nil)
     #expect(ReaderCanOffer.take(slotName: "First", now: now) == nil)
     #expect(ReaderCanOffer.take(slotName: "Second", now: now.addingTimeInterval(121)) == nil)

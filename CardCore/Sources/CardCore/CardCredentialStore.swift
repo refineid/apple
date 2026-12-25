@@ -258,7 +258,7 @@ public enum CardCredentialStore {
       cardNumbering: cardNumbering)
   }
 
-  /// Removes every card access number this process can reach: the
+  /// Removes every remembered card access number this process can reach, the
   /// app's own copy, plus on macOS the offer and the per-card library.
   ///
   /// What a refused CAN costs: the card answers with no identifier

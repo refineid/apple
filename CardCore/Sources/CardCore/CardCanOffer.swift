@@ -84,10 +84,10 @@ public enum CardCanOffer {
     CardCredentialStore.deleteShared(account: refusalAccount)
   }
 
-  /// Forgets the offer and every stored number, keeping the refusal
-  /// marker so the window that offered can still see the verdict.
+  /// A refusal invalidates remembered numbers and the legacy shared offer.
+  ///
+  /// A pending manual submission on another antenna belongs to its own request.
   public static func forgetEveryNumber() {
-    ReaderCanOffer.withdrawAll()
     CardCredentialStore.deleteShared(account: offerAccount)
     for account in libraryAccounts() {
       CardCredentialStore.deleteShared(account: account)

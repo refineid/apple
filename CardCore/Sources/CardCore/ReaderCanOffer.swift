@@ -36,14 +36,18 @@ public struct ReaderCanOffer: Sendable {
     let reader = readerPrefix(slotName)
     let accounts = CardCanOffer.accounts(prefix: reader, suffix: "")
     guard accounts.count == 1, let key = accounts.first else { return nil }
-    defer { CardCredentialStore.deleteShared(account: key) }
     let parts = key.dropFirst(reader.count).split(separator: ":")
     guard parts.count == metadataFieldCount, let issued = TimeInterval(parts[0]),
       UUID(uuidString: String(parts[1])) != nil,
       (0..<lifetime).contains(now.timeIntervalSince1970 - issued),
       let digits = CardCredentialStore.readShared(account: key),
       let number = CardAccessNumber(digits: digits)
-    else { return nil }
+    else {
+      CardCredentialStore.deleteShared(account: key)
+      return nil
+    }
+    // A concurrent withdrawal or another consumer may have won the race.
+    guard CardCredentialStore.deleteShared(account: key) else { return nil }
     return CardCanOffer.Candidate(digits: digits, number: number)
   }
 

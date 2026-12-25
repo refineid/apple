@@ -75,6 +75,22 @@ internal struct ActivationGateTests {
     )
   }
 
+  @Test
+  internal func aPukChannelSpendsEachActivationTargetOnceAcrossCopies() throws {
+    let needs = CardActivationNeeds(pin1: true, pin2: true)
+    let operations = CardOperations(
+      channel: TypedScriptedChannel([]), openedWith: .puk, reset: .activation(needs))
+    let copy = operations
+    for role in [CredentialRole.pin1, .pin2] {
+      try operations.requirePinUpdate(
+        .activation, role: role, numbering: .organization, scheme: .activationCodeIsPuk)
+      #expect(throws: ActivationGateError.unconfirmed) {
+        try copy.requirePinUpdate(
+          .activation, role: role, numbering: .organization, scheme: .activationCodeIsPuk)
+      }
+    }
+  }
+
   @Test(arguments: [false, true])
   internal func aPartlySpentPin2IsStillAtIssuance(firstChanged: Bool) throws {
     let counter = CommandApdu.readRetryCounter(role: .pin2, references: .citizen).encoded

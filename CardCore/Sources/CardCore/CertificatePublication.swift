@@ -28,6 +28,7 @@ extension CardOperations {
     for key: CardSigningKey,
     authenticationCertificate: Data?
   ) throws -> CertificatePublication {
+    referenceMemo.checkedPublication = true
     referenceMemo.activatedNumbering = nil
     let numbering = try resolveCredentialReferences()
     if numbering.isEstonian {

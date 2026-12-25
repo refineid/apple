@@ -37,7 +37,9 @@ extension CardOperations {
     guard !numbering.isEstonian, referenceMemo.activatedNumbering != numbering else { return }
     if numbering == .organization, channelPin != nil {
       // Organization PACE checks the password states before opening the channel.
-      guard channelPin != .puk else { throw ActivationGateError.unconfirmed }
+      guard channelPin != .puk, !referenceMemo.checkedPublication else {
+        throw ActivationGateError.unconfirmed
+      }
       return
     }
     if case .other = probedRetryCounter(role: .pin1) { throw ActivationGateError.unconfirmed }
@@ -81,7 +83,8 @@ extension CardOperations {
     }
     if channelPin == .puk {
       guard numbering == .organization, scheme == .activationCodeIsPuk,
-        channelReset?.permits(role, purpose: purpose) == true
+        channelReset?.permits(role, purpose: purpose) == true,
+        referenceMemo.spentResetTargets.insert(role).inserted
       else { throw ActivationGateError.unconfirmed }
       return
     }

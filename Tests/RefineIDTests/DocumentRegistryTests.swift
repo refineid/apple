@@ -84,6 +84,29 @@ internal struct DocumentRegistryTests {
   }
 
   @Test
+  internal func aKnownVacancyRetiresDelayedEventsUntilWithdrawal() {
+    let registry = DocumentRegistry()
+    let first = Self.antenna("First")
+    let next = Self.antenna(first.slotName)
+    let old = PublishedCardSlot(tokenID: "previous", slotName: first.slotName)
+    let prompt = ScopedDriverAsk(slotName: first.slotName, ask: .cardAccessNumber)
+    registry.publish([old])
+    registry.replace([first])
+    #expect(registry.publishedIDs == [old.tokenID])
+    registry.publish([])
+    registry.replace([])
+    registry.publish([old])
+    registry.receive([prompt])
+    registry.replace([next])
+    #expect(registry.publishedIDs.isEmpty)
+    #expect(registry.prompts.isEmpty)
+    registry.publish([])
+    #expect(registry.prompts.isEmpty)
+    registry.publish([old])
+    #expect(registry.publishedIDs == [old.tokenID])
+  }
+
+  @Test
   internal func aLatePublicationCannotMigrateToAnotherInsertion() {
     let registry = DocumentRegistry()
     let first = Self.antenna("First")

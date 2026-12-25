@@ -102,6 +102,9 @@ internal struct CertificatePublicationTests {
       } else {
         let needs = CardActivationNeeds(pin1: false, pin2: true)
         #expect(result == .activationRequired(.organization, needs))
+        #expect(throws: ActivationGateError.unconfirmed) {
+          try operations.requireActivatedCard()
+        }
         #expect(operations.readSigningCertificateForActivatedCard() == nil)
       }
       #expect(channel.isExhausted)

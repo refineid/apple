@@ -16,6 +16,7 @@ internal final class DocumentRegistry {
   internal private(set) var documents: [DocumentID: IdentityDocument] = [:]
   internal private(set) var prompts: [String: ScopedDriverAsk] = [:]
   private let reader = LocalDocumentReader()
+  private var hasSnapshot = false
   private var pendingPublications: [PublishedCardSlot] = []
   private var withdrawn: Set<String> = []
   private var events: [ScopedDriverAsk] = []
@@ -49,7 +50,8 @@ internal final class DocumentRegistry {
     }
     let grouped = Dictionary(grouping: valid, by: \.slotName)
     let next = grouped.compactMapValues { $0.count == 1 ? $0.first : nil }
-    guard next != insertions else { return }
+    guard !hasSnapshot || next != insertions else { return }
+    hasSnapshot = true
     for (name, previous) in insertions where next[name] != previous {
       retired.formUnion(events.filter { $0.slotName == name }.map(\.insertionID))
       if let old = publications.removeValue(forKey: name) { withdrawn.insert(old.tokenID) }
@@ -102,6 +104,11 @@ internal final class DocumentRegistry {
   }
 
   private func reconcilePublications() {
+    if hasSnapshot {
+      for token in pendingPublications where insertions[token.slotName] == nil {
+        withdrawn.insert(token.tokenID)
+      }
+    }
     let eligible = pendingPublications.filter { !withdrawn.contains($0.tokenID) }
     let groups = Dictionary(grouping: eligible, by: \.slotName)
     let next = groups.compactMapValues { $0.count == 1 ? $0.first : nil }
@@ -143,9 +150,17 @@ internal final class DocumentRegistry {
     return documents[insertion.documentID]?.printedNumber?.value
   }
 
+  private func currentEvents() -> [ScopedDriverAsk] {
+    if hasSnapshot {
+      for event in events where insertions[event.slotName] == nil {
+        retired.insert(event.insertionID)
+      }
+    }
+    return events.filter { !retired.contains($0.insertionID) }
+  }
+
   private func rebuild() {
-    let eligible = events.filter { !retired.contains($0.insertionID) }
-    let grouped = Dictionary(grouping: eligible, by: \.slotName)
+    let grouped = Dictionary(grouping: currentEvents(), by: \.slotName)
     var visible: [String: ScopedDriverAsk] = [:]
     var catalog: [DocumentID: IdentityDocument] = [:]
     for (name, insertion) in insertions {
