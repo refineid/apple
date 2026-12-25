@@ -195,9 +195,9 @@
       let two = try #require(RetryCount(attemptsRemaining: SampleCount.lowRetries))
       let zero = try #require(RetryCount(attemptsRemaining: SampleCount.blockedRetries))
       let report = CredentialProbeReport(
-        pin1: .remaining(four),
-        pin2: .remaining(two),
-        puk: .remaining(zero)
+        pin1: .remaining(four), pin2: .remaining(two),
+        puk: .remaining(zero),
+        numbering: .citizen
       )
       let readings = CardManagementView.readingsBelowFull(report)
       #expect(readings.count == SampleCount.credentialCount)

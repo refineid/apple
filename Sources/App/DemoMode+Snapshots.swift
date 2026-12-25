@@ -40,6 +40,11 @@
         pinLengths: Self.pinLengths(for: card))
     }
 
+    internal static func pin2ChangeRecord(for card: VirtualIDCard.CardState) -> PinChangeRecord {
+      guard card.profile.credentialNumbering == .estonian2025 else { return .unreadable }
+      return card.pin2RequiresChangeBeforeSigning ? .unchanged : .changed
+    }
+
     internal static func report(
       from card: VirtualIDCard.CardState
     ) -> CredentialProbeReport {
@@ -47,10 +52,8 @@
         pin1: retryOutcome(card.pin1.attemptsRemaining),
         pin2: retryOutcome(card.pin2.attemptsRemaining),
         puk: retryOutcome(card.puk.attemptsRemaining),
-        pristineAllowance: card.profile.pristineAllowance,
-        pin2RequiresChangeBeforeSigning:
-          card.profile.isEstonian && card.pin2RequiresChangeBeforeSigning,
-        isEstonianCard: card.profile.isEstonian)
+        numbering: card.profile.credentialNumbering,
+        pin2ChangeRecord: pin2ChangeRecord(for: card))
     }
 
     internal static func report(
@@ -61,10 +64,8 @@
         pin1: retryOutcome(report.pin1),
         pin2: retryOutcome(report.pin2),
         puk: retryOutcome(report.puk),
-        pristineAllowance: card.profile.pristineAllowance,
-        pin2RequiresChangeBeforeSigning:
-          card.profile.isEstonian && card.pin2RequiresChangeBeforeSigning,
-        isEstonianCard: card.profile.isEstonian)
+        numbering: card.profile.credentialNumbering,
+        pin2ChangeRecord: pin2ChangeRecord(for: card))
     }
 
     internal static func retryOutcome(_ attempts: UInt8) -> RetryProbeOutcome {

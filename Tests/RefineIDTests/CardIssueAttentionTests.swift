@@ -3,6 +3,7 @@
 
 #if os(macOS)
 
+  import CardCore
   import Foundation
   import Testing
 
@@ -46,7 +47,7 @@
       ready: Bool = true,
       activation: Bool = false,
       report: Bool = true,
-      level: CredentialRetryHealth.Level? = .pristine,
+      level: PinStatus.Severity? = .pristine,
       pin2Change: Bool = false,
       estonian: Bool = true,
       safari: SafariWebEidExtensionStatus.State = .enabled,

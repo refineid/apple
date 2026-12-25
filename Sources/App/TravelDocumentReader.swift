@@ -35,7 +35,7 @@ internal enum TravelDocumentReader {
         }
         if let parsed = AnswerToReset(bytes: atrBytes),
           let model = FineidCardModel.classify(answerToReset: parsed),
-          model.supportsCanTravelDocument
+          DocumentKind(model: model).capabilities.supportsCanTravelDocument
         {
           sawAllowlistedCanCard = true
         }

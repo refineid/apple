@@ -11,6 +11,37 @@ Mac. The Mac withdraws the phone offer when it detects the local card.
 The pairing survives. A signature started on one device cannot continue
 on the other under the original authorization.
 
+## What CardCore implements
+
+[`IdentityDocument`](../../CardCore/Sources/CardCore/IdentityDocument.swift)
+is an immutable value. Its effective [`DocumentSource`](../../CardCore/Sources/CardCore/DocumentSource.swift)
+supplies the entire certificate inventory, lifecycle and readiness.
+Additional readers must report the same profile and exact authentication
+leaf. A reader without that evidence gets its own entry. The printed
+number and holder line are display labels. Source IDs live in memory.
+
+The travel reader and its tabs use `DocumentKind.capabilities`. The app
+uses [`PinStatus`](../../CardCore/Sources/CardCore/PinStatus.swift) for
+retry health. A complete report is needed for a health badge. An
+operation checks its own credential independently. For example, an
+unreadable PUK suppresses the badge while a usable PIN 1 can still
+allow authentication. A blocked credential cannot make a key available,
+even when the command layer permits asking a blocked card for its status.
+The report carries the resolved credential numbering. Two profiles can
+share a retry limit and still use different rules. EstEID 2025 requires
+positive evidence of a PIN 2 change for signing. An unreadable change
+record leaves signing unavailable without asserting a first-use warning.
+
+Each `CertBundle` derives its key profile from its own leaf. An inventory
+can contain several signing keys. Readiness at the observation time
+requires a current leaf for the requested role. The reader must still
+verify the chosen certificate, intended algorithm and live binding at
+use time. Inventory parsing alone establishes no trust.
+
+The registry, live insertion tracking and workflow selection below are
+the target for the reader migration. A value cannot observe removal or
+withdraw a stale phone offer by itself.
+
 [![Registry, identity documents and their local and remote sources](diagrams/full-architecture-uml.svg)](diagrams/full-architecture-uml.svg)
 
 ## Why the registry owns the document
@@ -123,3 +154,20 @@ The NFC session can close while the holder is still looking at the result.
 The travel view keeps the result in memory until dismissal or loss of app
 activity. A continuous local reader also clears the result on removal.
 Neither a catalog entry nor a retained phone offer extends that lifetime.
+
+## RAPP revision dependencies
+
+The source values use no new wire fields. These proposals need agreement
+in the [shared protocol](rapp.md#protocol-authority-and-conformance-gate)
+before a platform advertises them.
+
+| Proposal | Apple behavior to verify with both reference engines |
+|---|---|
+| [Rotating BLE hints](https://github.com/refineid/core/issues/48) | Use a hint to find a candidate. Authenticate the peer before accepting its offer. Test collisions, stale advertisements and multiple paired phones. |
+| [Signing unavailable](https://github.com/refineid/core/issues/49) | Disable signing independently of authentication and document verification. Confirm that a status change or departure cannot leave a stale signing offer. Keep retry counters on the phone. |
+| [Consented travel reads](https://github.com/refineid/core/issues/89) | Offer a scanner only to supporting peers. Test consent, cancellation, wrong sessions and interrupted transfers. Release no partial data and clear an approved result on dismissal or loss of activity. |
+
+RAPP 26.11.8 presence alone cannot assert signing readiness. Retained
+offers cannot start operations. Remote Web eID also needs a way for the
+phone to distinguish fresh authorization from ordinary browser login
+before the requester enables it.

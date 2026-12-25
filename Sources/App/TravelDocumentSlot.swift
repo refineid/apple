@@ -28,11 +28,11 @@ internal struct TravelDocumentSlot: Equatable, Sendable {
   ) -> Self? {
     guard observation.state == .validCard else { return nil }
     let contactless = observation.interface == .contactless
-    let model = observation.cardModel
+    let kind = DocumentKind(model: observation.cardModel)
     let tabTitle = Self.resolvedTitle(
       printedSerial: printedSerial,
       documentNumber: documentNumber,
-      isPassport: model == .finnishPassport,
+      isPassport: kind == .finnishPassport,
       isContactless: contactless,
       slotName: observation.name
     )
@@ -40,7 +40,7 @@ internal struct TravelDocumentSlot: Equatable, Sendable {
       slotName: observation.name,
       title: tabTitle,
       isContactless: contactless,
-      supportsCanTravelDocument: model?.supportsCanTravelDocument ?? false
+      supportsCanTravelDocument: kind.capabilities.supportsCanTravelDocument
     )
   }
 

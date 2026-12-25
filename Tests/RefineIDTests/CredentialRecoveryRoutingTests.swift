@@ -79,7 +79,9 @@ internal struct CredentialRecoveryRoutingTests {
     let puk = try #require(RetryCount(attemptsRemaining: Self.full))
     let health = CredentialRetryHealth.shared
     defer { health.clear() }
-    health.update(CredentialProbeReport(pin1: .locked, pin2: .locked, puk: .remaining(puk)))
+    health.update(
+      CredentialProbeReport(
+        pin1: .locked, pin2: .locked, puk: .remaining(puk), numbering: .citizen))
     #expect(health.recovery == .resetBothPins)
     #expect(
       CardManagementView.initialTask(for: health.recovery, pin2RequiresChange: false) == .resetPin1)
@@ -89,7 +91,9 @@ internal struct CredentialRecoveryRoutingTests {
   internal func aLockedPukStillOffersTheCombinedForm() {
     let health = CredentialRetryHealth.shared
     defer { health.clear() }
-    health.update(CredentialProbeReport(pin1: .locked, pin2: .locked, puk: .locked))
+    health.update(
+      CredentialProbeReport(
+        pin1: .locked, pin2: .locked, puk: .locked, numbering: .citizen))
     #expect(health.level == .critical)
     #expect(health.recovery == .resetBothPins)
     #expect(
@@ -102,15 +106,17 @@ internal struct CredentialRecoveryRoutingTests {
     let health = CredentialRetryHealth.shared
     defer { health.clear() }
 
-    health.update(CredentialProbeReport(pin1: .locked, pin2: .locked, puk: .remaining(count)))
+    health.update(
+      CredentialProbeReport(
+        pin1: .locked, pin2: .locked, puk: .remaining(count), numbering: .citizen))
     #expect(health.level == .critical)
     #expect(health.recovery == .resetBothPins)
 
     health.update(
       CredentialProbeReport(
-        pin1: .locked, pin2: .noInformation, puk: .remaining(count),
-        pristineAllowance: Self.full,
-        pin2RequiresChangeBeforeSigning: true))
+        pin1: .locked, pin2: .noInformation, puk: .locked,
+        numbering: .estonian2025,
+        pin2ChangeRecord: .unchanged))
     #expect(health.report == nil)
     #expect(health.level == nil)
     #expect(health.recovery == nil)
@@ -128,8 +134,8 @@ internal struct CredentialRecoveryRoutingTests {
         pin1: .remaining(three),
         pin2: .remaining(three),
         puk: .remaining(three),
-        pristineAllowance: estonianAllowance,
-        pin2RequiresChangeBeforeSigning: true
+        numbering: .estonian2025,
+        pin2ChangeRecord: .unchanged
       )
     )
     #expect(health.level == .pristine)
@@ -149,8 +155,8 @@ internal struct CredentialRecoveryRoutingTests {
         pin1: .remaining(three),
         pin2: .remaining(three),
         puk: .remaining(three),
-        pristineAllowance: estonianAllowance,
-        pin2RequiresChangeBeforeSigning: false
+        numbering: .estonian2025,
+        pin2ChangeRecord: .changed
       )
     )
     #expect(!health.pin2RequiresChangeBeforeSigning)

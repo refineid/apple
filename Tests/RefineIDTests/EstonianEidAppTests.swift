@@ -31,7 +31,7 @@ internal struct EstonianEidAppTests {
         pin1: .remaining(three),
         pin2: .remaining(three),
         puk: .remaining(three),
-        pristineAllowance: Self.estonianAllowance
+        numbering: .estonian2025
       )
     )
     #expect(health.level == .pristine)
@@ -42,7 +42,7 @@ internal struct EstonianEidAppTests {
         pin1: .remaining(two),
         pin2: .remaining(three),
         puk: .remaining(three),
-        pristineAllowance: Self.estonianAllowance
+        numbering: .estonian2025
       )
     )
     #expect(health.level == .warning)
@@ -53,7 +53,7 @@ internal struct EstonianEidAppTests {
         pin1: .remaining(one),
         pin2: .remaining(three),
         puk: .remaining(three),
-        pristineAllowance: Self.estonianAllowance
+        numbering: .estonian2025
       )
     )
     #expect(health.level == .critical)
@@ -64,7 +64,7 @@ internal struct EstonianEidAppTests {
         pin1: .remaining(four),
         pin2: .remaining(three),
         puk: .remaining(three),
-        pristineAllowance: Self.estonianAllowance
+        numbering: .estonian2025
       )
     )
     #expect(health.level == nil)
@@ -108,7 +108,7 @@ internal struct EstonianEidAppTests {
         pin1: .remaining(three),
         pin2: .remaining(three),
         puk: .remaining(three),
-        pristineAllowance: Self.estonianAllowance
+        numbering: .estonian2025
       )
       #expect(CardManagementView.readingsBelowFull(fullReport).isEmpty)
 
@@ -116,7 +116,7 @@ internal struct EstonianEidAppTests {
         pin1: .remaining(two),
         pin2: .remaining(three),
         puk: .remaining(three),
-        pristineAllowance: Self.estonianAllowance
+        numbering: .estonian2025
       )
       let readings = CardManagementView.readingsBelowFull(degradedReport)
       #expect(readings.count == 1)

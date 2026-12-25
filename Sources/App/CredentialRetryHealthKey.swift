@@ -22,7 +22,7 @@ internal struct CredentialRetryHealthKey: View {
     #endif
   }
 
-  internal let level: CredentialRetryHealth.Level?
+  internal let level: PinStatus.Severity?
   internal let systemName: String
 
   /// Whether the route this key opens can be taken right now.
@@ -76,7 +76,7 @@ internal struct CredentialRetryHealthKey: View {
 
   @ViewBuilder private var overlayBadge: some View {
     if showsPin2ChangeWarning {
-      badge(symbol: CredentialRetryHealth.Level.warning.badge, color: .orange)
+      badge(symbol: PinStatus.Severity.warning.badge, color: .orange)
     } else if let shown = displayedLevel {
       statusBadge(shown)
     }
@@ -86,7 +86,7 @@ internal struct CredentialRetryHealthKey: View {
   ///
   /// The keys grey out with their row until the card is verified
   /// again, whatever the last report said.
-  private var displayedLevel: CredentialRetryHealth.Level? {
+  private var displayedLevel: PinStatus.Severity? {
     routeAvailable ? level : nil
   }
 
@@ -99,7 +99,7 @@ internal struct CredentialRetryHealthKey: View {
   }
 
   internal init(
-    level: CredentialRetryHealth.Level?,
+    level: PinStatus.Severity?,
     systemName: String,
     routeAvailable: Bool
   ) {
@@ -112,7 +112,7 @@ internal struct CredentialRetryHealthKey: View {
   }
 
   internal init(
-    level: CredentialRetryHealth.Level?,
+    level: PinStatus.Severity?,
     systemName: String,
     routeAvailable: Bool,
     pin2RequiresChange: Bool
@@ -127,7 +127,7 @@ internal struct CredentialRetryHealthKey: View {
   /// PIN 2 still needs changing and no credential is in critical red
   /// recovery (red takes precedence, matching macOS `PinCodesButton`).
   internal static func showsPin2ChangeWarning(
-    level: CredentialRetryHealth.Level?,
+    level: PinStatus.Severity?,
     routeAvailable: Bool,
     pin2RequiresChange: Bool
   ) -> Bool {
@@ -135,7 +135,7 @@ internal struct CredentialRetryHealthKey: View {
   }
 
   internal static func accessibilityValueText(
-    level: CredentialRetryHealth.Level?,
+    level: PinStatus.Severity?,
     showsPin2ChangeWarning: Bool
   ) -> String {
     if showsPin2ChangeWarning {
@@ -150,7 +150,7 @@ internal struct CredentialRetryHealthKey: View {
 
   @ViewBuilder
   private func statusBadge(
-    _ level: CredentialRetryHealth.Level
+    _ level: PinStatus.Severity
   ) -> some View {
     switch level {
     case .pristine:
@@ -182,7 +182,7 @@ internal struct CredentialRetryHealthKey: View {
   /// suppresses both. UI automation also opts out: XCTest waits for
   /// animation quiescence before taps, while the red state intentionally
   /// never becomes quiescent for a holder.
-  private func animateIfNeeded(_ level: CredentialRetryHealth.Level?) {
+  private func animateIfNeeded(_ level: PinStatus.Severity?) {
     guard
       !reduceMotion,
       !Self.uiAutomationDisablesMotion,

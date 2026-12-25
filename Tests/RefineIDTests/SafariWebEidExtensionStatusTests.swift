@@ -213,9 +213,8 @@ internal struct SafariWebEidExtensionStatusTests {
         pin1: .remaining(three),
         pin2: .remaining(three),
         puk: .remaining(three),
-        pristineAllowance: Self.estonianAllowance,
-        pin2RequiresChangeBeforeSigning: false,
-        isEstonianCard: true
+        numbering: .estonian2025,
+        pin2ChangeRecord: .changed
       )
     )
     #expect(health.isEstonianCard)

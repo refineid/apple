@@ -507,7 +507,7 @@ Keeping the domain model grounded in **composition + interfaces + rich enums** m
 
 ## 7. Incremental Refactor Plan
 
-1. **PR 1 (Core value types)**: Introduce `DocumentKind` (including `estonianId2018` and `estonianId2025`), `DocumentCapabilities`, `CertBundle` (per-certificate `keyProfile`), `DocumentCertificates` (`auth` + `signing: [CertBundle]`), `DocumentReadiness`, and `IdentityDocument` as pure, zero-I/O value types in `CardCore` (and mirror in `refineid/core`).
+1. **Core value types**. [CardCore models one effective source per document](document-sources.md#what-cardcore-implements). The local reader projects `PinStatus` into `DocumentReadiness`. The registry receives no counters. Compare the Apple model on hardware before [mirroring it in Rust](https://github.com/refineid/core/issues/88).
 2. **PR 2 (Slot-scoped driver events, local readers and registry)**:
    - First replace global `CardDriverAsk` with slot- and insertion-scoped `ScopedDriverAsk(slotName, insertionIdentity, ask)` reporting and clearing in `RefineIDTokenExtension` / `CardCredentialStore`, so multiple unminted contactless cards never collide.
    - Then introduce `DocumentRegistry`, `LocalDocumentReader`, and the private `SmartCardAdapter` and its `SmartCardAdapterSlot` values in `Sources/App` and migrate `CardChoiceList`, `PinCodesWindow`, and `TravelDocumentView` onto them (deleting `SelectableCard` and `TravelDocumentSlot` in the same change).

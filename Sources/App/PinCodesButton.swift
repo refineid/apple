@@ -3,6 +3,7 @@
 
 #if os(macOS)
 
+  import CardCore
   import SwiftUI
 
   /// The key beside the local card's identity line.
@@ -105,7 +106,7 @@
     internal static func opensAutomatically(
       readerCardIsPresent: Bool,
       awaitsChoice: Bool,
-      level: CredentialRetryHealth.Level?,
+      level: PinStatus.Severity?,
       pin2RequiresChange: Bool
     ) -> Bool {
       guard readerCardIsPresent, !awaitsChoice else { return false }

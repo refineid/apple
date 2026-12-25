@@ -107,19 +107,13 @@ extension CardOperations {
     let pin1 = try probeRetryCounter(role: .pin1)
     let pin2 = try probeRetryCounter(role: .pin2)
     let puk = includingPuk ? try probeRetryCounter(role: .puk) : .noInformation
-    let isEstonianCard =
-      referenceMemo.resolved == .estonian2018 || referenceMemo.resolved == .estonian2025
-    let pin2RequiresChange =
-      referenceMemo.resolved == .estonian2025
-      && (try? readPinChangeRecord(role: .pin2)) == .unchanged
+    let numbering = try resolveCredentialReferences()
+    let record: PinChangeRecord =
+      numbering == .estonian2025
+      ? (try? readPinChangeRecord(role: .pin2)) ?? .unreadable
+      : .unreadable
     return CredentialProbeReport(
-      pin1: pin1,
-      pin2: pin2,
-      puk: puk,
-      pristineAllowance: pristineRetryAllowance,
-      pin2RequiresChangeBeforeSigning: pin2RequiresChange,
-      isEstonianCard: isEstonianCard
-    )
+      pin1: pin1, pin2: pin2, puk: puk, numbering: numbering, pin2ChangeRecord: record)
   }
 
   /// The VERIFY status probe under the session's numbering.
