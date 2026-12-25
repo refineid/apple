@@ -184,6 +184,7 @@
 
     /// Withdraws the identity once ``identityOffer`` has lapsed.
     internal var offerLapseTask: Task<Void, Never>?
+    internal var validityTask: Task<Void, Never>?
 
     /// The one session this computer holds with the phone: whether it is
     /// being dialled or is up, over which transport, and when the next
@@ -255,6 +256,8 @@
       shared.holderLine = nil
       shared.certificateDER = nil
       shared.certificatePairID = nil
+      shared.validityTask?.cancel()
+      shared.validityTask = nil
       #if os(macOS)
         LoginIdentityModel.shared.refresh()
       #endif
@@ -363,8 +366,8 @@
         return
       }
       switch Self.publish(fetched) {
-      case .invalidCertificate:
-        rejectCertificate(named)
+      case .invalidCertificate(let start):
+        rejectCertificate(named, reconsiderAt: start)
 
       case .notPublished:
         #if DEBUG

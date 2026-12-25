@@ -250,7 +250,7 @@
     }
 
     /// Reads the certificate over the open session.
-    private func readCertificate() {
+    internal func readCertificate() {
       guard let session = holderSession, let token = holderSessionToken,
         identityOffer.rejectedLeaf == nil, !isRunning
       else { return }

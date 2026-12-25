@@ -56,13 +56,6 @@
         hasCachedLeaf: certificateDER != nil)
     }
 
-    /// Stop background reads until the session or the reported card changes.
-    internal func rejectCertificate(_ fingerprint: RappCertificateFingerprint) {
-      Self.withdrawPublishedIdentity()
-      identityOffer.rejectedLeaf = fingerprint
-      fetchBackoff.reset()
-    }
-
     /// Writes the borrowed certificate again if this process still holds it.
     ///
     /// The physical reader has absolute priority. When a reader card is
@@ -96,8 +89,8 @@
         RappCertificateFingerprint(certificate: der) == named
       else { return }
       switch Self.publish(der) {
-      case .invalidCertificate:
-        rejectCertificate(named)
+      case .invalidCertificate(let start):
+        rejectCertificate(named, reconsiderAt: start)
       case .published:
         fetchBackoff.reset()
       case .notPublished:

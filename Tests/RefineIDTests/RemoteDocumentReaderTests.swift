@@ -82,6 +82,23 @@ internal struct RemoteDocumentReaderTests {
   }
 
   @Test
+  internal func aHeldOfferRequiresACurrentLeafAtBothBoundaries() throws {
+    let offer = try Offer()
+    var reader = try #require(RemoteDocumentReader(pairing: offer.pair, authentication: offer.leaf))
+    let window = offer.leaf.validity
+    let early = reader.confirm(
+      session: offer.pair, fingerprint: offer.fingerprint,
+      at: window.lowerBound.addingTimeInterval(-1))
+    #expect(!early)
+    let current = reader.confirm(
+      session: offer.pair, fingerprint: offer.fingerprint, at: window.lowerBound)
+    #expect(current)
+    #expect(reader.identity(at: window.upperBound)?.readiness.canAuthenticate == true)
+    let expired = window.upperBound.addingTimeInterval(1)
+    #expect(reader.identity(at: expired)?.readiness.canAuthenticate == false)
+  }
+
+  @Test
   internal func localArrivalWithdrawsEvenARetainedPhone() throws {
     let registry = DocumentRegistry()
     let offer = try Offer()

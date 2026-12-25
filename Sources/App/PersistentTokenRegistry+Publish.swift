@@ -22,7 +22,7 @@
       case remoteUseOff
 
       /// Asking again for the same leaf cannot make it eligible.
-      case invalidCertificate
+      case invalidCertificate(reconsiderAt: Date?)
 
       /// The pairing or token driver could not publish the identity.
       case notPublished
@@ -111,25 +111,25 @@
     @discardableResult
     internal static func publish(_ certificateDER: Data) -> PublishOutcome {
       guard Self.dialsPhones else { return .notPublished }
-      guard !CardPresence.shared.isReaderCardPresent else {
-        #if DEBUG
-          print("[persistent-token] suppressed publish: reader card has priority")
-          fflush(stdout)
-        #endif
-        return .readerHasPriority
-      }
+      guard !CardPresence.shared.isReaderCardPresent else { return .readerHasPriority }
       guard remoteUseOn else { return .remoteUseOff }
       guard
         let driver = driverConfiguration,
         let pairing = shared.offerPairing(for: certificateDER)
       else { return .notPublished }
       guard
-        let auth = CertBundle(leafDER: certificateDER, issuerDER: nil, role: .authentication),
-        auth.isCurrent(at: Date()),
+        let auth = CertBundle(leafDER: certificateDER, issuerDER: nil, role: .authentication)
+      else { return .invalidCertificate(reconsiderAt: nil) }
+      let now = Date()
+      guard auth.isCurrent(at: now) else {
+        let start = auth.validity.lowerBound
+        return .invalidCertificate(reconsiderAt: now < start ? start : nil)
+      }
+      guard
         let certificate = SecCertificateCreateWithData(nil, certificateDER as CFData),
         let (certificateItem, keyItem) = makeKeychainItems(
           for: certificate, profile: auth.keyProfile)
-      else { return .invalidCertificate }
+      else { return .invalidCertificate(reconsiderAt: nil) }
 
       let instanceID = tokenInstanceID(for: certificateDER)
       if driver.tokenConfigurations.count != 1
@@ -151,6 +151,7 @@
       shared.certificatePairID = pairing.pairID
       shared.holderLine = DistinguishedName.holderLine(fromCertificate: certificateDER)
       shared.confirmDocument(auth, pairing: pairing)
+      shared.watchExpiry(of: auth)
       #if os(macOS)
         LoginIdentityModel.shared.refresh()
       #endif
