@@ -120,7 +120,7 @@
 
     /// The app-owned token identifiers currently listed by the watcher.
     private var listedCardTokenIdentifiers: [String] {
-      watcher.tokenIDs.filter(CardTokenNamespace.owns(tokenIdentifier:)).sorted()
+      watcher.tokenIDs.filter(CardTokenNamespace.isLocalCardToken(tokenIdentifier:)).sorted()
     }
 
     // MARK: Lifecycle
@@ -148,7 +148,7 @@
       for model: ReaderIdentityModeModel
     ) -> @Sendable (String) -> Void {
       { [weak model] tokenIdentifier in
-        guard CardTokenNamespace.owns(tokenIdentifier: tokenIdentifier) else {
+        guard CardTokenNamespace.isLocalCardToken(tokenIdentifier: tokenIdentifier) else {
           return
         }
         Task { @MainActor [weak model] in

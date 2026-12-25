@@ -128,6 +128,23 @@ Compare both counters before and after discovery without submitting PINs.
   with new-only `RESET RETRY COUNTER` (`DF.ESIGN` for PIN 2) and
   `PACE(PIN1)`/`PACE(PIN2)` with `PresentAgain` `CHANGE REFERENCE DATA`.
 
+## Reader insertion controls
+
+A stale selection can spend a retry on another card. The macOS request
+captures the selection before its first suspension. The reader checks the
+live insertion again as it acquires a session. An ambiguous target or an
+invalidated handle stops that request. Replacement also closes the PIN
+window and discards travel data for the departing insertion.
+
+A CAN prompt belongs to one empty driver token. Submission requires that
+request to remain current. Only its reader can retrieve the pending offer
+from the shared device-local Keychain. The holder lifts and returns the
+card on that antenna. No other reader is reset. A refusal arrives as a new
+setup token, and a publication on another slot cannot complete the wait.
+The offer is cleared after the verdict or timeout and at app startup.
+Before PACE the reader cannot prove the same card was returned. The holder
+must retap that card. Previously remembered CANs remain a separate library.
+
 ## Card Access Number (CAN) and card families
 
 - **Holder-visible access number.** The Card Access Number (CAN) is printed on

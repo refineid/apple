@@ -6,7 +6,9 @@ import Foundation
 
 /// One attached smart-card reader slot shown as a tab in the Travel Document
 /// window.
-internal struct TravelDocumentSlot: Equatable, Sendable {
+internal struct TravelTab: Equatable, Sendable {
+  internal let documentID: DocumentID
+
   /// Reader slot name, unique among currently attached readers.
   internal let slotName: String
 
@@ -22,10 +24,11 @@ internal struct TravelDocumentSlot: Equatable, Sendable {
 
   /// Builds a tab for a slot whose card has answered reset.
   internal static func from(
-    observation: ReaderSlotObservation,
+    insertion: LocalInsertion,
     printedSerial: String?,
     documentNumber: String?
   ) -> Self? {
+    let observation = insertion.observation
     guard observation.state == .validCard else { return nil }
     let contactless = observation.interface == .contactless
     let kind = DocumentKind(model: observation.cardModel)
@@ -37,7 +40,7 @@ internal struct TravelDocumentSlot: Equatable, Sendable {
       slotName: observation.name
     )
     return Self(
-      slotName: observation.name,
+      documentID: insertion.documentID, slotName: observation.name,
       title: tabTitle,
       isContactless: contactless,
       supportsCanTravelDocument: kind.capabilities.supportsCanTravelDocument

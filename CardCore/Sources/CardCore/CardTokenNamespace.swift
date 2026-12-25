@@ -54,9 +54,16 @@ public enum CardTokenNamespace {
     ownedTokenPrefixes.contains { tokenIdentifier.hasPrefix($0) }
   }
 
-  /// Whether an entry in a token watcher listing counts as a local card token.
+  /// Whether the token can represent a login identity.
   public static func isPublishedCardIdentity(tokenIdentifier: String) -> Bool {
+    isLocalCardToken(tokenIdentifier: tokenIdentifier)
+      && !ActivationTokenIdentity.recognizes(tokenID: tokenIdentifier)
+  }
+
+  /// Reader lifecycle observers also need the empty activation token.
+  public static func isLocalCardToken(tokenIdentifier: String) -> Bool {
     owns(tokenIdentifier: tokenIdentifier)
+      && !ownedTokenPrefixes.contains { tokenIdentifier.hasPrefix($0 + ScopedDriverAsk.prefix) }
       && !tokenIdentifier.hasPrefix(credentialEntryPrefix)
       && !isDisplacedRemoteCardToken(tokenIdentifier: tokenIdentifier)
   }

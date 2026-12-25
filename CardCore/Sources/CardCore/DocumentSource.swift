@@ -61,7 +61,7 @@ public struct DocumentSource: Equatable, Sendable {
     case .awaitingCardSlot:
       guard capabilities.unsealCredential == .organizationCredential else { return nil }
 
-    case .ready:
+    case .ready, .unresolved:
       break
     }
     self.reader = .local(reader)

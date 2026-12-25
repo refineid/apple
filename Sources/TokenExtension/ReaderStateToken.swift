@@ -5,22 +5,18 @@ import CardCore
 import CryptoTokenKit
 import Foundation
 
-/// A system-visible state event, not an identity.
-///
-/// The extension has already read the card and proved that a PIN on
-/// it awaits activation. Returning an empty
-/// token lets CryptoTokenKit serialize that answer with its own card
-/// session and lets the app observe it without racing the extension.
-internal final class ActivationRequiredToken: TKSmartCardToken, TKTokenDelegate {
+/// An insertion-scoped setup event with no certificates or keys.
+internal final class ReaderStateToken: TKSmartCardToken, TKTokenDelegate {
   internal init(
     smartCard: TKSmartCard,
     aid: Data?,
-    tokenDriver: TKSmartCardTokenDriver
+    tokenDriver: TKSmartCardTokenDriver,
+    instanceID: String
   ) {
     super.init(
       smartCard: smartCard,
       aid: aid,
-      instanceID: ActivationTokenIdentity.instanceID(forSlotNamed: smartCard.slot.name),
+      instanceID: instanceID,
       tokenDriver: tokenDriver
     )
     delegate = self

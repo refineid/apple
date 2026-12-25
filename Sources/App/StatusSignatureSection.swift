@@ -39,6 +39,12 @@
             }
           #endif
         }
+        .onChange(of: DocumentRegistry.shared.binding(for: target)) { previous, current in
+          if previous != nil, previous != current, !signing.working {
+            signing.cardRemoved()
+            accessNumber = ""
+          }
+        }
         .onChange(of: target) { used, _ in
           // What was typed or read belongs to the card used before.
           if case .slot = used, !signing.working {

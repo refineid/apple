@@ -1,0 +1,156 @@
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
+
+import CardCore
+import Foundation
+import Testing
+
+@testable import RefineIDTestHost
+
+@Suite
+@MainActor
+internal struct DocumentRegistryTests {
+  private static func antenna(_ name: String) -> LocalInsertion {
+    LocalInsertion(
+      observation: ReaderSlotObservation(
+        name: name, state: .validCard, answerToReset: Data([0x3B, 0x80, 0x80, 0x01, 0x01])))
+  }
+
+  @Test
+  internal func acquiringASessionRechecksTheOriginalHandle() {
+    let first = Self.antenna("First")
+    let next = Self.antenna(first.slotName)
+    let slot = SmartCardAdapter.SmartCardAdapterSlot(insertion: first, anchor: first.documentID)
+    var live = first.documentID
+    let valid = { (handle: DocumentID) in handle == live }
+    #expect(slot.acquire(first, open: { _ in live }, valid: valid) == first.documentID)
+    #expect(slot.acquire(next, open: { _ in live }, valid: valid) == nil)
+    let raced = slot.acquire(
+      first,
+      open: { _ in
+        live = next.documentID
+        return live
+      }, valid: valid)
+    #expect(raced == nil)
+  }
+
+  @Test
+  internal func aDelayedClearCannotRemoveAnotherPrompt() {
+    let registry = DocumentRegistry()
+    let first = Self.antenna("First")
+    let second = Self.antenna("Second")
+    let can = ScopedDriverAsk(slotName: first.slotName, ask: .cardAccessNumber)
+    let contact = ScopedDriverAsk(slotName: second.slotName, ask: .cardSlot)
+    registry.receive([can, contact])
+    registry.replace([first, second])
+    #expect(registry.prompts == [first.slotName: can, second.slotName: contact])
+    #expect(registry.documents.count == 2)
+    #expect(registry.binding(for: .anyReader) == nil)
+    registry.replace([second])
+    #expect(registry.binding(for: .anyReader) == second.documentID)
+    #expect(registry.prompts == [second.slotName: contact])
+    registry.receive([contact])
+    #expect(registry.prompts == [second.slotName: contact])
+    #expect(registry.documents[first.documentID] == nil)
+  }
+
+  @Test
+  internal func anIdenticalReplacementCannotInheritThePromptOrBinding() {
+    let registry = DocumentRegistry()
+    let first = Self.antenna("Antenna")
+    let next = Self.antenna(first.slotName)
+    let old = ScopedDriverAsk(slotName: first.slotName, ask: .cardAccessNumber)
+    registry.replace([first])
+    registry.receive([old])
+    #expect(registry.prompts[first.slotName] == old)
+    registry.replace([next])
+    registry.receive([old])
+    #expect(registry.prompts.isEmpty)
+    #expect(registry.binding(for: .slot(first.slotName)) == next.documentID)
+    #expect(registry.candidate(for: first.documentID) == nil)
+    let fresh = ScopedDriverAsk(slotName: next.slotName, ask: .cardSlot)
+    registry.receive([old, fresh])
+    #expect(registry.prompts[next.slotName] == fresh)
+    registry.receive([])
+    #expect(registry.prompts.isEmpty)
+  }
+
+  @Test
+  internal func aLatePublicationCannotMigrateToAnotherInsertion() {
+    let registry = DocumentRegistry()
+    let first = Self.antenna("First")
+    let next = Self.antenna(first.slotName)
+    let old = PublishedCardSlot(tokenID: "previous", slotName: first.slotName)
+    registry.replace([first])
+    registry.publish([old])
+    #expect(registry.documents[first.documentID]?.lifecycle == .ready)
+    registry.replace([next])
+    registry.publish([old])
+    #expect(registry.documents[next.documentID]?.lifecycle == .unresolved)
+    registry.removed(tokenID: old.tokenID)
+    registry.publish([old])
+    #expect(registry.documents[next.documentID]?.lifecycle == .ready)
+    registry.publish([])
+    #expect(registry.documents[next.documentID]?.lifecycle == .unresolved)
+  }
+
+  @Test
+  internal func clearingTravelDataInvalidatesOutstandingReads() {
+    let model = TravelDocumentModel()
+    let before = model.lifetime
+    model.clearAll()
+    #expect(before != model.lifetime)
+  }
+
+  @Test
+  internal func ambiguousOrProbingSlotsCannotBeSelected() {
+    let registry = DocumentRegistry()
+    let first = Self.antenna("Antenna")
+    let second = Self.antenna(first.slotName)
+    let probing = LocalInsertion(
+      observation: ReaderSlotObservation(
+        name: "Probing", state: .probing, answerToReset: nil))
+    registry.replace([first, second, probing])
+    #expect(registry.documents.isEmpty)
+    #expect(registry.binding(for: .anyReader) == nil)
+  }
+
+  @Test
+  internal func sameSlotTravelReplacementDropsOnlyItsOwnState() {
+    let model = TravelDocumentModel()
+    let first = Self.antenna("First")
+    let other = Self.antenna("Second")
+    let before = [first, other]
+    let after = [Self.antenna(first.slotName), other]
+    for pair in [before, after] {
+      let tabs = pair.compactMap { insertion in
+        TravelTab.from(insertion: insertion, printedSerial: nil, documentNumber: nil)
+      }
+      model.applyAttachedSlots(tabs, preferredSlotName: first.slotName)
+      model.selectedSlotName = first.slotName
+      #expect(model.cardAccessNumber.isEmpty)
+      model.cardAccessNumber = "123456"
+      model.selectedSlotName = other.slotName
+      if pair == after { #expect(model.cardAccessNumber == "654321") }
+      model.cardAccessNumber = "654321"
+    }
+  }
+
+  #if os(macOS)
+    @Test
+    internal func aReissuedTokenDoesNotKeepTheOldChoice() {
+      let selection = CardSelection()
+      let publication = PublishedCardSlot(tokenID: "one", slotName: "First")
+      let first = DocumentChoice(publication: publication, holderLine: "Example")
+      let next = DocumentChoice(publication: publication, holderLine: "Example")
+      let second = DocumentChoice(
+        publication: PublishedCardSlot(tokenID: "two", slotName: "Second"), holderLine: "Example")
+      selection.show([first, second])
+      selection.choose(first.documentID)
+      #expect(selection.chosenCard == first)
+      selection.show([next, second])
+      selection.choose(first.documentID)
+      #expect(selection.target == .unchosen)
+    }
+  #endif
+}

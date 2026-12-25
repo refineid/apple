@@ -165,6 +165,12 @@ internal final class CardPresence: ObservableObject {
     recount()
   }
 
+  /// A watcher event may reach the main actor before the slot KVO callback.
+  internal func reconcileReaderInsertions() {
+    DocumentRegistry.shared.observe(
+      slots.map { ReaderSlotObservation(name: $0.key, slot: $0.value) }, slots: slots)
+  }
+
   /// A card is present when any slot says anything but "empty".
   ///
   /// A mute card counts: it is physically there, and "insert your
@@ -176,6 +182,7 @@ internal final class CardPresence: ObservableObject {
     let observations = slots.map { name, slot in
       ReaderSlotObservation(name: name, slot: slot)
     }
+    DocumentRegistry.shared.observe(observations, slots: slots)
     let occupied = observations.filter(\.isCardPresent)
     let occupiedReaderSlots = occupied.filter { slot in
       CardTransport.transport(forSlotNamed: slot.name) == .reader

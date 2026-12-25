@@ -3,53 +3,39 @@
 
 #if os(macOS) && FEATURE_CONTACTLESS
 
+  import CardCore
   import Foundation
   import Testing
 
   @testable import RefineIDTestHost
 
-  /// The sealed-card section shows entry only when nothing is stored
-  /// or the CAN in memory just failed.
   @Suite
+  @MainActor
   internal struct SealedCardDisplayTests {
     @Test
-    internal func offeringShowsInstruction() {
-      #expect(
-        SealedCardSection.display(
-          offering: true, refused: false, refusedOnce: false, tryingStored: true)
-          == .instruction)
-    }
-
-    @Test
-    internal func refusalShowsEntry() {
-      #expect(
-        SealedCardSection.display(
-          offering: false, refused: true, refusedOnce: false, tryingStored: true)
-          == .entry)
-    }
-
-    @Test
-    internal func earlierRefusalKeepsEntry() {
-      #expect(
-        SealedCardSection.display(
-          offering: false, refused: false, refusedOnce: true, tryingStored: true)
-          == .entry)
-    }
-
-    @Test
-    internal func nothingStoredShowsEntry() {
-      #expect(
-        SealedCardSection.display(
-          offering: false, refused: false, refusedOnce: false, tryingStored: false)
-          == .entry)
-    }
-
-    @Test
-    internal func storedNumberShowsTrying() {
-      #expect(
-        SealedCardSection.display(
-          offering: false, refused: false, refusedOnce: false, tryingStored: true)
-          == .trying)
+    internal func onlyTheSubmittingReaderCanEndTheRetap() {
+      let registry = DocumentRegistry()
+      let pair = ["First", "Second"].map { name in
+        LocalInsertion(
+          observation: ReaderSlotObservation(
+            name: name, state: .validCard, answerToReset: Data([0x3B, 0x80, 0x80, 0x01, 0x01])))
+      }
+      let first = ScopedDriverAsk(slotName: "First", ask: .cardAccessNumber)
+      let second = ScopedDriverAsk(slotName: "Second", ask: .cardAccessNumber)
+      registry.replace(pair)
+      registry.receive([first, second])
+      #expect(registry.accepts(first))
+      #expect(registry.accepts(second))
+      registry.publish([PublishedCardSlot(tokenID: "another", slotName: "Second")])
+      #expect(!registry.answered(first))
+      #expect(registry.answered(second))
+      registry.replace([pair[1]])
+      #expect(!registry.accepts(first))
+      #expect(!registry.answered(first))
+      registry.replace(pair)
+      registry.receive([ScopedDriverAsk(slotName: "First", ask: .refusedAccessNumber)])
+      #expect(registry.answered(first))
+      #expect(!registry.accepts(first))
     }
   }
 

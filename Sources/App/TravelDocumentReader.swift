@@ -50,10 +50,10 @@ internal enum TravelDocumentReader {
   /// The reader connection that produced a document.
   internal enum ReadSource: Sendable {
     case nearField
-    case readerSlot(String)
+    case readerSlot(String, DocumentID)
 
     internal var slotName: String? {
-      guard case .readerSlot(let name) = self else { return nil }
+      guard case .readerSlot(let name, _) = self else { return nil }
       return name
     }
   }
@@ -70,84 +70,55 @@ internal enum TravelDocumentReader {
   /// Brief settle pause after a PC/SC card reset before starting PACE.
   private static let postResetSettleSeconds: TimeInterval = 0.15
 
-  /// Inspects either one named reader slot or all occupied slots with zero
-  /// card I/O to decide whether stored CAN candidates may safely be tried.
-  internal static func attachedCardAutoReadPolicy(slotName: String?) async -> AutoReadPolicy {
-    guard let manager = TKSmartCardSlotManager.default else {
-      return .requireManualCan
-    }
-    let target = slotName.map(ReaderTarget.slot) ?? .anyReader
-    let occupied = await CardSlotSearch.allOccupied(in: manager, target: target)
-    return AutoReadPolicy.evaluate(answerToResets: occupied.compactMap { $0.slot.atr?.bytes })
+  /// Only the selected insertion can authorize a stored CAN attempt.
+  @MainActor
+  internal static func attachedCardAutoReadPolicy(slotName: String?) -> AutoReadPolicy {
+    guard let slotName, let insertion = DocumentRegistry.shared.insertions[slotName],
+      let bytes = insertion.observation.answerToReset
+    else { return .requireManualCan }
+    return AutoReadPolicy.evaluate(answerToResets: [bytes])
   }
 
-  /// Reads the travel document using the active platform's card reader or NFC
-  /// antenna.
-  internal static func read(accessNumber: CardAccessNumber) async throws(ReadError) -> ReadResult {
-    try await read(accessNumber: accessNumber, slotName: nil)
-  }
-
-  /// Reads the travel document from a specific desktop reader slot (when
-  /// `slotName` is non-nil) or from the preferred attached reader / iOS NFC.
+  /// A bound reader read cannot fall through to a different reader or the phone antenna.
   internal static func read(
     accessNumber: CardAccessNumber,
-    slotName: String?
+    slotName: String?,
+    documentID: DocumentID?
   ) async throws(ReadError) -> ReadResult {
     #if REFINEID_LOCAL_CARD && os(iOS)
-      if let readerResult = try await readFromAttachedReaderIfPresent(
-        accessNumber: accessNumber, slotName: slotName)
-      {
-        return readerResult
+      if slotName == nil, documentID == nil {
+        return try await readOverIosNearField(accessNumber: accessNumber)
       }
-      return try await readOverIosNearField(accessNumber: accessNumber)
-    #else
-      guard
-        let readerResult = try await readFromAttachedReaderIfPresent(
-          accessNumber: accessNumber, slotName: slotName)
-      else {
-        throw .noCardPresent
-      }
-      return readerResult
     #endif
+    guard let slotName, let documentID,
+      let candidate = await DocumentRegistry.shared.candidate(for: documentID),
+      candidate.card.slot.name == slotName
+    else { throw .noCardPresent }
+    let smartCard = candidate.card
+    let atrBytes = smartCard.slot.atr?.bytes
+    if let atrBytes, FineidCardModel.refusesCanTravelDocument(answerToReset: atrBytes) {
+      throw .notTravelDocument
+    }
+    let document = try await runSmartCardSession(
+      smartCard: smartCard,
+      slotName: slotName,
+      isContactless: atrBytes.map { AnswerToReset.indicatesContactlessInterface(bytes: $0) }
+        ?? false,
+      accessNumber: accessNumber)
+    return ReadResult(document: document, source: .readerSlot(slotName, documentID))
   }
 
-  private static func readFromAttachedReaderIfPresent(
-    accessNumber: CardAccessNumber,
-    slotName: String?
-  ) async throws(ReadError) -> ReadResult? {
-    guard let manager = TKSmartCardSlotManager.default else { return nil }
-    let target = slotName.map(ReaderTarget.slot) ?? .anyReader
-    let occupied = await CardSlotSearch.allOccupied(in: manager, target: target)
-    guard !occupied.isEmpty else {
-      if slotName == nil, case .cardMute = await SmartCardAdapter(manager: manager).diagnose() {
-        throw .cardMute
-      }
-      return nil
-    }
-    let ordered = sortPreferringContactless(occupied)
-    var lastError: ReadError = .readFailed
-    for entry in ordered {
-      let atrBytes = entry.slot.atr?.bytes
-      if let atrBytes, FineidCardModel.refusesCanTravelDocument(answerToReset: atrBytes) {
-        lastError = .notTravelDocument
-        continue
-      }
-      guard let smartCard = entry.slot.makeSmartCard() else { continue }
-      let isContactless =
-        atrBytes.map { AnswerToReset.indicatesContactlessInterface(bytes: $0) } ?? false
-      do {
-        let document = try await runSmartCardSession(
-          smartCard: smartCard,
-          slotName: entry.name,
-          isContactless: isContactless,
-          accessNumber: accessNumber
-        )
-        return ReadResult(document: document, source: .readerSlot(entry.name))
-      } catch {
-        lastError = error
-      }
-    }
-    throw lastError
+  /// Keep the original handle through a desktop reset to detect a replacement.
+  private static func preparedCard(_ card: TKSmartCard, slotName: String) -> TKSmartCard? {
+    guard card.isValid else { return nil }
+    #if os(macOS)
+      _ = SlotCardReset.resetCard(slotNamed: slotName)
+      Thread.sleep(forTimeInterval: Self.postResetSettleSeconds)
+      guard let session = card.slot.makeSmartCard(), card.isValid else { return nil }
+      return session
+    #else
+      return card
+    #endif
   }
 
   private static func runSmartCardSession(
@@ -160,25 +131,15 @@ internal enum TravelDocumentReader {
     let outcome: Result<TravelDocumentData, ReadError> = await withCheckedContinuation {
       continuation in
       DispatchQueue.global(qos: .userInitiated).async {
-        #if os(macOS)
-          // Start PACE from a clean card state (BSI TR-03110-3 section 2.4):
-          // ctkd leaves contact FINEID cards inside the PKCS#15 applet.
-          _ = SlotCardReset.resetCard(slotNamed: slotName)
-          Thread.sleep(forTimeInterval: Self.postResetSettleSeconds)
-        #endif
+        guard let sessionCard = preparedCard(wrappedCard.card, slotName: slotName) else {
+          continuation.resume(returning: .failure(.noCardPresent))
+          return
+        }
         defer {
           #if os(macOS)
-            _ = SlotCardReset.resetCard(slotNamed: slotName)
+            if sessionCard.isValid { _ = SlotCardReset.resetCard(slotNamed: slotName) }
           #endif
         }
-        let sessionCard: TKSmartCard
-        #if os(macOS)
-          sessionCard =
-            TKSmartCardSlotManager.default?.slotNamed(slotName)?.makeSmartCard()
-            ?? wrappedCard.card
-        #else
-          sessionCard = wrappedCard.card
-        #endif
         do {
           let document = try SmartCardChannel(sessionCard).withSession { channel in
             try Self.readOverChannel(channel, accessNumber: accessNumber)
@@ -250,15 +211,4 @@ internal enum TravelDocumentReader {
     return try CardOperations.readTravelDocument(over: secureChannel)
   }
 
-  private static func sortPreferringContactless(
-    _ occupied: [(name: String, slot: TKSmartCardSlot)]
-  ) -> [(name: String, slot: TKSmartCardSlot)] {
-    occupied.sorted { lhs, rhs in
-      let leftContactless =
-        lhs.slot.atr.map { AnswerToReset.indicatesContactlessInterface(bytes: $0.bytes) } ?? false
-      let rightContactless =
-        rhs.slot.atr.map { AnswerToReset.indicatesContactlessInterface(bytes: $0.bytes) } ?? false
-      return leftContactless && !rightContactless
-    }
-  }
 }

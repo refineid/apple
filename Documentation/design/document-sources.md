@@ -38,9 +38,28 @@ requires a current leaf for the requested role. The reader must still
 verify the chosen certificate, intended algorithm and live binding at
 use time. Inventory parsing alone establishes no trust.
 
-The registry, live insertion tracking and workflow selection below are
-the target for the reader migration. A value cannot observe removal or
-withdraw a stale phone offer by itself.
+## Local reader implementation
+
+On Apple, `CardPresence` feeds the slot observations to `DocumentRegistry`.
+The registry owns a `LocalDocumentReader` with a private `SmartCardAdapter`.
+Each valid insertion gets a fresh document ID and a reader handle. The
+adapter checks the original handle after opening a session object. A
+replacement with the same ATR, slot name, or published token ID cannot
+reuse an earlier selection. Each local insertion currently has its own
+catalog entry. Joining sources needs stronger evidence than a holder name.
+
+CryptoTokenKit supplies the reader slot for each setup token. A fresh
+instance ID distinguishes one request from the next. The app samples
+the live slots before applying a watcher snapshot, retires old requests,
+and waits for the withdrawal of a displaced publication before reusing its
+identifier. A setup or activation token has no keys and grants no login
+readiness. A publication alone cannot authorize a PIN operation.
+
+Card choice, the PIN window and travel tabs use the insertion ID.
+Travel data stays in the travel workflow. Dismissal invalidates pending
+results even when no reader was attached at the start of an NFC scan.
+The remaining sections describe the target for per-document PIN status,
+verified source matching, remote readers and browser integration.
 
 [![Registry, identity documents and their local and remote sources](diagrams/full-architecture-uml.svg)](diagrams/full-architecture-uml.svg)
 

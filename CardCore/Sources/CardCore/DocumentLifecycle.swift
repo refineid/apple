@@ -11,4 +11,6 @@ public enum DocumentLifecycle: Equatable, Sendable {
   case awaitingCardSlot
   /// No setup step remains. Each operation still needs a readiness check.
   case ready
+  /// Hardware is present but no live publication has established setup.
+  case unresolved
 }

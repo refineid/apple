@@ -45,20 +45,21 @@ internal struct TravelDocumentView: View {
         }
       }
       #if os(macOS)
-        .onChange(of: cardPresence.occupiedReaderSlotNames) { _, _ in
+        .onChange(of: DocumentRegistry.shared.bindings) { _, _ in
           Task { await syncSlotsAndAutoRead() }
         }
         .onChange(of: identityModel.generation) { _, _ in
-          Task { await model.refreshSlots(preferredSlotName: preferredSlotName) }
+          model.refreshSlots(preferredSlotName: preferredSlotName)
         }
         .onChange(of: model.selectedSlotName) { _, _ in
           canRefused = false
           Task { await model.readWithStoredCanIfAvailable() }
         }
       #else
-        .onChange(of: cardPresence.readerCardInsertionGeneration) { _, _ in
+        .onChange(of: DocumentRegistry.shared.bindings) { _, _ in
           canRefused = false
           model.clearAll()
+          if scenePhase == .active { Task { await syncSlotsAndAutoRead() } }
         }
       #endif
       .onChange(of: cardPresence.isReaderCardReady) { wasReady, isReady in
@@ -70,6 +71,8 @@ internal struct TravelDocumentView: View {
         #if os(iOS)
           if phase != .active {
             model.clearAll()
+          } else {
+            Task { await syncSlotsAndAutoRead() }
           }
         #else
           _ = phase
@@ -123,7 +126,7 @@ internal struct TravelDocumentView: View {
           }
         )
       ) {
-        ForEach(model.slots, id: \.slotName) { slot in
+        ForEach(model.slots, id: \.documentID) { slot in
           Text(verbatim: slot.title).tag(slot.slotName)
         }
       }
@@ -204,7 +207,10 @@ internal struct TravelDocumentView: View {
 
   private func syncSlotsAndAutoRead() async {
     #if os(macOS)
-      await model.refreshSlots(preferredSlotName: preferredSlotName)
+      model.refreshSlots(preferredSlotName: preferredSlotName)
+    #else
+      guard scenePhase == .active else { return }
+      model.refreshSlots(preferredSlotName: nil)
     #endif
     await model.readWithStoredCanIfAvailable()
   }

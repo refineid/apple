@@ -50,9 +50,6 @@ internal enum TokenError: Error {
   /// holder's sign that nothing was accepted.
   case signRefused
 
-  /// The stored number was just refused by this card; not retrying yet.
-  case unsealAlreadyRefused
-
   /// The leaf's key is not one of the supported profiles.
   case unsupportedKeyProfile
 
@@ -87,7 +84,7 @@ internal enum TokenError: Error {
       TKError(.authenticationFailed)
 
     case .activationRequired, .organizationUnsupported, .primeMissing,
-      .unsealAlreadyRefused, .unsupportedKeyProfile:
+      .unsupportedKeyProfile:
       // Not this driver's card. Refusal is safe: the system treats the
       // card as unhandled rather than as broken.
       TKError(.tokenNotFound)

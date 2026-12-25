@@ -244,8 +244,16 @@ internal enum CardMaintenance {
     #if os(macOS)
       let (target, bound) = await MainActor.run { () -> (ReaderTarget, UncheckedCard?) in
         let selection = CardSelection.shared
-        if let request = CardRequest.current, request.local !== selection.local {
-          return (.unchosen, nil)
+        if let request = CardRequest.current {
+          guard request.local === selection.local, request.target == selection.target else {
+            return (.unchosen, nil)
+          }
+          if request.local == nil {
+            guard let document = request.document,
+              DocumentRegistry.shared.binding(for: request.target) == document
+            else { return (.unchosen, nil) }
+            return (.unchosen, DocumentRegistry.shared.candidate(for: document))
+          }
         }
         guard let local = selection.local else { return (selection.target, nil) }
         guard selection.activationTarget == .noActivation else { return (.unchosen, nil) }

@@ -22,6 +22,21 @@ internal struct CardCanOfferTests {
   }
 
   @Test
+  internal func pendingOffersStayOnTheirReader() {
+    Self.cleanup()
+    defer { Self.cleanup() }
+    #expect(CardCanOffer.publish(digits: "112233", slotName: "First"))
+    #expect(CardCanOffer.candidates(slotName: "First").count == 1)
+    #expect(CardCanOffer.candidates(slotName: "Second").isEmpty)
+    #expect(CardCanOffer.publish(digits: "332211", slotName: "Second"))
+    CardCanOffer.withdraw(slotName: "First")
+    #expect(CardCanOffer.candidates(slotName: "First").isEmpty)
+    #expect(CardCanOffer.candidates(slotName: "Second").count == 1)
+    CardCanOffer.withdraw()
+    #expect(CardCanOffer.candidates(slotName: "Second").isEmpty)
+  }
+
+  @Test
   internal func offerRoundTrip() {
     Self.cleanup()
     defer { Self.cleanup() }

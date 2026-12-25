@@ -1,0 +1,178 @@
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
+
+import CardCore
+import CryptoTokenKit
+import Foundation
+import Observation
+
+/// The live local catalog shared by card selection and travel workflows.
+@Observable
+@MainActor
+internal final class DocumentRegistry {
+  internal static let shared = DocumentRegistry()
+
+  internal private(set) var insertions: [String: LocalInsertion] = [:]
+  internal private(set) var documents: [DocumentID: IdentityDocument] = [:]
+  internal private(set) var prompts: [String: ScopedDriverAsk] = [:]
+  private let reader = LocalDocumentReader()
+  private var pendingPublications: [PublishedCardSlot] = []
+  private var withdrawn: Set<String> = []
+  private var events: [ScopedDriverAsk] = []
+  private var retired: Set<UUID> = []
+  private var publications: [String: PublishedCardSlot] = [:]
+  private var names: [DocumentID: String] = [:]
+
+  internal var singlePassport: LocalInsertion? {
+    let passports = insertions.values.filter { documents[$0.documentID]?.kind == .finnishPassport }
+    return passports.count == 1 ? passports.first : nil
+  }
+
+  internal var bindings: [String: DocumentID] {
+    insertions.mapValues(\.documentID)
+  }
+
+  internal func observe(
+    _ observations: [ReaderSlotObservation], slots: [String: TKSmartCardSlot]
+  ) {
+    replace(reader.observe(observations, slots: slots))
+  }
+
+  /// Retire the old association before accepting events for a replacement.
+  internal func replace(_ current: [LocalInsertion]) {
+    let valid = current.filter { $0.observation.state == .validCard }
+    let grouped = Dictionary(grouping: valid, by: \.slotName)
+    let next = grouped.compactMapValues { $0.count == 1 ? $0.first : nil }
+    guard next != insertions else { return }
+    for (name, previous) in insertions where next[name] != previous {
+      retired.formUnion(events.filter { $0.slotName == name }.map(\.insertionID))
+      if let old = publications.removeValue(forKey: name) { withdrawn.insert(old.tokenID) }
+      names[previous.documentID] = nil
+    }
+    insertions = next
+    reconcilePublications()
+    rebuild()
+  }
+
+  /// The watcher supplies a complete snapshot, including removals.
+  internal func receive(_ updates: [ScopedDriverAsk]) {
+    events = updates
+    retired.formIntersection(updates.map(\.insertionID))
+    rebuild()
+  }
+
+  internal func candidate(for document: DocumentID) -> CardMaintenance.UncheckedCard? {
+    guard let insertion = insertions.values.first(where: { $0.documentID == document }) else {
+      return nil
+    }
+    return reader.candidate(insertion)
+  }
+
+  internal func binding(for target: ReaderTarget) -> DocumentID? {
+    let candidates = insertions.values.filter { target.admits(slotNamed: $0.slotName) }
+    return candidates.count == 1 ? candidates.first?.documentID : nil
+  }
+
+  internal func accepts(_ prompt: ScopedDriverAsk) -> Bool {
+    prompts[prompt.slotName] == prompt && prompt.ask != .cardSlot
+  }
+
+  internal func answered(_ prompt: ScopedDriverAsk) -> Bool {
+    if publications[prompt.slotName] != nil { return true }
+    guard let next = prompts[prompt.slotName] else { return false }
+    return next.insertionID != prompt.insertionID
+  }
+
+  internal func publish(_ tokens: [PublishedCardSlot]) {
+    pendingPublications = tokens
+    withdrawn.formIntersection(tokens.map(\.tokenID))
+    reconcilePublications()
+    rebuild()
+  }
+
+  /// A delayed withdrawal cannot turn the previous token into the new card.
+  internal func removed(tokenID: String) {
+    publish(pendingPublications.filter { $0.tokenID != tokenID })
+  }
+
+  private func reconcilePublications() {
+    let eligible = pendingPublications.filter { !withdrawn.contains($0.tokenID) }
+    let groups = Dictionary(grouping: eligible, by: \.slotName)
+    let next = groups.compactMapValues { $0.count == 1 ? $0.first : nil }
+      .filter { insertions[$0.key] != nil }
+    guard next != publications else { return }
+    for (slot, old) in publications where next[slot] != old {
+      if let insertion = insertions[slot] { names[insertion.documentID] = nil }
+    }
+    publications = next
+  }
+
+  internal func choices() async -> [DocumentChoice] {
+    let captured = bindings
+    let published = publications
+    let found = await Task.detached(priority: .utility) {
+      published.values.compactMap { item -> DocumentChoice? in
+        guard let document = captured[item.slotName],
+          let holder = PublishedIdentityName.name(ofTokenIdentifier: item.tokenID)
+        else { return nil }
+        return DocumentChoice(publication: item, holderLine: holder, documentID: document)
+      }
+    }.value
+    guard !Task.isCancelled else { return [] }
+    let live = found.filter { row in
+      insertions[row.slotName]?.documentID == row.documentID
+        && publications[row.slotName]?.tokenID == row.tokenID
+    }
+    names = Dictionary(uniqueKeysWithValues: live.map { ($0.documentID, $0.holderLine) })
+    rebuild()
+    return live.filter { documents[$0.documentID]?.holderLine == $0.holderLine }
+  }
+
+  internal func hasPrintedSerial(_ slot: String) -> Bool {
+    publications[slot]?.printedSerial != nil
+  }
+
+  internal func printedSerial(for insertion: LocalInsertion) -> String? {
+    guard insertions[insertion.slotName] == insertion else { return nil }
+    return documents[insertion.documentID]?.printedNumber?.value
+  }
+
+  private func rebuild() {
+    let eligible = events.filter { !retired.contains($0.insertionID) }
+    let grouped = Dictionary(grouping: eligible, by: \.slotName)
+    var visible: [String: ScopedDriverAsk] = [:]
+    var catalog: [DocumentID: IdentityDocument] = [:]
+    for (name, insertion) in insertions {
+      let observation = insertion.observation
+      let kind = DocumentKind(model: observation.cardModel)
+      let publication = publications[name]
+      if publication == nil, observation.interface == .contactless,
+        kind != .finnishPassport, let group = grouped[name], group.count == 1
+      {
+        visible[name] = group.first
+      }
+      let lifecycle: DocumentLifecycle
+      switch visible[name]?.ask {
+      case .cardAccessNumber where kind.capabilities.unsealCredential == .personalCan:
+        lifecycle = .awaitingCan(refused: false)
+      case .refusedAccessNumber where kind.capabilities.unsealCredential == .personalCan:
+        lifecycle = .awaitingCan(refused: true)
+      case .cardSlot where kind.capabilities.unsealCredential == .organizationCredential:
+        lifecycle = .awaitingCardSlot
+      default:
+        lifecycle = publication == nil ? .unresolved : .ready
+      }
+      guard
+        let source = DocumentSource(
+          local: insertion.readerID, kind: kind, lifecycle: lifecycle,
+          certificates: nil, pinStatus: nil, activation: .undecided, at: Date())
+      else { continue }
+      catalog[insertion.documentID] = IdentityDocument(
+        documentID: insertion.documentID, source: source, otherSources: [],
+        printedNumber: publication?.printedSerial.flatMap(PrintedSerial.init(printed:)),
+        holderLine: names[insertion.documentID])
+    }
+    if visible != prompts { prompts = visible }
+    if catalog != documents { documents = catalog }
+  }
+}

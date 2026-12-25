@@ -1,9 +1,12 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CardCore
+
 /// One card identity the window lists: who holds it and where it is.
-internal struct SelectableCard: Equatable, Sendable {
+internal struct DocumentChoice: Equatable, Sendable {
   private let publication: PublishedCardSlot
+  internal let documentID: DocumentID
 
   /// The holder line the identity line shows.
   internal let holderLine: String
@@ -14,7 +17,8 @@ internal struct SelectableCard: Equatable, Sendable {
   internal var tokenID: String { publication.tokenID }
   internal var slotName: String { publication.slotName }
 
-  internal init(publication: PublishedCardSlot, holderLine: String) {
+  internal init(publication: PublishedCardSlot, holderLine: String, documentID: DocumentID) {
+    self.documentID = documentID
     self.publication = publication
     self.holderLine = holderLine
     self.printedSerial = publication.printedSerial

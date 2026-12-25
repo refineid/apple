@@ -26,13 +26,13 @@ internal final class TravelDocumentModel: ObservableObject {
   internal static let shared = TravelDocumentModel()
 
   /// Currently attached reader slots shown as tabs when two or more exist.
-  @Published internal private(set) var slots: [TravelDocumentSlot] = []
+  @Published internal private(set) var slots: [TravelTab] = []
 
   /// Currently selected reader slot name when desktop slots are present.
   @Published internal var selectedSlotName: String?
 
-  /// Volatile per-slot states keyed by reader slot name.
-  @Published private var statesBySlot: [String: SlotState] = [:]
+  /// Volatile state lasts for one insertion, even when the slot is reused.
+  @Published private var statesByDocument: [DocumentID: SlotState] = [:]
 
   /// Fallback volatile state used when no desktop slot is enumerated (for
   /// example iOS near-field scans).
@@ -70,6 +70,8 @@ internal final class TravelDocumentModel: ObservableObject {
     return slots.first?.slotName
   }
 
+  internal private(set) var lifetime = UUID()
+
   private var activeState: SlotState { state(for: activeSlotName) }
 
   /// Automatically reads the active card using any CAN already known to
@@ -77,9 +79,13 @@ internal final class TravelDocumentModel: ObservableObject {
   /// no stored CAN matches.
   internal func readWithStoredCanIfAvailable() async {
     let targetSlot = activeSlotName
+    let session = lifetime
+    let documentID = binding(targetSlot)
     let current = state(for: targetSlot)
     guard current.document == nil, !current.isReading, !current.hasAttemptedAutoRead else { return }
-    switch await TravelDocumentReader.attachedCardAutoReadPolicy(slotName: targetSlot) {
+    let policy = TravelDocumentReader.attachedCardAutoReadPolicy(slotName: targetSlot)
+    guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
+    switch policy {
     case .blockedNotTravelDocument:
       updateState(for: targetSlot) { state in
         state.hasAttemptedAutoRead = true
@@ -97,6 +103,7 @@ internal final class TravelDocumentModel: ObservableObject {
     let candidates = await Task.detached(priority: .userInitiated) {
       CardCredentialStore.cardAccessNumberCandidates().map(\.number)
     }.value
+    guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
     await readWithStoredCanIfAvailable(candidates: candidates, slotName: targetSlot)
   }
 
@@ -111,6 +118,8 @@ internal final class TravelDocumentModel: ObservableObject {
   /// or iOS NFC antenna.
   internal func read() {
     let targetSlot = activeSlotName
+    let session = lifetime
+    let documentID = binding(targetSlot)
     let current = state(for: targetSlot)
     guard !current.isReading, let can = CardAccessNumber(digits: current.cardAccessNumber) else {
       return
@@ -121,11 +130,16 @@ internal final class TravelDocumentModel: ObservableObject {
     }
 
     Task { [weak self] in
-      guard let self else { return }
+      guard let self, session == lifetime, isCurrent(documentID, slotName: targetSlot) else {
+        return
+      }
       do {
-        let result = try await TravelDocumentReader.read(accessNumber: can, slotName: targetSlot)
+        let result = try await TravelDocumentReader.read(
+          accessNumber: can, slotName: targetSlot, documentID: documentID)
+        guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
         recordSuccess(result, fallbackSlot: targetSlot)
       } catch {
+        guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
         updateState(for: targetSlot) { state in
           state.document = nil
           state.failureMessage = error.localizedDescription
@@ -136,35 +150,43 @@ internal final class TravelDocumentModel: ObservableObject {
   }
 
   /// Displays a travel document already read from the status window.
-  internal func present(_ result: TravelDocumentReader.ReadResult) {
-    let fallbackSlot = activeSlotName
-    if let slotName = result.source.slotName {
-      selectedSlotName = slotName
-    }
-    recordSuccess(result, fallbackSlot: fallbackSlot)
+  internal func present(_ result: TravelDocumentReader.ReadResult) -> Bool {
+    guard case .readerSlot(let name, let binding) = result.source,
+      DocumentRegistry.shared.bindings[name] == binding
+    else { return false }
+    refreshSlots(preferredSlotName: name)
+    selectedSlotName = name
+    recordSuccess(result, fallbackSlot: name)
+    return true
   }
 
   /// Refreshes the list of attached card slots, pruning volatile state for
   /// departed slots and preserving already-read documents for remaining ones.
-  internal func refreshSlots(preferredSlotName: String?) async {
-    let serialBySlot = Self.knownPrintedSerialsBySlot()
-    let documentNumberBySlot = statesBySlot.compactMapValues { entry in
-      entry.document?.parsedMrz?.documentNumber
-    }
-    let attached = await TravelDocumentReader.attachedSlots(
-      printedSerialBySlot: serialBySlot,
-      documentNumberBySlot: documentNumberBySlot
-    )
+  internal func refreshSlots(preferredSlotName: String?) {
+    let registry = DocumentRegistry.shared
+    let attached = TravelTab.ordered(
+      registry.insertions.values.compactMap { insertion in
+        TravelTab.from(
+          insertion: insertion, printedSerial: registry.printedSerial(for: insertion),
+          documentNumber: statesByDocument[insertion.documentID]?.document?.parsedMrz?
+            .documentNumber)
+      })
     applyAttachedSlots(attached, preferredSlotName: preferredSlotName)
   }
 
   /// Applies an enumerated slot list synchronously (also used by unit tests).
   internal func applyAttachedSlots(
-    _ attached: [TravelDocumentSlot],
+    _ attached: [TravelTab],
     preferredSlotName: String?
   ) {
     let liveNames = Set(attached.map(\.slotName))
-    statesBySlot = statesBySlot.filter { liveNames.contains($0.key) }
+    let liveDocuments = Set(attached.map(\.documentID))
+    statesByDocument = statesByDocument.filter { liveDocuments.contains($0.key) }
+    if let current = selectedSlotName, let previous = binding(current),
+      !liveDocuments.contains(previous)
+    {
+      selectedSlotName = nil
+    }
     slots = attached
     if let current = selectedSlotName, liveNames.contains(current) {
       return
@@ -181,7 +203,8 @@ internal final class TravelDocumentModel: ObservableObject {
   /// Clears all travel-document data and entered access credentials across
   /// every slot from memory.
   internal func clearAll() {
-    statesBySlot.removeAll()
+    lifetime = UUID()
+    statesByDocument.removeAll()
     fallbackState = SlotState()
     slots = []
     selectedSlotName = nil
@@ -191,6 +214,8 @@ internal final class TravelDocumentModel: ObservableObject {
     candidates: [CardAccessNumber],
     slotName targetSlot: String?
   ) async {
+    let session = lifetime
+    let documentID = binding(targetSlot)
     let current = state(for: targetSlot)
     guard current.document == nil, !current.isReading, !current.hasAttemptedAutoRead else { return }
     updateState(for: targetSlot) { $0.hasAttemptedAutoRead = true }
@@ -201,16 +226,21 @@ internal final class TravelDocumentModel: ObservableObject {
       state.failureMessage = nil
     }
     for number in candidates {
+      guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
       do {
-        let result = try await TravelDocumentReader.read(accessNumber: number, slotName: targetSlot)
+        let result = try await TravelDocumentReader.read(
+          accessNumber: number, slotName: targetSlot, documentID: documentID)
+        guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
         recordSuccess(result, fallbackSlot: targetSlot)
         return
       } catch TravelDocumentReader.ReadError.accessKeyRejected {
         continue
       } catch TravelDocumentReader.ReadError.noCardPresent {
+        guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
         updateState(for: targetSlot) { $0.isReading = false }
         return
       } catch {
+        guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
         updateState(for: targetSlot) { state in
           state.failureMessage = error.localizedDescription
           state.isReading = false
@@ -218,7 +248,12 @@ internal final class TravelDocumentModel: ObservableObject {
         return
       }
     }
-    updateState(for: targetSlot) { $0.isReading = false }
+    finishAutoRead(session: session, documentID: documentID, slotName: targetSlot)
+  }
+
+  private func finishAutoRead(session: UUID, documentID: DocumentID?, slotName: String?) {
+    guard session == lifetime, isCurrent(documentID, slotName: slotName) else { return }
+    updateState(for: slotName) { $0.isReading = false }
   }
 
   private func recordSuccess(_ result: TravelDocumentReader.ReadResult, fallbackSlot: String?) {
@@ -241,31 +276,41 @@ internal final class TravelDocumentModel: ObservableObject {
       !documentNumber.isEmpty,
       let index = slots.firstIndex(where: { $0.slotName == slotName }),
       slots[index].title != documentNumber,
-      Self.knownPrintedSerialsBySlot()[slotName] == nil
+      !DocumentRegistry.shared.hasPrintedSerial(slotName)
     else {
       return
     }
     let existing = slots[index]
-    slots[index] = TravelDocumentSlot(
-      slotName: existing.slotName,
+    slots[index] = TravelTab(
+      documentID: existing.documentID, slotName: existing.slotName,
       title: documentNumber,
       isContactless: existing.isContactless,
       supportsCanTravelDocument: existing.supportsCanTravelDocument
     )
   }
 
+  private func binding(_ slotName: String?) -> DocumentID? {
+    slots.first { $0.slotName == slotName }?.documentID
+  }
+
+  private func isCurrent(_ document: DocumentID?, slotName: String?) -> Bool {
+    guard let slotName else { return slots.isEmpty && document == nil }
+    guard let document else { return false }
+    return binding(slotName) == document && DocumentRegistry.shared.bindings[slotName] == document
+  }
+
   private func state(for slotName: String?) -> SlotState {
-    if let slotName {
-      return statesBySlot[slotName] ?? SlotState()
+    if let boundID = binding(slotName) {
+      return statesByDocument[boundID] ?? SlotState()
     }
     return fallbackState
   }
 
   private func updateState(for slotName: String?, _ mutate: (inout SlotState) -> Void) {
-    if let slotName {
-      var entry = statesBySlot[slotName] ?? SlotState()
+    if let boundID = binding(slotName) {
+      var entry = statesByDocument[boundID] ?? SlotState()
       mutate(&entry)
-      statesBySlot[slotName] = entry
+      statesByDocument[boundID] = entry
     } else {
       mutate(&fallbackState)
     }

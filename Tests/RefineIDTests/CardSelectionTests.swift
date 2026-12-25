@@ -3,6 +3,7 @@
 
 #if os(macOS)
 
+  import CardCore
   import Testing
 
   @testable import RefineIDTestHost
@@ -14,10 +15,10 @@
     private static let firstSlot = "Contact Reader"
     private static let secondSlot = "Contactless Reader"
 
-    private static let citizen = SelectableCard(
+    private static let citizen = DocumentChoice(
       publication: PublishedCardSlot(tokenID: "citizen-token", slotName: secondSlot),
       holderLine: "Virtanen Liisa")
-    private static let organisation = SelectableCard(
+    private static let organisation = DocumentChoice(
       publication: PublishedCardSlot(tokenID: "organisation-token", slotName: firstSlot),
       holderLine: "Virtanen Liisa, Testiorganisaatio Oy")
 
@@ -28,7 +29,7 @@
       #expect(selection.selectedCard == Self.citizen)
       #expect(selection.target == .slot(Self.secondSlot))
       #expect(!selection.awaitsChoice)
-      selection.choose(Self.citizen.tokenID)
+      selection.choose(Self.citizen.documentID)
       #expect(selection.chosenCard == nil)
     }
 
@@ -40,22 +41,22 @@
       #expect(selection.target == .unchosen)
       #expect(selection.awaitsChoice)
       #expect(selection.selectedCard == nil)
-      selection.choose(Self.organisation.tokenID)
+      selection.choose(Self.organisation.documentID)
       #expect(selection.selectedCard == Self.organisation)
       #expect(selection.target == .slot(Self.firstSlot))
       #expect(!selection.awaitsChoice)
-      selection.choose(Self.citizen.tokenID)
+      selection.choose(Self.citizen.documentID)
       #expect(selection.target == .slot(Self.secondSlot))
     }
 
     @Test("a chosen card that leaves takes the choice with it")
     internal func chosenCardLeaving() {
       let selection = CardSelection()
-      let third = SelectableCard(
+      let third = DocumentChoice(
         publication: PublishedCardSlot(tokenID: "third-token", slotName: "Third Reader"),
         holderLine: "Aalto Aino")
       selection.show([Self.citizen, Self.organisation, third])
-      selection.choose(Self.citizen.tokenID)
+      selection.choose(Self.citizen.documentID)
       selection.show([Self.organisation, third])
       #expect(selection.chosenCard == nil)
       #expect(selection.target == .unchosen)
@@ -65,7 +66,7 @@
     internal func otherCardLeavingAndReturning() {
       let selection = CardSelection()
       selection.show([Self.citizen, Self.organisation])
-      selection.choose(Self.citizen.tokenID)
+      selection.choose(Self.citizen.documentID)
       selection.show([Self.citizen])
       #expect(selection.target == .slot(Self.secondSlot))
       selection.show([Self.citizen, Self.organisation])
@@ -76,8 +77,8 @@
     internal func replacedCardInSameSlot() {
       let selection = CardSelection()
       selection.show([Self.citizen, Self.organisation])
-      selection.choose(Self.citizen.tokenID)
-      let replacement = SelectableCard(
+      selection.choose(Self.citizen.documentID)
+      let replacement = DocumentChoice(
         publication: PublishedCardSlot(tokenID: "replacement-token", slotName: Self.secondSlot),
         holderLine: "Korhonen Matti")
       selection.show([replacement, Self.organisation])
@@ -128,7 +129,7 @@
         "\u{C5}berg Eva",
       ]
       let cards = names.enumerated().map { index, name in
-        SelectableCard(
+        DocumentChoice(
           publication: PublishedCardSlot(tokenID: "token-\(index)", slotName: "Reader \(index)"),
           holderLine: name)
       }
@@ -144,7 +145,7 @@
 
     @Test("equal names keep a stable order by organisation, then by slot")
     internal func tiesAreStable() {
-      let twin = SelectableCard(
+      let twin = DocumentChoice(
         publication: PublishedCardSlot(tokenID: "twin-token", slotName: Self.firstSlot),
         holderLine: "Virtanen Liisa")
       let ordered = CardSelection.ordered([Self.organisation, Self.citizen, twin])
@@ -165,11 +166,11 @@
     @Test("three or more cards can each be selected and keep choice when another card arrives")
     internal func threeOrMoreCardsSelection() {
       let selection = CardSelection()
-      let third = SelectableCard(
+      let third = DocumentChoice(
         publication: PublishedCardSlot(
           tokenID: "fi.refineid.ReFineID.token:refineid-card-test00003", slotName: "Third Reader"),
         holderLine: "Korhonen Matti")
-      let fourth = SelectableCard(
+      let fourth = DocumentChoice(
         publication: PublishedCardSlot(
           tokenID: "fi.refineid.ReFineID.token:refineid-card-test00004", slotName: "Fourth Reader"),
         holderLine: "Aalto Aino")
@@ -177,7 +178,7 @@
       #expect(selection.cards.count == 3)
       #expect(selection.awaitsChoice)
 
-      selection.choose(third.tokenID)
+      selection.choose(third.documentID)
       #expect(selection.target == .slot("Third Reader"))
       #expect(!selection.awaitsChoice)
 
@@ -187,21 +188,21 @@
       #expect(selection.chosenCard == third)
       #expect(selection.target == .slot("Third Reader"))
 
-      selection.choose(fourth.tokenID)
+      selection.choose(fourth.documentID)
       #expect(selection.target == .slot("Fourth Reader"))
     }
 
     @Test("PIN codes window title includes the chosen card number when multiple cards are present")
     internal func pinCodesWindowTitleIdentifiesChosenCard() {
-      let first = SelectableCard(
+      let first = DocumentChoice(
         publication: PublishedCardSlot(
           tokenID: "fi.refineid.ReFineID.token:refineid-card-123456789", slotName: Self.firstSlot),
         holderLine: "Virtanen Liisa")
-      let second = SelectableCard(
+      let second = DocumentChoice(
         publication: PublishedCardSlot(
           tokenID: "fi.refineid.ReFineID.token:refineid-card-ab0012345", slotName: Self.secondSlot),
         holderLine: "Virtanen Liisa")
-      let third = SelectableCard(
+      let third = DocumentChoice(
         publication: PublishedCardSlot(
           tokenID: "fi.refineid.ReFineID.token:refineid-card-987654321", slotName: "Third Reader"),
         holderLine: "Virtanen Liisa, Testiorganisaatio Oy")
@@ -209,19 +210,19 @@
       let selection = CardSelection()
       let plainTitle = String(localized: "PIN Codes")
       selection.show([first])
-      selection.choose(first.tokenID)
+      selection.choose(first.documentID)
       #expect(PinCodesWindow.windowTitle(chosenCard: selection.chosenCard) == plainTitle)
 
       selection.show([first, second, third, Self.citizen])
       #expect(PinCodesWindow.windowTitle(chosenCard: selection.chosenCard) == plainTitle)
-      selection.choose(Self.citizen.tokenID)
+      selection.choose(Self.citizen.documentID)
       #expect(PinCodesWindow.windowTitle(chosenCard: selection.chosenCard) == plainTitle)
 
-      selection.choose(first.tokenID)
+      selection.choose(first.documentID)
       #expect(
         PinCodesWindow.windowTitle(chosenCard: selection.chosenCard)
           == String(localized: "PIN Codes - Card: \("123456789")"))
-      selection.choose(second.tokenID)
+      selection.choose(second.documentID)
       #expect(
         PinCodesWindow.windowTitle(chosenCard: selection.chosenCard)
           == String(localized: "PIN Codes - Card: \("AB0012345")"))
@@ -230,4 +231,10 @@
       #expect(PinCodesWindow.windowTitle(chosenCard: selection.chosenCard) == plainTitle)
     }
   }
+  extension DocumentChoice {
+    internal init(publication: PublishedCardSlot, holderLine: String) {
+      self.init(publication: publication, holderLine: holderLine, documentID: DocumentID())
+    }
+  }
+
 #endif

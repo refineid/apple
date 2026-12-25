@@ -32,6 +32,7 @@ public enum CardCanOffer {
 
   /// The active offer the driver reads: what the holder just typed, or
   /// the stored number the app selected for the card on the reader.
+  private static let readerPrefix = "refineid-reader-offer-"
   internal static let offerAccount = "refineid-offer-can"
 
   /// Per-card library entries live under this prefix and suffix, with
@@ -41,9 +42,6 @@ public enum CardCanOffer {
 
   /// The marker the driver leaves when the card refused the offer.
   internal static let refusalAccount = "refineid-offer-refused"
-
-  /// What the driver last learnt the card on the antenna needs.
-  internal static let askedAccount = "refineid-card-asks"
 
   /// How many stored numbers one unseal tries at most.
   internal static let maximumCandidates = 5
@@ -56,6 +54,29 @@ public enum CardCanOffer {
     return CardCredentialStore.writeShared(digits, account: offerAccount) == errSecSuccess
   }
 
+  /// Stores the pending retap under its reader only.
+  ///
+  /// The shared library
+  /// is populated separately after a successful mint.
+  public static func publish(digits: String, slotName: String) -> Bool {
+    guard !slotName.isEmpty, CardAccessNumber(digits: digits) != nil else { return false }
+    return CardCredentialStore.writeShared(digits, account: readerPrefix + slotName)
+      == errSecSuccess
+  }
+
+  /// Withdraws the outstanding offer on this antenna only.
+  public static func withdraw(slotName: String) {
+    CardCredentialStore.deleteShared(account: readerPrefix + slotName)
+  }
+
+  /// A pending offer takes precedence over previous successful numbers.
+  public static func candidates(slotName: String) -> [Candidate] {
+    guard let digits = CardCredentialStore.readShared(account: readerPrefix + slotName),
+      let number = CardAccessNumber(digits: digits)
+    else { return CardCredentialStore.cardAccessNumberCandidates() }
+    return [Candidate(digits: digits, number: number)]
+  }
+
   /// The active offer, or nil when nothing is offered.
   internal static func offeredDigits() -> String? {
     CardCredentialStore.readShared(account: offerAccount)
@@ -64,7 +85,9 @@ public enum CardCanOffer {
   /// Withdraws the offer, markers included.
   public static func withdraw() {
     clearRefusal()
-    clearAsked()
+    for account in accounts(prefix: readerPrefix, suffix: "") {
+      CardCredentialStore.deleteShared(account: account)
+    }
     CardCredentialStore.deleteShared(account: offerAccount)
     // Migration: builds before the data-protection opt-in wrote these
     // ungrouped, where no grouped query can see them.
@@ -85,21 +108,6 @@ public enum CardCanOffer {
   /// Clears the refusal, for an offer that succeeded after all.
   internal static func clearRefusal() {
     CardCredentialStore.deleteShared(account: refusalAccount)
-  }
-
-  /// Records what the card on the antenna needs.
-  internal static func record(ask: CardDriverAsk) {
-    _ = CardCredentialStore.writeShared(ask.rawValue, account: askedAccount)
-  }
-
-  /// What the card on the antenna needs, when the driver learnt it.
-  internal static func recordedAsk() -> CardDriverAsk? {
-    CardCredentialStore.readShared(account: askedAccount).flatMap(CardDriverAsk.init(rawValue:))
-  }
-
-  /// Clears the ask, for a card that left the antenna.
-  internal static func clearAsked() {
-    CardCredentialStore.deleteShared(account: askedAccount)
   }
 
   /// Forgets the offer and every stored number, keeping the refusal
@@ -171,10 +179,14 @@ public enum CardCanOffer {
 
   /// The library accounts holding stored numbers.
   internal static func libraryAccounts() -> [String] {
+    accounts(prefix: libraryPrefix, suffix: librarySuffix)
+  }
+
+  private static func accounts(prefix: String, suffix: String) -> [String] {
     #if DEBUG
       if TestCredentialEnvironment.isTestMode {
         return TestCredentialEnvironment.credentialAccounts(
-          prefix: libraryPrefix, suffix: librarySuffix)
+          prefix: prefix, suffix: suffix)
       }
     #endif
     var query = CardCredentialStore.query(
@@ -189,7 +201,7 @@ public enum CardCanOffer {
       return []
     }
     return found.compactMap { $0[kSecAttrAccount as String] as? String }
-      .filter { $0.hasPrefix(libraryPrefix) && $0.hasSuffix(librarySuffix) }
+      .filter { $0.hasPrefix(prefix) && $0.hasSuffix(suffix) }
       .sorted()
   }
 
