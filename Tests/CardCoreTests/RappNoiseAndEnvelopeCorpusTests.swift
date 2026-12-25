@@ -9,7 +9,7 @@ import Testing
 @Suite(.serialized)
 internal final class RappNoiseAndEnvelopeCorpusTests {
   /// The malformed envelopes the corpus pins.
-  private static let rejectedEnvelopeVectorCount = 10
+  private static let rejectedEnvelopeVectorCount = 14
 
   private func checkStaticKeys(
     _ vector: RappNoiseAndEnvelopeCorpusSupport.NoiseVector

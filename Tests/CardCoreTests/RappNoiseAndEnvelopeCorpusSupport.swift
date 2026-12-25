@@ -37,6 +37,8 @@ internal enum RappNoiseAndEnvelopeCorpusSupport {
     internal static let versionLength = 3
     internal static let patchIndex = 2
     internal static let sessionIDLength = 16
+    internal static let operationIDLength = 16
+    internal static let readyNonceLength = 32
     internal static let challengeLength = 32
     internal static let hashPrefixLength = 16
   }
@@ -87,7 +89,8 @@ internal enum RappNoiseAndEnvelopeCorpusSupport {
   /// The registered message types (§7.1).
   internal static let messageTypes: Set<String> = [
     "pairing.hello", "pairing.confirm", "pairing.abort", "pairing.stored", "session.ready",
-    "session.close", "liveness.ping", "liveness.pong", "operation.request", "operation.result",
+    "session.hello", "session.close", "liveness.ping", "liveness.pong", "operation.request",
+    "operation.result",
     "operation.progress", "card.status", "error",
   ]
 

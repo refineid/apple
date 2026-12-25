@@ -17,9 +17,9 @@ and CryptoKit only, no Rust FFI or generated artifacts). Tests hold it
 directly to the vendored protocol documents and all six conformance vector
 files under `Documentation/rapp-conformance/`:
 
-- `rapp-v26.11.8.json` (CPace KC2, Noise XXpsk3/KK, pairing offer/busy, discovery hints)
-- `rapp-operation-v26.11.8.json` (operation, batch signing, storage confirmation, card status, progress, result, error bodies)
-- `rapp-routing-v26.11.8.json` (session routing preambles)
+- `rapp-v26.11.8.json` (CPace KC2, Noise XXpsk3/KK, pairing offers, busy responses and malformed envelopes)
+- `rapp-operation-v26.11.8.json` (pairing, session, liveness, card status, operations, batch signing, progress, results and errors)
+- `rapp-routing-v26.11.8.json` (session routing preambles, discovery hints and rejection of withdrawal hints during discovery)
 - `rapp-withdrawal-v26.11.8.json` (service withdrawal)
 - `rapp-ble-sar-v26.11.8.json` (BLE GATT 6-byte SAR framing)
 - `rapp-lifecycle-v26.11.8.json` (requester/custodian lifecycle transitions against `rapp-state-machine-v26.11.8.yaml`)

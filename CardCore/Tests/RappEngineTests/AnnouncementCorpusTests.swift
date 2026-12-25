@@ -88,6 +88,28 @@ internal struct AnnouncementCorpusTests {
     }
   }
 
+  @Test("A withdrawal hint at the published epoch cannot serve as a discovery hint")
+  internal func withdrawalIsNotDiscovery() throws {
+    let corpus = try CorpusFile.routing(filePath: #filePath)
+    let keys = try #require(corpus.pairKeys.first)
+    let pairID = try Data(hex: keys.pairIDHex)
+    let withdrawal = WithdrawalKey(
+      key: try Self.custodianKey(keys, pairID: pairID, info: PairKeys.withdrawalInfo))
+    let cases = corpus.discoveryAcceptance.filter { vector in
+      vector.withdrawalInstanceName != nil || vector.withdrawalCounter != nil
+    }
+    #expect(!cases.isEmpty)
+    for vector in cases {
+      let name = try #require(vector.withdrawalInstanceName)
+      let instance = try #require(InstanceName(name))
+      let counter = try #require(vector.withdrawalCounter)
+      let start = vector.publishedEpoch * DiscoveryRecord.epochSeconds
+      #expect(counter == WithdrawnRecord.counter(unixTimeSeconds: start))
+      #expect(withdrawal.hint(instance: instance, counter: counter).hex == vector.publishedHintHex)
+      #expect(vector.expected != Self.accepted)
+    }
+  }
+
   @Test("Routing tags, preambles and custodian lookup match")
   internal func routing() throws {
     let corpus = try CorpusFile.routing(filePath: #filePath)

@@ -12,7 +12,7 @@ internal struct RappConformanceCorpusTests {
   /// The pinned corpus file, and the SHA-256 digest of its bytes.
   private static let corpusPath = "Documentation/rapp-conformance/rapp-v26.11.8.json"
   private static let corpusDigest =
-    "6f84d032153fe1c50dcfd220917303aa6a2f0420a71f67125840d987824c516e"
+    "031e73bca1112dc8a4d2553ced06dd06470d317a2a6c20bc7dc736f8e55417c6"
 
   // MARK: Static Functions
 

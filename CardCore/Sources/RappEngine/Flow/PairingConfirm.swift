@@ -13,7 +13,7 @@ internal struct PairingConfirm: Equatable {
       throw MessageFieldError.invalidField("granted_profiles")
     }
     guard fields.isEmpty else { throw MessageFieldError.invalidField("body") }
-    return Self(grantedProfiles: try names.map(profileName))
+    return Self(grantedProfiles: try decodeProfileSet(names))
   }
 
   internal func body() throws -> [String: WireValue] {

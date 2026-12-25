@@ -58,7 +58,14 @@ internal struct OperationBodyTests {
       "OperationProgress": .operationProgress,
       "Error": .error,
       "CardStatus": .cardStatus,
+      "PairingHello": .pairingHello,
+      "PairingConfirm": .pairingConfirm,
+      "PairingAbort": .pairingAbort,
       "PairingStored": .pairingStored,
+      "SessionReady": .sessionReady,
+      "SessionHello": .sessionHello,
+      "LivenessPing": .livenessPing,
+      "LivenessPong": .livenessPong,
     ]
     guard let type = names[corpusName] else {
       throw CorpusError.missingHandshake(name: corpusName)
@@ -79,8 +86,24 @@ internal struct OperationBodyTests {
         messageType: type, sessionIdentifier: sessionIdentifier, sequence: firstSequence, body: body
       )
       .encoded())
-    if type == .pairingStored {
+    // The operation codec leaves control messages to their respective flows.
+    switch type {
+    case .pairingHello:
+      _ = try PairingHello.from(body: envelope.body)
+    case .pairingConfirm:
+      _ = try PairingConfirm.from(body: envelope.body)
+    case .pairingStored:
       _ = try PairingStored.from(body: envelope.body)
+    case .sessionReady:
+      _ = try SessionReady.from(body: envelope.body)
+    case .sessionHello:
+      _ = try SessionHello.from(body: envelope.body)
+    case .livenessPing, .livenessPong:
+      guard PingChallenge(body: envelope.body) != nil else {
+        throw MessageFieldError.invalidField("challenge")
+      }
+    default:
+      break
     }
     return try SessionMessageCodec.message(from: envelope, nowMilliseconds: nowMilliseconds)
   }
@@ -163,7 +186,7 @@ internal struct OperationBodyTests {
       .pairingStored, bodyHex: expected, nowMilliseconds: Self.receiptMilliseconds)
   }
 
-  @Test("Every vendored body is covered by an encoding check above")
+  @Test("Every valid body is accepted by the receiver")
   internal func everyVectorIsCovered() throws {
     let corpus = try Self.corpus()
     for vector in corpus.vectors {

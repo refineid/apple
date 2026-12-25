@@ -11,6 +11,14 @@ internal struct OperationInputs: Decodable {
     case operationIdentifierResult = "operation_id_result"
     case operationIdentifierError = "operation_id_error"
     case pairIdentifier = "pair_id"
+    case offerHash = "offer_hash"
+    case grantsHash = "grants_hash"
+    case sessionNonce = "session_nonce"
+    case livenessChallenge = "liveness_challenge"
+    case displayName = "display_name"
+    case platform = "platform"
+    case abortReason = "abort_reason"
+    case grantedProfiles = "granted_profiles"
     case digestSha256 = "digest_sha256"
     case digestSha384 = "digest_sha384"
     case signatureBytes = "signature_bytes"
@@ -36,6 +44,14 @@ internal struct OperationInputs: Decodable {
   internal let operationIdentifierResult: String
   internal let operationIdentifierError: String
   internal let pairIdentifier: String
+  internal let offerHash: String
+  internal let grantsHash: String
+  internal let sessionNonce: String
+  internal let livenessChallenge: String
+  internal let displayName: String
+  internal let platform: String
+  internal let abortReason: String
+  internal let grantedProfiles: [String]
   internal let digestSha256: String
   internal let digestSha384: String
   internal let signatureBytes: String
