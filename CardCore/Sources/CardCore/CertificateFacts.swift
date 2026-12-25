@@ -81,7 +81,7 @@ public struct CertificateFacts {
   public var isAuthenticationLeaf: Bool {
     self.authenticationKeyUsage == .compatible
       && self.authenticationExtendedKeyUsage.isAbsentOrCompatible
-      && self.basicConstraints.isNonAuthority
+      && (self.basicConstraints.isNonAuthority || self.basicConstraints == .explicitFalse)
   }
 
   /// Whether any authentication-relevant certificate extension (KeyUsage,

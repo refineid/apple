@@ -81,6 +81,14 @@ requires a unique authentication leaf for the inventory. Discovery alone
 provides no trust decision. The Mac Web eID prompt and its execution use
 the same insertion and publication, with the live chip, leaf, activation
 and retry checks still enforced in the card session.
+
+Some FINEID authentication leaves encode the default Basic Constraints
+value explicitly. As in the signing parser, the compatibility case is a
+sequence containing only the single FALSE boolean. A duplicate extension,
+path length or malformed boolean cannot qualify. Authentication key usage
+and extended key usage still apply. The timestamp signer profile stays
+strict. See [RFC 5280 section 4.2.1.9](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.9).
+
 The following sections describe the target for verified source matching,
 remote readers and browser integration.
 

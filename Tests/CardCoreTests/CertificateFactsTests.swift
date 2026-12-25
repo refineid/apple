@@ -15,6 +15,7 @@ internal struct CertificateFactsTests {
     static let boolean: UInt8 = 0x01
     static let context0: UInt8 = 0xA0
     static let context3: UInt8 = 0xA3
+    static let set: UInt8 = 0x31
     static let uri: UInt8 = 0x86
   }
 
@@ -81,6 +82,44 @@ internal struct CertificateFactsTests {
       DerEncoder.tlv(Tag.context0, names)
     )
     return DerEncoder.sequence([pointName])
+  }
+
+  @Test
+  internal func authenticationAcceptsOnlyAnExactExplicitFalse() throws {
+    func constraint(_ fields: [Data]) -> Data {
+      DerEncoder.sequence([
+        DerEncoder.objectIdentifier("2.5.29.19"),
+        DerEncoder.booleanTrue(),
+        DerEncoder.octetString(DerEncoder.sequence(fields)),
+      ])
+    }
+    let signing = WebEidTestCertificateFactory.digitalSignatureUsage
+    let bits = Data([UInt8(signing.trailingZeroBitCount), signing])
+    let usage = DerEncoder.sequence([
+      DerEncoder.objectIdentifier("2.5.29.15"),
+      DerEncoder.octetString(DerEncoder.tlv(Tag.bitString, bits)),
+    ])
+    let negative = DerEncoder.tlv(Tag.boolean, Data([Self.booleanFalse]))
+    let explicit = constraint([negative])
+    var wrongTag = explicit
+    wrongTag[wrongTag.startIndex] = Tag.set
+    let leaf = try #require(CertificateFacts(der: Self.certificate(extensions: [usage, explicit])))
+    #expect(leaf.isAuthenticationLeaf)
+    #expect(!leaf.isCertificateAuthority)
+    #expect(!leaf.hasMalformedAuthenticationProfile)
+    for invalid in [
+      [constraint([DerEncoder.booleanTrue()])],
+      [wrongTag],
+      [explicit, explicit],
+      [explicit, constraint([])],
+      [constraint([negative, DerEncoder.integer(0)])],
+      [constraint([DerEncoder.tlv(Tag.boolean, Data([0, 0]))])],
+      [constraint([negative, negative])],
+    ] {
+      let facts = try #require(
+        CertificateFacts(der: Self.certificate(extensions: [usage] + invalid)))
+      #expect(!facts.isAuthenticationLeaf)
+    }
   }
 
   /// Names, serial, public key, endpoints, and timestamp EKU all come
