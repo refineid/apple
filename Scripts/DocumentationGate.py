@@ -189,7 +189,7 @@ def main() -> int:
     except InvalidDocumentation as error:
         print(error, file=sys.stderr)
         return 2
-    except (subprocess.CalledProcessError, UnicodeError, ValueError, IndexError):
+    except subprocess.CalledProcessError, UnicodeError, ValueError, IndexError:
         return 1  # Unknown scope always takes the strict lane.
 
 

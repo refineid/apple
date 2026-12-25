@@ -16,6 +16,7 @@ from typing import IO
 import unittest
 from unittest.mock import patch
 
+import BuildPaths
 import RunAppleTests as runner
 
 FIXTURE_FAILURE_STATUS = 7
@@ -366,6 +367,35 @@ class RunnerTests(unittest.TestCase):
         finally:
             sleeper.terminate()
             sleeper.wait()
+
+    def test_default_paths_are_disposable_and_isolated_by_worktree(self) -> None:
+        first = self.root / "a" / "apple"
+        second = self.root / "b" / "apple"
+        first.mkdir(parents=True)
+        second.mkdir(parents=True)
+        alias = self.root / "alias"
+        alias.symlink_to(first, target_is_directory=True)
+        with patch.dict(os.environ, {}, clear=True):
+            command, derived = runner.command_for_arguments(["-scheme", "RefineID"], first)
+            self.assertEqual(command[-2:], ["-derivedDataPath", str(derived)])
+            self.assertTrue(derived.is_relative_to(BuildPaths.user_cache()))
+            self.assertFalse(derived.is_relative_to(first))
+            self.assertEqual(derived, BuildPaths.derived_data_path(alias))
+            self.assertEqual(derived.parent / "spm", BuildPaths.package_cache(first))
+            self.assertNotEqual(derived.parent, BuildPaths.worktree_cache(second))
+
+    def test_path_overrides_preserve_the_supervisor_boundary(self) -> None:
+        overrides = {
+            "REFINEID_APPLE_DERIVED_DATA": str(self.root.parent),
+            "REFINEID_APPLE_SPM_CACHE": "scratch",
+        }
+        with patch.dict(os.environ, overrides):
+            self.assertEqual(BuildPaths.package_cache(self.root), self.root / "scratch")
+            with self.assertRaises(ValueError):
+                runner.command_for_arguments(["-scheme", "RefineID"], self.root)
+            options = ["-derivedDataPath", "local"]
+            _, derived = runner.command_for_arguments(options, self.root)
+            self.assertEqual(derived, self.root / "local")
 
     def test_command_preserves_test_options(self) -> None:
         options = [

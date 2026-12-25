@@ -6,7 +6,7 @@
 Usage: Scripts/test-ui-tart.py [VM_NAME] [all|macos-mvp]
 
 The VM needs macOS 26 or later, the project's current Xcode SDK/toolchain,
-Python 3, and the Tart guest agent. Provisioning is explicit. The runner stops
+Python 3.15, and the Tart guest agent. Provisioning is explicit. The runner stops
 only processes it launches; it does not stop an existing VM by name.
 """
 
@@ -72,7 +72,7 @@ def stopped_vm(tart: str, vm_name: str, root: Path) -> bool:
     try:
         matches = [vm for vm in json.loads(result.stdout) if vm.get("Name") == vm_name]
         return bool(matches) and all(vm.get("State") == "stopped" for vm in matches)
-    except (ValueError, TypeError, AttributeError):
+    except ValueError, TypeError, AttributeError:
         return False
 
 
@@ -200,7 +200,7 @@ def run_tart_tests(vm_name: str, scope: str, root: Path) -> int:
         except runner.TestInterruption as interruption:
             print("UI test runner cancelled: interruption requested.", file=sys.stderr)
             status = runner.SIGNAL_EXIT_STATUS_BASE + interruption.signum
-        except (OSError, subprocess.SubprocessError):
+        except OSError, subprocess.SubprocessError:
             print("UI test setup failed: could not supervise the guest workflow.", file=sys.stderr)
             status = runner.FAILURE_EXIT_STATUS
         finally:

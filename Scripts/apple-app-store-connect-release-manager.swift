@@ -3003,8 +3003,22 @@ private func releaseSigningArguments() -> [String] {
 
 private let installMacName = "RefineID.app"
 private let installMacTarget = URL(fileURLWithPath: "/Applications/RefineID.app")
-private let installMacDerivedData = releaseRepositoryRoot.appendingPathComponent(
-  "build/install-macos")
+// Keep install intermediates separate from archives, exports and store screenshots.
+private let installBuildRoot: URL = {
+  guard ProcessInfo.processInfo.environment["REFINEID_APPLE_TEMPORARY_BUILDS"] == "1" else {
+    return releaseRepositoryRoot.appendingPathComponent("build")
+  }
+  // Match BuildPaths.worktree_cache, including when a checkout is reached via a symlink.
+  var directory = stat()
+  guard stat(releaseRepositoryRoot.path, &directory) == 0 else {
+    releaseFail("cannot identify the development checkout")
+  }
+  return releaseFileManager.temporaryDirectory
+    .appendingPathComponent("refineid-apple-cache-\(getuid())")
+    .appendingPathComponent("\(directory.st_dev)-\(directory.st_ino)")
+    .appendingPathComponent("installs")
+}()
+private let installMacDerivedData = installBuildRoot.appendingPathComponent("install-macos")
 private let installLSRegister =
   "/System/Library/Frameworks/CoreServices.framework/Frameworks/"
   + "LaunchServices.framework/Support/lsregister"
@@ -3104,6 +3118,7 @@ private func installRemoveStrayCopies(keeping built: URL) {
   var roots = [
     "/tmp", "/private/tmp",
     releaseFileManager.homeDirectoryForCurrentUser.path + "/Library/Developer/Xcode/DerivedData",
+    installBuildRoot.path,
     releaseRepositoryRoot.appendingPathComponent("build").path,
     releaseRepositoryRoot.appendingPathComponent("derivedData").path,
   ]
@@ -3131,6 +3146,8 @@ private func installRemoveStrayCopies(keeping built: URL) {
 
   let keep = built.resolvingSymlinksInPath().path
   let activeScratchPrefixes = [
+    installBuildRoot.appendingPathComponent("install-ios-").path,
+    installBuildRoot.appendingPathComponent("install-ipad-sim/").path,
     releaseRepositoryRoot.appendingPathComponent("build/install-ios-").path,
     releaseRepositoryRoot.appendingPathComponent("build/install-ipad-sim/").path,
     "/tmp/refineid-ios-", "/private/tmp/refineid-ios-",
@@ -3521,13 +3538,13 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
     return
   }
 
+  installHideFromSpotlight(installMacDerivedData)
+  installHideFromSpotlight(installBuildRoot)
   for directory in [
-    installMacDerivedData,
     releaseFileManager.homeDirectoryForCurrentUser.appendingPathComponent(
       "Library/Developer/Xcode/DerivedData"),
-    releaseRepositoryRoot.appendingPathComponent("build"),
     releaseRepositoryRoot.appendingPathComponent("derivedData"),
-  ] {
+  ] where releaseIsDirectory(directory) {
     installHideFromSpotlight(directory)
   }
 
@@ -3711,8 +3728,8 @@ private func installIOS(
 ) {
   let scope = "install-ios \(device.name)"
   let configuration = "Profile"
-  let derivedData = releaseRepositoryRoot.appendingPathComponent("build/install-ios-\(device.udid)")
-  installHideFromSpotlight(releaseRepositoryRoot.appendingPathComponent("build"))
+  let derivedData = installBuildRoot.appendingPathComponent("install-ios-\(device.udid)")
+  installHideFromSpotlight(installBuildRoot)
   installHideFromSpotlight(derivedData)
   installNote(scope, "building RefineID \(version.marketing) (\(version.build)), \(configuration)")
   releaseRun(
@@ -3767,8 +3784,8 @@ private func installIPadSimulator() -> String? {
 
 private func installSimulator(_ simulator: String) {
   let scope = "install-simulator"
-  let derivedData = releaseRepositoryRoot.appendingPathComponent("build/install-ipad-sim")
-  installHideFromSpotlight(releaseRepositoryRoot.appendingPathComponent("build"))
+  let derivedData = installBuildRoot.appendingPathComponent("install-ipad-sim")
+  installHideFromSpotlight(installBuildRoot)
   installHideFromSpotlight(derivedData)
   installNote(scope, "building Debug for iPad simulator \(simulator)")
   releaseRun(
@@ -3878,8 +3895,8 @@ private func installNFCTiming(_ arguments: [String]) {
   let scope = "install-nfc-timing"
   let device = installResolveDevice(arguments.first, scope: scope)
   let sample = releaseRepositoryRoot.appendingPathComponent("Samples/NFCCardTiming")
-  let derivedData = releaseRepositoryRoot.appendingPathComponent("build/install-nfc-card-timing")
-  installHideFromSpotlight(releaseRepositoryRoot.appendingPathComponent("build"))
+  let derivedData = installBuildRoot.appendingPathComponent("install-nfc-card-timing")
+  installHideFromSpotlight(installBuildRoot)
   installHideFromSpotlight(derivedData)
   releaseRun("/usr/bin/env", ["xcodegen", "generate", "--quiet"], currentDirectory: sample)
   installNote(scope, "building NFCCardTiming (Release) for \(device.name)")
@@ -3920,7 +3937,7 @@ private func installPKCS11(_ arguments: [String]) {
   let names = ["librefineid_pkcs11.dylib", "librefineid_pkcs11_sign.dylib"]
   let superseded = ["librefineid_pkcs11_signing.dylib"]
   let package = releaseRepositoryRoot.appendingPathComponent("PKCS11Bridge")
-  let scratch = releaseRepositoryRoot.appendingPathComponent("build/spm/PKCS11Bridge")
+  let scratch = installBuildRoot.appendingPathComponent("spm/PKCS11Bridge")
   let built = scratch.appendingPathComponent("release/libPKCS11Bridge.dylib")
   let primary = installDirectory.appendingPathComponent(names[0])
   let writable = releaseFileManager.isWritableFile(atPath: installDirectory.path)
@@ -3965,7 +3982,7 @@ private func installPKCS11(_ arguments: [String]) {
     releaseFail("usage: install-pkcs11 [--check]")
   }
 
-  installHideFromSpotlight(releaseRepositoryRoot.appendingPathComponent("build"))
+  installHideFromSpotlight(installBuildRoot)
   installNote(scope, "building release")
   releaseRun(
     "/usr/bin/swift", ["build", "-c", "release", "--scratch-path", scratch.path],

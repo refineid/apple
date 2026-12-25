@@ -32,9 +32,10 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tempfile
 from typing import NoReturn
 import urllib.request
+
+import BuildPaths
 
 
 def fail(message: str) -> NoReturn:
@@ -110,7 +111,7 @@ def main() -> None:
         cache_dir = Path.home() / ".cache" / "refineid" / "dss-gate"
 
     central_url = "https://repo1.maven.org/maven2"
-    temp_root = Path(tempfile.gettempdir()) / f"refineid-apple-cache-{os.getuid()}"
+    temp_root = BuildPaths.worktree_cache(repo_root)
     derived_data = temp_root / "DerivedData"
     test_host_bundle = "fi.refineid.ReFineID.testhost"
     export_name = "RefineIDDssGate"
