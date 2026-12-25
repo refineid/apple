@@ -1,0 +1,97 @@
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
+
+import CardCore
+import Foundation
+import RappEngine
+import Testing
+
+@testable import RefineIDTestHost
+
+@MainActor
+internal struct RemoteDocumentReaderTests {
+  private struct Offer {
+    let pair: PersistentTokenPairing
+    let leaf: CertBundle
+    let fingerprint: RappCertificateFingerprint
+
+    init() throws {
+      var identifier = UUID().uuid
+      let bytes = withUnsafeBytes(of: &identifier) { Data($0) }
+      pair = try #require(PersistentTokenPairing(pairID: bytes))
+      let der = try MockCardCertificate.makeCertificate()
+      leaf = try #require(CertBundle(leafDER: der, issuerDER: nil, role: .authentication))
+      fingerprint = try #require(RappCertificateFingerprint(certificate: der))
+    }
+
+    @MainActor
+    func present(to registry: DocumentRegistry) {
+      registry.confirmPhone(
+        published: pair, authentication: leaf, session: pair, fingerprint: fingerprint)
+    }
+  }
+
+  @Test
+  internal func graceKeepsTheIdentityButNoOperation() throws {
+    let registry = DocumentRegistry()
+    let offer = try Offer()
+    offer.present(to: registry)
+    let first = try #require(registry.documents.values.first)
+    #expect(first.localSources.isEmpty)
+    #expect(first.remoteSources.count == 1)
+    #expect(first.kind == .remoteAuthentication)
+    #expect(first.readiness.canAuthenticate)
+    #expect(!first.readiness.canSign)
+    #expect(!first.readiness.canActivate)
+    #expect(!first.capabilities.canManagePins)
+    #expect(first.certificates?.auth == offer.leaf)
+    #expect(registry.reader.retries(for: first.documentID) == nil)
+    #expect(registry.candidate(for: first.documentID) == nil)
+    registry.retainPhone()
+    registry.retainPhone()
+    let retained = try #require(registry.documents[first.documentID])
+    #expect(retained.certificates == first.certificates)
+    #expect(!retained.readiness.canAuthenticate)
+    offer.present(to: registry)
+    #expect(registry.documents[first.documentID] == first)
+    registry.withdrawPhone()
+    #expect(registry.documents.isEmpty)
+    offer.present(to: registry)
+    #expect(registry.documents[first.documentID] == nil)
+  }
+
+  @Test
+  internal func mismatchedSessionsAndCertificatesCannotConfirm() throws {
+    let registry = DocumentRegistry()
+    let offer = try Offer()
+    let other = try Offer()
+    offer.present(to: registry)
+    registry.confirmPhone(
+      published: offer.pair, authentication: offer.leaf,
+      session: other.pair, fingerprint: offer.fingerprint)
+    #expect(registry.documents.isEmpty)
+    registry.confirmPhone(
+      published: offer.pair, authentication: offer.leaf,
+      session: offer.pair, fingerprint: other.fingerprint)
+    #expect(registry.documents.isEmpty)
+    var reader = try #require(RemoteDocumentReader(pairing: offer.pair, authentication: offer.leaf))
+    let confirmed = reader.confirm(
+      session: offer.pair, fingerprint: offer.fingerprint, at: .distantFuture)
+    #expect(!confirmed)
+    #expect(reader.identity(at: Date())?.readiness.canAuthenticate == false)
+  }
+
+  @Test
+  internal func localArrivalWithdrawsEvenARetainedPhone() throws {
+    let registry = DocumentRegistry()
+    let offer = try Offer()
+    offer.present(to: registry)
+    registry.retainPhone()
+    let local = DocumentRegistryTests.antenna("First")
+    registry.replace([local])
+    offer.present(to: registry)
+    #expect(Set(registry.documents.keys) == [local.documentID])
+    registry.replace([])
+    #expect(registry.documents.isEmpty)
+  }
+}

@@ -91,6 +91,27 @@ path length or malformed boolean cannot qualify. Authentication key usage
 and extended key usage still apply. The timestamp signer profile stays
 strict. See [RFC 5280 section 4.2.1.9](https://www.rfc-editor.org/rfc/rfc5280#section-4.2.1.9).
 
+## Paired phone implementation
+
+On the iPad requester, a held RAPP session can contribute one
+authentication document to the registry. The app checks the active
+pairing and the fingerprint from the phone's authenticated status.
+It reads back the published CryptoTokenKit pairing and certificate
+before confirming the offer. A one-time certificate read cannot
+confirm a document. The phone keeps all credentials and retry counters.
+
+The offer describes only the current authentication certificate. Status
+does not identify the card generation or establish signing readiness.
+Losing the session or seeing an absent card immediately clears readiness.
+The existing 120-second departure timer bounds retention. Repeated absence
+reports keep the original deadline. The same pairing and leaf can restore
+the offer during that interval. A replacement gets a new document ID.
+Withdrawal, revocation or a local insertion retires the offer.
+
+This catalog entry cannot authorize an operation. The token driver still
+checks the live session at use time. The macOS requester remains disabled
+in shipping builds. Remote Web eID awaits fresh authorization on the phone.
+
 The following sections describe the target for verified source matching,
 remote readers and browser integration.
 

@@ -31,6 +31,40 @@
       RemoteIdentityOffer(unconfirmedSince: start)
     }
 
+    @Test
+    internal func aMissingTokenCannotMoveTheCachedLeafBetweenPhones() {
+      let first = Data("first".utf8)
+      let second = Data("second".utf8)
+      #expect(
+        RemoteIdentityOffer.canRestore(
+          session: first, cached: first, published: nil, hasCachedLeaf: true))
+      #expect(
+        !RemoteIdentityOffer.canRestore(
+          session: second, cached: first, published: nil, hasCachedLeaf: true))
+      #expect(
+        !RemoteIdentityOffer.canRestore(
+          session: second, cached: nil, published: second, hasCachedLeaf: true))
+      #expect(
+        !RemoteIdentityOffer.canRestore(
+          session: first, cached: first, published: second, hasCachedLeaf: true))
+    }
+
+    @Test
+    internal func rejectedLeafStaysSuppressedUntilTheCardOrSessionChanges() throws {
+      let first = try Self.offeredCard()
+      let second = try Self.otherCard()
+      var offer = Self.unconfirmed(at: .now)
+      _ = offer.receive(.present(first), offered: nil, at: .now)
+      offer.rejectedLeaf = first
+      _ = offer.receive(.present(first), offered: nil, at: .now)
+      #expect(offer.rejectedLeaf == first)
+      _ = offer.receive(.present(second), offered: nil, at: .now)
+      #expect(offer.rejectedLeaf == nil)
+      offer.rejectedLeaf = second
+      offer.loseConfirmation(at: .now)
+      #expect(offer.rejectedLeaf == nil)
+    }
+
     @Test("An unconfirmed offer lapses once the grace has run, not before")
     internal func lapsesAfterTheGrace() {
       let start = ContinuousClock.now

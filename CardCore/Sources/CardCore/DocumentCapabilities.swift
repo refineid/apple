@@ -28,7 +28,7 @@ public struct DocumentCapabilities: Equatable, Sendable {
 
   internal init(kind: DocumentKind) {
     let hasEid = kind.references != nil
-    canAuthenticate = hasEid
+    canAuthenticate = hasEid || kind == .remoteAuthentication
     canSignDocuments = hasEid
     canManagePins = hasEid
     switch kind {
@@ -44,7 +44,7 @@ public struct DocumentCapabilities: Equatable, Sendable {
       supportsCanTravelDocument = false
       unsealCredential = .organizationCredential
 
-    case .unrecognized:
+    case .unrecognized, .remoteAuthentication:
       supportsCanTravelDocument = false
       unsealCredential = nil
     }

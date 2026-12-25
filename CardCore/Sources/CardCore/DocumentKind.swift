@@ -15,6 +15,8 @@ public enum DocumentKind: CaseIterable, Hashable, Sendable {
   case finnishOrganizationV50
   /// Finnish travel document without an eID application.
   case finnishPassport
+  /// A paired phone offers authentication without naming the physical model.
+  case remoteAuthentication
   /// Presence alone establishes no capabilities.
   case unrecognized
 
@@ -32,7 +34,7 @@ public enum DocumentKind: CaseIterable, Hashable, Sendable {
       .citizen
     case .finnishOrganizationV50:
       .organization
-    case .finnishPassport, .unrecognized:
+    case .finnishPassport, .unrecognized, .remoteAuthentication:
       nil
     }
   }

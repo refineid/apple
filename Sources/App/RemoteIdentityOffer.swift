@@ -41,6 +41,7 @@
     internal static var grace: Duration { .milliseconds(rappIdentityOfferGraceMs()) }
 
     internal private(set) var standing: Standing
+    internal var rejectedLeaf: RappCertificateFingerprint?
 
     /// The instant the offer lapses, or nil while it is confirmed.
     internal var lapsesAt: ContinuousClock.Instant? {
@@ -51,6 +52,14 @@
     /// An offer no session has confirmed since `instant`.
     internal init(unconfirmedSince instant: ContinuousClock.Instant) {
       standing = .unconfirmed(since: instant)
+    }
+
+    /// Every surviving copy must belong to the confirming session's pairing.
+    internal static func canRestore(
+      session: Data, cached: Data?, published: Data?, hasCachedLeaf: Bool
+    ) -> Bool {
+      if hasCachedLeaf, cached != session { return false }
+      return published == nil || published == session
     }
 
     /// Takes the card a session's `card.status` names at `instant`, for an
@@ -69,6 +78,7 @@
         return .absent
 
       case .present(let named):
+        if rejectedLeaf != named { rejectedLeaf = nil }
         standing = .confirmed
         guard let offered else { return .nothingOffered }
         return offered == named ? .offeredCard : .differentCard
@@ -78,6 +88,7 @@
     /// The session ended, or it reported absence, at `instant`; an offer
     /// already unconfirmed keeps the instant it lost its confirmation.
     internal mutating func loseConfirmation(at instant: ContinuousClock.Instant) {
+      rejectedLeaf = nil
       guard case .confirmed = standing else { return }
       standing = .unconfirmed(since: instant)
     }
