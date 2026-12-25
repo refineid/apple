@@ -145,11 +145,21 @@
         withdrawPublishedIdentity()
         return .notPublished
       }
-      shared.certificateDER = certificateDER
-      shared.certificatePairID = pairing.pairID
-      shared.holderLine = DistinguishedName.holderLine(fromCertificate: certificateDER)
-      shared.confirmDocument(auth, pairing: pairing)
-      shared.watchValidity(auth.validity)
+      return shared.recordPublication(auth, pairing: pairing)
+    }
+
+    private func recordPublication(
+      _ auth: CertBundle, pairing: PersistentTokenPairing
+    ) -> PublishOutcome {
+      certificateDER = auth.leafDER
+      certificatePairID = pairing.pairID
+      holderLine = DistinguishedName.holderLine(fromCertificate: auth.leafDER)
+      confirmDocument(auth, pairing: pairing)
+      identityOffer.rejectedLeaf = nil
+      watchValidity(auth.validity)
+      guard certificateDER == auth.leafDER else {
+        return .invalidCertificate(window: auth.validity)
+      }
       #if os(macOS)
         LoginIdentityModel.shared.refresh()
       #endif

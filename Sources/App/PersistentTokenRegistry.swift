@@ -259,6 +259,7 @@
       shared.certificateDER = nil
       shared.certificatePairID = nil
       shared.stopWatchingValidity()
+      shared.identityOffer.rejectedLeaf = nil
       #if os(macOS)
         LoginIdentityModel.shared.refresh()
       #endif
