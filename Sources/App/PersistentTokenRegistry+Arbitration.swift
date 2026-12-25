@@ -43,6 +43,19 @@
       }
     }
 
+    /// A reader mint may erase the token.
+    ///
+    /// Only the original phone can
+    /// restore the cached leaf, even if a second phone sees the same card.
+    internal func canRestoreOffer() -> Bool {
+      guard let session = holderSession else { return false }
+      let published = Self.publishedPairID()
+      guard published != nil || Self.publishedCertificateDER() == nil else { return false }
+      return RemoteIdentityOffer.canRestore(
+        session: session.pairID, cached: certificatePairID, published: published,
+        hasCachedLeaf: certificateDER != nil)
+    }
+
     /// Writes the borrowed certificate again if this process still holds it.
     ///
     /// The physical reader has absolute priority. When a reader card is
@@ -72,31 +85,20 @@
         Self.withdrawPublishedIdentity()
         return
       }
-      if !Self.needsIdentity {
-        seedHolderLine()
-        return
-      }
       guard let der = certificateDER ?? Self.publishedCertificateDER(),
         RappCertificateFingerprint(certificate: der) == named
       else { return }
-      Self.publish(der)
-    }
-
-    /// Fills the person line from a certificate this process already holds.
-    internal func seedHolderLine() {
-      guard Self.followsPhone else {
+      switch Self.publish(der) {
+      case .invalidCertificate(let window):
+        rejectCertificate(named, window: window)
+      case .published:
+        fetchBackoff.reset()
+      case .notPublished:
         Self.withdrawPublishedIdentity()
-        return
-      }
-      let hasPairs = (try? RappDeviceVault().activePairIDs().isEmpty == false) ?? false
-      guard hasPairs else {
+        fetchBackoff.recordFailure(at: .now)
+        retryReadAfterFailure()
+      case .readerHasPriority, .remoteUseOff:
         Self.withdrawPublishedIdentity()
-        return
-      }
-      guard let der = certificateDER ?? Self.publishedCertificateDER() else { return }
-      certificateDER = der
-      if holderLine == nil {
-        holderLine = DistinguishedName.holderLine(fromCertificate: der)
       }
     }
   }

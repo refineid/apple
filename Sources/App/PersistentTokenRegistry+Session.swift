@@ -137,6 +137,9 @@
 
     /// Clears what the registry knows of the session it let go.
     internal func forgetHeldSession() {
+      DocumentRegistry.shared.retainPhone()
+      if identityOffer.rejectedLeaf != nil { stopWatchingValidity() }
+      identityOffer.rejectedLeaf = nil
       holderSession = nil
       holderSessionToken = nil
       sessionSlot.released()
@@ -205,7 +208,13 @@
         connectedAfterPairing()
       }
       continuousFailureSince = nil
+      if identityOffer.rejectedLeaf != nil, holderCardStatus?.card != status.card {
+        stopWatchingValidity()
+      }
       holderCardStatus = status
+      if case .present = status.card, !canRestoreOffer() {
+        Self.withdrawPublishedIdentity()
+      }
       let offered = (certificateDER ?? Self.publishedCertificateDER())
         .flatMap(RappCertificateFingerprint.init(certificate:))
       respond(to: identityOffer.receive(status.card, offered: offered, at: .now))
@@ -218,6 +227,7 @@
     private func respond(to response: RemoteIdentityOffer.Response) {
       switch response {
       case .absent:
+        DocumentRegistry.shared.retainPhone()
         armOfferLapse()
 
       case .differentCard:
@@ -244,8 +254,10 @@
     }
 
     /// Reads the certificate over the open session.
-    private func readCertificate() {
-      guard let session = holderSession, !isRunning else { return }
+    internal func readCertificate() {
+      guard let session = holderSession, let token = holderSessionToken,
+        identityOffer.rejectedLeaf == nil, !isRunning
+      else { return }
       guard fetchBackoff.permits(at: .now) else {
         retryReadAfterFailure()
         return
@@ -262,16 +274,20 @@
               "certificate read failed: \(DevErrorLog.reason(error))", source: .app)
           #endif
         }
-        finishRead(fetched)
+        finishRead(fetched, token: token)
       }
     }
 
     /// Reads again after the backoff, while the phone still says present.
     internal func retryReadAfterFailure() {
+      guard let token = holderSessionToken, case .present(let fingerprint)? = holderCardStatus?.card
+      else { return }
       let delay = CertificateFetchBackoff.delay(afterFailures: fetchBackoff.failures)
       Task { @MainActor in
         try? await Task.sleep(for: delay)
-        guard case .present? = holderCardStatus?.card, certificateDER == nil else { return }
+        guard !Task.isCancelled, holderSessionToken == token,
+          holderCardStatus?.card == .present(fingerprint), certificateDER == nil
+        else { return }
         readCertificate()
       }
     }

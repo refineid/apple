@@ -24,8 +24,9 @@ internal struct IdentityDocumentTests {
     #expect(DocumentKind(model: nil) == .unrecognized)
     for kind in DocumentKind.allCases {
       let profile = kind.capabilities
-      let hasKeys = kind != .finnishPassport && kind != .unrecognized
-      #expect(profile.canAuthenticate == hasKeys)
+      let hasKeys =
+        kind != .finnishPassport && kind != .unrecognized && kind != .remoteAuthentication
+      #expect(profile.canAuthenticate == (hasKeys || kind == .remoteAuthentication))
       #expect(profile.canSignDocuments == hasKeys)
       #expect(profile.canManagePins == hasKeys)
       switch kind {
@@ -41,7 +42,7 @@ internal struct IdentityDocumentTests {
         #expect(!profile.supportsCanTravelDocument)
         #expect(profile.unsealCredential == .organizationCredential)
 
-      case .unrecognized:
+      case .unrecognized, .remoteAuthentication:
         #expect(!profile.supportsCanTravelDocument)
         #expect(profile.unsealCredential == nil)
       }
@@ -127,6 +128,12 @@ internal struct IdentityDocumentTests {
   internal func retainedPhoneOfferKeepsIdentityWithoutOperationEligibility() throws {
     let inventory = try DocumentFixture.certificates()
     let reader = RemoteReaderID()
+    #expect(
+      DocumentFixture(certificates: nil, status: nil, kind: .remoteAuthentication).source == nil)
+    #expect(
+      DocumentSource(
+        remote: reader, kind: .remoteAuthentication, certificates: inventory,
+        availability: .retained, at: DocumentFixture.observation) == nil)
     let retained = try #require(
       DocumentSource(
         remote: reader, kind: .estonianId2025, certificates: inventory,

@@ -63,15 +63,6 @@
       ]
     }
 
-    internal static var needsIdentity: Bool {
-      guard let driver = driverConfiguration, !driver.tokenConfigurations.isEmpty else {
-        return true
-      }
-      return driver.tokenConfigurations.values.contains { configuration in
-        PersistentTokenPairing(configurationData: configuration.configurationData) == nil
-      }
-    }
-
     /// Safari's chooser title, matching the local reader token.
     ///
     /// Both certificates on a card share one subject, so the label is the
@@ -87,6 +78,7 @@
 
     /// The certificate last published, so a reader mint can restore it.
     internal var certificateDER: Data?
+    internal var certificatePairID: Data?
 
     /// Whether a certificate read is in flight.
     internal private(set) var isRunning = false
@@ -192,6 +184,9 @@
 
     /// Withdraws the identity once ``identityOffer`` has lapsed.
     internal var offerLapseTask: Task<Void, Never>?
+    internal var validityTask: Task<Void, Never>?
+    internal var validityWindow: ClosedRange<Date>?
+    internal var validityObservers: [any NSObjectProtocol] = []
 
     /// The one session this computer holds with the phone: whether it is
     /// being dialled or is up, over which transport, and when the next
@@ -234,7 +229,7 @@
     // MARK: Lifecycle
 
     private init() {
-      // singleton
+      observeValidityChanges()
     }
 
     // MARK: Static Functions
@@ -259,8 +254,12 @@
           driver.removeTokenConfiguration(for: instanceID)
         }
       }
+      DocumentRegistry.shared.withdrawPhone()
       shared.holderLine = nil
       shared.certificateDER = nil
+      shared.certificatePairID = nil
+      shared.stopWatchingValidity()
+      shared.identityOffer.rejectedLeaf = nil
       #if os(macOS)
         LoginIdentityModel.shared.refresh()
       #endif
@@ -343,25 +342,41 @@
 
     /// Takes what a certificate read produced; a certificate is offered,
     /// a failure is counted for the next attempt.
-    internal func finishRead(_ fetched: Data?) {
-      defer { isRunning = false }
+    internal func finishRead(_ fetched: Data?, token: UUID) {
+      isRunning = false
+      guard token == holderSessionToken else {
+        if case .present? = holderCardStatus?.card, certificateDER == nil {
+          retryReadAfterFailure()
+        }
+        return
+      }
       guard let fetched else {
         fetchBackoff.recordFailure(at: .now)
         retryReadAfterFailure()
         return
       }
       // Only the card the phone names on this session is offered (RAPP
-      // v26.11.8 §8.4 item 2); a certificate read across a card change
-      // waits for the phone's next word.
+      // v26.11.8 §8.4 item 2). A read across a card change must
+      // back off before asking the current session again.
       guard case .present(let named)? = holderCardStatus?.card,
         RappCertificateFingerprint(certificate: fetched) == named
-      else { return }
+      else {
+        if case .present? = holderCardStatus?.card, certificateDER == nil {
+          fetchBackoff.recordFailure(at: .now)
+          retryReadAfterFailure()
+        }
+        return
+      }
       switch Self.publish(fetched) {
+      case .invalidCertificate(let window):
+        rejectCertificate(named, window: window)
+
       case .notPublished:
         #if DEBUG
           DevErrorLog.report("phone identity not published", source: .app)
         #endif
         fetchBackoff.recordFailure(at: .now)
+        retryReadAfterFailure()
 
       case .readerHasPriority, .remoteUseOff, .published:
         fetchBackoff.reset()

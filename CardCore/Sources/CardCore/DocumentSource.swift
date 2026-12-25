@@ -50,6 +50,7 @@ public struct DocumentSource: Equatable, Sendable {
     at date: Date
   ) {
     let capabilities = kind.capabilities
+    guard kind != .remoteAuthentication else { return nil }
     guard certificates == nil || kind.references != nil else { return nil }
     switch lifecycle {
     case .awaitingActivation:
@@ -88,7 +89,9 @@ public struct DocumentSource: Equatable, Sendable {
     availability: RemoteAvailability,
     at date: Date
   ) {
-    guard kind.references != nil, certificates.auth != nil else { return nil }
+    guard kind.capabilities.canAuthenticate, certificates.auth != nil,
+      kind.capabilities.canSignDocuments || certificates.signing.isEmpty
+    else { return nil }
     self.reader = .remote(reader)
     self.kind = kind
     lifecycle = .ready

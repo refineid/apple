@@ -21,8 +21,10 @@
       /// Remote use is off; nothing was offered.
       case remoteUseOff
 
-      /// Nothing was offered: no pairing to bind it to, a certificate
-      /// the token cannot use, or no driver.
+      /// Asking again for the same leaf cannot make it eligible.
+      case invalidCertificate(window: ClosedRange<Date>?)
+
+      /// The pairing or token driver could not publish the identity.
       case notPublished
     }
 
@@ -109,56 +111,83 @@
     @discardableResult
     internal static func publish(_ certificateDER: Data) -> PublishOutcome {
       guard Self.dialsPhones else { return .notPublished }
-      guard !CardPresence.shared.isReaderCardPresent else {
-        #if DEBUG
-          print("[persistent-token] suppressed publish: reader card has priority")
-          fflush(stdout)
-        #endif
-        return .readerHasPriority
-      }
+      guard !CardPresence.shared.isReaderCardPresent else { return .readerHasPriority }
       guard remoteUseOn else { return .remoteUseOff }
       guard
         let driver = driverConfiguration,
-        let certificate = SecCertificateCreateWithData(nil, certificateDER as CFData),
-        let profile = CardKeyProfile.resolve(fromCertificate: certificate),
-        let (certificateItem, keyItem) = makeKeychainItems(
-          for: certificate,
-          profile: profile
-        ),
-        let pairing = publishedPairing(in: RappDeviceVault())
-      else {
-        return .notPublished
+        let pairing = shared.offerPairing(for: certificateDER)
+      else { return .notPublished }
+      guard
+        let auth = CertBundle(leafDER: certificateDER, issuerDER: nil, role: .authentication)
+      else { return .invalidCertificate(window: nil) }
+      guard auth.isCurrent(at: Date()) else {
+        return .invalidCertificate(window: auth.validity)
       }
+      guard
+        let certificate = SecCertificateCreateWithData(nil, certificateDER as CFData),
+        let (certificateItem, keyItem) = makeKeychainItems(
+          for: certificate, profile: auth.keyProfile)
+      else { return .invalidCertificate(window: nil) }
 
       let instanceID = tokenInstanceID(for: certificateDER)
-      if let existing = driver.tokenConfigurations[instanceID],
-        existing.configurationData == pairing.configurationData
+      if driver.tokenConfigurations.count != 1
+        || driver.tokenConfigurations[instanceID]?.configurationData != pairing.configurationData
+        || publishedCertificateDER() != certificateDER
       {
-        shared.certificateDER = certificateDER
-        if shared.holderLine == nil {
-          shared.holderLine = DistinguishedName.holderLine(fromCertificate: certificateDER)
+        for existingID in driver.tokenConfigurations.keys {
+          driver.removeTokenConfiguration(for: existingID)
         }
-        #if os(macOS)
-          LoginIdentityModel.shared.refresh()
-        #endif
-        return .published
+        let configuration = driver.addTokenConfiguration(for: instanceID)
+        configuration.configurationData = pairing.configurationData
+        configuration.keychainItems = [certificateItem, keyItem]
       }
-      for existingID in driver.tokenConfigurations.keys {
-        driver.removeTokenConfiguration(for: existingID)
+      guard publishedCertificateDER() == certificateDER, publishedPairID() == pairing.pairID else {
+        withdrawPublishedIdentity()
+        return .notPublished
       }
-      let configuration = driver.addTokenConfiguration(for: instanceID)
-      configuration.configurationData = pairing.configurationData
-      configuration.keychainItems = [certificateItem, keyItem]
-      shared.certificateDER = certificateDER
-      shared.holderLine = DistinguishedName.holderLine(fromCertificate: certificateDER)
+      return shared.recordPublication(auth, pairing: pairing)
+    }
+
+    private func recordPublication(
+      _ auth: CertBundle, pairing: PersistentTokenPairing
+    ) -> PublishOutcome {
+      certificateDER = auth.leafDER
+      certificatePairID = pairing.pairID
+      holderLine = DistinguishedName.holderLine(fromCertificate: auth.leafDER)
+      confirmDocument(auth, pairing: pairing)
+      identityOffer.rejectedLeaf = nil
+      watchValidity(auth.validity)
+      guard certificateDER == auth.leafDER else {
+        return .invalidCertificate(window: auth.validity)
+      }
       #if os(macOS)
         LoginIdentityModel.shared.refresh()
       #endif
-      #if DEBUG
-        print("[persistent-token] published \(instanceID)")
-        fflush(stdout)
-      #endif
-      return publishedCertificateDER() == certificateDER ? .published : .notPublished
+      return .published
+    }
+
+    /// A held session can belong to a different phone than the default pairing.
+    private func offerPairing(for certificate: Data) -> PersistentTokenPairing? {
+      let vault = RappDeviceVault()
+      guard let session = holderSession else { return Self.publishedPairing(in: vault) }
+      guard case .present(let fingerprint)? = holderCardStatus?.card,
+        RappCertificateFingerprint(certificate: certificate) == fingerprint,
+        (try? vault.activePairIDs().contains(session.pairID)) == true
+      else { return nil }
+      return PersistentTokenPairing(pairID: session.pairID)
+    }
+
+    /// A one-shot certificate read cannot assert live session availability.
+    private func confirmDocument(_ auth: CertBundle, pairing: PersistentTokenPairing) {
+      guard let held = holderSession, let session = PersistentTokenPairing(pairID: held.pairID),
+        case .present(let fingerprint)? = holderCardStatus?.card,
+        identityOffer.standing == .confirmed
+      else {
+        DocumentRegistry.shared.withdrawPhone()
+        return
+      }
+      DocumentRegistry.shared.confirmPhone(
+        published: pairing, authentication: auth, session: session, fingerprint: fingerprint)
     }
   }
 #endif

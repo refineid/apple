@@ -19,7 +19,8 @@ public struct CertBundle: Equatable, Sendable {
   /// The algorithm family and size of this leaf's public key.
   public let keyProfile: CardKeyProfile
 
-  private let validity: ClosedRange<Date>
+  /// Inclusive time window for scheduling a reader's next validity check.
+  public let validity: ClosedRange<Date>
 
   /// Checks the certificate structure and role locally.
   ///
