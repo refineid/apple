@@ -88,12 +88,9 @@
           openWindow(id: PinCodesWindow.windowID)
         }
       }
-      .onChange(of: selection.target) {
-        // The keys show the attempts of the card now used; clear any stale
-        // state from the previous target before probing the newly selected one.
-        retryHealth.clear()
-        if readerCardIsPresent, !selection.awaitsChoice {
-          retryHealth.refreshFromReader()
+      .onChange(of: selection.retries.map(ObjectIdentifier.init), initial: true) {
+        if readerCardIsPresent, !demoMode.isActive {
+          retryHealth.refreshFromReaderIfNeeded()
         }
       }
       .onChange(of: readerCardIsPresent) { _, present in

@@ -26,7 +26,10 @@ internal final class DocumentRegistry {
   internal private(set) var insertions: [String: LocalInsertion] = [:]
   internal private(set) var documents: [DocumentID: IdentityDocument] = [:]
   internal private(set) var prompts: [String: ScopedDriverAsk] = [:]
-  private let reader = LocalDocumentReader()
+  @ObservationIgnored internal var lookupGeneration = 0
+  @ObservationIgnored internal var appliedGeneration = 0
+  @ObservationIgnored internal var catalogChanged: (() -> Void)?
+  internal let reader = LocalDocumentReader()
   // Only an observed departure establishes a vacancy. A new reader's
   // watcher events can precede its first slot observation.
   private var vacantSlots: Set<String> = []
@@ -40,8 +43,8 @@ internal final class DocumentRegistry {
   private var activationOwners: [String: DocumentID] = [:]
   private var retiredActivations: Set<String> = []
   private var pendingActivations: [String: LocalInsertion] = [:]
-  private var publications: [String: PublishedCardSlot] = [:]
-  private var names: [DocumentID: String] = [:]
+  internal private(set) var publications: [String: PublishedCardSlot] = [:]
+  internal var names: [DocumentID: String] = [:]
 
   internal var singlePassport: LocalInsertion? {
     let passports = insertions.values.filter { documents[$0.documentID]?.kind == .finnishPassport }
@@ -204,27 +207,6 @@ internal final class DocumentRegistry {
     publications = next
   }
 
-  internal func choices() async -> [DocumentChoice] {
-    let captured = bindings
-    let published = publications
-    let found = await Task.detached(priority: .utility) {
-      published.values.compactMap { item -> DocumentChoice? in
-        guard let document = captured[item.slotName],
-          let holder = PublishedIdentityName.name(ofTokenIdentifier: item.tokenID)
-        else { return nil }
-        return DocumentChoice(publication: item, holderLine: holder, documentID: document)
-      }
-    }.value
-    guard !Task.isCancelled else { return [] }
-    let live = found.filter { row in
-      insertions[row.slotName]?.documentID == row.documentID
-        && publications[row.slotName]?.tokenID == row.tokenID
-    }
-    names = Dictionary(uniqueKeysWithValues: live.map { ($0.documentID, $0.holderLine) })
-    rebuild()
-    return live.filter { documents[$0.documentID]?.holderLine == $0.holderLine }
-  }
-
   internal func hasPrintedSerial(_ slot: String) -> Bool {
     publications[slot]?.printedSerial != nil
   }
@@ -258,7 +240,8 @@ internal final class DocumentRegistry {
     }
   }
 
-  private func rebuild() {
+  internal func rebuild() {
+    reader.reconcile(publications, bindings: bindings) { [weak self] in self?.rebuild() }
     let grouped = Dictionary(grouping: currentEvents(), by: \.slotName)
     var visible: [String: ScopedDriverAsk] = [:]
     let pending = pendingActivations
@@ -276,11 +259,7 @@ internal final class DocumentRegistry {
       let lifecycle = lifecycle(
         kind: kind, prompt: visible[name], activation: activationSlots.contains(name),
         published: publication != nil)
-      guard
-        let source = DocumentSource(
-          local: insertion.readerID, kind: kind, lifecycle: lifecycle,
-          certificates: nil, pinStatus: nil,
-          activation: lifecycle == .awaitingActivation ? .ready : .undecided, at: Date())
+      guard let source = reader.source(for: insertion, kind: kind, lifecycle: lifecycle)
       else { continue }
       catalog[insertion.documentID] = IdentityDocument(
         documentID: insertion.documentID, source: source, otherSources: [],
@@ -293,5 +272,6 @@ internal final class DocumentRegistry {
       activations = pending
       activationChanged(pending)
     }
+    catalogChanged?()
   }
 }

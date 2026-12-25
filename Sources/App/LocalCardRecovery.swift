@@ -9,6 +9,9 @@
   /// A local holder tied to one insertion without a system token.
   @MainActor
   internal final class LocalCardRecovery {
+    internal let retries = LocalRetryState(publication: nil) {
+      // A recovered handle has no published token.
+    }
     internal let holder: String
     internal let slotName: String
     private let card: TKSmartCard

@@ -21,12 +21,14 @@ extension CardManagementModel {
       transport: transport,
       cardAccessNumber: offeredCardAccessNumber
     )
+    guard CardRequest.acceptsMutation(first.snapshot) else {
+      working = false
+      return false
+    }
     guard first.outcome == .success else {
       working = false
       failure = message(for: first.outcome, presenting: .puk, spending: .puk)
-      if let snapshot = first.snapshot {
-        apply(snapshot, preservingOutcome: true)
-      }
+      await finishMutation(first.snapshot)
       return false
     }
     let second = await CardMaintenance.unblockPin2(
@@ -36,15 +38,19 @@ extension CardManagementModel {
       cardAccessNumber: offeredCardAccessNumber
     )
     working = false
+    guard CardRequest.acceptsMutation(second.snapshot) else { return false }
     if second.outcome == .success {
       notice = String(localized: "Basic PIN 1 and Signature PIN 2 reset.")
     } else {
       failure = message(for: second.outcome, presenting: .puk, spending: .puk)
         .map { String(localized: "Basic PIN 1 was reset, but Signature PIN 2 was not: \($0)") }
     }
-    if let snapshot = second.snapshot ?? first.snapshot {
-      apply(snapshot, preservingOutcome: true)
-    }
+    #if os(macOS)
+      let latest = second.snapshot
+    #else
+      let latest = second.snapshot ?? first.snapshot
+    #endif
+    await finishMutation(latest)
     return second.outcome == .success
   }
 }

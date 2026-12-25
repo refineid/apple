@@ -1,0 +1,50 @@
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
+
+#if os(macOS)
+  import CardCore
+  import Foundation
+
+  extension WebEidCoordinator {
+    internal static func browserCard() async -> CardRequest {
+      let selection = CardSelection.shared
+      if selection.retries == nil, !DemoMode.shared.isActive { await selection.reload() }
+      return CardRequest()
+    }
+
+    internal static func inspect(
+      _ command: WebEidCommand, card: CardRequest
+    ) async -> Result<WebEidCardPreview, WebEidCardFailure> {
+      guard !DemoMode.shared.isActive, card.retries != nil else { return .failure(.noCard) }
+      return await CardRequest.$current.withValue(card) {
+        await WebEidCardRunner.inspectCard(for: command)
+      }
+    }
+
+    internal static func updateHealth(
+      after result: Result<WebEidResponsePayload, WebEidCardFailure>,
+      usedCredential: Bool
+    ) {
+      if case .failure(.pin2RequiresChangeBeforeSigning) = result {
+        CardRequest.reportInitialPin2()
+      } else if usedCredential {
+        CardRequest.invalidateReading()
+      }
+    }
+
+    internal func requestInsertion(for request: WebEidBridgeRequest)
+      -> WebEidNativeAlert.ConfirmOutcome
+    {
+      let prompt = WebEidNativeAlert.ConfirmPrompt(
+        title: Self.dialogTitle(for: request.command),
+        origin: Self.originText(for: request.command),
+        detail: String(localized: "Insert your ID card into the reader."),
+        confirmTitle: String(localized: "Try Again"),
+        expiresAt: request.expiresAt
+      )
+      return WebEidNativeAlert.requestConfirmation(prompt) { [weak self] in
+        self?.activeCancelled ?? true
+      }
+    }
+  }
+#endif

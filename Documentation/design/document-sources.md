@@ -66,8 +66,23 @@ unique target before reading its setup state.
 Card choice, the PIN window and travel tabs use the insertion ID.
 Travel data stays in the travel workflow. Dismissal invalidates pending
 results even when no reader was attached at the start of an NFC scan.
-The remaining sections describe the target for per-document PIN status,
-verified source matching, remote readers and browser integration.
+
+On macOS the local reader owns the retry report, initial PIN 2 warning
+and automatic window state for each live identity publication. Switching
+cards changes the displayed report. A withdrawal, activation event or new
+insertion retires that association. A recovered local handle has separate
+state. Probe replies and management outcomes are bound before suspension.
+If an operation can have changed the counters without a current snapshot,
+the old reading is invalidated even if another card is selected.
+
+Only the reader projects the counters into document readiness. The app
+reads the exact token's public leaves, discards duplicate bytes and
+requires a unique authentication leaf for the inventory. Discovery alone
+provides no trust decision. The Mac Web eID prompt and its execution use
+the same insertion and publication, with the live chip, leaf, activation
+and retry checks still enforced in the card session.
+The following sections describe the target for verified source matching,
+remote readers and browser integration.
 
 [![Registry, identity documents and their local and remote sources](diagrams/full-architecture-uml.svg)](diagrams/full-architecture-uml.svg)
 

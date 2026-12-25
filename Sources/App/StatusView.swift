@@ -206,7 +206,7 @@
         retryHealth.refreshFromReaderIfNeeded()
 
       case .cardWithoutIdentity:
-        retryHealth.clear()
+        retryHealth.clearIfUnbound()
         safariExtensionStatus.reset()
 
       case .noCard:
@@ -214,7 +214,7 @@
         // successful T=0/T=1 fallback. Defer removal cleanup until the
         // card operation itself has ended.
         guard !activation.defersRemoval, !signing.working else { return }
-        retryHealth.clear()
+        retryHealth.clearIfUnbound()
         safariExtensionStatus.reset()
         signing.cardRemoved()
         accessNumber = ""
@@ -300,6 +300,7 @@
             destination: file
           )
         }
+        retryHealth.reprobeIfSelected(request.retries)
         if signing.lastActionSignedSomething {
           signing.clearQueue()
         }

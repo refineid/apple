@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor
 internal final class CardManagementModel: ObservableObject {
   @Published internal private(set) var report: CredentialProbeReport? {
-    didSet { CredentialRetryHealth.shared.update(report) }
+    didSet { CardRequest.publish(report) }
   }
   @Published internal private(set) var activationNeeds = CardMaintenance.ActivationNeeds(
     pin1: true,
@@ -130,6 +130,29 @@ internal final class CardManagementModel: ObservableObject {
   }
 
   internal func refresh() async {
+    #if os(macOS)
+      let request = CardRequest.current ?? CardRequest()
+      await CardRequest.$current.withValue(request) { await readSnapshot(preservingOutcome: false) }
+    #else
+      await readSnapshot(preservingOutcome: false)
+    #endif
+  }
+
+  internal func finishMutation(_ snapshot: CardMaintenance.Snapshot?) async {
+    if let snapshot {
+      apply(snapshot, preservingOutcome: true)
+      return
+    }
+    #if os(macOS)
+      guard let request = CardRequest.current, request.isCurrent,
+        request.retries != nil, !DemoMode.shared.isActive
+      else { return }
+      report = nil
+      await readSnapshot(preservingOutcome: true)
+    #endif
+  }
+
+  private func readSnapshot(preservingOutcome: Bool) async {
     guard !cardOperationInProgress, canContactCard else { return }
     #if DEBUG
       DebugConsole.emit(
@@ -139,14 +162,21 @@ internal final class CardManagementModel: ObservableObject {
     nextRefreshIdentifier &+= 1
     let refreshIdentifier = nextRefreshIdentifier
     activeRefreshIdentifier = refreshIdentifier
-    failure = nil
-    notice = nil
+    if preservingOutcome {
+      let fresh = await CardMaintenance.credentialReport(transport: .reader, cardAccessNumber: nil)
+      guard activeRefreshIdentifier == refreshIdentifier else { return }
+      activeRefreshIdentifier = nil
+      if CardRequest.acceptsResult { report = fresh }
+      return
+    }
+    clearOutcome()
     let result = await CardMaintenance.snapshot(
       transport: transport,
       cardAccessNumber: offeredCardAccessNumber
     )
     guard activeRefreshIdentifier == refreshIdentifier else { return }
     activeRefreshIdentifier = nil
+    guard CardRequest.acceptsResult else { return }
     guard let result else {
       #if DEBUG
         DebugConsole.emit("card-management: refresh failed; clearing activation offer")
@@ -165,55 +195,6 @@ internal final class CardManagementModel: ObservableObject {
   internal func clearOutcome() {
     failure = nil
     notice = nil
-  }
-
-  internal func changePin1(current: String, new: String) async -> Bool {
-    await perform(
-      presenting: .pin1, spending: .pin1, accepted: String(localized: "Basic PIN 1 changed.")
-    ) {
-      await CardMaintenance.changePin1(
-        current: current,
-        new: new,
-        transport: transport,
-        cardAccessNumber: offeredCardAccessNumber
-      )
-    }
-  }
-
-  internal func changePin2(current: String, new: String) async -> Bool {
-    await perform(
-      presenting: .pin2, spending: .pin2, accepted: String(localized: "Signature PIN 2 changed.")
-    ) {
-      await CardMaintenance.changePin2(
-        current: current,
-        new: new,
-        transport: transport,
-        cardAccessNumber: offeredCardAccessNumber
-      )
-    }
-  }
-
-  internal func unblock(target: CredentialRole, puk: String, new: String) async -> Bool {
-    let accepted =
-      target == .pin2
-      ? String(localized: "Signature PIN 2 reset.")
-      : String(localized: "Basic PIN 1 reset.")
-    return await perform(presenting: .puk, spending: .puk, accepted: accepted) {
-      if target == .pin2 {
-        return await CardMaintenance.unblockPin2(
-          puk: puk,
-          new: new,
-          transport: transport,
-          cardAccessNumber: offeredCardAccessNumber
-        )
-      }
-      return await CardMaintenance.unblockPin1(
-        puk: puk,
-        new: new,
-        transport: transport,
-        cardAccessNumber: offeredCardAccessNumber
-      )
-    }
   }
 
   internal func activate(

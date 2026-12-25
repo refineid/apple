@@ -105,6 +105,11 @@ extension CardMaintenance {
         )
       }
     }
+    if case .refused(.pin2ChangeRequired)? = result {
+      await CardRequest.reportInitialPin2()
+    } else {
+      await CardRequest.invalidateReading()
+    }
     if case .signed(let product)? = result, cached == nil, let primedAccessNumber {
       PrimeStore.updateSignatureCertificate(
         product.certificate, cardAccessNumber: primedAccessNumber)
@@ -168,9 +173,6 @@ extension CardMaintenance {
       return .longTermUnavailable(refusal)
     }
     if !openedByPin2, (try? operations.requiresPin2ChangeBeforeSigning()) == true {
-      Task { @MainActor in
-        CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
-      }
       return .refused(.pin2ChangeRequired)
     }
     DocumentSigner.report(.card)
@@ -207,9 +209,6 @@ extension CardMaintenance {
       where operations.resolvedNumbering == .estonian2025
       && (try? operations.requiresPin2ChangeBeforeSigning()) == true
     {
-      Task { @MainActor in
-        CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
-      }
       return .refused(.pin2ChangeRequired)
     } catch {
       return .refused(.failed)

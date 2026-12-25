@@ -75,14 +75,13 @@ extension CardManagementModel {
     notice = nil
     let mutation = await operation()
     working = false
+    guard CardRequest.acceptsMutation(mutation.snapshot) else { return false }
     if mutation.outcome == .success {
       notice = accepted
     } else {
       failure = message(for: mutation.outcome, presenting: presenting, spending: role)
     }
-    if let snapshot = mutation.snapshot {
-      apply(snapshot, preservingOutcome: true)
-    }
+    await finishMutation(mutation.snapshot)
     return mutation.outcome == .success
   }
 

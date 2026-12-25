@@ -245,7 +245,7 @@ internal enum CardMaintenance {
       let (target, bound) = await MainActor.run { () -> (ReaderTarget, UncheckedCard?) in
         let selection = CardSelection.shared
         if let request = CardRequest.current {
-          guard request.local === selection.local, request.target == selection.target else {
+          guard request.isCurrent else {
             return (.unchosen, nil)
           }
           if request.local == nil {

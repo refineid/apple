@@ -28,23 +28,19 @@
       for request: WebEidBridgeRequest
     ) async -> Result<WebEidResponsePayload, WebEidError> {
       var retryMessage: String?
+      var previous: LocalRetryState?
+      defer { CredentialRetryHealth.shared.reprobeIfSelected(previous) }
       while !activeCancelled, Date() < request.expiresAt {
-        let inspected = await WebEidCardRunner.inspectCard(for: request.command)
-        guard !activeCancelled else { return .failure(Self.cancelledError) }
+        let card = await Self.browserCard()
+        retryMessage = previous === card.retries ? retryMessage : nil
+        previous = card.retries
+        let inspected = await Self.inspect(request.command, card: card)
+        guard !activeCancelled, card.isCurrent else { return .failure(Self.cancelledError) }
         guard Date() < request.expiresAt else { return .failure(Self.timeoutError) }
 
         switch inspected {
         case .failure(.noCard):
-          let prompt = WebEidNativeAlert.ConfirmPrompt(
-            title: Self.dialogTitle(for: request.command),
-            origin: Self.originText(for: request.command),
-            detail: String(localized: "Insert your ID card into the reader."),
-            confirmTitle: String(localized: "Try Again"),
-            expiresAt: request.expiresAt
-          )
-          let action = WebEidNativeAlert.requestConfirmation(prompt) { [weak self] in
-            self?.activeCancelled ?? true
-          }
+          let action = requestInsertion(for: request)
           if action == .confirmed { continue }
           return .failure(action == .timedOut ? Self.timeoutError : Self.cancelledError)
 
@@ -52,11 +48,14 @@
           return showInspectionFailure(failure, request: request)
 
         case .success(let preview):
-          let step = await runPreviewStep(
-            preview: preview,
-            request: request,
-            retryMessage: &retryMessage
-          )
+          let step = await CardRequest.$current.withValue(card) {
+            if preview.pin2RequiresChangeBeforeSigning { CardRequest.reportInitialPin2() }
+            return await runPreviewStep(
+              preview: preview,
+              request: request,
+              retryMessage: &retryMessage
+            )
+          }
           if let completed = step {
             return completed
           }
@@ -99,7 +98,10 @@
         preview: preview,
         pin: enteredPin
       )
-      guard !activeCancelled else { return .failure(Self.cancelledError) }
+      Self.updateHealth(after: execution, usedCredential: enteredPin != nil)
+      guard !activeCancelled, CardRequest.acceptsResult else {
+        return .failure(Self.cancelledError)
+      }
       guard Date() < request.expiresAt else { return .failure(Self.timeoutError) }
       return handleExecution(
         execution,

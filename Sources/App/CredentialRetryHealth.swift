@@ -55,16 +55,14 @@ internal final class CredentialRetryHealth: ObservableObject {
   /// Whether the PIN codes window has opened by itself for the card now
   /// in the reader; it opens once per insertion, so a window the holder
   /// closed stays closed through later readings of the same card.
-  internal var openedForCard = false
+  internal var openedForCard = false {
+    didSet { owner?.opened = openedForCard }
+  }
+
+  private var owner: LocalRetryState?
 
   private var readerRefresh: Task<Void, Never>?
   private var refreshGeneration = 0
-
-  // MARK: Lifecycle
-
-  private init() {
-    // singleton
-  }
 
   // MARK: Static Functions
 
@@ -88,6 +86,61 @@ internal final class CredentialRetryHealth: ObservableObject {
 
   // MARK: Functions
 
+  internal func beginDemo() {
+    select(nil)
+    openedForCard = false
+  }
+
+  internal func endDemo() {
+    clear()
+    #if os(macOS)
+      CardSelection.shared.synchronizeHealth()
+    #endif
+  }
+
+  /// Changes the projection without forgetting another insertion's reading.
+  internal func select(_ next: LocalRetryState?) {
+    guard owner !== next else { return }
+    cancelReaderRefresh()
+    owner = next
+    openedForCard = next?.opened ?? false
+    apply(next?.report)
+  }
+
+  /// Accepts a result only for the original publication.
+  internal func receive(_ report: CredentialProbeReport?, from source: LocalRetryState) {
+    guard owner === source else { return }
+    cancelReaderRefresh()
+    source.record(report)
+    apply(source.report)
+  }
+
+  internal func markChange(from source: LocalRetryState) {
+    guard owner === source else { return }
+    cancelReaderRefresh()
+    source.requireChange()
+    apply(source.report)
+  }
+
+  /// A completed operation can change counters even after the holder switches cards.
+  internal func invalidate(_ source: LocalRetryState) {
+    source.record(nil)
+    guard owner === source else { return }
+    cancelReaderRefresh()
+    apply(nil)
+  }
+
+  /// A completed batch or browser prompt can leave the same insertion in place.
+  internal func reprobeIfSelected(_ source: LocalRetryState?) {
+    guard let source, owner === source else { return }
+    refreshFromReaderIfNeeded()
+  }
+
+  /// Global reader notifications can refer to an unrelated slot.
+  internal func clearIfUnbound() {
+    if owner == nil { clear() }
+  }
+
   /// Starts a reader retry probe only when no report is loaded and no probe
   /// is already in flight for the current card.
   internal func refreshFromReaderIfNeeded() {
@@ -100,22 +153,33 @@ internal final class CredentialRetryHealth: ObservableObject {
   /// A replacement or removal invalidates the generation, so a late answer can
   /// never color the key for a card that is no longer present.
   internal func refreshFromReader() {
+    #if os(macOS)
+      let request = CardRequest()
+      guard !DemoMode.shared.isActive, let owner, request.retries === owner else { return }
+    #endif
     cancelReaderRefresh()
-    level = nil
-    report = nil
+    apply(nil)
     let generation = refreshGeneration
     readerRefresh = Task { [weak self] in
-      let freshReport = await CardMaintenance.credentialReport(
-        transport: .reader,
-        cardAccessNumber: nil
-      )
+      #if os(macOS)
+        let freshReport = await CardRequest.$current.withValue(request) {
+          await CardMaintenance.credentialReport(transport: .reader, cardAccessNumber: nil)
+        }
+      #else
+        let freshReport = await CardMaintenance.credentialReport(
+          transport: .reader, cardAccessNumber: nil)
+      #endif
       guard
         !Task.isCancelled,
         let self,
         refreshGeneration == generation
       else { return }
       readerRefresh = nil
-      apply(freshReport)
+      #if os(macOS)
+        receive(freshReport, from: owner)
+      #else
+        apply(freshReport)
+      #endif
     }
   }
 
@@ -124,12 +188,14 @@ internal final class CredentialRetryHealth: ObservableObject {
   /// A locked result is the card's semantic zero; every other non-counter
   /// outcome makes the status unavailable rather than inviting a guess.
   internal func update(_ report: CredentialProbeReport?) {
+    select(nil)
     cancelReaderRefresh()
     apply(report)
   }
 
   internal func clear() {
     cancelReaderRefresh()
+    owner?.record(nil)
     openedForCard = false
     recovery = nil
     level = nil
@@ -143,7 +209,8 @@ internal final class CredentialRetryHealth: ObservableObject {
   }
 
   private func apply(_ report: CredentialProbeReport?) {
-    pin2RequiresChangeBeforeSigning = report?.pin2RequiresChangeBeforeSigning ?? false
+    pin2RequiresChangeBeforeSigning =
+      owner?.requiresChange ?? report?.pin2RequiresChangeBeforeSigning ?? false
     isEstonianCard = report?.isEstonianCard ?? false
     let status = report.map(PinStatus.init(report:))
     guard let status, let severity = status.severity,

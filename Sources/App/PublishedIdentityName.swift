@@ -25,6 +25,11 @@
   /// observed hanging for tens of seconds and answering empty while
   /// Safari was using the very same identity.
   internal enum PublishedIdentityName {
+    internal struct Identity: Sendable {
+      internal let holder: String
+      internal let certificates: DocumentCertificates?
+    }
+
     // MARK: Static Properties
 
     #if DEBUG
@@ -103,9 +108,13 @@
     /// its contents and answers from them, so the caller names one it
     /// has proved live rather than asking the keychain at large.
     internal static func name(ofTokenIdentifier tokenIdentifier: String?) -> String? {
+      identity(ofTokenIdentifier: tokenIdentifier)?.holder
+    }
+
+    internal static func identity(ofTokenIdentifier tokenIdentifier: String?) -> Identity? {
       guard let tokenIdentifier, !tokenIdentifier.isEmpty else { return nil }
       for attempt in 1...lookupAttempts {
-        let (name, status) = queryName(ofTokenIdentifier: tokenIdentifier)
+        let (name, status) = queryIdentity(ofTokenIdentifier: tokenIdentifier)
         if let name {
           #if DEBUG
             if attempt > 1 {
@@ -124,9 +133,9 @@
       return nil
     }
 
-    private static func queryName(
+    private static func queryIdentity(
       ofTokenIdentifier tokenIdentifier: String
-    ) -> (String?, OSStatus) {
+    ) -> (Identity?, OSStatus) {
       let query: [CFString: Any] = [
         kSecClass: kSecClassCertificate,
         kSecReturnAttributes: true,
@@ -146,20 +155,39 @@
       #if DEBUG
         Self.log.info("certificate query matched \(matches.count)")
       #endif
-      for match in matches {
-        guard
-          let matchedTokenIdentifier = match[kSecAttrTokenID] as? String,
-          Self.owns(tokenIdentifier: matchedTokenIdentifier),
-          let der = match[kSecValueData] as? Data,
-          let facts = CertificateFacts(der: der),
-          !facts.isCertificateAuthority,
-          let name = DistinguishedName.holderLine(inName: facts.subjectName)
-        else {
+      let leaves = matches.compactMap { match -> Data? in
+        guard let identifier = match[kSecAttrTokenID] as? String,
+          identifier == tokenIdentifier, owns(tokenIdentifier: identifier)
+        else { return nil }
+        return match[kSecValueData] as? Data
+      }
+      return (identity(leaves: leaves), status)
+    }
+
+    internal static func identity(leaves: [Data]) -> Identity? {
+      var holder: String?
+      var authentication: [CertBundle] = []
+      var signing: [CertBundle] = []
+      var seen: Set<Data> = []
+      for der in leaves where seen.insert(der).inserted {
+        guard let facts = CertificateFacts(der: der), !facts.isCertificateAuthority else {
           continue
         }
-        return (name, status)
+        let name = DistinguishedName.holderLine(inName: facts.subjectName)
+        if holder == nil { holder = name }
+        if let auth = CertBundle(leafDER: der, issuerDER: nil, role: .authentication) {
+          authentication.append(auth)
+          guard let name else { return nil }
+          holder = name
+        } else if let signer = CertBundle(leafDER: der, issuerDER: nil, role: .qualifiedSignature) {
+          signing.append(signer)
+        }
       }
-      return (nil, status)
+      guard let holder else { return nil }
+      let inventory =
+        authentication.count == 1
+        ? DocumentCertificates(auth: authentication.first, signing: signing) : nil
+      return Identity(holder: holder, certificates: inventory)
     }
 
     /// Whether the item belongs to a RefineID driver, local card or

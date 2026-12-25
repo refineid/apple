@@ -23,7 +23,7 @@
     }
 
     /// The one selection the window and its card operations share.
-    internal static let shared = CardSelection(registry: .shared)
+    internal static let shared = CardSelection(registry: .shared, health: .shared)
 
     /// The collation the lines are ordered by: Finnish, where the letters
     /// a-ring, a-diaeresis and o-diaeresis follow z, as they do in Swedish.
@@ -33,6 +33,7 @@
     private static let choiceCount = 2
 
     private let registry: DocumentRegistry
+    private let health: CredentialRetryHealth
 
     /// The listed cards, ordered by holder line.
     internal private(set) var cards: [DocumentChoice] = []
@@ -47,7 +48,18 @@
       return slots.count == 1 ? .slot(first.slotName) : .ambiguous
     }
 
-    internal var local: LocalCardRecovery?
+    internal var local: LocalCardRecovery? {
+      didSet { synchronizeHealth() }
+    }
+
+    internal var retries: LocalRetryState? {
+      guard activationTarget == .noActivation else { return nil }
+      if let local { return local.retries }
+      guard let document = requestDocument, let owner = registry.reader.retries(for: document),
+        owner.publication?.tokenID == selectedCard?.tokenID
+      else { return nil }
+      return owner
+    }
 
     /// The listed card explicitly chosen by the holder.
     internal var chosenCard: DocumentChoice? {
@@ -91,8 +103,14 @@
       return cards.isEmpty ? .anyReader : .unchosen
     }
 
-    internal init(registry: DocumentRegistry) {
+    internal convenience init(registry: DocumentRegistry) {
+      self.init(registry: registry, health: CredentialRetryHealth())
+    }
+
+    internal init(registry: DocumentRegistry, health: CredentialRetryHealth) {
       self.registry = registry
+      self.health = health
+      registry.catalogChanged = { [weak self] in self?.synchronizeHealth() }
     }
 
     /// `cards` ordered by holder line in Finnish collation; equal lines
@@ -111,6 +129,11 @@
       }
     }
 
+    internal func synchronizeHealth() {
+      if health === CredentialRetryHealth.shared, DemoMode.shared.isActive { return }
+      health.select(retries)
+    }
+
     internal func resolve(in registry: DocumentRegistry) -> DocumentID? {
       guard let live = registry.binding(for: target) else { return nil }
       if case .slot(let name) = activationTarget {
@@ -125,6 +148,7 @@
     /// Lists `read`: ordered by holder line, the choice kept only while
     /// its card is still among two or more.
     internal func show(_ read: [DocumentChoice]) {
+      defer { synchronizeHealth() }
       let ordered = Self.ordered(read)
       if let chosenDocumentID,
         ordered.count < Self.choiceCount
@@ -140,6 +164,7 @@
     /// Chooses the listed card with this insertion ID; one not listed chooses
     /// nothing.
     internal func choose(_ documentID: DocumentID?) {
+      defer { synchronizeHealth() }
       guard
         cards.count >= Self.choiceCount,
         let documentID,
@@ -153,9 +178,7 @@
 
     /// Reads the holder lines of the published card tokens in local slots.
     internal func reload() async {
-      let read = await registry.choices()
-      guard !Task.isCancelled else { return }
-      show(read)
+      await registry.choices(apply: show)
     }
   }
 
