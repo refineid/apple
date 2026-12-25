@@ -22,6 +22,7 @@ internal struct SmartCardAdapter {
   }
 
   private var slots: [String: SmartCardAdapterSlot<TKSmartCard>] = [:]
+  private var suspended: [String: SmartCardAdapterSlot<TKSmartCard>] = [:]
 
   /// Captures the reported state and ATR of each attached slot.
   internal static func observations(manager: TKSmartCardSlotManager) async
@@ -46,19 +47,27 @@ internal struct SmartCardAdapter {
     _ observations: [ReaderSlotObservation], slots live: [String: TKSmartCardSlot]
   ) -> [LocalInsertion] {
     var next: [String: SmartCardAdapterSlot<TKSmartCard>] = [:]
+    var inactive: [String: SmartCardAdapterSlot<TKSmartCard>] = [:]
     for observation in observations {
       let name = observation.name
       guard CardTransport.transport(forSlotNamed: name) == .reader, let slot = live[name] else {
         continue
       }
-      if observation.state == .probing, let current = slots[name],
-        current.anchor.slot === slot, current.anchor.isValid
+      // A protocol reset can briefly report empty. Withdraw the source
+      // immediately and keep only a still-valid anchor for revalidation.
+      let previous = slots[name] ?? suspended[name]
+      if observation.state == .empty || observation.state == .probing,
+        let current = previous, current.anchor.slot === slot, current.anchor.isValid
       {
-        next[name] = current
+        if observation.state == .probing, slots[name] != nil {
+          next[name] = current
+        } else {
+          inactive[name] = current
+        }
         continue
       }
       guard observation.state == .validCard, slot.state == .validCard else { continue }
-      if let current = slots[name], current.anchor.slot === slot,
+      if let current = previous, current.anchor.slot === slot,
         current.anchor.isValid, current.insertion.observation == observation
       {
         next[name] = current
@@ -67,8 +76,16 @@ internal struct SmartCardAdapter {
         next[name] = SmartCardAdapterSlot(insertion: insertion, anchor: card)
       }
     }
+    suspended = inactive
     slots = next
     return next.values.map(\.insertion)
+  }
+
+  internal func isCurrent(_ insertion: LocalInsertion) -> Bool {
+    guard let current = slots[insertion.slotName], current.insertion == insertion else {
+      return false
+    }
+    return current.anchor.isValid
   }
 
   /// Acquire the session object first, then check the original handle to close the swap race.

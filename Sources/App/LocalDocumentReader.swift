@@ -15,6 +15,10 @@ internal final class LocalDocumentReader {
     adapter.observe(observations, slots: slots)
   }
 
+  internal func isCurrent(_ insertion: LocalInsertion) -> Bool {
+    adapter.isCurrent(insertion)
+  }
+
   internal func candidate(_ insertion: LocalInsertion) -> CardMaintenance.UncheckedCard? {
     adapter.candidate(insertion)
   }

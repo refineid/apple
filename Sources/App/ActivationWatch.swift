@@ -69,27 +69,15 @@
 
     @ObservationIgnored private var paused = false
 
-    /// The activation tokens published now; their slots are where the
-    /// activation form's operations go.
-    @ObservationIgnored private var activationTokenIDs = Set<String>() {
-      didSet {
-        CardSelection.shared.updateActivationSlots(activationSlotNames)
-      }
-    }
+    @ObservationIgnored private var activations: [String: LocalInsertion] = [:]
 
-    private let tokenWatcher: TKTokenWatcher
+    private let tokenWatcher = TKTokenWatcher()
 
     @ObservationIgnored private var managementRefresh: Task<Void, Never>?
 
     @ObservationIgnored private var managementRefreshID = 0
 
-    internal let management = CardManagementModel(
-      transport: nil,
-      activationRequired: false,
-      cardAccessNumber: nil,
-      activation: nil,
-      activationNeeds: nil,
-      pinLengths: nil)
+    internal private(set) var management = makeManagement()
 
     internal var awaitsActivation: Bool {
       state == .awaitsActivation
@@ -99,8 +87,7 @@
       state == .reading
     }
 
-    /// Removal cleanup waits for the same system event that ends the
-    /// processing or activation token, not a transient empty-slot pulse.
+    /// Defer removal cleanup while processing the current insertion.
     internal var defersRemoval: Bool {
       isReading || state == .awaitsActivation
     }
@@ -109,41 +96,20 @@
     /// settle deadline.
     internal var warnsUnavailableCard: Bool { settled && isReading }
 
-    /// The reader slots represented by current activation tokens.
-    private var activationSlotNames: [String] {
-      activationTokenIDs.compactMap(ActivationTokenIdentity.slotName(tokenID:))
+    private static func makeManagement() -> CardManagementModel {
+      CardManagementModel(
+        transport: nil, activationRequired: false, cardAccessNumber: nil,
+        activation: nil, activationNeeds: nil, pinLengths: nil)
     }
 
-    internal init() {
-      let watcher = TKTokenWatcher()
-      tokenWatcher = watcher
-      watcher.setInsertionHandler(Self.insertionHandler(for: self))
-    }
-
-    /// CryptoTokenKit calls this block on its private XPC queue.
-    ///
-    /// Build the block outside MainActor isolation, then cross actors
-    /// only by scheduling the state mutation explicitly.
-    nonisolated private static func insertionHandler(
-      for watch: ActivationWatch
-    ) -> @Sendable (String) -> Void {
-      { [weak watch] tokenID in
-        Task { @MainActor [weak watch] in
-          watch?.tokenInserted(tokenID)
-        }
-      }
-    }
-
-    /// Removal callbacks have the same CryptoTokenKit queue contract as
-    /// insertion callbacks and must use the same isolation boundary.
-    nonisolated private static func removalHandler(
-      for watch: ActivationWatch
-    ) -> @Sendable (String) -> Void {
-      { [weak watch] tokenID in
-        Task { @MainActor [weak watch] in
-          watch?.tokenRemoved(tokenID)
-        }
-      }
+    /// A new insertion needs a fresh form even in the same reader.
+    internal func updateActivations(_ bindings: [String: LocalInsertion]) {
+      guard bindings != activations else { return }
+      stopManagementRefresh()
+      management.cardRemoved()
+      management = Self.makeManagement()
+      activations = bindings
+      reconcile()
     }
 
     internal func observe(availability: IdentityAvailability, paused: Bool) {
@@ -160,27 +126,6 @@
       reconcile()
     }
 
-    private func tokenInserted(_ tokenID: String) {
-      guard ActivationTokenIdentity.recognizes(tokenID: tokenID) else { return }
-      activationTokenIDs.insert(tokenID)
-      tokenWatcher.addRemovalHandler(
-        Self.removalHandler(for: self),
-        forTokenID: tokenID
-      )
-      reconcile()
-    }
-
-    private func tokenRemoved(_ tokenID: String) {
-      activationTokenIDs.remove(tokenID)
-      management.cardRemoved()
-      reconcile()
-    }
-
-    /// The complete transition table.
-    ///
-    /// Token presence outranks raw slot absence because CCID protocol
-    /// resets can emit the latter while the logical token remains
-    /// present.
     private func reconcile() {
       guard !paused else {
         stopManagementRefresh()
@@ -199,9 +144,9 @@
         return
       }
 
-      if !activationTokenIDs.isEmpty {
+      if !activations.isEmpty {
         state = .awaitsActivation
-        startManagementRefreshIfNeeded()
+        if activations.count == 1 { startManagementRefreshIfNeeded() }
       } else if latestAvailability == .ready {
         stopManagementRefresh()
         state = .idle
@@ -222,9 +167,11 @@
       guard managementRefresh == nil else { return }
       managementRefreshID += 1
       let refreshGeneration = managementRefreshID
+      let request = CardRequest()
+      let model = management
       managementRefresh = Task { @MainActor [weak self] in
-        guard let self else { return }
-        await management.refresh()
+        guard let self, !Task.isCancelled, management === model else { return }
+        await CardRequest.$current.withValue(request) { await model.refresh() }
         guard managementRefreshID == refreshGeneration, !Task.isCancelled else { return }
         managementRefresh = nil
       }
@@ -258,12 +205,13 @@
     /// Has the system read the just-activated card again, so its
     /// identity replaces the activation token without the holder
     /// reinserting the card.
-    internal func cardActivated() {
-      let slots = activationSlotNames
+    internal func cardActivated(using model: CardManagementModel) {
+      guard model === management, activations.count == 1,
+        let (token, insertion) = activations.first
+      else { return }
       Task.detached(priority: .utility) {
-        for slot in slots {
-          _ = SlotCardReset.resetCard(slotNamed: slot)
-        }
+        guard await DocumentRegistry.shared.activations[token] == insertion else { return }
+        _ = SlotCardReset.resetCard(slotNamed: insertion.slotName)
       }
     }
 

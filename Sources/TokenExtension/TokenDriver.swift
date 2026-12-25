@@ -178,10 +178,11 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     do {
       return try Token(smartCard: smartCard, aid: aid, tokenDriver: tokenDriver)
     } catch TokenError.activationRequired {
+      guard smartCard.isValid else { throw TKError(.tokenNotFound) }
       TokenLog.notice("createToken: publishing activation-required state")
       return ReaderStateToken(
         smartCard: smartCard, aid: aid, tokenDriver: tokenDriver,
-        instanceID: ActivationTokenIdentity.instanceID(forSlotNamed: smartCard.slot.name))
+        instanceID: ActivationTokenIdentity.instanceID())
     } catch let ask as CardDriverAsk {
       guard smartCard.isValid else { throw TKError(.tokenNotFound) }
       let event = ScopedDriverAsk(slotName: smartCard.slot.name, ask: ask)
