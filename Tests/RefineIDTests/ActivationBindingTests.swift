@@ -45,6 +45,21 @@ internal struct ActivationBindingTests {
   }
 
   @Test
+  internal func aConfirmedVacancyRetiresAnUnmatchedActivation() {
+    let registry = DocumentRegistry()
+    let old = PublishedCardSlot.activation("First")
+    registry.publish([old])
+    let empty = ReaderSlotObservation(name: old.slotName, state: .empty, answerToReset: nil)
+    registry.observe([empty], slots: [:])
+    let next = DocumentRegistryTests.antenna(old.slotName)
+    registry.replace([next])
+    registry.publish([old])
+    #expect(registry.activations.isEmpty)
+    registry.publish([.activation(old.slotName)])
+    #expect(registry.activationDocument(in: old.slotName) == next.documentID)
+  }
+
+  @Test
   internal func aReplayedMintCannotClaimAnotherInsertion() {
     let registry = DocumentRegistry()
     let old = PublishedCardSlot.activation("First")
