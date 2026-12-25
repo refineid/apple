@@ -77,7 +77,7 @@ extension RappNoiseAndEnvelopeCorpusSupport {
     return nil
   }
 
-  private static func validateOperationRequest(_ body: [String: CBORValue]) -> String? {
+  internal static func validateOperationRequest(_ body: [String: CBORValue]) -> String? {
     let allowed: Set<String> = [
       "operation_id", "profile", "action", "context", "payload", "expires_after_ms",
     ]
@@ -91,6 +91,9 @@ extension RappNoiseAndEnvelopeCorpusSupport {
     guard case .text? = body["profile"], case .text? = body["action"],
       case .map? = body["context"], case .map? = body["payload"]
     else { return "WrongType { field: \"body\" }" }
+    if let lifetime = body["expires_after_ms"] {
+      guard case .unsigned = lifetime else { return "WrongType { field: \"expires_after_ms\" }" }
+    }
     return nil
   }
 
