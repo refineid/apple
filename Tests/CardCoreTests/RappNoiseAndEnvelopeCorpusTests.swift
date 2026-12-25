@@ -9,7 +9,22 @@ import Testing
 @Suite(.serialized)
 internal final class RappNoiseAndEnvelopeCorpusTests {
   /// The malformed envelopes the corpus pins.
-  private static let rejectedEnvelopeVectorCount = 10
+  private static let rejectedEnvelopeVectorCount = 14
+
+  @Test("An optional operation lifetime must be an unsigned integer")
+  internal func operationLifetimeType() {
+    typealias Corpus = RappNoiseAndEnvelopeCorpusSupport
+    var body: [String: Corpus.CBORValue] = [
+      "operation_id": .bytes(Data(repeating: 0, count: Corpus.Constants.operationIDLength)),
+      "profile": .text("profile"), "action": .text("action"), "context": .map([:]),
+      "payload": .map([:]),
+    ]
+    #expect(Corpus.validateOperationRequest(body) == nil)
+    body["expires_after_ms"] = .unsigned(1)
+    #expect(Corpus.validateOperationRequest(body) == nil)
+    body["expires_after_ms"] = .text("1")
+    #expect(Corpus.validateOperationRequest(body) == "WrongType { field: \"expires_after_ms\" }")
+  }
 
   private func checkStaticKeys(
     _ vector: RappNoiseAndEnvelopeCorpusSupport.NoiseVector

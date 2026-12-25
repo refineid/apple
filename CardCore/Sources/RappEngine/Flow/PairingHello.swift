@@ -33,7 +33,7 @@ internal struct PairingHello: Equatable {
       guard case .array(let names) = value else {
         throw MessageFieldError.invalidField("requested_profiles")
       }
-      requested = try names.map(profileName)
+      requested = try decodeProfileSet(names)
     }
     guard fields.isEmpty else { throw MessageFieldError.invalidField("body") }
     try validatePlatform(decodedPlatform)

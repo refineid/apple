@@ -30,6 +30,13 @@ internal func profileName(_ value: WireValue) throws -> ProfileName {
   return profile
 }
 
+/// Check the set at the message boundary, before comparing it with a particular offer.
+internal func decodeProfileSet(_ values: [WireValue]) throws -> [ProfileName] {
+  let profiles = try values.map(profileName)
+  try validateProfileSet(profiles)
+  return profiles
+}
+
 /// A profile set must be present and name each profile once.
 internal func validateProfileSet(_ profiles: [ProfileName]) throws {
   guard !profiles.isEmpty, Set(profiles.map(\.rawValue)).count == profiles.count else {
