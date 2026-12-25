@@ -73,7 +73,7 @@ extension Token {
         throw CardOperationError.selectRejected(.securityNotSatisfied)
       #endif
     } catch CardOperationError.selectRejected(.conditionsNotSatisfied) {
-      return try Self.organizationIdentity(answerToReset: answerToReset)
+      return try Self.organizationIdentity(operations: operations, answerToReset: answerToReset)
     }
     let identity: PublishedIdentity
     do {
@@ -91,7 +91,7 @@ extension Token {
         throw failure
       #endif
     } catch let failure where CardOperationError.refusesBeforePace(failure) {
-      return try Self.organizationIdentity(answerToReset: answerToReset)
+      return try Self.organizationIdentity(operations: operations, answerToReset: answerToReset)
     }
     try Self.refuseUnsupportedOrganization(operations: operations)
     Self.primeOrganizationCard(identity, operations: operations, answerToReset: answerToReset)
@@ -120,6 +120,7 @@ extension Token {
   /// The identity of an organization card on the antenna, from the prime
   /// its contact read left; without one, the card slot is asked for.
   private static func organizationIdentity(
+    operations: CardOperations,
     answerToReset: Data?
   ) throws -> (identity: PublishedIdentity, unsealing: CardUnsealing) {
     guard OrganizationCardSupport.isEnabled else {
@@ -139,6 +140,7 @@ extension Token {
       CardCredentialStore.recordCardAsk(.cardSlot)
       throw CardOperationError.selectRejected(.conditionsNotSatisfied)
     }
+    let signingAvailable = try operations.organizationSigningAvailable()
     TokenLog.info("readIdentity: organization card on the antenna; publishing its prime")
     CardCredentialStore.clearCardAsk()
     guard let printedSerial = PrintedSerial(chipSerial: prime.chipSerial) else {
@@ -147,7 +149,7 @@ extension Token {
     let identity = PublishedIdentity(
       leafDER: prime.certificateDER,
       issuerDER: prime.issuerDER,
-      signLeafDER: prime.signatureCertificateDER,
+      signLeafDER: signingAvailable ? prime.signatureCertificateDER : nil,
       chipSerial: prime.chipSerial,
       printedSerial: printedSerial,
       cardNumbering: .organization

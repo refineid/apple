@@ -115,6 +115,11 @@ internal struct CertificatePublicationTests {
     let usable = try Self.citizen(
       key: .authentication, leaf: leaf, first: (full, .unreadable), second: (full, .unreadable))
     #expect(usable == .ready)
+    let impossible = try Fixture.remaining(RetryCount.pristineAllowance + 1)
+    let refused = try Self.citizen(
+      key: .authentication, leaf: leaf, first: (full, .unreadable),
+      second: (impossible, .unreadable))
+    #expect(refused == .unavailable)
     let factory = try Self.citizen(
       key: .authentication, leaf: leaf, first: (.authenticationBlocked, .unreadable),
       second: (full, .unreadable))

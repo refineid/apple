@@ -16,6 +16,9 @@ public enum CertificatePublication: Equatable, Sendable {
 }
 
 extension CardOperations {
+  /// Both FINEID PINs have positive activation evidence in this session.
+  public var activationConfirmed: Bool { referenceMemo.activatedNumbering != nil }
+
   /// Checks the live insertion without transmitting any credentials.
   ///
   /// The caller supplies the authentication leaf it just read. A signing
@@ -92,7 +95,14 @@ extension CardOperations {
     } catch is ActivationGateError {
       return .undecided
     }
-    if record == .unreadable, probe == .noInformation { return .undecided }
+    if record == .unreadable {
+      if probe == .noInformation { return .undecided }
+      if case .remaining(let count) = probe,
+        count.attemptsRemaining > RetryCount.pristineAllowance
+      {
+        return .undecided
+      }
+    }
     return ActivationPreflight.evaluate(scheme: scheme, probe: probe, changeRecord: record)
   }
 

@@ -52,17 +52,12 @@ extension CardMaintenance {
       else {
         return nil
       }
-      // Mutation is complete before any state inspection begins. A successful
-      // command response is authoritative even if the postflight cannot read
-      // the changed-since-manufacture record after secure messaging ends.
-      let observed = operations.activationNeeds(scheme: request.scheme)
+      // An unreadable postflight cannot convert a failed write into success.
       let remaining = ActivationNeeds(
-        pin1: request.needs.pin1
-          && activation.pin1 != .success
-          && observed.pin1,
-        pin2: request.needs.pin2
-          && activation.pin2 != .some(.success)
-          && observed.pin2
+        pin1: request.needs.pin1 && activation.pin1 != .success
+          && activation.pin1 != .alreadyActivated,
+        pin2: request.needs.pin2 && activation.pin2 != .success
+          && activation.pin2 != .alreadyActivated
       )
       return ActivationExecution(
         activation: activation,
@@ -84,7 +79,8 @@ extension CardMaintenance {
   ) -> CardOpener<ActivationExecution?> {
     switch request.scheme {
     case .activationCodeIsPuk:
-      .pin(.activationCode(request.entry), cardAccessNumber: cardAccessNumber) { outcome, _ in
+      .pin(.puk(request.entry, .activation(request.needs)), cardAccessNumber: cardAccessNumber) {
+        outcome, _ in
         ActivationExecution(
           activation: ActivationReport(scheme: request.scheme, pin1: outcome, pin2: nil),
           remaining: request.needs)

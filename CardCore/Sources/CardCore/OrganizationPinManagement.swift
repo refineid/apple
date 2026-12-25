@@ -40,7 +40,7 @@ public enum OrganizationPinManagement {
     try? CardOperations(channel: channel).selectMainFile()
     let opened: OrganizationCardOpening.Opened
     do {
-      opened = try OrganizationCardOpening.puk(over: channel, puk)
+      opened = try OrganizationCardOpening.puk(over: channel, puk, target: .recoverPin1)
     } catch let failure as PaceEstablishment.Failure {
       return try mapPaceFailure(failure)
     }
@@ -63,7 +63,7 @@ public enum OrganizationPinManagement {
     try? CardOperations(channel: channel).selectMainFile()
     let opened: OrganizationCardOpening.Opened
     do {
-      opened = try OrganizationCardOpening.puk(over: channel, puk)
+      opened = try OrganizationCardOpening.puk(over: channel, puk, target: .recoverPin2)
     } catch let failure as PaceEstablishment.Failure {
       return try mapPaceFailure(failure)
     }

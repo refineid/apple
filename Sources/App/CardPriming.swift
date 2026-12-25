@@ -271,6 +271,9 @@
 
     /// Reads the card in this same field, stores the prime, registers.
     private static func readStoreRegister(execution: HoldExecution) async -> Outcome {
+      guard let field = PrimeStore.registrationID else {
+        return Self.failure(Failure.primeNotStored)
+      }
       let read: HoldRead
       do {
         read = try await Self.onCardQueue {
@@ -280,6 +283,12 @@
               try Self.store(identity, accessNumber: accessNumber, execution: execution)
             })
         }
+      } catch let recovery as RecoveryRequired {
+        let reason = Failure.pin1Unavailable
+        execution.sheet.fail(at: nil, saying: Self.sheetMessage(for: reason))
+        var outcome = Self.failure(reason)
+        outcome.credentialReport = recovery.report
+        return outcome
       } catch {
         OperationPhaseTrace.mark("priming-read-failed")
         #if DEBUG
@@ -294,6 +303,9 @@
         return Self.failure(error)
       }
 
+      guard PrimeStore.approveRegistration(field) else {
+        return Self.failure(Failure.primeNotStored)
+      }
       return await Self.finish(
         instance: read.instance,
         credentialReport: read.credentialReport,

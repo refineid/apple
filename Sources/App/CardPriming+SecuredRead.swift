@@ -15,6 +15,10 @@
     /// Stores the identity while the card is still in the field.
     internal typealias StoreIdentity = (Identity) throws -> Void
 
+    internal struct RecoveryRequired: Error {
+      internal let report: CredentialProbeReport
+    }
+
     /// The identity a first prime stores: everything the token
     /// extension's mint and a later signature need from the card.
     internal struct Identity: Sendable {
@@ -145,6 +149,9 @@
         return .passed
 
       case .unavailable:
+        if operations.activationConfirmed, let report = try? operations.probeCredentials() {
+          throw RecoveryRequired(report: report)
+        }
         if case .remaining(let count) = operations.probedRetryCounter(role: .pin1),
           RetryFloor.evaluate(freshReading: count) == .refuseLowAttempts
         {

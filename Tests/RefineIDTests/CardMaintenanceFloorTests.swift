@@ -196,12 +196,13 @@
       #expect(card.isExhausted)
     }
 
-    @Test
-    internal func aBlockedPresetPinStopsBeforeAnActivationWrite() {
+    @Test(arguments: [false, true])
+    internal func aBlockedPresetPinStopsBeforeAnActivationWrite(_ exhausted: Bool) throws {
+      let zero = try #require(RetryCount(attemptsRemaining: 0))
       let card = ScriptedCard([
         (
           CommandApdu.readRetryCounter(role: .pin1, references: .citizen).encoded,
-          Self.answer(.authenticationBlocked)
+          Self.answer(exhausted ? .pinIncorrect(remaining: zero) : .authenticationBlocked)
         )
       ])
       let request = CardMaintenance.ActivationRequest(

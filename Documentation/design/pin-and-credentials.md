@@ -89,7 +89,9 @@ or stale form spend another retry and eventually lock the card.
 - Only §4.6.1 cards without readable flags use the blocked-at-issuance
   fallback. Each such PIN must have a credible nonblocked state. The PUK
   reset used for setup is also the recovery operation on these cards.
-  A blocked counter alone cannot exclude recovery. An explicit unchanged
+  Allow recovery of the blocked target. A reset of a usable PIN requires
+  a configured sibling. Check both PINs before organization PUK-PACE
+  and bind the resulting channel to the requested targets. An explicit unchanged
   flag still routes the holder to activation.
 - Recheck the requested slot before each activation write. Clear cached
   activation evidence on credential updates. CAN/MRZ access for eMRTD

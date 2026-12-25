@@ -47,6 +47,8 @@ public enum PrimeStore {
   /// The dated marker naming the app's own registration field.
   private struct RegistrationFieldMark: Codable {
     let markedAt: Date
+    let fieldID: UUID
+    var approved = false
   }
 
   /// Keychain service the primed identities live under.
@@ -66,6 +68,9 @@ public enum PrimeStore {
   public static var isRegistrationFieldMarked: Bool {
     registrationFieldMarked()
   }
+
+  /// A fresh field waits for the app to validate and store this insertion.
+  public static var registrationID: UUID? { registrationMark()?.fieldID }
 
   /// Stores the primed identity for one card, replacing any previous one.
   ///
@@ -109,12 +114,15 @@ public enum PrimeStore {
   /// keychain's own status.
   @discardableResult
   public static func markRegistrationField() -> OSStatus {
+    let fieldID = UUID()
     guard
-      let payload = try? JSONEncoder().encode(RegistrationFieldMark(markedAt: Date()))
+      let payload = try? JSONEncoder().encode(
+        RegistrationFieldMark(markedAt: Date(), fieldID: fieldID))
     else {
       return errSecParam
     }
     var attributes = query(account: Self.registrationMarkAccount)
+    attributes[kSecAttrGeneric as String] = Data(fieldID.uuidString.utf8)
     attributes[kSecValueData as String] = payload
     if KeychainPlatform.usesDataProtection {
       attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
@@ -135,18 +143,32 @@ public enum PrimeStore {
   /// to. A stale mark would make a signing field publish without a card
   /// session, which fails the signature that follows.
   private static func registrationFieldMarked() -> Bool {
-    var query = self.query(account: Self.registrationMarkAccount)
-    query[kSecReturnData as String] = true
-    query[kSecMatchLimit as String] = kSecMatchLimitOne
-    var item: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-      let data = item as? Data,
+    registrationID != nil
+  }
+
+  /// Approves only the registration that completed the live read.
+  public static func approveRegistration(_ fieldID: UUID) -> Bool {
+    guard var mark = registrationMark(), mark.fieldID == fieldID else { return false }
+    mark.approved = true
+    guard let data = try? JSONEncoder().encode(mark) else { return false }
+    var coordinates = query(account: registrationMarkAccount)
+    coordinates[kSecAttrGeneric as String] = Data(fieldID.uuidString.utf8)
+    let change = [kSecValueData as String: data]
+    return SecItemUpdate(coordinates as CFDictionary, change as CFDictionary) == errSecSuccess
+  }
+
+  /// A delayed mint never switches to signing when its registration ends.
+  public static func registrationApproved(_ fieldID: UUID) -> Bool {
+    guard let mark = registrationMark(), mark.fieldID == fieldID else { return false }
+    return mark.approved
+  }
+
+  private static func registrationMark() -> RegistrationFieldMark? {
+    guard let data = readData(account: registrationMarkAccount),
       let mark = try? JSONDecoder().decode(RegistrationFieldMark.self, from: data)
-    else {
-      return false
-    }
+    else { return nil }
     let age = Date().timeIntervalSince(mark.markedAt)
-    return age >= -Self.allowedFutureSkew && age <= Self.maximumMarkAge
+    return age >= -Self.allowedFutureSkew && age <= Self.maximumMarkAge ? mark : nil
   }
 
   /// The primed identity for one card, or nil when there is none.

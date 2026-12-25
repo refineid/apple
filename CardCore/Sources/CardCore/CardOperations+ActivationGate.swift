@@ -29,10 +29,10 @@ extension CardOperations {
   /// Only the older blocked-at-issuance scheme permits a counter fallback.
   /// EstEID first-use PIN changes have their own rules.
   internal func requireActivatedCard() throws {
-    try requireActivatedCard(forRecovery: false)
+    try requireActivatedCard(recovery: nil)
   }
 
-  private func requireActivatedCard(forRecovery: Bool) throws {
+  private func requireActivatedCard(recovery: CredentialRole?) throws {
     let numbering = try resolveCredentialReferences()
     guard !numbering.isEstonian, referenceMemo.activatedNumbering != numbering else { return }
     if numbering == .organization, channelPin != nil {
@@ -41,11 +41,11 @@ extension CardOperations {
       return
     }
     if case .other = probedRetryCounter(role: .pin1) { throw ActivationGateError.unconfirmed }
-    try checkBothPins(forRecovery: forRecovery)
-    if !forRecovery { referenceMemo.activatedNumbering = numbering }
+    try checkBothPins(recovery: recovery)
+    if recovery == nil { referenceMemo.activatedNumbering = numbering }
   }
 
-  private func checkBothPins(forRecovery: Bool) throws {
+  private func checkBothPins(recovery: CredentialRole?) throws {
     var scheme: ActivationScheme?
     for role in [CredentialRole.pin1, .pin2] {
       switch try checkedChangeRecord(role: role) {
@@ -60,7 +60,7 @@ extension CardOperations {
         guard scheme == .activationCodeIsPuk else { throw ActivationGateError.unconfirmed }
         // On these cards a PUK reset is also how activation sets the PIN.
         // A blocked status alone cannot distinguish the two operations.
-        if forRecovery { continue }
+        if let recovery, try probeRetryCounter(role: recovery).requiresReset { continue }
         let probe = try probeRetryCounter(role: role)
         try Self.requireIssuedPin(probe)
       }
@@ -81,12 +81,12 @@ extension CardOperations {
     }
     if channelPin == .puk {
       guard numbering == .organization, scheme == .activationCodeIsPuk,
-        purpose == channelPurpose
+        channelReset?.permits(role, purpose: purpose) == true
       else { throw ActivationGateError.unconfirmed }
       return
     }
     if purpose == .maintenance {
-      try requireActivatedCard(forRecovery: scheme == .activationCodeIsPuk)
+      try requireActivatedCard(recovery: scheme == .activationCodeIsPuk ? role : nil)
       return
     }
     guard !numbering.isEstonian else { throw ActivationGateError.unconfirmed }
@@ -99,7 +99,7 @@ extension CardOperations {
   ) throws {
     let presenting: CredentialRole = scheme == .presetActivationPin ? role : .puk
     let probe = try probeRetryCounter(role: presenting)
-    if presenting != .puk, probe == .locked { throw CardOperationError.pinBlocked }
+    if presenting != .puk, probe.requiresReset { throw CardOperationError.pinBlocked }
     guard RetryFloor.evaluate(probeOutcome: probe, presenting: presenting) == .proceed,
       activationClassification()?.scheme == scheme
     else {

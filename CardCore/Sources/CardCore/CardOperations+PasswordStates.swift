@@ -47,7 +47,7 @@ extension CardOperations {
   }
 
   /// The state MSE:Set AT answers for the organization reference of `role`.
-  private func readPasswordState(of role: CredentialRole) throws -> RetryProbeOutcome {
+  internal func readPasswordState(of role: CredentialRole) throws -> RetryProbeOutcome {
     guard
       let command = PaceCommand.securityEnvironment(
         suite: try passwordStateSuite(),

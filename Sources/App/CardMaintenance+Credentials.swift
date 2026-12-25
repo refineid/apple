@@ -168,7 +168,7 @@ extension CardMaintenance {
       return await DemoMode.shared.resetPIN1(puk: puk, new: new)
     }
     return await withFloor(
-      CredentialFloor(role: .puk, confirming: .pin1, channelPin: .puk(puk)),
+      CredentialFloor(role: .puk, confirming: .pin1, channelPin: .puk(puk, .recoverPin1)),
       transport: transport,
       cardAccessNumber: cardAccessNumber,
       operation: .resetPin1
@@ -204,7 +204,7 @@ extension CardMaintenance {
       return await DemoMode.shared.resetPIN2(puk: puk, new: new)
     }
     return await withFloor(
-      CredentialFloor(role: .puk, confirming: .pin2, channelPin: .puk(puk)),
+      CredentialFloor(role: .puk, confirming: .pin2, channelPin: .puk(puk, .recoverPin2)),
       transport: transport,
       cardAccessNumber: cardAccessNumber,
       operation: .resetPin2

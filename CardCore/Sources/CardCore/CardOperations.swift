@@ -35,7 +35,7 @@ public struct CardOperations {
   public let channelPin: CredentialRole?
 
   /// The operation that requested the PUK channel.
-  internal let channelPurpose: PinUpdatePurpose
+  internal let channelReset: OrganizationReset?
 
   /// The plain transport under a channel a credential opened, the one the
   /// card's password states are read over (``credentialsAfterChannel()``).
@@ -56,7 +56,7 @@ public struct CardOperations {
   public init(channel: any CardChannel) {
     self.channel = channel
     self.channelPin = nil
-    self.channelPurpose = .maintenance
+    self.channelReset = nil
     self.plainChannel = nil
   }
 
@@ -65,7 +65,7 @@ public struct CardOperations {
   public init(channel: any CardChannel, numbering: CredentialReferenceSet?) {
     self.channel = channel
     self.channelPin = nil
-    self.channelPurpose = .maintenance
+    self.channelReset = nil
     self.plainChannel = nil
     referenceMemo.resolved = numbering
   }
@@ -79,11 +79,11 @@ public struct CardOperations {
     channel: any CardChannel,
     openedWith pin: CredentialRole,
     plainChannel: any CardChannel? = nil,
-    purpose: PinUpdatePurpose = .maintenance
+    reset: OrganizationReset? = nil
   ) {
     self.channel = channel
     self.channelPin = pin
-    self.channelPurpose = purpose
+    self.channelReset = reset
     self.plainChannel = plainChannel
     referenceMemo.resolved = .organization
   }

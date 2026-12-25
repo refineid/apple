@@ -226,7 +226,10 @@ internal final class SyntheticPaceCard<Curve: PaceCurve>: CardChannel {
     if password != Data([configuration.passwordReference]) {
       let pin1 = FineidValues.organizationReference(for: .pin1)
       let pin2 = FineidValues.organizationReference(for: .pin2)
-      if (configuration.passwordReference == pin1 && password == Data([pin2]))
+      let puk = FineidValues.organizationReference(for: .puk)
+      if (configuration.passwordReference == puk
+        && [Data([pin1]), Data([pin2])].contains(password))
+        || (configuration.passwordReference == pin1 && password == Data([pin2]))
         || (configuration.passwordReference == pin2 && password == Data([pin1]))
       {
         return WireHex.data(configuration.otherPinStatusHex)
