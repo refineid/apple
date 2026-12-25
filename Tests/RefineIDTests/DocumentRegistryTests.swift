@@ -100,6 +100,22 @@ internal struct DocumentRegistryTests {
   }
 
   @Test
+  internal func anEmptyScanRetiresEarlierUnmatchedEvents() {
+    let registry = DocumentRegistry()
+    let next = Self.antenna("First")
+    let token = PublishedCardSlot(tokenID: "previous", slotName: next.slotName)
+    let prompt = ScopedDriverAsk(slotName: next.slotName, ask: .cardAccessNumber)
+    registry.publish([token])
+    registry.receive([prompt])
+    registry.replace([])
+    registry.replace([next])
+    #expect(registry.publishedIDs.isEmpty)
+    #expect(registry.prompts.isEmpty)
+    registry.publish([])
+    #expect(registry.prompts.isEmpty)
+  }
+
+  @Test
   internal func aKnownVacancyRetiresDelayedEventsUntilWithdrawal() {
     let registry = DocumentRegistry()
     let first = Self.antenna("First")

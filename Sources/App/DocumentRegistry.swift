@@ -52,17 +52,31 @@ internal final class DocumentRegistry {
     }
     let grouped = Dictionary(grouping: valid, by: \.slotName)
     let next = grouped.compactMapValues { $0.count == 1 ? $0.first : nil }
+    retireDisplacedEvents(next)
     guard next != insertions else { return }
     vacantSlots.formUnion(insertions.keys)
     vacantSlots.subtract(next.keys)
     for (name, previous) in insertions where next[name] != previous {
-      retired.formUnion(events.filter { $0.slotName == name }.map(\.insertionID))
-      if let old = publications.removeValue(forKey: name) { withdrawn.insert(old.tokenID) }
+      publications[name] = nil
       names[previous.documentID] = nil
     }
     insertions = next
     reconcilePublications()
     rebuild()
+  }
+
+  /// Even an unchanged empty scan supersedes unmatched events received earlier.
+  private func retireDisplacedEvents(_ next: [String: LocalInsertion]) {
+    func displaced(_ name: String) -> Bool {
+      guard let insertion = next[name] else { return true }
+      return insertions[name].map { $0 != insertion } ?? false
+    }
+    for token in pendingPublications where displaced(token.slotName) {
+      withdrawn.insert(token.tokenID)
+    }
+    for event in events where displaced(event.slotName) {
+      retired.insert(event.insertionID)
+    }
   }
 
   /// The watcher supplies a complete snapshot, including removals.
