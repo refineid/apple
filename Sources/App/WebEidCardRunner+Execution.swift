@@ -221,9 +221,6 @@ extension WebEidCardRunner {
       return .failure(.cardError)
     }
     if requiresChange {
-      Task { @MainActor in
-        CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
-      }
       return .failure(.pin2RequiresChangeBeforeSigning)
     }
     if operations.channelPin != .pin2, let floorFailure = checkRetryFloor(operations, role: .pin2) {

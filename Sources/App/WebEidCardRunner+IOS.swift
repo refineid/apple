@@ -75,6 +75,9 @@
       ) { operations in
         Self.runInSession(operations, command: command, pin: pin, shouldContinue: shouldContinue)
       }
+      if case .failure(.pin2RequiresChangeBeforeSigning)? = answer {
+        await CardRequest.reportInitialPin2()
+      }
       return answer ?? .failure(.noCard)
     }
 

@@ -151,9 +151,7 @@
 
     /// A modal prompt can outlive the card it opened for.
     internal func confirmsSelection(_ request: CardRequest) -> Bool {
-      guard canSign, request.target == selection.target,
-        request.document == selection.requestDocument,
-        request.local === selection.local,
+      guard canSign, request.isCurrent,
         request.local == nil || !model.isReady
       else {
         signingModel.report(

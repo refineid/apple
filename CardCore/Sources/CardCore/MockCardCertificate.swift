@@ -120,7 +120,11 @@ public enum MockCardCertificate {
       DerEncoder.tlv(tagBoolean, Data([booleanTrueByte])),
       DerEncoder.tlv(
         tagOctetString,
-        DerEncoder.tlv(tagBitString, Data([unusedBitsZeroByte, digitalSignatureKeyUsageByte]))
+        DerEncoder.tlv(
+          tagBitString,
+          Data([
+            UInt8(digitalSignatureKeyUsageByte.trailingZeroBitCount), digitalSignatureKeyUsageByte,
+          ]))
       ),
     ])
     let extensions = DerEncoder.tlv(

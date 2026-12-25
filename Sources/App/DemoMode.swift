@@ -114,7 +114,7 @@
       isActive = true
       state = scenario.snapshot
       card = VirtualIDCard(snapshot: state)
-      CredentialRetryHealth.shared.openedForCard = false
+      CredentialRetryHealth.shared.beginDemo()
       publishState()
     }
 
@@ -143,14 +143,14 @@
     internal func replace(with snapshot: VirtualIDCard.Snapshot) {
       state = snapshot
       card = VirtualIDCard(snapshot: snapshot)
-      CredentialRetryHealth.shared.openedForCard = false
+      CredentialRetryHealth.shared.beginDemo()
       publishState()
     }
 
     internal func reset(to scenario: VirtualIDCard.Scenario) {
       state = scenario.snapshot
       card = VirtualIDCard(snapshot: state)
-      CredentialRetryHealth.shared.openedForCard = false
+      CredentialRetryHealth.shared.beginDemo()
       publishState()
     }
 
@@ -314,6 +314,10 @@
 
     private func publishState() {
       revision &+= 1
+      guard isActive else {
+        CredentialRetryHealth.shared.endDemo()
+        return
+      }
       if state.card.cardPresent, !activationNeeds.any {
         CredentialRetryHealth.shared.update(
           Self.report(from: state.card))

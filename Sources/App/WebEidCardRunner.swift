@@ -68,7 +68,10 @@ internal enum WebEidCardRunner {
       let der,
       let certificate = SecCertificateCreateWithData(nil, der as CFData),
       let publicKey = SecCertificateCopyKey(certificate),
-      let profile = CardKeyProfile.resolve(fromPublicKey: publicKey)
+      let bundle = CertBundle(
+        leafDER: der, issuerDER: nil,
+        role: signing ? .qualifiedSignature : .authentication),
+      bundle.isCurrent(at: Date())
     else {
       return nil
     }
@@ -79,7 +82,7 @@ internal enum WebEidCardRunner {
     return ResolvedCertificate(
       der: der,
       publicKey: publicKey,
-      profile: profile,
+      profile: bundle.keyProfile,
       holderName: holderName
     )
   }
@@ -104,9 +107,6 @@ internal enum WebEidCardRunner {
     case CardOperationError.signRejected(.conditionsNotSatisfied)
     where operations.resolvedNumbering == .estonian2025
       && (try? operations.requiresPin2ChangeBeforeSigning()) == true:
-      Task { @MainActor in
-        CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
-      }
       return .pin2RequiresChangeBeforeSigning
 
     default:
@@ -147,11 +147,6 @@ internal enum WebEidCardRunner {
         let requiresPin2Change =
           usesSigningCertificate ? try? operations.requiresPin2ChangeBeforeSigning() : false
       else { return .failure(.cardError) }
-      if requiresPin2Change {
-        Task { @MainActor in
-          CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
-        }
-      }
       // A blocked preview stays in the app for recovery guidance. Certificate
       // discovery never takes that path, and execution rechecks the live card.
       let blocked = role != nil && (verdict != .proceed || probe == .locked || requiresPin2Change)

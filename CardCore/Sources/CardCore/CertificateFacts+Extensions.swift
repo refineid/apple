@@ -36,6 +36,9 @@ extension CertificateFacts {
     /// An explicit end-entity constraint is present.
     case endEntity
 
+    /// A card leaf spells out the default instead of omitting it.
+    case explicitFalse
+
     /// The certificate asserts `cA = TRUE`.
     case certificateAuthority
 
@@ -266,16 +269,20 @@ extension CertificateFacts {
         entry, identifier: SignOids.basicConstraints, in: der
       )
     else { return nil }
-    guard case .value(let encoded) = value else { return .invalid }
+    guard entry.tag == DerValues.tagSequence, case .value(let encoded) = value else {
+      return .invalid
+    }
     var wrapped = DerReader(encoded)
     guard
       let fields = wrapped.next(),
       fields.tag == DerValues.tagSequence,
       wrapped.isAtEnd
     else { return .invalid }
+    let explicitFalse = DerEncoder.tlv(DerValues.tagBoolean, Data([DerValues.booleanFalse]))
+    if encoded == DerEncoder.sequence([explicitFalse]) { return .explicitFalse }
     var reader = DerReader(encoded, within: fields)
     guard let authority = reader.next() else {
-      return .endEntity
+      return reader.isAtEnd ? .endEntity : .invalid
     }
     guard
       authority.tag == DerValues.tagBoolean,

@@ -68,10 +68,16 @@
         hooks: Hooks(
           isStatusWindowVisible: Self.liveIsStatusWindowVisible,
           presentStatusWindow: Self.livePresentStatusWindow,
-          probeReader: { CredentialRetryHealth.shared.refreshFromReaderIfNeeded() },
+          probeReader: {
+            Task { @MainActor in
+              let selection = CardSelection.shared
+              if selection.retries == nil, !DemoMode.shared.isActive { await selection.reload() }
+              CredentialRetryHealth.shared.refreshFromReaderIfNeeded()
+            }
+          },
           refreshSafariExtension: { SafariWebEidExtensionStatus.shared.refresh() },
           clearCardState: {
-            CredentialRetryHealth.shared.clear()
+            CredentialRetryHealth.shared.clearIfUnbound()
             SafariWebEidExtensionStatus.shared.reset()
           }
         ),

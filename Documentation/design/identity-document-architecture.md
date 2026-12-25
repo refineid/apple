@@ -405,7 +405,7 @@ Keeping the domain model grounded in **composition + interfaces + rich enums** m
 
 1. **Core value types**. [CardCore models one effective source per document](document-sources.md#what-cardcore-implements). The local reader projects `PinStatus` into `DocumentReadiness`. The registry receives no counters. Compare the Apple model on hardware before [mirroring it in Rust](https://github.com/refineid/core/issues/88).
 2. **Local readers and registry**. The Swift app uses insertion-scoped driver events, local card selection and travel tabs. Hardware acceptance must cover two active readers, an identical replacement in the same slot, and contactless retap while a different reader publishes a token.
-3. **PR 3 (Per-document PIN status & activation)**: Activation is insertion-scoped. Scope `CredentialRetryHealth` to each insertion. Publish the resulting readiness on the document. Keep detailed PIN status local.
+3. **Per-document PIN status and activation**. The Mac binds activation and retry health to the live insertion. The [local reader](document-sources.md#local-reader-implementation) keeps counter details and projects readiness into the document.
 4. **PR 4 (Unify RAPP & Browser bridges)**: Expose paired RAPP phones as `RemoteDocumentReader` instances (with zero requester-side credentials), distinguish fresh-PIN remote Web eID requests from held-PIN 1 mTLS requests on the custodian, and route Web eID / token publication checks through `DocumentRegistry` and per-certificate `CertBundle.keyProfile`.
 5. **Remote travel reads**. RAPP v26.11.8 does not include this operation. Follow [refineid/core#89](https://github.com/refineid/core/issues/89) for the protocol and conformance work before enabling this operation.
 
