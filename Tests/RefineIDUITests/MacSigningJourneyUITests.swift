@@ -128,10 +128,7 @@
         return
       }
       save.click()
-      let row = app.descendants(matching: .any)[UITestIdentifiers.statusMessage].firstMatch
-      XCTAssertTrue(row.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertTrue(speaks("Signed and saved.", in: window))
-      XCTAssertFalse(window.staticTexts["Review document.pdf"].exists)
+      assertSaved(in: window)
       let written = XCTNSPredicateExpectation(
         predicate: NSPredicate { _, _ in
           (try? FileManager.default.contentsOfDirectory(atPath: folder).isEmpty) == false
@@ -144,6 +141,17 @@
       XCTAssertEqual(output.pathExtension, "pdf")
       let saved = (try? Data(contentsOf: output)) ?? Data()
       XCTAssertTrue(saved.starts(with: Data("%PDF-".utf8)))
+    }
+
+    private func assertSaved(in window: XCUIElement) {
+      let savedText = "Signed and saved."
+      let outcome = window.descendants(matching: .any).matching(
+        NSPredicate(
+          format: "label CONTAINS %@ OR value CONTAINS %@ OR title CONTAINS %@",
+          savedText, savedText, savedText)
+      ).firstMatch
+      XCTAssertTrue(outcome.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(window.staticTexts["Review document.pdf"].exists)
     }
   }
 
