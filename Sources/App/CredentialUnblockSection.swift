@@ -40,6 +40,7 @@ internal struct CredentialUnblockSection: View {
   @State private var puk = ""
   @State private var new = ""
   @State private var repeated = ""
+  @State private var request = CardRequest()
   @State private var pending: CredentialOperationConfirmation.Operation?
   @FocusState private var focus: Field?
 
@@ -250,7 +251,7 @@ internal struct CredentialUnblockSection: View {
     let pukEntry = puk
     let newEntry = new
     clearEntries()
-    CardRequest().start {
+    request.start {
       _ = await model.unblock(target: unblockTarget, puk: pukEntry, new: newEntry)
     }
   }

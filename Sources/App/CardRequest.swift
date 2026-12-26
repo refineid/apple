@@ -8,6 +8,11 @@ import CardCore
 /// A batch, including each separate document, inherits the same binding.
 @MainActor
 internal struct CardRequest {
+  internal enum Maintenance {
+    case activate
+    case managePins
+  }
+
   internal static var acceptsResult: Bool {
     #if os(macOS)
       current?.isCurrent ?? true
@@ -18,17 +23,39 @@ internal struct CardRequest {
 
   #if os(macOS)
     @TaskLocal internal static var current: Self?
-    internal let local = CardSelection.shared.local
-    internal let target = CardSelection.shared.target
-    internal let document = CardSelection.shared.requestDocument
-    internal let retries = CardSelection.shared.retries
+    private let selection: CardSelection
+    private let target: ReaderTarget
+    private let binding: DocumentRegistry.LocalBinding?
+
+    internal var retries: LocalRetryState? { binding?.retries }
+
+    internal var local: LocalCardRecovery? {
+      guard case .recovered(let recovery) = binding else { return nil }
+      return recovery
+    }
 
     internal var isCurrent: Bool {
-      let selection = CardSelection.shared
-      return local === selection.local && target == selection.target
-        && document == selection.requestDocument && retries === selection.retries
+      target == selection.target && binding == selection.binding
+    }
+
+    internal init() {
+      self.init(selection: .shared)
+    }
+
+    internal init(selection: CardSelection) {
+      self.selection = selection
+      target = selection.target
+      binding = selection.binding
     }
   #endif
+
+  internal static func permitsMaintenance(_ action: Maintenance) -> Bool {
+    #if os(macOS)
+      DemoMode.shared.isActive || current?.permits(action) == true
+    #else
+      true
+    #endif
+  }
 
   internal static func invalidateReading() {
     #if os(macOS)
@@ -70,6 +97,24 @@ internal struct CardRequest {
       CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
     #endif
   }
+
+  #if os(macOS)
+    internal func permits(_ action: Maintenance) -> Bool {
+      guard isCurrent, let binding else { return false }
+      switch (binding, action) {
+      case (.activation, .activate), (.published, .managePins), (.recovered, .managePins):
+        return true
+
+      default:
+        return false
+      }
+    }
+
+    internal func candidate(in registry: DocumentRegistry) -> CardMaintenance.UncheckedCard? {
+      guard target == selection.target, let binding else { return nil }
+      return registry.candidate(for: binding, selection: selection)
+    }
+  #endif
 
   internal func start(_ operation: @escaping @MainActor () async -> Void) {
     Task {

@@ -10,6 +10,64 @@ import Testing
 @Suite
 @MainActor
 internal struct ActivationBindingTests {
+  #if os(macOS)
+    @Test
+    internal func aPinFormCannotFollowAnotherChoiceOrReissuedPublication() {
+      let registry = DocumentRegistry()
+      let selection = CardSelection(registry: registry)
+      let first = DocumentRegistryTests.antenna("First")
+      let second = DocumentRegistryTests.antenna("Second")
+      let one = PublishedCardSlot(tokenID: "one", slotName: first.slotName)
+      let two = PublishedCardSlot(tokenID: "two", slotName: second.slotName)
+      registry.replace([first, second])
+      registry.publish([one, two])
+      selection.show([
+        DocumentChoice(publication: one, holderLine: "First", documentID: first.documentID),
+        DocumentChoice(publication: two, holderLine: "Second", documentID: second.documentID),
+      ])
+      let unchosen = CardRequest(selection: selection)
+      #expect(!unchosen.permits(.managePins))
+      selection.choose(first.documentID)
+      #expect(!unchosen.permits(.managePins))
+      let request = CardRequest(selection: selection)
+      #expect(request.permits(.managePins))
+      #expect(!request.permits(.activate))
+      selection.choose(second.documentID)
+      #expect(!request.isCurrent)
+      #expect(!request.permits(.managePins))
+      let other = CardRequest(selection: selection)
+      registry.publish([one])
+      registry.publish([one, two])
+      #expect(!other.permits(.managePins))
+      #expect(CardRequest(selection: selection).permits(.managePins))
+    }
+
+    @Test
+    internal func activationRequiresTheOriginalMintAndInsertion() {
+      let registry = DocumentRegistry()
+      let selection = CardSelection(registry: registry)
+      let first = DocumentRegistryTests.antenna("First")
+      let second = DocumentRegistryTests.antenna("Second")
+      let event = PublishedCardSlot.activation(first.slotName)
+      registry.replace([first, second])
+      registry.publish([event])
+      let request = CardRequest(selection: selection)
+      #expect(request.permits(.activate))
+      #expect(!request.permits(.managePins))
+      registry.publish([event, .activation(second.slotName)])
+      #expect(!request.permits(.activate))
+      registry.publish([.activation(first.slotName)])
+      #expect(!request.permits(.activate))
+      let fresh = CardRequest(selection: selection)
+      #expect(fresh.permits(.activate))
+      registry.replace([second])
+      registry.replace([DocumentRegistryTests.antenna(first.slotName), second])
+      registry.publish([.activation(first.slotName)])
+      #expect(!fresh.permits(.activate))
+      #expect(CardRequest(selection: selection).permits(.activate))
+    }
+  #endif
+
   @Test
   internal func activationFollowsOnlyTheOriginalInsertion() throws {
     let registry = DocumentRegistry()

@@ -11,7 +11,7 @@ extension CardManagementModel {
   /// applied once both have answered, so the form stays on screen while
   /// the card works.
   internal func unblockBoth(puk: String, newPin1: String, newPin2: String) async -> Bool {
-    guard beginCardOperation() else { return false }
+    guard beginCardOperation(.managePins) else { return false }
     return await CardMaintenance.$organizationSerial.withValue(organizationSerial) {
       await resetPair(puk: puk, newPin1: newPin1, newPin2: newPin2)
     }

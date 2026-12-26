@@ -45,6 +45,7 @@ internal struct CredentialChangeSection: View {
   @State private var current = ""
   @State private var new = ""
   @State private var repeated = ""
+  @State private var request = CardRequest()
   @State private var pending: CredentialOperationConfirmation.Operation?
   @FocusState private var focus: Field?
   #if os(macOS)
@@ -303,7 +304,7 @@ internal struct CredentialChangeSection: View {
     let currentEntry = current
     let newEntry = new
     clearEntries()
-    CardRequest().start {
+    request.start {
       switch credential {
       case .pin1:
         _ = await model.changePin1(current: currentEntry, new: newEntry)

@@ -69,7 +69,7 @@ extension CardManagementModel {
     accepted: String,
     _ operation: () async -> CardMaintenance.MutationReport
   ) async -> Bool {
-    guard beginCardOperation() else { return false }
+    guard beginCardOperation(.managePins) else { return false }
     working = true
     failure = nil
     notice = nil
@@ -92,12 +92,12 @@ extension CardManagementModel {
   /// Buttons mirror these conditions, but confirmation is asynchronous: card
   /// removal or an event-driven refresh can happen while the system alert is
   /// visible. A confirmed operation must never disappear as a silent no-op.
-  internal func beginCardOperation() -> Bool {
+  internal func beginCardOperation(_ action: CardRequest.Maintenance) -> Bool {
     if cardOperationInProgress {
       failure = String(localized: "Another card operation is still in progress. Try again.")
       return false
     }
-    guard canContactCard else {
+    guard canContactCard, CardRequest.permitsMaintenance(action) else {
       failure = unreadableCardMessage
       return false
     }
