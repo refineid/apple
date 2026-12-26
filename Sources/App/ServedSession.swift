@@ -43,6 +43,7 @@
 
     /// One operation's hold on the card.
     private struct Run {
+      let route: CardSessionRoute
       /// Whether the operation is over: answered, expired or ended with the
       /// session.
       var isOver = false
@@ -178,7 +179,7 @@
         report(self, .established)
 
       case .inspectPrerequisites(let operationID, _):
-        runs[operationID] = Run()
+        runs[operationID] = Run(route: DocumentRegistry.shared.sessionRoute)
         runStep(of: operationID) { [self] in
           guard await takeCard(for: operationID) else { return }
           await dispatcher.receive(event, from: coordinator)
@@ -223,11 +224,12 @@
     private func runStep(
       of operationID: RappOperationIdentifier, _ body: @escaping @MainActor () async -> Void
     ) {
+      guard let route = runs[operationID]?.route else { return }
       runs[operationID]?.stepsRunning += 1
       let previous = stepTail
       stepTail = Task {
         await previous?.value
-        await body()
+        await RappCardRoute.$current.withValue(route) { await body() }
         runs[operationID]?.stepsRunning -= 1
         settle(operationID)
       }

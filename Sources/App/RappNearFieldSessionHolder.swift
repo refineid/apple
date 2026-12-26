@@ -19,6 +19,7 @@
   internal actor RappNearFieldSessionHolder {
     internal struct Context: Sendable {
       internal let source: HolderAttention.CardSource
+      internal let permits: @Sendable () -> Bool
       internal let isRoleProbed: @Sendable (CredentialRole) -> Bool
       internal let isNegativePin: @Sendable (PinFingerprint) -> Bool
       internal let markRoleProbed: @Sendable (CredentialRole) -> Void
@@ -67,8 +68,15 @@
       operation: NearFieldOperation,
       _ work: @escaping @Sendable (CardOperations, Context) -> RappCardExecutor.Outcome
     ) async -> RappCardExecutor.Outcome? {
-      await field.execute(opening: opening, operation: operation) { held, box in
-        work(held.operations, Context.live(on: box, source: .nearField))
+      let route = RappCardRoute.current
+      let monitor = await DocumentRegistry.shared.routeMonitor
+      return await field.execute(opening: opening, operation: operation) { held, box in
+        guard monitor.permits(route) else {
+          return RappCardExecutor.Outcome.refusedBeforeCredentialTransmit(.cardUnavailable)
+        }
+        let context = Context.live(on: box, source: .nearField) { monitor.permits(route) }
+        let outcome = work(held.operations, context)
+        return monitor.permits(route) ? outcome : .completionAmbiguous
       }
     }
 

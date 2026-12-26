@@ -13,6 +13,10 @@
     internal struct BatchOutcome: Sendable {
       internal let signed: Int
       internal let outcome: Outcome
+
+      internal func completed(expected: Int) -> Bool {
+        outcome.isResult && signed == expected
+      }
     }
 
     /// Counts journaled batch signatures across the card session.
@@ -42,6 +46,8 @@
       request: BatchRequest,
       recorder: RappBatchSignatureRecorder
     ) async -> BatchOutcome {
+      let route = RappCardRoute.current
+      let monitor = await DocumentRegistry.shared.routeMonitor
       let counter = BatchCounter()
       let parameters = request.digests.map { digest in
         SignParameters(
@@ -58,12 +64,14 @@
         operation: .signature,
         organization: { plain, context in
           signEach(parameters, counter: counter, recorder: recorder) { params in
-            executeOrganizationSign(params, on: plain, context: context, observer: nil)
+            guard monitor.permits(route) else { return .completionAmbiguous }
+            return executeOrganizationSign(params, on: plain, context: context, observer: nil)
           }
         },
         personal: { operations, context in
           signEach(parameters, counter: counter, recorder: recorder) { params in
-            executeSign(params, with: operations, context: context, observer: nil)
+            guard monitor.permits(route) else { return .completionAmbiguous }
+            return executeSign(params, with: operations, context: context, observer: nil)
           }
         }
       )

@@ -79,7 +79,10 @@ extension CardOperations {
   /// card whose signature slot was never activated gives it - so it
   /// maps to `credentialInvalidated`. The caller must already have
   /// cleared the retry floor.
-  public func verifyPin2(_ transmission: consuming Pin2Transmission) throws {
+  /// The cancellation check runs after directory discovery, before VERIFY.
+  public func verifyPin2(
+    _ transmission: consuming Pin2Transmission, mayTransmit: () -> Bool = { true }
+  ) throws {
     try requireActivatedCard()
     let references = try resolveCredentialReferences()
     if references == .estonian2018 {
@@ -87,6 +90,7 @@ extension CardOperations {
     } else if references == .estonian2025 {
       discoverEstonian2025Directory()
     }
+    guard mayTransmit() else { throw CancellationError() }
     let command = CredentialBearingCommand.verifyPin2(
       transmission,
       references: references

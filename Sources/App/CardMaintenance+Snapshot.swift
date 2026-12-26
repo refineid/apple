@@ -8,67 +8,6 @@
   import Foundation
 
   extension CardMaintenance {
-    /// Runs one card operation on an occupied attached reader after PACE.
-    internal static func onReaderCard<Payload: Sendable>(
-      cardAccessNumber: String?,
-      _ operation: @escaping @Sendable (CardOperations) -> Payload
-    ) async -> CardSessionResult<Payload>? {
-      guard let manager = TKSmartCardSlotManager.default else { return nil }
-      await RappReaderSessionHolder.shared.yield()
-      let occupied = await CardSlotSearch.allOccupied(in: manager).filter { occupiedSlot in
-        CardTransport.transport(forSlotNamed: occupiedSlot.name) == .reader
-      }
-      let cards = occupied.compactMap { occupiedSlot in
-        occupiedSlot.slot.makeSmartCard().map(UncheckedCard.init)
-      }
-      guard !cards.isEmpty else { return nil }
-      return await withCheckedContinuation { continuation in
-        DispatchQueue.global(qos: .userInitiated).async {
-          for candidate in cards {
-            guard
-              let answer = runReaderSession(
-                candidate: candidate,
-                cardAccessNumber: cardAccessNumber,
-                operation
-              )
-            else { continue }
-            switch answer {
-            case .connected, .wrongCardAccessNumber:
-              continuation.resume(returning: answer)
-              return
-            case .failed:
-              break
-            }
-          }
-          continuation.resume(returning: .failed)
-        }
-      }
-    }
-
-    private static func runReaderSession<Payload: Sendable>(
-      candidate: UncheckedCard,
-      cardAccessNumber: String?,
-      _ operation: @escaping @Sendable (CardOperations) -> Payload
-    ) -> CardSessionResult<Payload>? {
-      do {
-        return try SmartCardChannel(candidate.card).withSession { channel in
-          do {
-            let operations = try connectionOperations(
-              over: channel,
-              cardAccessNumber: cardAccessNumber
-            )
-            return .connected(operation(operations))
-          } catch ConnectionFailure.wrongCardAccessNumber {
-            return .wrongCardAccessNumber
-          } catch {
-            return .failed
-          }
-        }
-      } catch {
-        return nil
-      }
-    }
-
     /// The first wireless connection, classified for activation by the
     /// card's reference numbering and authentication certificate.
     ///
@@ -86,10 +25,23 @@
         }
         return await DemoMode.shared.connectionSnapshot(cardAccessNumber: number)
       }
-      if let readerResult = await readerConnectionSnapshot(
+      return await connectionSnapshot(
+        route: DocumentRegistry.shared.sessionRoute,
         cardAccessNumber: cardAccessNumber, readsPinLengths: readsPinLengths)
-      {
-        return readerResult
+    }
+
+    internal static func connectionSnapshot(
+      route: CardSessionRoute, cardAccessNumber: String?, readsPinLengths: Bool
+    ) async -> ConnectionSnapshotResult {
+      guard await route.isCurrent else { return .failed }
+      if case .reader(let choice) = route {
+        await RappReaderSessionHolder.shared.yield()
+        guard await route.isCurrent,
+          let candidate = await DocumentRegistry.shared.candidate(for: choice.document)
+        else { return .failed }
+        let result = await readerConnectionSnapshot(
+          candidate, cardAccessNumber: cardAccessNumber, readsPinLengths: readsPinLengths)
+        return await route.isCurrent ? result : .failed
       }
       guard let cardAccessNumber else { return .failed }
       guard SupportedCardTransports.offersNearField else { return .failed }
@@ -100,16 +52,23 @@
         return .failed
       }
       defer { held.end() }
+      let monitor = await DocumentRegistry.shared.routeMonitor
       let sheet = held.meter(.cardStatus)
       return await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
           let answer = try? held.withCardSession { channel -> ConnectionSnapshotResult in
+            guard monitor.permits(route) else { return .failed }
             let result = snapshotFromChannel(
               channel, cardAccessNumber: cardAccessNumber, readsPinLengths: readsPinLengths,
               sheet: sheet)
             guard case .connected(var snapshot) = result else { return result }
             snapshot.answerToReset = held.answerToReset
             return .connected(snapshot)
+          }
+          guard monitor.permits(route) else {
+            sheet.fail(at: nil)
+            continuation.resume(returning: .failed)
+            return
           }
           if case .connected = answer {
             sheet.finish()
@@ -122,40 +81,16 @@
     }
 
     private static func readerConnectionSnapshot(
-      cardAccessNumber: String?,
-      readsPinLengths: Bool
-    ) async -> ConnectionSnapshotResult? {
-      guard let manager = TKSmartCardSlotManager.default else { return nil }
-      await RappReaderSessionHolder.shared.yield()
-      let occupied = await CardSlotSearch.allOccupied(in: manager).filter { candidate in
-        CardTransport.transport(forSlotNamed: candidate.name) == .reader
-      }
-      guard !occupied.isEmpty else { return nil }
-      let occupiedCards: [UncheckedCard] = occupied.compactMap { candidate in
-        candidate.slot.makeSmartCard().map(UncheckedCard.init)
-      }
-      guard !occupiedCards.isEmpty else { return nil }
-      return await withCheckedContinuation { continuation in
+      _ candidate: UncheckedCard, cardAccessNumber: String?, readsPinLengths: Bool
+    ) async -> ConnectionSnapshotResult {
+      await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
-          for candidate in occupiedCards {
-            let answer = try? SmartCardChannel(candidate.card).withSession { channel in
-              snapshotFromChannel(
-                channel,
-                cardAccessNumber: cardAccessNumber,
-                readsPinLengths: readsPinLengths,
-                sheet: nil
-              )
-            }
-            switch answer {
-            case .connected, .wrongCardAccessNumber:
-              continuation.resume(returning: answer)
-              return
-
-            case .failed, .none:
-              break
-            }
+          let answer = try? SmartCardChannel(candidate.card).withSession { channel in
+            snapshotFromChannel(
+              channel, cardAccessNumber: cardAccessNumber, readsPinLengths: readsPinLengths,
+              sheet: nil)
           }
-          continuation.resume(returning: .failed)
+          continuation.resume(returning: answer ?? .failed)
         }
       }
     }

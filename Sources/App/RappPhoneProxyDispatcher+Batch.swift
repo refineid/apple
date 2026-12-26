@@ -45,7 +45,7 @@
             keyProfile: keyProfile, algorithm: algorithm, digests: operation.digests,
             expectedLeaf: selectedSigningOffer.signing),
           recorder: recorder)
-        if batch.signed == operation.digests.count {
+        if batch.completed(expected: operation.digests.count) {
           try? await coordinator.completeBatch(operationID: operationID)
           return
         }

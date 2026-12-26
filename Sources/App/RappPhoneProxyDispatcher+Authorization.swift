@@ -126,7 +126,7 @@
       guard
         await awaitUnlock(operationID: operationID, action: action, coordinator: coordinator)
       else { return .denied }
-      guard await offered(operation) else { return .denied }
+      guard await offered(operation), await RappCardRoute.current.isCurrent else { return .denied }
       var request = RappAuthorizationRequest(
         requestID: requestID(for: operationID),
         requester: requesterName,
@@ -139,9 +139,11 @@
       // ends first, and the reader's pause after it runs while the holder
       // types.
       await RappNearFieldSessionHolder.shared.closeSession(.promptShown)
+      guard await RappCardRoute.current.isCurrent else { return .denied }
       if promptedOperations.insert(operationID).inserted {
         try? await coordinator.reportProgress(operationID: operationID, event: .consentShown)
       }
+      guard await RappCardRoute.current.isCurrent else { return .denied }
       return await inbox.ask(request)
     }
 
@@ -154,7 +156,9 @@
     ) async -> Bool {
       guard operation.kind == .browserAuthenticate,
         let held = await MainActor.run(body: {
-          HeldPin1.shared.current(card: PhonePersistentTokenRelay.shared.servedCardFingerprint)
+          RappCardRoute.current.isCurrent
+            ? HeldPin1.shared.current(card: PhonePersistentTokenRelay.shared.servedCardFingerprint)
+            : nil
         })
       else { return false }
       #if DEBUG
@@ -172,6 +176,10 @@
       operation: RappOperationDriver.Operation,
       coordinator: RappConnectionCoordinator
     ) async {
+      guard await RappCardRoute.current.isCurrent else {
+        try? await coordinator.cardError(operationID: operationID)
+        return
+      }
       guard acceptDecision(decision, operationID: operationID, operation: operation) else {
         try? await coordinator.deny(operationID: operationID)
         return

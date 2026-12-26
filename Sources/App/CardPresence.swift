@@ -127,7 +127,10 @@ internal final class CardPresence: ObservableObject {
 
   private let retryLookup = SmartCardAdapter.LookupRetry()
 
+  private let routeMonitor: CardSessionRoute.Monitor
+
   private init() {
+    routeMonitor = DocumentRegistry.shared.routeMonitor
     watchManager()
   }
 
@@ -146,6 +149,7 @@ internal final class CardPresence: ObservableObject {
       #if REFINEID_REMOTE_CARD
         self?.phoneGate.topologyChanged(from: change.oldValue ?? [], to: change.newValue ?? [])
       #endif
+      self?.routeMonitor.topologyChanged(from: change.oldValue ?? [], to: change.newValue ?? [])
       Task { @MainActor [weak self] in self?.watchSlots() }
     }
   }
@@ -206,18 +210,18 @@ internal final class CardPresence: ObservableObject {
   /// Watches one slot's card state.
   private func watch(_ slot: TKSmartCardSlot, named name: String) {
     slots[name] = slot
-    stateObservations[name] = slot.observe(\.state, options: [.initial, .new]) {
+    stateObservations[name] = slot.observe(\.state, options: [.initial, .old, .new]) {
       [weak self] observed, change in
       #if os(macOS) && FEATURE_CONTACTLESS
         let lift = change.newValue == .empty ? ReaderLift(slotName: name, observed: .now) : nil
         let source = ObjectIdentifier(observed)
       #endif
-      #if REFINEID_REMOTE_CARD
-        // Capture the event even if the slot disappears before the main actor runs.
-        if change.newValue != .empty, CardTransport.transport(forSlotNamed: name) == .reader {
-          self?.phoneGate.interrupt()
-        }
-      #endif
+      if CardTransport.transport(forSlotNamed: name) == .reader {
+        if change.oldValue != change.newValue { self?.routeMonitor.interrupt() }
+        #if REFINEID_REMOTE_CARD
+          if change.newValue != .empty { self?.phoneGate.interrupt() }
+        #endif
+      }
       Task { @MainActor [weak self] in
         guard let self else { return }
         recount()
@@ -257,6 +261,7 @@ internal final class CardPresence: ObservableObject {
   /// A mute card counts: it is physically there, and "insert your
   /// card" would be the wrong thing to tell its holder.
   private func recount() {
+    routeMonitor.beginScan()
     #if REFINEID_REMOTE_CARD
       phoneGate.beginScan()
     #endif
@@ -283,17 +288,11 @@ internal final class CardPresence: ObservableObject {
     #if FEATURE_CONTACTLESS
       syncContactlessPresence(from: occupied)
     #endif
-    if readerPresent != isReaderCardPresent {
-      isReaderCardPresent = readerPresent
-      #if os(iOS) && REFINEID_LOCAL_CARD
-        if readerPresent {
-          ReaderTokenPublication.shared.readerCardArrived()
-        } else {
-          ReaderTokenPublication.shared.readerCardDeparted()
-        }
-        HolderCardServing.availabilityChanged()
-      #endif
-    }
+    let presenceChanged = readerPresent != isReaderCardPresent
+    if presenceChanged { isReaderCardPresent = readerPresent }
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      HolderCardServing.readerInventoryChanged(presenceChanged: presenceChanged)
+    #endif
     #if REFINEID_REMOTE_CARD
       phoneGate.synchronize(present: isReaderCardPresent)
     #endif

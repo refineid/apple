@@ -13,6 +13,22 @@ import Testing
 @Suite
 internal struct QualifiedSignatureTests {
   @Test
+  internal func revokedSelectionStopsAfterDiscoveryBeforePin2Verification() throws {
+    let channel = ScriptedChannel(ScriptedChannel.activated(.citizen))
+    let operations = CardOperations(channel: channel)
+    guard let pin = Pin2(digits: "654321") else {
+      Issue.record("Invalid synthetic entry")
+      return
+    }
+    do {
+      try operations.verifyPin2(pin.consumeForSingleTransmission()) { false }
+      Issue.record("Cancelled credential was accepted")
+    } catch is CancellationError {
+      #expect(channel.isExhausted)
+    }
+  }
+
+  @Test
   internal func qualifiedChainVerifiesPin2ThenSigns() throws {
     let digest = String(repeating: "AB", count: 48)
     let signature = String(repeating: "CD", count: 96)

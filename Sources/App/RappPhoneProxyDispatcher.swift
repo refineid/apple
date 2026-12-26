@@ -70,6 +70,16 @@
       from coordinator: RappConnectionCoordinator
     ) async {
       switch event {
+      case .inspectPrerequisites(let operationID, _), .awaitUserApproval(let operationID, _),
+        .executeSafeRead(let operationID, _), .executeCardCommand(let operationID, _):
+        guard await RappCardRoute.current.isCurrent else {
+          try? await coordinator.cardError(operationID: operationID)
+          return
+        }
+      default:
+        break
+      }
+      switch event {
       case .established, .progress, .cardStatus, .peerNamed:
         return
 

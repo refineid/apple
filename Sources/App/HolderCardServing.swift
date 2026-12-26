@@ -24,6 +24,22 @@
     /// recount is silent.
     private static var heldCard = false
 
+    private static var reportedRoute = CardSessionRoute.unavailable
+
+    /// A replacement can leave both the presence and readiness flags unchanged.
+    internal static func readerInventoryChanged(presenceChanged: Bool) {
+      let route = DocumentRegistry.shared.sessionRoute
+      guard presenceChanged || route != reportedRoute else { return }
+      reportedRoute = route
+      if route.usesReader {
+        ReaderTokenPublication.shared.readerCardArrived()
+      } else {
+        ReaderTokenPublication.shared.readerCardDeparted()
+      }
+      HeldPin1.shared.keep(onlyFor: nil)
+      availabilityChanged()
+    }
+
     /// Recomputes from the reader slot and the prime store.
     internal static func availabilityChanged() {
       guard SupportedCardTransports.offersNearField else { return }
