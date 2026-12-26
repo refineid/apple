@@ -10,7 +10,7 @@
   import Security
 
   /// Native iOS in-Safari Web eID authentication via `SecKeyCreateSignature` on
-  /// published local RefineID CryptoTokenKit identities (`com.apple.token`).
+  /// published RefineID CryptoTokenKit identities (`com.apple.token`).
   ///
   /// Delegates lease publication, positive single-use receipt verification,
   /// signature verification, and deadline adjudication to
@@ -183,7 +183,8 @@
         certificateDER: identity.certificateDER,
         profile: identity.profile,
         appVersion: Self.currentAppVersion(),
-        cancellationKeyHash: cancellationKeyHash
+        cancellationKeyHash: cancellationKeyHash,
+        remote: identity.remote
       )
       let dependencies = WebEidNativeCeremonyRunner.Dependencies(
         leaseStore: .shared,

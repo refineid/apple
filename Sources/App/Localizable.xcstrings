@@ -4125,6 +4125,28 @@
         }
       }
     },
+    "Enable Web eID in Safari…": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luba Safaris Web eID…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ota Web eID käyttöön Safarissa…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivera Web eID i Safari…"
+          }
+        }
+      }
+    },
     "Enable the RefineID Web eID extension in Safari to log in with an Estonian ID card.": {
       "localizations": {
         "et": {
@@ -4340,28 +4362,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ange det 6-siffriga numret på kortets framsida."
-          }
-        }
-      }
-    },
-    "Enter the code shown on your other device to connect.": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ühendamiseks sisesta teises seadmes kuvatav kood."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Syötä toisessa laitteessa näkyvä koodi yhdistääksesi."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ange koden som visas på din andra enhet för att ansluta."
           }
         }
       }

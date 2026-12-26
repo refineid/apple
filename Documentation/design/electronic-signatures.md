@@ -55,6 +55,12 @@ the lists once so timestamp tokens and signer certificates can chain to
 EU-listed services. Thereafter verification works offline from the verified
 cache; signing still contacts the TSA and revocation endpoints.
 
+Opening a document for signing starts the same trusted-list refresh as
+verification. The review screen stays usable while the store checks its
+cache and fetches missing or stale lists. This step sends no document or
+card data. Signing still checks freshness before PIN 2 and joins any
+refresh in progress.
+
 ### Parsing, pivot LOTLs, and freshness
 
 `TrustedLists` and `TrustedList` parse the XML without touching the network:

@@ -30,7 +30,8 @@
       transport: CardMaintenance.Transport
     ) {
       checkExternalCancellation()
-      guard case .prompting(var session) = phase, !session.isBusy, executionTask == nil else {
+      guard isPresented, case .prompting(var session) = phase, !session.isBusy, executionTask == nil
+      else {
         return
       }
       guard Date() < session.request.expiresAt else {
@@ -89,15 +90,20 @@
       expiryTask = nil
       // Leave executionTask non-nil until the task drains so a successor cannot race it.
       executionTask?.cancel()
-      _ = deliver(
+      let delivered = deliver(
         WebEidBridgeResponse(nonce: session.request.nonce, error: error),
         expiresAt: session.request.expiresAt
       )
-      if let showNotice {
+      let deadline = session.request.expiresAt.addingTimeInterval(
+        WebEidValues.responseDeliveryGraceSeconds)
+      let notice =
+        delivered || Date() >= deadline
+        ? showNotice : String(localized: "Could not deliver the response to Safari.")
+      if let notice {
         phase = .blockingNotice(
           origin: WebEidLabels.originText(for: session.request.command),
           title: WebEidLabels.dialogTitle(for: session.request.command),
-          message: showNotice
+          message: notice
         )
       } else {
         phase = .idle
@@ -144,6 +150,16 @@
         }
 
       case .failure(let failure):
+        #if REFINEID_REMOTE_CARD
+          if session.phone != nil {
+            let error =
+              failure == .userCancelled
+              ? WebEidLabels.cancelledError
+              : WebEidError(code: .nativeFatal, message: "Remote card operation failed")
+            finishWithError(error, session: session, showNotice: nil)
+            return
+          }
+        #endif
         session.isBusy = false
         handleFailure(failure, session: session, transport: transport)
       }

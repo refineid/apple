@@ -26,6 +26,16 @@ internal struct RequesterSessionSlot: Equatable, Sendable {
   /// What the slot holds now.
   internal private(set) var state = State.empty
 
+  /// Safari's token extension dials independently while the iPad app is suspended.
+  internal var inBackground = false
+
+  private var activeRequests = Set<UUID>()
+
+  /// A bound request keeps its session until its result has been checked.
+  internal var shouldYield: Bool {
+    inBackground && activeRequests.isEmpty
+  }
+
   /// The waits after failures.
   private var backoff = RedialBackoff()
 
@@ -56,9 +66,21 @@ internal struct RequesterSessionSlot: Equatable, Sendable {
   /// Whether a dial may go at `now`: no session is dialled or open, and
   /// the wait after the last failure is over.
   internal func mayDial(at now: ContinuousClock.Instant) -> Bool {
-    guard state == .empty else { return false }
+    guard !inBackground, state == .empty else { return false }
     guard let nextDialAt else { return true }
     return now >= nextDialAt
+  }
+
+  /// A completion from an old session cannot release a replacement session.
+  internal mutating func beginRequest() -> UUID? {
+    guard !inBackground, isEstablished else { return nil }
+    let request = UUID()
+    activeRequests.insert(request)
+    return request
+  }
+
+  internal mutating func endRequest(_ request: UUID) {
+    activeRequests.remove(request)
   }
 
   /// A dial over `transport` started; false, and nothing changes, when the
@@ -83,13 +105,14 @@ internal struct RequesterSessionSlot: Equatable, Sendable {
   /// The held session ended, or its dial brought none up, at `now`; the
   /// next dial waits the back-off.
   internal mutating func ended(at now: ContinuousClock.Instant) {
-    state = .empty
+    released()
     nextDialAt = now + backoff.recordFailure()
   }
 
   /// This side let the session go: the slot is free, the wait unchanged.
   internal mutating func released() {
     state = .empty
+    activeRequests.removeAll()
   }
 
   /// The phone newly appeared: the next dial may go at once.

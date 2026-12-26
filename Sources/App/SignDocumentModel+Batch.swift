@@ -51,7 +51,7 @@
     /// attests bytes that were all present at one instant.
     internal func signContainer(
       _ sources: [URL],
-      pin2: Pin2Entry?
+      access: DocumentSigner.SigningAccess
     ) async throws -> SignedDocument {
       let objects = try sources.map { source in
         AsicSigner.dataObject(
@@ -59,11 +59,7 @@
         )
       }
       let container = try await reportingPhases {
-        try await AsicSigner.sign(
-          objects,
-          pin2: pin2,
-          transport: .reader,
-          cardAccessNumber: nil)
+        try await AsicSigner.sign(objects, access: access)
       }
       let signed = SignedDocument(container)
       #if DEBUG
@@ -80,8 +76,7 @@
     /// covers. A PAdES batch stays several signatures, because a PDF
     /// carries its own and cannot carry another PDF's.
     internal func signTogether(
-      pin2: Pin2Entry?,
-      demoPin2: String,
+      pin2: Pin2Input,
       destination choose: DestinationChoice
     ) async {
       let sources = queued
@@ -92,13 +87,13 @@
       if DemoMode.shared.isActive, let first = sources.first {
         guard
           let simulated = await signWithVirtualCard(
-            pin2: demoPin2, from: first, appearance: appearance
+            pin2: pin2.demoDigits, from: first, appearance: appearance
           )
         else { return }
         finished = simulated
       } else {
         do {
-          finished = try await signContainer(sources, pin2: pin2)
+          finished = try await signContainer(sources, access: pin2.access)
         } catch {
           report(error, from: appearance)
           return
@@ -117,8 +112,7 @@
 
     internal func signTogether(pin2: String, destination choose: DestinationChoice) async {
       await signTogether(
-        pin2: Pin2Entry(digits: pin2),
-        demoPin2: pin2,
+        pin2: Pin2Input(entry: Pin2Entry(digits: pin2), demoDigits: pin2),
         destination: choose
       )
     }
@@ -131,8 +125,7 @@
     /// behind, because a batch that reports only that it finished
     /// hides which documents were signed.
     internal func signAll(
-      pin2: Pin2Entry?,
-      demoPin2: String,
+      pin2: Pin2Input,
       accessNumber: String,
       format: SignatureFormat,
       folder choose: FolderChoice
@@ -149,7 +142,7 @@
         let appearance = beginDocument()
         if let finished = await signature(
           of: source,
-          pin2: Pin2Input(entry: pin2, demoDigits: demoPin2),
+          pin2: pin2,
           accessNumber: accessNumber,
           format: format,
           appearance: appearance
@@ -184,8 +177,7 @@
       folder choose: FolderChoice
     ) async {
       await signAll(
-        pin2: Pin2Entry(digits: pin2),
-        demoPin2: pin2,
+        pin2: Pin2Input(entry: Pin2Entry(digits: pin2), demoDigits: pin2),
         accessNumber: accessNumber,
         format: format,
         folder: choose

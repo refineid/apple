@@ -6,6 +6,7 @@
   import CardCore
   import CryptoTokenKit
   import Foundation
+  import RappEngine
   import Security
   import Testing
 
@@ -147,9 +148,11 @@
         registry.openHolderSession()
         #expect(registry.holderSession == nil)
         #expect(!registry.holderInSight)
+        let fingerprint = try #require(RappCertificateFingerprint(certificate: Data("leaf".utf8)))
         let handoff = try #require(
           RappHeldSessionHandoff.Request(
             pairID: Data(repeating: 1, count: RappHeldSessionHandoff.pairIdentifierByteCount),
+            fingerprint: fingerprint,
             keyProfile: .ecdsaP256,
             algorithm: .ecdsaSHA256,
             digest: Data([1])

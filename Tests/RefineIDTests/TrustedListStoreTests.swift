@@ -28,7 +28,7 @@ internal struct TrustedListStoreTests {
   private static let oneRound = 2
 
   /// A reader of the served lists.
-  private static func reader() -> TrustedListFakeReader {
+  internal static func reader() -> TrustedListFakeReader {
     TrustedListFakeReader(
       listOfTheListsBytes: Self.lotlBytes, nationalBytes: Self.nationalBytes,
       nextUpdate: Self.nextUpdate)
@@ -72,7 +72,7 @@ internal struct TrustedListStoreTests {
     )
   }
 
-  private static func served() -> TrustedListFakeNetwork {
+  internal static func served() -> TrustedListFakeNetwork {
     TrustedListFakeNetwork(
       served: [
         TrustedLists.listOfTheListsLocation: Self.lotlBytes,

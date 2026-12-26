@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import RappEngine
 import Testing
 
+@testable import CardCore
 @testable import RefineIDTestHost
 
 /// The signing steps and the certificate read ahead of them.
@@ -12,8 +14,11 @@ internal struct DocumentSigningPhaseTests {
   private enum Fixture {
     static let phases: [DocumentSigningPhase] = [.card, .phone, .timestamp, .validation]
     static let certificate = Data("certificate".utf8)
-    static let firstPair = Data("first".utf8)
-    static let secondPair = Data("second".utf8)
+    static func binding() throws -> RappHeldRequesterSession.CardBinding {
+      let leaf = try #require(RappCertificateFingerprint(certificate: certificate))
+      return try #require(
+        RappHeldRequesterSession.CardBinding.observing(.present(leaf), after: nil))
+    }
   }
 
   private struct ReadFailure: Error {}
@@ -59,36 +64,43 @@ internal struct DocumentSigningPhaseTests {
     #expect(seen.value == [.phone, .timestamp])
   }
 
-  /// The certificate is read once per pairing and read again for
-  /// another.
-  @Test
-  internal func certificateIsReadOncePerPairing() async throws {
-    let store = DocumentSigner.RemoteCertificateStore()
-    let reads = Seen(0)
-    let fetch: @Sendable () -> Data = {
-      reads.update { $0 += 1 }
-      return Fixture.certificate
+  #if REFINEID_REMOTE_CARD
+    /// The same certificate on the same phone after a retap is a fresh read.
+    @Test
+    internal func certificateIsReadOncePerCardPresence() async throws {
+      let first = try Fixture.binding()
+      let second = try Fixture.binding()
+      let store = DocumentSigner.RemoteCertificateStore()
+      let reads = Seen(0)
+      let fetch: @Sendable () -> Data = {
+        reads.update { $0 += 1 }
+        return Fixture.certificate
+      }
+      _ = try await store.certificate(for: first, fetch: fetch)
+      _ = try await store.certificate(for: first, fetch: fetch)
+      #expect(reads.value == 1)
+      _ = try await store.certificate(for: second, fetch: fetch)
+      #expect(reads.value == 2)
+      await store.forget(first)
+      _ = try await store.certificate(for: second, fetch: fetch)
+      #expect(reads.value == 2)
+      await store.forget(second)
+      _ = try await store.certificate(for: second, fetch: fetch)
+      #expect(reads.value == 3)
     }
-    _ = try await store.certificate(for: Fixture.firstPair, fetch: fetch)
-    _ = try await store.certificate(for: Fixture.firstPair, fetch: fetch)
-    #expect(reads.value == 1)
-    _ = try await store.certificate(for: Fixture.secondPair, fetch: fetch)
-    #expect(reads.value == 2)
-    await store.forget()
-    _ = try await store.certificate(for: Fixture.secondPair, fetch: fetch)
-    #expect(reads.value == 3)
-  }
 
-  /// A failed read is not held: the next signature reads again.
-  @Test
-  internal func failedReadIsRetried() async throws {
-    let store = DocumentSigner.RemoteCertificateStore()
-    await #expect(throws: ReadFailure.self) {
-      try await store.certificate(for: Fixture.firstPair) { throw ReadFailure() }
+    /// A failed read is not held: the next signature reads again.
+    @Test
+    internal func failedReadIsRetried() async throws {
+      let first = try Fixture.binding()
+      let store = DocumentSigner.RemoteCertificateStore()
+      await #expect(throws: ReadFailure.self) {
+        try await store.certificate(for: first) { throw ReadFailure() }
+      }
+      let certificate = try await store.certificate(for: first) {
+        Fixture.certificate
+      }
+      #expect(certificate == Fixture.certificate)
     }
-    let certificate = try await store.certificate(for: Fixture.firstPair) {
-      Fixture.certificate
-    }
-    #expect(certificate == Fixture.certificate)
-  }
+  #endif
 }

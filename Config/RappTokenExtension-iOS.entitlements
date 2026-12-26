@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-<!-- iOS persistent-token entitlements: one keychain group, nothing else.
+<!-- iOS persistent-token entitlements: the pairing keychain and the Web eID request container.
 
      The requester client inside this extension reads the RAPP pair
      records the containing app persisted (CardCore/RappDeviceVault).
@@ -12,6 +12,10 @@
      Config/RefineID-iOS.entitlements for the same reason recorded in
      Config/TokenExtension-iOS.entitlements. -->
 <dict>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.fi.refineid.RefineID</string>
+	</array>
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)fi.refineid.ReFineID</string>

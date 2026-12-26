@@ -15,7 +15,7 @@ import Foundation
 /// cannot result in silent Web eID authentication.
 ///
 /// Trust boundary: only the team-signed RefineID app, Safari extension, and
-/// card token extension hold `group.fi.refineid.RefineID`; all three are
+/// both token extensions hold `group.fi.refineid.RefineID`; all are
 /// trusted members of RefineID's own application group, and the receipt
 /// protects against unintentional silent cached-PIN reuse inside the token
 /// extension rather than mutually untrusted group members.

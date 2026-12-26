@@ -192,6 +192,10 @@ internal struct RappShippingConfigurationTests {
 
     let rappIOS = try Self.plist("Config/RappTokenExtension-iOS.entitlements")
     #expect(rappIOS["keychain-access-groups"] is [Any])
+    #expect(
+      rappIOS["com.apple.security.application-groups"] as? [String] == [
+        "group.fi.refineid.RefineID"
+      ])
     #expect(rappIOS["com.apple.security.smartcard"] == nil)
     #expect(rappIOS["com.apple.security.network.client"] == nil)
 

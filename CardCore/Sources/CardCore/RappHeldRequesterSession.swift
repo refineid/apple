@@ -65,18 +65,23 @@
       case unexpectedResult
     }
 
+    internal struct Waiter: Sendable {
+      internal let waiterID: UUID
+      internal let turn: CheckedContinuation<Void, any Error>
+    }
+
     internal struct State: Sendable {
       internal var coordinator: RappConnectionCoordinator?
       internal var connected = false
       internal var established = false
       internal var finished = false
       internal var bluetoothPeer: UUID?
-      internal var pending: CheckedContinuation<RappOperationResult, any Error>?
+      internal var pending: AsyncThrowingStream<RappOperationResult, any Error>.Continuation?
       /// Whether an operation holds the session's turn (§8.1 item 1).
       internal var operating = false
       internal var cardBinding: CardBinding?
       /// The operations waiting for the turn, first come first served.
-      internal var waitingForTurn: [CheckedContinuation<Void, Never>] = []
+      internal var waitingForTurn: [Waiter] = []
       internal var awaitingEstablishment: [UUID: CheckedContinuation<Bool, Never>] = [:]
     }
 
@@ -128,12 +133,18 @@
       _ state: OSAllocatedUnfairLock<State>, _ outcome: Result<RappOperationResult, any Error>
     ) {
       let waiting = state.withLock {
-        state -> CheckedContinuation<RappOperationResult, any Error>? in
+        state -> AsyncThrowingStream<RappOperationResult, any Error>.Continuation? in
         let pending = state.pending
         state.pending = nil
         return pending
       }
-      waiting?.resume(with: outcome)
+      switch outcome {
+      case .success(let result):
+        waiting?.yield(result)
+        waiting?.finish()
+      case .failure(let error):
+        waiting?.finish(throwing: error)
+      }
     }
 
     /// Answers everyone waiting for the session to come up.
@@ -153,13 +164,13 @@
     /// Lets every operation waiting for the turn go on, to find the session
     /// closed.
     internal static func settleWaitingForTurn(_ state: OSAllocatedUnfairLock<State>) {
-      let waiting = state.withLock { held -> [CheckedContinuation<Void, Never>] in
+      let waiting = state.withLock { held -> [Waiter] in
         let waiting = held.waitingForTurn
         held.waitingForTurn.removeAll()
         return waiting
       }
-      for continuation in waiting {
-        continuation.resume()
+      for waiter in waiting {
+        waiter.turn.resume()
       }
     }
 
@@ -173,7 +184,7 @@
         startStream()
 
       case .bluetooth(let peers):
-        #if !os(macOS)
+        #if (!os(macOS) || DEBUG)
           startBluetooth(peers)
         #else
           _ = peers

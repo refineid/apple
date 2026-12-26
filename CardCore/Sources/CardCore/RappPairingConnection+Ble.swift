@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if canImport(RappEngine) && !os(macOS)
+#if canImport(RappEngine) && (!os(macOS) || DEBUG)
   import Foundation
   import os
   import RappEngine

@@ -16,17 +16,17 @@ import Testing
 /// ``WebEidTokenPromptBinding``, and ``WebEidTokenSignPolicy``.
 @Suite("Web eID ceremony runner, prompt binding, and token sign policy")
 internal struct WebEidCeremonyWiringTests {
-  private struct RequestFixture {
-    let key: SecKey
-    let request: WebEidNativeCeremonyRunner.Request
-    let expectedDigest: Data
+  internal struct RequestFixture {
+    internal let key: SecKey
+    internal let request: WebEidNativeCeremonyRunner.Request
+    internal let expectedDigest: Data
   }
 
-  private static let challengeNonce = "1234567890abcdef1234567890abcdef1234567890abcdef"
-  private static let appVersion = "26.11.29"
-  private static let deadlineSeconds: Int64 = 30
+  internal static let challengeNonce = "1234567890abcdef1234567890abcdef1234567890abcdef"
+  internal static let appVersion = "26.11.29"
+  internal static let deadlineSeconds: Int64 = 30
 
-  private static func makeTempDirectory() throws -> URL {
+  internal static func makeTempDirectory() throws -> URL {
     let url = FileManager.default.temporaryDirectory
       .appendingPathComponent("refineid-ceremony-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -34,6 +34,12 @@ internal struct WebEidCeremonyWiringTests {
   }
 
   private static func makeFixture(cancelHash: Data? = nil) throws -> RequestFixture {
+    try makeFixture(cancelHash: cancelHash, remote: false)
+  }
+
+  internal static func makeFixture(cancelHash: Data?, remote: Bool) throws
+    -> RequestFixture
+  {
     let key = try WebEidTestCertificateFactory.makeEphemeralKey(.ecP256)
     let certDER = try WebEidTestCertificateFactory.makeSelfSignedCertificate(
       privateKey: key, kind: .ecP256,
@@ -44,7 +50,7 @@ internal struct WebEidCeremonyWiringTests {
     let request = WebEidNativeCeremonyRunner.Request(
       origin: origin, challengeNonce: Self.challengeNonce,
       certificateDER: certDER, profile: .ecdsaP256,
-      appVersion: Self.appVersion, cancellationKeyHash: cancelHash
+      appVersion: Self.appVersion, cancellationKeyHash: cancelHash, remote: remote
     )
     let digest = try #require(
       WebEidCrypto.authenticationDigest(
@@ -66,7 +72,7 @@ internal struct WebEidCeremonyWiringTests {
     return .failure(NSError(domain: NSOSStatusErrorDomain, code: Int(errSecInternalComponent)))
   }
 
-  private static func makeGate(start: ContinuousClock.Instant) -> WebEidCompletionGate {
+  internal static func makeGate(start: ContinuousClock.Instant) -> WebEidCompletionGate {
     WebEidCompletionGate(deadline: start + .seconds(Self.deadlineSeconds), now: { start })
   }
 

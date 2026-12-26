@@ -74,7 +74,7 @@ internal struct WebEidTokenSelectorTests {
     )
   }
 
-  @Test("Selector hands off remote or unknown multi-card tokens and disambiguates readers")
+  @Test("Selector accepts a sole paired identity and prefers the physical reader")
   internal func tokenSelectorDisambiguatesReadersAndRemoteTokens() {
     let ownLocalAuth = WebEidTokenSelector.Candidate(
       tokenID: Self.localCardA, slotTransport: .nonReader, isAuthenticationIdentity: true
@@ -96,7 +96,7 @@ internal struct WebEidTokenSelectorTests {
       isAuthenticationIdentity: false, isUnresolved: true
     )
 
-    #expect(WebEidTokenSelector.select(from: [ownRapp]) == .fallbackToApp)
+    #expect(WebEidTokenSelector.select(from: [ownRapp]) == .selected(index: 0))
     #expect(WebEidTokenSelector.select(from: [ownUnknownTransport]) == .selected(index: 0))
     #expect(WebEidTokenSelector.select(from: [ownLocalAuth, ownRapp]) == .fallbackToApp)
     #expect(WebEidTokenSelector.select(from: [ownLocalAuth, ownReader]) == .selected(index: 1))

@@ -63,7 +63,7 @@
           buttonTitle: String(localized: "OK")
         ) {
           clearSecrets()
-          coordinator.handleSheetDismissed()
+          coordinator.handleSheetDismissed(for: nil)
         }
         .navigationTitle(title)
 
@@ -77,7 +77,7 @@
           buttonTitle: String(localized: "Done")
         ) {
           clearSecrets()
-          coordinator.handleSheetDismissed()
+          coordinator.handleSheetDismissed(for: nil)
         }
         .navigationTitle(title)
       }
@@ -106,7 +106,7 @@
             clearSecrets()
             coordinator.submit(pin: nil, cardAccessNumber: nil, transport: selectedTransport)
           }
-        } else {
+        } else if !session.waitingForPhone {
           localForm(session)
         }
       #else

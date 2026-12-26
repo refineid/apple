@@ -5,6 +5,7 @@
   @testable import CardCore
   import CryptoKit
   import Foundation
+  import os
   import RappEngine
   import Testing
 
@@ -34,6 +35,94 @@
         localStaticPublic: local.publicKey.rawRepresentation,
         localRole: .requester,
         remotePublicKey: remote.publicKey.rawRepresentation)
+    }
+
+    @Test("A queued TLS request loses its turn when a local card takes precedence")
+    internal func supersededRequestDoesNotDispatch() async throws {
+      let session = RappHeldRequesterSession(pair: try Self.requester()) { _ in
+        // No live peer.
+      }
+      defer { session.close() }
+      let leaf = try #require(RappCertificateFingerprint(certificate: Data("leaf".utf8)))
+      let binding = try #require(
+        RappHeldRequesterSession.CardBinding.observing(.present(leaf), after: nil))
+      session.state.withLock { held in
+        held.established = true
+        held.cardBinding = binding
+        held.operating = true
+      }
+      let operation = RappRequesterOperation.browserAuthentication(
+        displayContext: "browser", keyProfile: .ecdsaP256,
+        algorithm: .ecdsaSHA256, digest: Data("digest".utf8))
+      let selected = OSAllocatedUnfairLock(initialState: true)
+      let request = Task {
+        try await session.performBound(operation, for: binding, until: .distantFuture) {
+          // A check before queuing would still allow this request.
+          selected.withLock { $0 }
+        }
+      }
+      for _ in 0..<Self.closeChecks {
+        if session.state.withLock({ !$0.waitingForTurn.isEmpty }) { break }
+        try await Task.sleep(for: Self.closeCheckInterval)
+      }
+      #expect(session.state.withLock { !$0.waitingForTurn.isEmpty })
+      selected.withLock { $0 = false }
+      session.releaseTurn()
+      await #expect(throws: RappHeldRequesterSession.OperationError.closed) {
+        try await request.value
+      }
+      #expect(!session.state.withLock { $0.operating })
+    }
+
+    @Test("Cancellation during selection closes the session without arming a response")
+    internal func cancelledSelectionCannotDispatch() async throws {
+      let session = RappHeldRequesterSession(pair: try Self.requester()) { _ in
+        // No live peer.
+      }
+      let leaf = try #require(RappCertificateFingerprint(certificate: Data("leaf".utf8)))
+      let binding = try #require(
+        RappHeldRequesterSession.CardBinding.observing(.present(leaf), after: nil))
+      session.state.withLock { held in
+        held.established = true
+        held.cardBinding = binding
+      }
+      let request = Task {
+        try await session.performBound(
+          .readSignatureCertificate, for: binding, until: .distantFuture
+        ) {
+          withUnsafeCurrentTask { $0?.cancel() }
+          return true
+        }
+      }
+      await #expect(throws: RappHeldRequesterSession.OperationError.closed) {
+        try await request.value
+      }
+      #expect(session.state.withLock { $0.finished && $0.pending == nil && !$0.operating })
+    }
+
+    @Test("Cancelled and expired waiters leave the active operation alone")
+    internal func abandonedWaitersCannotTakeTheTurn() async throws {
+      let session = RappHeldRequesterSession(pair: try Self.requester()) { _ in
+        // No live peer.
+      }
+      defer { session.close() }
+      try await session.takeTurn(until: .distantFuture)
+      defer { session.releaseTurn() }
+      let request = Task { try await session.takeTurn(until: .distantFuture) }
+      for _ in 0..<Self.closeChecks {
+        if session.state.withLock({ !$0.waitingForTurn.isEmpty }) { break }
+        try await Task.sleep(for: Self.closeCheckInterval)
+      }
+      #expect(session.state.withLock { !$0.waitingForTurn.isEmpty })
+      request.cancel()
+      await #expect(throws: CancellationError.self) {
+        try await request.value
+      }
+      let shortWait: TimeInterval = 0.05
+      await #expect(throws: RappHeldRequesterSession.OperationError.terminal(.operationExpired)) {
+        try await session.takeTurn(until: Date().addingTimeInterval(shortWait))
+      }
+      #expect(session.state.withLock { $0.waitingForTurn.isEmpty && $0.operating && !$0.finished })
     }
 
     @Test("A read before the session is up is refused, and after it ended too")

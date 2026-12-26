@@ -55,6 +55,7 @@
     /// Asks the custodian for `operation`, granting it `lifetime`
     /// milliseconds.
     public func begin(_ operation: RappRequesterOperation, lifetime: UInt64) async throws {
+      try Task.checkCancellation()
       switch operation {
       case .readAuthenticationCertificate:
         try await beginReadCertificate(

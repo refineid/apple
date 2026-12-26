@@ -125,6 +125,9 @@ extension WebEidNativeCeremonyRunner {
       return .timedOut
 
     case .proceed(let remaining):
+      if request.remote {
+        return .error(code: .nativeFatal, message: "Phone login unavailable")
+      }
       return .fallbackToApp(remainingSeconds: remaining)
     }
   }

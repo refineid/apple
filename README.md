@@ -45,7 +45,7 @@ build flags are defined in [Features.xcconfig](Config/Features.xcconfig) and
 - [iOS and iPadOS](Documentation/design/ios.md)
 - [PIN codes and credentials](Documentation/design/pin-and-credentials.md)
 - [Network contract](Documentation/design/network-contract.md)
-- [UI principles](Documentation/design/ui.md)
+- [Interface design](Documentation/design/ui.md)
 - [Platform deployment floor](Documentation/design/platform-floor.md)
 - [Local card transports](Documentation/card-transports.md)
 

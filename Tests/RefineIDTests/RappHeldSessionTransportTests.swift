@@ -21,6 +21,19 @@
     /// Synthetic signature answer bytes.
     private static let signatureBytes = Data("signed-digest".utf8)
 
+    private static func sampleRequest() throws -> RappHeldSessionHandoff.Request {
+      let fingerprint = try #require(RappCertificateFingerprint(certificate: Data("leaf".utf8)))
+      return try #require(
+        RappHeldSessionHandoff.Request(
+          pairID: Self.pairID,
+          fingerprint: fingerprint,
+          keyProfile: .ecdsaP256,
+          algorithm: .ecdsaSHA256,
+          digest: Self.digest
+        )
+      )
+    }
+
     /// Creates a short-path temporary socket URL within `sockaddr_un.sun_path` bounds.
     private static func temporarySocketURL() -> (directory: URL, socket: URL) {
       let suffix = String(UUID().uuidString.prefix(8))
@@ -110,14 +123,7 @@
       defer { reclaimed.stop() }
       primary.stop()
 
-      let request = try #require(
-        RappHeldSessionHandoff.Request(
-          pairID: Self.pairID,
-          keyProfile: .ecdsaP256,
-          algorithm: .ecdsaSHA256,
-          digest: Self.digest
-        )
-      )
+      let request = try Self.sampleRequest()
       let answer = RappHeldSessionHandoff.ask(
         request,
         socketURL: paths.socket,

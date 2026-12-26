@@ -10,9 +10,8 @@
   /// Every process on one Mac shares a single Bluetooth link and GATT client to
   /// the paired phone (RAPP v26.12.25 §5.2). When `RefineID.app` is running, the
   /// token extension hands CryptoTokenKit client-authentication signing requests
-  /// over a peer-verified local stream socket in the shared app-group container;
-  /// the extension dials the phone directly only when no verified app instance
-  /// holds the listener.
+  /// over a peer-verified local stream socket in the shared app-group container.
+  /// If the app is unavailable the request fails without a second dial.
   ///
   /// External handoff requests require an explicit 16-byte `pairID`, accept only
   /// client-authentication signing parameters, and always materialize the fixed
@@ -22,6 +21,9 @@
     public struct Request: Sendable, Equatable {
       /// The 16-byte pairing identifier the extension's persistent token belongs to.
       public let pairID: Data
+
+      /// The authentication leaf in the token that received this request.
+      public let fingerprint: RappCertificateFingerprint
 
       /// The key profile selected for the signing operation.
       public let keyProfile: RappOperationDriver.KeyProfile
@@ -45,6 +47,7 @@
       /// Creates a validated handoff request for a 16-byte `pairID` and bounded non-empty `digest`.
       public init?(
         pairID: Data,
+        fingerprint: RappCertificateFingerprint,
         keyProfile: RappOperationDriver.KeyProfile,
         algorithm: RappOperationDriver.SignatureAlgorithm,
         digest: Data
@@ -57,6 +60,7 @@
           return nil
         }
         self.pairID = pairID
+        self.fingerprint = fingerprint
         self.keyProfile = keyProfile
         self.algorithm = algorithm
         self.digest = digest
@@ -69,6 +73,8 @@
           Set(fields.keys) == Coding.requestKeys,
           fields[Key.operation] as? String == Tag.browserAuthentication,
           let decodedPair = fields[Key.pair] as? Data,
+          let stored = fields[Key.fingerprint] as? Data,
+          let decodedFingerprint = RappCertificateFingerprint(stored: stored),
           let decodedProfile = Coding.named(
             fields[Key.keyProfile] as? String,
             among: RappOperationDriver.KeyProfile.allCases
@@ -83,6 +89,7 @@
         }
         self.init(
           pairID: decodedPair,
+          fingerprint: decodedFingerprint,
           keyProfile: decodedProfile,
           algorithm: decodedAlgorithm,
           digest: decodedDigest
@@ -94,6 +101,7 @@
         Coding.encode([
           Key.operation: Tag.browserAuthentication,
           Key.pair: pairID,
+          Key.fingerprint: fingerprint.storedBytes,
           Key.keyProfile: Coding.name(keyProfile),
           Key.algorithm: Coding.name(algorithm),
           Key.digest: digest,
@@ -146,6 +154,7 @@
     private enum Key {
       static let answer = "answer"
       static let pair = "pair"
+      static let fingerprint = "fingerprint"
       static let operation = "operation"
       static let keyProfile = "keyProfile"
       static let algorithm = "algorithm"
@@ -167,7 +176,7 @@
     /// Shared property-list serialization helpers for requests and answers.
     private enum Coding {
       static let requestKeys: Set<String> = [
-        Key.operation, Key.pair, Key.keyProfile, Key.algorithm, Key.digest,
+        Key.operation, Key.pair, Key.fingerprint, Key.keyProfile, Key.algorithm, Key.digest,
       ]
 
       static let plainErrors: [RappRequesterClientError] = [

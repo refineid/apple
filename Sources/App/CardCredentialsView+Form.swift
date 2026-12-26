@@ -105,6 +105,19 @@ extension CardCredentialsView {
       #endif
     }
     #if os(iOS)
+      .toolbar {
+        if offersNearField, mode != .holding {
+          ToolbarItem(placement: .topBarTrailing) {
+            Menu("Card", systemImage: "ellipsis.circle") {
+              Button("Travel Document", systemImage: "person.text.rectangle") {
+                documentRoute = .travelDocument
+              }
+              .accessibilityIdentifier("phoneTravelDocument")
+            }
+            .accessibilityIdentifier("phoneCardMenu")
+          }
+        }
+      }
       .fileImporter(
         isPresented: $choosingDocument,
         allowedContentTypes: documentTypes,

@@ -69,7 +69,8 @@
     /// wait after the last session runs, the dial is put off until it is
     /// over.
     internal func openHolderSession() {
-      guard Self.dialsPhones, holderSession == nil, let transport = transportPolicy.nextDial
+      guard Self.dialsPhones, !sessionSlot.inBackground, holderSession == nil,
+        let transport = transportPolicy.nextDial
       else { return }
       guard sessionSlot.mayDial(at: .now) else {
         if redialTask == nil { scheduleRedial() }

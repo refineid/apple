@@ -33,9 +33,11 @@
 
     /// Builds a valid handoff request fixture.
     private static func sampleRequest() throws -> RappHeldSessionHandoff.Request {
-      try #require(
+      let fingerprint = try #require(RappCertificateFingerprint(certificate: Data("leaf".utf8)))
+      return try #require(
         RappHeldSessionHandoff.Request(
           pairID: pairID,
+          fingerprint: fingerprint,
           keyProfile: .ecdsaP256,
           algorithm: .ecdsaSHA256,
           digest: digest

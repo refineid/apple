@@ -359,7 +359,8 @@ extension WebEidFreshPinLeaseStore {
       return true
     }
     guard name.hasSuffix(WebEidValues.freshPinFileSuffix) else { return false }
-    return name.hasPrefix(WebEidValues.freshPinLeaseFilePrefix)
+    return name.hasPrefix(Self.remotePrefix)
+      || name.hasPrefix(WebEidValues.freshPinLeaseFilePrefix)
       || name.hasPrefix(WebEidValues.freshPinReceiptFilePrefix)
       || name.hasPrefix(WebEidValues.freshPinCancelFilePrefix)
   }

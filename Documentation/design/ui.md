@@ -1,29 +1,190 @@
-# UI principles
+# RefineID interface design
 
-The rules every RefineID screen follows, on the Mac, iPhone and iPad.
+A person should be able to look at the screen and know what to do next.
+If the next step happens away from the screen, say what to do.
+If a control needs a sentence explaining how to use it, change the control.
+Keep the words that change a decision.
 
-- **Result and errors only.** The happy path shows the result, such as the
-  holder's name or a signed document, and the errors. It shows no transient
-  status on the way.
-- **Decide before drawing.** A view that depends on what the card is (its
-  kind, activation scheme or counters) appears only once that is known. It
-  never draws a default and corrects itself afterwards; until the answer is
-  in, the screen keeps the state it was already showing.
-- **No explainer text.** No caption restates what is already visible: a name
-  stands without a "Person" caption before it. Controls carry no standards
-  acronyms. A control's accessibility label names it for VoiceOver; a line of
-  prose above it does not. That never leaves a state blank: a row value
-  states its state in explicit words ("None", "Unproven"), never a
-  blank or a dash.
-- **No confirmation dialogs (and `.alert` when iOS must confirm).** A chosen
-  action happens immediately without asking `"Are you sure?"`—including
-  cancelling the Mac save panel after signing, which discards unwritten
-  signatures immediately (`SignDocumentModel+Discard.swift`). Whenever iOS
-  genuinely requires an explicit confirmation, use `.alert` rather than
-  `.confirmationDialog`, because `.confirmationDialog` presents as a popover
-  on iOS that drops the Cancel action and mis-anchors.
-- **No recovery buttons.** No "paused" state waits for a "resume". Back-offs
-  stay silent and clear themselves.
+## One instruction at a time
+
+The [Mac identity line](../../Sources/App/IdentityStateView.swift) is the
+model. With no reader attached, one line is enough.
+
+> Connect a card reader.
+
+When the reader appears, replace that line with “Insert the card into the
+reader.” Once the identity is ready, show the holder’s name. Each action
+changes the same line. Nothing to dismiss.
+
+## Show actions only when they apply
+
+Offer only tasks the person can start now. Apply the same rule to
+buttons, menus, drop areas and the words on them.
+
+### PIN management
+
+PINs belong to a card. With no reader or an empty reader, leave PIN
+management off the screen and out of VoiceOver. Even a greyed-out key
+would make someone wonder how to enable it.
+
+On the Mac, the [PIN Codes key](../../Sources/App/PinCodesButton.swift)
+appears beside the local card’s identity. Remove the key when the card
+leaves the reader. A FINEID awaiting activation offers activation alone.
+
+### Document signing
+
+With no card or paired phone available to sign, omit **Sign**, the format
+selector and the signature PIN field. Leave out the invitation to sign, too.
+There is no need to explain that signing is unavailable.
+
+If verification is available, the [Mac drop area](../../Sources/App/SignDropInvitation.swift)
+has one job.
+
+> Drop documents here to verify them.
+
+Otherwise, omit the empty drop area. If the card is removed after files
+are selected, [keep the files listed](../../Sources/App/StatusDocumentControls.swift)
+and remove the signing controls. The person keeps their work.
+
+## When the document tells us the task
+
+On iPhone, keep **Matkustustiedot** in the **…** menu during setup and
+after an identity is registered. Ask for the CAN only inside that task.
+
+A passport on the iPad reader’s NFC pad answers the question “What do you want to do?”
+Open **Matkustustiedot** directly. Show **CAN** and six empty boxes. The
+sixth digit starts the read. The travel details replace the boxes. Lifting
+the passport clears the details.
+
+A passport has no sign-in, signing or PIN management actions. An identity
+card can serve several purposes, so keep its travel data in the card menu.
+With several eligible documents, let the person choose the one to read.
+
+## Pairing on iPad
+
+**Yhdistä puhelin** becomes the field, in the same place. The phone shows
+three pairs of characters. The iPad shows three pairs of empty boxes.
+
+```text
+             □ □   □ □   □ □
+```
+
+The shape tells you what fits. Matching the spacing lets you copy one pair
+at a time. An example looks like a real code. Dots look like an existing
+secret. Leave all six boxes empty and focus the first one.
+
+- Centre the row on the same axis as the button it replaces. Give it room
+  to type at narrow widths and with the keyboard open.
+- Make the row one labelled field for typing, deleting, pasting and VoiceOver.
+  Submit once when the sixth character arrives. Reject an ambiguous paste.
+- Leave **Tarkasta asiakirja** available. There is no separate pairing
+  screen to dismiss. Omit the example, instructions and extra buttons.
+- Replace the boxes with **Yhdistetään puhelimeen**. Keep the same line
+  and verification action through pairing and the first identity read.
+  A spinner alone leaves the person guessing. On refusal, return focus
+  to an empty field and put the reason next to it. If access to the local
+  network is denied, offer the route to Settings.
+
+See [the iPad setup actions](../../Sources/App/CardCredentialsView+RemoteReader.swift)
+and [the shared field](../../Sources/App/CodeBoxesField.swift).
+
+## Waiting for a name
+
+A saved pairing tells us which phone to ask. Give it three seconds to
+reconnect before offering pairing again. Show the identity heading
+and the name together once the phone supplies the identity. Omit the
+“Person” label and question mark while reconnecting. Show a request to
+place the card as soon as the phone asks for it.
+
+## What belongs on the screen
+
+| Situation | What the person needs | Design consequence |
+| --- | --- | --- |
+| iPad without a reader or phone | Pair a phone or verify a document | Offer both directly. Verification works without a card. |
+| iPad with a passport alone on the pad | Read travel data | Open **Matkustustiedot** and ask for the CAN. |
+| iPad with a travel-capable identity card | Choose to read travel data | Keep **Matkustustiedot** in the card menu. Ask for the CAN only inside that task when needed. |
+| iPhone waiting for the card | Know where to hold it | Give the physical cue at the moment it helps. Remove it when the card responds. |
+| Mac with a usable card | Recognise the identity | Show the holder's name once. A “Person” caption adds nothing. |
+| FINEID awaiting activation | Activate the card | Offer activation alone for the identity. Withhold certificates and PIN operations. Reading a travel document remains independent. |
+| Website asking to sign in | Decide whether this is the expected request | Show the origin and purpose together. Keep a clear way to decline before using a credential. |
+| Document ready for signing | Check what will be signed | Identify the file or batch where approval happens. Keep signing distinct from signing in. |
+
+A shared design follows the same decisions on each device. The
+[iPhone can read a card directly](../../Sources/App/SetupActionsView.swift).
+The [iPad reader menu](../../Sources/App/ReaderIdentityRootView.swift)
+depends on the document actually present. Copying all the iPhone actions
+to an empty iPad would ask for credentials before the person has a use for them.
+
+## Who needs the result?
+
+When Safari reports that Web eID is off, offer **Enable Web eID in Safari…**
+for a ready Estonian identity. This opens the extension settings. A paired
+phone supplies an authentication certificate. Its
+[issuer name](https://www.id.ee/wp-content/uploads/2025/11/25.10-ubuntu-nginx-web-services-ssl-configuration.pdf#page=18)
+is a hint for this button only. Hide it when the offer expires or the
+phone disconnects, even if the name is still visible.
+
+For a single published phone identity, keep Safari visible on iPad. Show
+the website on the unlocked phone where the person enters PIN 1. Let
+the website show the result.
+
+When the browser needs the app to choose an identity, follow the sign-in
+from Safari to RefineID and back.
+
+1. **Before approval** a paired phone may be waking up. Wait quietly.
+   If no eligible identity is available, return the failure to Safari.
+   Once delivered, the website owns the result. A second warning in
+   RefineID would ask the person to dismiss a problem they cannot fix there.
+2. **At approval** the site initiated the request. The person must recognise
+   it and be able to refuse. Never switch phones or replay a credential
+   operation after approval.
+3. **When RefineID needs a decision** keep the reason beside the relevant
+   control. A PIN warning must say which credential is at risk. If delivery
+   to Safari fails, say so in RefineID. Silence would imply the handoff worked.
+
+## Open design questions
+
+- The [Mac pairing prompt](../../Sources/App/RemotePairingPromptView.swift)
+  explains how to open remote access on the phone. Can a first-time user
+  find that action on the phone unaided? Test this before cutting the hint.
+- The [Web eID status sheet](../../Sources/App/IOSWebEidSheetView.swift)
+  repeats the title in the navigation bar and body. Keep one title and
+  use the remaining space for the result.
+
+## Review a change
+
+Give someone a task without describing the steps. Watch their first tap.
+Can they tell what is editable, what will happen and whose request it is?
+If they cannot tell where to type, improve the field. If they need to do
+something on another device, name that action when it becomes possible.
+
+Remove the card. Which actions still make sense? Check the controls,
+drop invitations and VoiceOver announcements.
+
+Check empty, partial, waiting, refused and completed states. Try a narrow
+window, large text, VoiceOver and a hardware keyboard. Check the longest
+labels in Finnish, Swedish, Estonian and English. Use synthetic data for
+examples and screenshots.
+
+## Shared rules
+
+- **Show the result.** Show the identity or signed document once. Keep
+  routine discovery and retries quiet. A control may indicate that it is
+  busy while a person waits for the action they chose.
+- **Decide before drawing.** Wait for the card kind, activation scheme and
+  counters before offering actions that depend on them. Never show a
+  provisional action that the card might forbid.
+- **Name the control.** Give it a VoiceOver label. Keep protocol acronyms
+  out of controls. Use explicit row values such as “None” or “Unproven”.
+  An empty field invites input. An empty result leaves a question.
+- **Ask once.** A chosen action needs no generic confirmation. Cancelling
+  the Mac save panel after signing discards unwritten signatures immediately
+  (`SignDocumentModel+Discard.swift`). Preserve explicit consent for incoming
+  requests. Where iOS requires confirmation, use `.alert`. The
+  `.confirmationDialog` popover can lose Cancel and anchor incorrectly.
+- **Recover automatically when safe.** Let connection back-offs expire
+  without a Resume button. Never automatically repeat a PIN attempt or
+  signature.
 - **Red and orange mean errors.** Only an error takes red or orange. Normal
   states, off among them, never do: they take the secondary text color, or
   green for a working connection. Color never carries meaning that the
@@ -38,10 +199,9 @@ The rules every RefineID screen follows, on the Mac, iPhone and iPad.
   full sentence ends with a period in every language, for example "Take
   the card off the reader.". Buttons, menu items, titles, headers, field
   labels, row values and accessibility labels do not.
-- **Six-box code entry.** A pairing code, and on the Mac a personal
-  card's card access number, are typed into the six-box field
-  (`CodeBoxesField`), never into a plain text field. The field has a
-  VoiceOver label.
+- **Six-box code entry.** Use `CodeBoxesField` for pairing and for the
+  Mac and iPad reader CAN. Pairing uses three pairs. A CAN uses one row of
+  six digits. Each field has one VoiceOver label and submits on completion.
 - **The iPhone's setup credential.** Personal cards use `"Card Access Number
   (CAN)"` (six digits, hidden unless revealed, with on-device camera OCR).
   When Organization Card mode is enabled in Settings
@@ -50,6 +210,9 @@ The rules every RefineID screen follows, on the Mac, iPhone and iPad.
 - **Device names.** See [rapp.md](rapp.md) for `RappLocalName` formatting,
   `Scripts/generate-device-models.py` model fallbacks, and the
   `readsUserAssignedDeviceName` switch.
+
+## Language and credentials
+
 - **Finnish vocabulary.** Pairing is *yhdistäminen*, and its code is the
   *yhdistämiskoodi*. *Paritus*, *pariliitos* and *laitepari* are not used.
   Revocation-list evidence is labelled *sulkulista*; a revoked state is

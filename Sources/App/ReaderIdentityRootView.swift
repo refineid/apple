@@ -13,64 +13,76 @@
     private var scenePhase
 
     @StateObject private var model = ReaderIdentityModeModel()
-    @StateObject private var remoteModel = RemoteCardModel()
     @ObservedObject private var authorizationInbox = RappAuthorizationInbox.shared
     @ObservedObject private var webEidCoordinator = IOSWebEidCoordinator.shared
 
     @State private var enteredPin = ""
-    @State private var showingReaderTravelDocument = false
+    @State private var selectedTravelDocument: DocumentID?
 
-    private var offersReaderTravelDocument: Bool {
-      !SupportedCardTransports.offersNearField && DocumentRegistry.shared.hasReaderTravelDocument
+    private var travelRoute: ReaderTravelRoute {
+      ReaderTravelRoute(
+        registry: .shared, offersNearField: SupportedCardTransports.offersNearField)
+    }
+
+    private var travelMenu: some View {
+      Menu("Card", systemImage: "ellipsis.circle") {
+        let options = travelRoute.menuDocuments
+        if options.count == 1, let tab = options.first {
+          Button("Travel Document", systemImage: "person.text.rectangle") {
+            selectedTravelDocument = tab.documentID
+          }
+        } else {
+          Section("Travel Document") {
+            ForEach(options, id: \.documentID) { tab in
+              Button {
+                selectedTravelDocument = tab.documentID
+              } label: {
+                Text(verbatim: tab.slotName)
+              }
+            }
+          }
+        }
+      }
+      .accessibilityIdentifier("readerDocumentMenu")
     }
 
     internal var body: some View {
       NavigationStack {
-        CardCredentialsView(
-          readerModel: model,
-          remoteModel: remoteModel
-        )
-        .toolbar {
-          if offersReaderTravelDocument {
-            ToolbarItem(placement: .topBarTrailing) {
-              Menu("Card", systemImage: "ellipsis.circle") {
-                Button("Travel Document", systemImage: "person.text.rectangle") {
-                  showingReaderTravelDocument = offersReaderTravelDocument
-                }
+        if case .passport(let tab) = travelRoute {
+          ReaderTravelView(tab: tab)
+            .id(tab.documentID)
+        } else {
+          CardCredentialsView(readerModel: model)
+            .toolbar {
+              if !travelRoute.menuDocuments.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) { travelMenu }
               }
-              .accessibilityIdentifier("readerDocumentMenu")
             }
-          }
-        }
-        .navigationDestination(isPresented: $showingReaderTravelDocument) {
-          if offersReaderTravelDocument {
-            TravelDocumentView()
-          }
+            .navigationDestination(item: $selectedTravelDocument) { document in
+              if let tab = travelRoute.menuDocuments.first(where: { $0.documentID == document }) {
+                ReaderTravelView(tab: tab)
+                  .id(document)
+              }
+            }
         }
       }
-      .onChange(of: offersReaderTravelDocument) { _, available in
-        if !available {
-          showingReaderTravelDocument = false
+      .onChange(of: travelRoute) { _, route in
+        if !route.menuDocuments.contains(where: { $0.documentID == selectedTravelDocument }) {
+          selectedTravelDocument = nil
         }
       }
       .onAppear {
         model.refresh()
-        remoteModel.refresh()
+        PersistentTokenRegistry.shared.refreshPairing()
         webEidCoordinator.start()
       }
       .onOpenURL { url in
         _ = webEidCoordinator.handleOpenURL(url)
       }
-      .onReceive(
-        NotificationCenter.default.publisher(
-          for: RappPairingModel.pairingsDidChangeNotification)
-      ) { _ in
-        remoteModel.refresh()
-      }
       .onValueChange(of: scenePhase) { _ in
         if scenePhase == .active {
           model.refresh()
-          remoteModel.refresh()
+          PersistentTokenRegistry.shared.refreshPairing()
           #if os(iOS) && REFINEID_LOCAL_CARD
             HolderCardServing.availabilityChanged()
           #endif
@@ -83,9 +95,9 @@
       .sheet(
         isPresented: Binding(
           get: { webEidCoordinator.isPresented },
-          set: { shown in
+          set: { [nonce = webEidCoordinator.presentedNonce] shown in
             if !shown {
-              webEidCoordinator.handleSheetDismissed()
+              webEidCoordinator.handleSheetDismissed(for: nonce)
             }
           }
         )

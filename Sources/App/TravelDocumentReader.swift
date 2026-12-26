@@ -72,10 +72,16 @@ internal enum TravelDocumentReader {
 
   /// Only the selected insertion can authorize a stored CAN attempt.
   @MainActor
-  internal static func attachedCardAutoReadPolicy(slotName: String?) -> AutoReadPolicy {
-    guard let slotName, let insertion = DocumentRegistry.shared.insertions[slotName],
+  internal static func attachedCardAutoReadPolicy(
+    slotName: String?, registry: DocumentRegistry
+  ) -> AutoReadPolicy {
+    guard let slotName, let insertion = registry.insertions[slotName],
       let bytes = insertion.observation.answerToReset
     else { return .requireManualCan }
+    #if os(iOS)
+      // A passport requires its own CAN, even after an identity card used this slot.
+      if insertion.observation.cardModel == .finnishPassport { return .requireManualCan }
+    #endif
     return AutoReadPolicy.evaluate(answerToResets: [bytes])
   }
 

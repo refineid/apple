@@ -17,7 +17,7 @@
   /// indeterminate ownership, watcher slot transport, and malformed certificate
   /// extension results through ``WebEidTokenSelector``, then applies the
   /// origin-bearing `LAContext` exclusively when fetching the single winning
-  /// local RefineID private key.
+  /// RefineID private key.
   extension SafariWebExtensionHandler {
     /// Serializes all access to the shared `TKTokenWatcher` under a lock so it
     /// is safely shared across Swift 6 concurrency domains.
@@ -57,6 +57,7 @@
       internal let certificateDER: Data
       internal let profile: CardKeyProfile
       internal let privateKey: SecKey
+      internal let remote: Bool
     }
 
     private static let tokenWatcher = LockedTokenWatcher()
@@ -216,7 +217,8 @@
         ResolvedTokenIdentity(
           certificateDER: chosen.certificateDER,
           profile: chosen.profile,
-          privateKey: privateKey
+          privateKey: privateKey,
+          remote: WebEidTokenSelector.isRemoteTokenID(chosen.tokenID)
         )
       )
     }

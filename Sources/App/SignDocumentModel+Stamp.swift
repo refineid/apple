@@ -28,7 +28,7 @@
     /// One PAdES signature, with the optional visible stamp.
     internal func signPdf(
       _ source: URL,
-      pin2: Pin2Entry?,
+      access: DocumentSigner.SigningAccess,
       accessNumber: String
     ) async throws -> SignedDocument {
       // The card is read for the mark here, where the holder has
@@ -36,7 +36,9 @@
       // number that unlocks it.
       #if FEATURE_PDF_STAMP
         let visibleStamp: DocumentSigner.VisibleStamp?
-        if StampStore.isEnabled() {
+        // The phone never reads a local stamp. DocumentSigner.resolveStampMark
+        // places the standard verification mark when no local identity is supplied.
+        if access.pin2 != nil, StampStore.isEnabled() {
           await readStamp(accessNumber: accessNumber)
           let document = try Data(contentsOf: source)
           visibleStamp = self.visibleStamp(on: document)
@@ -59,11 +61,7 @@
           named: source.lastPathComponent,
           claim: pdfClaim,
           stamp: visibleStamp,
-          access: DocumentSigner.SigningAccess(
-            pin2: pin2,
-            transport: .reader,
-            cardAccessNumber: nil
-          )
+          access: access
         )
       }
       let signed = SignedDocument(result)

@@ -95,6 +95,76 @@ internal struct TravelDocumentSlotsTests {
     #expect(!registry.hasReaderTravelDocument)
   }
 
+  #if os(iOS)
+    @Test("only a complete numeric edit submits a reader CAN")
+    internal func readerAccessEntry() {
+      let length = CardAccessNumber.digitCount
+      let complete = String(repeating: "0", count: length)
+      func submits(_ text: String) -> Bool {
+        CodeBoxesField.edit(
+          from: "", to: text, length: length, filter: ReaderTravelView.acceptedDigits
+        ).completes
+      }
+      #expect(submits(complete))
+      #expect(!submits(String(complete.dropLast())))
+      #expect(!submits(complete + "0"))
+      #expect(!submits("A" + complete))
+    }
+
+    @Test("a lone passport opens travel data and a retap gets a new prompt")
+    internal func passportPresentation() throws {
+      let registry = DocumentRegistry()
+      func route() -> ReaderTravelRoute {
+        ReaderTravelRoute(registry: registry, offersNearField: false)
+      }
+      #expect(route() == .unavailable)
+      let observed = ReaderSlotObservation(
+        name: "Pad", state: .validCard, answerToReset: Self.passportATR)
+      let first = LocalInsertion(observation: observed)
+      registry.replace([first])
+      let tab = try #require(
+        TravelTab.from(insertion: first, printedSerial: nil, documentNumber: nil))
+      #expect(route() == .passport(tab))
+      #expect(
+        TravelDocumentReader.attachedCardAutoReadPolicy(
+          slotName: first.slotName, registry: registry) == .requireManualCan)
+      #expect(ReaderTravelRoute(registry: registry, offersNearField: true) == .unavailable)
+      registry.replace([])
+      #expect(route() == .unavailable)
+      let replacement = LocalInsertion(observation: observed)
+      registry.replace([replacement])
+      let next = try #require(
+        TravelTab.from(insertion: replacement, printedSerial: nil, documentNumber: nil))
+      #expect(route() == .passport(next))
+      #expect(tab.documentID != next.documentID)
+    }
+
+    @Test("a travel-capable identity card keeps its menu, including alongside a passport")
+    internal func identityCardPresentation() {
+      let registry = DocumentRegistry()
+      let citizen = LocalInsertion(
+        observation: ReaderSlotObservation(
+          name: "Contact", state: .validCard,
+          answerToReset: Data([
+            0x3B, 0x7F, 0x96, 0x00, 0x00, 0x80, 0x31, 0xB8, 0x65, 0xB0,
+            0x85, 0x05, 0x00, 0x11, 0x12, 0x24, 0x60, 0x82, 0x90, 0x00,
+          ])))
+      let passport = LocalInsertion(
+        observation: ReaderSlotObservation(
+          name: "Pad", state: .validCard, answerToReset: Self.passportATR))
+      registry.replace([citizen])
+      func options() -> [DocumentID] {
+        ReaderTravelRoute(registry: registry, offersNearField: false).menuDocuments.map(
+          \.documentID)
+      }
+      #expect(options() == [citizen.documentID])
+      registry.replace([citizen, passport])
+      #expect(Set(options()) == [citizen.documentID, passport.documentID])
+      registry.replace([DocumentRegistryTests.antenna("Pad")])
+      #expect(ReaderTravelRoute(registry: registry, offersNearField: false) == .unavailable)
+    }
+  #endif
+
   @Test("automatic travel reads require an eligible ATR")
   internal func automaticReadPolicy() {
     typealias Policy = TravelDocumentReader.AutoReadPolicy

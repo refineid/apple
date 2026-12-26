@@ -92,9 +92,7 @@ internal enum AsicSigner {
   /// as several that happen to share a minute.
   internal static func sign(
     _ objects: [AsicContainer.DataObject],
-    pin2: Pin2Entry?,
-    transport: CardMaintenance.Transport,
-    cardAccessNumber: String?
+    access: DocumentSigner.SigningAccess
   ) async throws -> Product {
     // Asked before the card is touched. A set that cannot be carried
     // is refused while a refusal is still free; discovering it after
@@ -104,11 +102,11 @@ internal enum AsicSigner {
       throw Failure.unusableName
     }
     #if REFINEID_REMOTE_CARD
-      if await MainActor.run(body: { DocumentSigner.usesRappSigning }) {
-        return try await Self.signRemotely(objects)
+      if let phone = access.phone {
+        return try await Self.signRemotely(objects, phone: phone)
       }
     #endif
-    guard let pin2 else {
+    guard let pin2 = access.pin2 else {
       throw DocumentSigner.Failure.card(.invalidEntry)
     }
     let signedAt = Date()
@@ -119,8 +117,8 @@ internal enum AsicSigner {
     let answer = await CardMaintenance.qualifiedSignature(
       pin2: pin2,
       target: target,
-      transport: transport,
-      cardAccessNumber: cardAccessNumber
+      transport: access.transport,
+      cardAccessNumber: access.cardAccessNumber
     ) { certificate in
       Self.plannedSignedInfo(
         objects: objects, certificate: certificate, signedAt: signedAt
@@ -149,7 +147,8 @@ internal enum AsicSigner {
     /// PIN 2 is entered on the authorizer and never crosses the RAPP
     /// boundary.
     private static func signRemotely(
-      _ objects: [AsicContainer.DataObject]
+      _ objects: [AsicContainer.DataObject],
+      phone: RemoteDocumentReader.Selection
     ) async throws -> Product {
       let signedAt = Date()
       // The package's own name is the one it is proposed under; its files
@@ -165,6 +164,7 @@ internal enum AsicSigner {
         )
       #endif
       let product = try await DocumentSigner.remoteQualifiedSignature(
+        phone: phone,
         documentName: packageName,
         containedFiles: objects.map(\.name),
         expectedCertificate: nil

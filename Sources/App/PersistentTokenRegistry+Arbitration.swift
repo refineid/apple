@@ -8,6 +8,23 @@
   import RappRequester
 
   extension PersistentTokenRegistry {
+    /// Release the app's idle stream before suspension.
+    ///
+    /// The token can use the offer during its normal grace and must recheck the card.
+    internal func setRequesterBackgrounded(_ background: Bool) {
+      guard sessionSlot.inBackground != background else { return }
+      sessionSlot.inBackground = background
+      if background {
+        yieldIdleSession()
+      } else if presence != nil {
+        openHolderSession()
+      }
+    }
+
+    internal func yieldIdleSession() {
+      if sessionSlot.shouldYield { closeHolderSession() }
+    }
+
     /// Notified when a physical card in a reader is inserted or removed.
     ///
     /// The physical reader has absolute priority over RAPP remote tokens and connections.

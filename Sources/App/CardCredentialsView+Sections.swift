@@ -40,19 +40,6 @@ extension CardCredentialsView {
       .accessibilityIdentifier("signDocuments")
     }
 
-    private var travelDocumentRow: some View {
-      NavigationLink(value: Route.travelDocument) {
-        MenuRow(
-          String(localized: "Travel Document"),
-          systemImage: "person.text.rectangle",
-          tint: .accentColor
-        ) {
-          EmptyView()
-        }
-      }
-      .accessibilityIdentifier("travelDocumentRow")
-    }
-
     internal var safariExtensionStatus: SafariWebEidExtensionStatus {
       SafariWebEidExtensionStatus.shared
     }
@@ -68,7 +55,8 @@ extension CardCredentialsView {
       SafariWebEidExtensionStatus.isEligible(
         isDemoMode: isDemonstration,
         hasLocalIdentity: hasIdentity || hasReaderIdentity,
-        isEstonianCard: isEstonianLocalCard
+        isEstonianCard: isEstonianLocalCard,
+        pairedCard: mode == .remoteOnly ? remoteModel : nil
       )
     }
 
@@ -77,24 +65,19 @@ extension CardCredentialsView {
         isDemoMode: isDemonstration,
         hasLocalIdentity: hasIdentity || hasReaderIdentity,
         isEstonianCard: isEstonianLocalCard,
+        pairedCard: mode == .remoteOnly ? remoteModel : nil,
         extensionState: safariExtensionStatus.state
       )
     }
 
     internal var safariExtensionSection: some View {
       Section {
-        VStack(alignment: .leading, spacing: Self.holderActionSpacing) {
-          Text(
-            "Enable the RefineID Web eID extension in Safari to log in with an Estonian ID card."
-          )
-          .foregroundStyle(.orange)
-          Button("Open Safari Settings…") {
-            safariExtensionStatus.openPreferences()
-          }
-          .accessibilityIdentifier("openSafariExtensionSettings")
+        Button("Enable Web eID in Safari…", systemImage: "safari") {
+          safariExtensionStatus.openPreferences()
         }
-        .accessibilityIdentifier("safariExtensionDisabledNotice")
+        .accessibilityIdentifier("openSafariExtensionSettings")
       }
+      .accessibilityIdentifier("safariExtensionDisabledNotice")
     }
 
     internal var signingSection: some View {
@@ -109,9 +92,6 @@ extension CardCredentialsView {
         #if FEATURE_DOCUMENT_VERIFICATION
           verifyRow
         #endif
-        if offersNearField {
-          travelDocumentRow
-        }
       } header: {
         CompactSectionHeader(
           title: String(

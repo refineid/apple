@@ -35,11 +35,13 @@ internal struct RappHeldSessionHandoffTests {
   /// Every key-profile and algorithm combination round-trips and enforces `"macOS CryptoTokenKit"`.
   @Test
   internal func requestsRoundTripAndEnforceServerDisplayContext() throws {
+    let fingerprint = try #require(RappCertificateFingerprint(certificate: Data("leaf".utf8)))
     for keyProfile in RappOperationDriver.KeyProfile.allCases {
       for algorithm in RappOperationDriver.SignatureAlgorithm.allCases {
         let request = try #require(
           RappHeldSessionHandoff.Request(
             pairID: Self.pairID,
+            fingerprint: fingerprint,
             keyProfile: keyProfile,
             algorithm: algorithm,
             digest: Self.digest
@@ -61,6 +63,23 @@ internal struct RappHeldSessionHandoffTests {
     }
   }
 
+  @Test
+  internal func missingOrMalformedFingerprintsAreRefused() throws {
+    var fields: [String: Any] = [
+      "operation": "browserAuthentication",
+      "pair": Self.pairID,
+      "keyProfile": "ecdsaP256",
+      "algorithm": "ecdsaSHA256",
+      "digest": Self.digest,
+    ]
+    for fingerprint in [nil, Data(), Self.bytes] {
+      fields["fingerprint"] = fingerprint
+      let encoded = try PropertyListSerialization.data(
+        fromPropertyList: fields, format: .binary, options: 0)
+      #expect(RappHeldSessionHandoff.Request(encoded: encoded) == nil)
+    }
+  }
+
   /// Every answer variant round-trips cleanly.
   @Test
   internal func answersRoundTrip() throws {
@@ -73,9 +92,11 @@ internal struct RappHeldSessionHandoffTests {
   /// Missing `pairID`, invalid `pairID` lengths, and empty or oversized digests are rejected.
   @Test
   internal func invalidPairIdOrDigestBoundsAreRefused() throws {
+    let fingerprint = try #require(RappCertificateFingerprint(certificate: Data("leaf".utf8)))
     #expect(
       RappHeldSessionHandoff.Request(
         pairID: Data("short".utf8),
+        fingerprint: fingerprint,
         keyProfile: .ecdsaP256,
         algorithm: .ecdsaSHA256,
         digest: Self.digest
@@ -84,6 +105,7 @@ internal struct RappHeldSessionHandoffTests {
     #expect(
       RappHeldSessionHandoff.Request(
         pairID: Self.pairID,
+        fingerprint: fingerprint,
         keyProfile: .ecdsaP256,
         algorithm: .ecdsaSHA256,
         digest: Data()
@@ -96,6 +118,7 @@ internal struct RappHeldSessionHandoffTests {
     #expect(
       RappHeldSessionHandoff.Request(
         pairID: Self.pairID,
+        fingerprint: fingerprint,
         keyProfile: .ecdsaP256,
         algorithm: .ecdsaSHA256,
         digest: oversizedDigest
@@ -105,6 +128,8 @@ internal struct RappHeldSessionHandoffTests {
     let missingPair = try PropertyListSerialization.data(
       fromPropertyList: [
         "operation": "browserAuthentication",
+        "fingerprint": try #require(RappCertificateFingerprint(certificate: Self.bytes))
+          .storedBytes,
         "keyProfile": "ecdsaP256",
         "algorithm": "ecdsaSHA256",
         "digest": Self.digest,
@@ -123,6 +148,8 @@ internal struct RappHeldSessionHandoffTests {
         "operation": "browserAuthentication",
         "pair": Self.pairID,
         "context": "https://spoofed.example",
+        "fingerprint": try #require(RappCertificateFingerprint(certificate: Self.bytes))
+          .storedBytes,
         "keyProfile": "ecdsaP256",
         "algorithm": "ecdsaSHA256",
         "digest": Self.digest,
@@ -136,6 +163,8 @@ internal struct RappHeldSessionHandoffTests {
       fromPropertyList: [
         "operation": "documentSigning",
         "pair": Self.pairID,
+        "fingerprint": try #require(RappCertificateFingerprint(certificate: Self.bytes))
+          .storedBytes,
         "keyProfile": "ecdsaP256",
         "algorithm": "ecdsaSHA256",
         "digest": Self.digest,

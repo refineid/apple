@@ -70,19 +70,21 @@ The window is sized to its content. In the macOS MVP the title bar has no
 toolbar controls (post-MVP remote use adds the toolbar switch described in
 [rapp.md](rapp.md)). Top to bottom:
 
-1. **Status row:** Shows the identity line (`"Connect a card reader."` when
-   no reader/card is present) and, while a local card is ready, the PIN
-   codes key on the right. During signing it shows the active step with a
-   spinner (`"Signing document…"`, `"Timestamping…"`). Errors replace the
+1. **Status row:** The identity line gives
+   [one instruction at a time](ui.md#one-instruction-at-a-time).
+   The [PIN Codes key](ui.md#show-actions-only-when-they-apply) appears
+   on the right for a local card. It disappears when the card is removed.
+   During signing the row shows the active step with a spinner
+   (`"Signing document…"`, `"Timestamping…"`). Errors replace the
    step immediately, announce to VoiceOver, and hold `"OK"` as the default
    action (disabling `"Sign…"`) so Return cannot re-sign unread. Completion
    shows `"Signed and saved."` (or count for a pile) briefly before
    returning to the identity row.
-2. **Document drop area:** In the MVP (`FEATURE_DOCUMENT_VERIFICATION` off),
-   reads `"Drop documents here to sign them."` and appears only while a card
-   can sign or documents are queued. When verification is enabled, stays
-   visible without a card (`"Drop documents here to sign or verify them."` /
-   `"Drop documents here to verify them."`).
+2. **Document drop area:** [Name only the available actions](ui.md#document-signing).
+   Without a card, show “Drop documents here to verify them.” when
+   `FEATURE_DOCUMENT_VERIFICATION` is enabled. Otherwise hide the empty
+   drop area. With signing available, invite signing and include verification
+   if enabled. Keep selected documents listed when the card is removed.
 3. **Signing configuration:** Format selector (`PDF` / `ASiC-E`) and PIN 2
    entry, shown only while a card can sign or signing is in flight.
 4. **Button bar:** Appears only once at least one document is listed:

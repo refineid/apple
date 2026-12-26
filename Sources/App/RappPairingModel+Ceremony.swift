@@ -164,6 +164,10 @@
         if pair.role == .requester {
           PersistentTokenRegistry.shared.forgetReplacedPairings(
             keeping: pair.pairID, in: vault)
+          #if os(iOS)
+            // The first pairing has no old records to revoke and no revocation notification.
+            NotificationCenter.default.post(name: Self.pairingsDidChangeNotification, object: nil)
+          #endif
         }
         #if os(macOS)
           PersistentTokenRegistry.shared.followJustPaired(

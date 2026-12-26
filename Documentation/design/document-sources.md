@@ -108,12 +108,49 @@ reports keep the original deadline. The same pairing and leaf can restore
 the offer during that interval. A replacement gets a new document ID.
 Withdrawal, revocation or a local insertion retires the offer.
 
-This catalog entry cannot authorize an operation. The token driver still
-checks the live session at use time. The macOS requester remains disabled
-in shipping builds.
+The iPad identity view observes this offer without opening a second
+connection. For each operation the registry checks the initial local scan,
+local card absence, selected pairing, document ID, current authentication
+leaf and a continuous card presence on one session. A retained entry alone
+cannot authorize a request. The app checks again after waiting for a turn
+and before accepting the response.
 
-For a paired iPad with no local card, Safari authentication takes a snapshot
-of the confirmed reader, pairing, card binding and challenge. The sheet
+PDF and ASiC-E signing share this selection. A batch or a visible PDF stamp
+cannot silently move to another card. The requester caches the qualified
+leaf only for the same card presence, checks the expected signer and trust
+before dispatch, and verifies the returned signature. Failure ends the
+operation without an automatic retry. The phone owns PIN 2 and its policy.
+
+The macOS requester remains off in shipping builds. With the feature
+enabled for tests, Web eID uses the local insertion flow unless a confirmed
+phone is available. The Mac token extension requires a verified app handoff.
+The iOS token extension still has a separate stream client.
+
+On iPad, Safari can stay in front for Web eID authentication with a
+single published phone token. The Safari extension has no access to the
+pairing keys. It uses the [shared container](https://developer.apple.com/documentation/xcode/configuring-app-groups)
+to send a one-use HTTPS origin, nonce hash and authentication leaf
+fingerprint alongside its fresh PIN lease. The RAPP token checks these
+against the digest and its certificate before dialing the selected phone.
+Only a matching card status can start `web_eid_authenticate`. The phone
+shows the site and requires fresh PIN 1. The token verifies the signature
+and writes a receipt for Safari. Cancellation, changed pairing, card
+departure and missing proof end the attempt. A failed phone operation
+cannot start a second attempt through the app or the mTLS cache.
+
+When Safari cannot select a unique key, it may need the app before any
+signature attempt. The following describes that handoff.
+
+Safari may wake a paired iPad before its phone session reconnects. With no
+local card, the iPad waits up to three seconds within the request deadline
+for that phone to confirm its card. Safari can cancel during the wait.
+A changed pairing, different cached leaf or local insertion blocks the
+request. Discovery never initiates authentication or requests credentials.
+If the phone is unavailable, Safari receives the failure without a second
+warning in RefineID. The app shows a notice if delivery itself fails.
+
+Before showing the origin, the iPad snapshots the confirmed reader,
+pairing, card binding and challenge. The sheet
 has no credential fields. After confirmation the remote reader rechecks
 that selection and dispatches a single `web_eid_authenticate` operation
 on the same idle session. Absence ends the binding even if the same

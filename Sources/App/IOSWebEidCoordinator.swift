@@ -56,7 +56,10 @@
     // MARK: Computed Properties
 
     internal var isPresented: Bool {
-      phase != .idle
+      #if REFINEID_REMOTE_CARD
+        if case .prompting(let session) = phase, session.waitingForPhone { return false }
+      #endif
+      return phase != .idle
     }
 
     internal var isBusy: Bool {
@@ -202,7 +205,8 @@
     }
 
     /// Dismisses a completed or blocking-notice sheet, or cancels if prompting.
-    internal func handleSheetDismissed() {
+    internal func handleSheetDismissed(for nonce: UUID?) {
+      guard isPresented, presentedNonce == nonce else { return }
       if case .prompting = phase {
         cancel()
         return
@@ -262,7 +266,7 @@
 
     private func prompt(for request: WebEidBridgeRequest) {
       let context = primedContextProvider()
-      var session = ActiveSession(
+      let session = ActiveSession(
         request: request,
         numbering: context.numbering,
         pinLengths: CardPinLengths.notListed(numbering: context.numbering),
@@ -273,25 +277,18 @@
       )
       #if REFINEID_REMOTE_CARD
         if case .authenticate = request.command, PersistentTokenRegistry.followsPhone,
-          PersistentTokenRegistry.shared.pairedPhoneID != nil,
+          let pair = PersistentTokenRegistry.shared.pairedPhoneID,
           !CardPresence.shared.isReaderCardPresent
         {
-          guard let phone = RemoteWebEidLogin.current(for: request.command) else {
-            finishWithError(
-              WebEidError(
-                code: .nativeFatal, message: "No suitable certificate was found on the card"),
-              session: session,
-              showNotice: String(localized: "No suitable certificate was found on the card."))
-            return
-          }
-          session.phone = phone
+          resolvePhone(for: session, pair: pair)
+          return
         }
       #endif
       phase = .prompting(session)
       scheduleExpiry(for: request)
     }
 
-    private func scheduleExpiry(for request: WebEidBridgeRequest) {
+    internal func scheduleExpiry(for request: WebEidBridgeRequest) {
       expiryTask?.cancel()
       let remaining = request.expiresAt.timeIntervalSinceNow
       guard remaining > 0 else {

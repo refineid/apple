@@ -120,9 +120,12 @@ internal final class SafariWebEidExtensionStatus {
     internal static func isEligible(
       isDemoMode: Bool,
       hasLocalIdentity: Bool,
-      isEstonianCard: Bool
+      isEstonianCard: Bool,
+      pairedCard: RemoteCardModel?
     ) -> Bool {
-      !isDemoMode && hasLocalIdentity && isEstonianCard
+      guard !isDemoMode else { return false }
+      if let pairedCard { return pairedCard.offersSafariSetup }
+      return hasLocalIdentity && isEstonianCard
     }
 
     /// Whether the iOS main screen should guide the holder to enable the
@@ -131,12 +134,14 @@ internal final class SafariWebEidExtensionStatus {
       isDemoMode: Bool,
       hasLocalIdentity: Bool,
       isEstonianCard: Bool,
+      pairedCard: RemoteCardModel?,
       extensionState: State
     ) -> Bool {
       isEligible(
         isDemoMode: isDemoMode,
         hasLocalIdentity: hasLocalIdentity,
-        isEstonianCard: isEstonianCard
+        isEstonianCard: isEstonianCard,
+        pairedCard: pairedCard
       ) && extensionState == .disabled
     }
   #endif

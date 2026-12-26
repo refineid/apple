@@ -65,6 +65,9 @@ internal struct RefineIDApp: App {
   #endif
 
   #if os(iOS)
+    @Environment(\.scenePhase)
+    private var appPhase
+
     /// Catches the Home Screen action that starts a demonstration.
     ///
     /// The app has no other use for an application delegate; this one
@@ -151,6 +154,12 @@ internal struct RefineIDApp: App {
       WindowGroup {
         rootContent
       }
+      #if REFINEID_REMOTE_CARD
+        .onChange(of: appPhase, initial: true) { _, phase in
+          guard phase != .inactive, PersistentTokenRegistry.dialsPhones else { return }
+          PersistentTokenRegistry.shared.setRequesterBackgrounded(phase == .background)
+        }
+      #endif
     #endif
   }
 

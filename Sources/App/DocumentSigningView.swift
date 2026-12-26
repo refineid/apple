@@ -99,6 +99,10 @@
             text("error.export", "The signed file could not be saved."))
         }
       }
+      .task(id: inputs.isEmpty) {
+        guard !inputs.isEmpty, !DemoMode.shared.isActive else { return }
+        await TrustedListStore.shared.refreshIfNeeded()
+      }
       .onAppear {
         guard !loadedInitialDocuments else { return }
         loadedInitialDocuments = true
@@ -142,18 +146,6 @@
       cardAccessNumber == nil && transport == .nearField && requiresRequesterPIN2
         && !DemoMode.shared.isActive
         && OrganizationCardStore.kind() == .personal
-    }
-
-    internal static func shouldMarkLocalInitialPin2(
-      usesRappSigning: Bool,
-      error: Error
-    ) -> Bool {
-      guard !usesRappSigning,
-        case DocumentSigner.Failure.card(.pin2ChangeRequired) = error
-      else {
-        return false
-      }
-      return true
     }
 
     private func importResult(_ result: Result<[URL], Error>) {
