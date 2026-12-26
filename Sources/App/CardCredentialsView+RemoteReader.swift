@@ -11,6 +11,7 @@ import SwiftUI
     private enum RemoteReaderLayout {
       static let tapTargetSide: CGFloat = 44
       static let forgetButtonGap: CGFloat = 4
+      static let inset: CGFloat = 16
     }
 
     @ViewBuilder private var remoteActionContent: some View {
@@ -92,24 +93,69 @@ import SwiftUI
         if let request = PersistentTokenRegistry.shared.holderCardRequest {
           PhoneCardRequestLine(request: request)
         }
-        if case .failed(let failure) = pairingModel.phase {
-          if failure.opensNetworkSettings {
-            LocalNetworkNotice(message: failure.message)
-          } else {
-            Text(failure.message)
-              .foregroundStyle(.secondary)
-          }
-        } else if PersistentTokenRegistry.shared.localNetworkDenied {
-          LocalNetworkNotice(message: LocalNetworkSettings.deniedMessage)
-        }
-        if remoteModel.phase == .failed {
-          Text(remoteModel.failureText ?? String(localized: "The remote card could not be read."))
-            .foregroundStyle(.secondary)
-        }
+        remoteFailures
       } header: {
         CompactSectionHeader(title: String(localized: "Identity"))
       }
-      .onValueChange(of: remoteModel.needsFreshPairing) { needsFresh in
+    }
+
+    @ViewBuilder private var remoteFailures: some View {
+      if case .failed(let failure) = pairingModel.phase {
+        if failure.opensNetworkSettings {
+          LocalNetworkNotice(message: failure.message)
+        } else {
+          Text(failure.message)
+            .foregroundStyle(.secondary)
+        }
+      } else if PersistentTokenRegistry.shared.localNetworkDenied {
+        LocalNetworkNotice(message: LocalNetworkSettings.deniedMessage)
+      }
+      if remoteModel.phase == .failed {
+        Text(remoteModel.failureText ?? String(localized: "The remote card could not be read."))
+          .foregroundStyle(.secondary)
+      }
+    }
+
+    @ViewBuilder internal var remoteSetupAction: some View {
+      switch pairingModel.phase {
+      case .codeEntry, .connecting, .failed:
+        VStack(spacing: RemoteReaderLayout.inset) {
+          Text("Enter the code shown on your other device to connect.")
+            .multilineTextAlignment(.center)
+          PairingCodeEntryField(model: pairingModel)
+            .disabled(pairingModel.phase == .connecting)
+          Button("Cancel", role: .cancel) {
+            pairingModel.cancel()
+          }
+          .accessibilityIdentifier("cancelRemotePairing")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, RemoteReaderLayout.inset)
+        .background(
+          Color(.secondarySystemGroupedBackground),
+          in: RoundedRectangle(cornerRadius: RemoteReaderLayout.inset))
+
+      case .idle, .offer, .paired:
+        Button {
+          pairingModel.startCodeEntry()
+        } label: {
+          SetupActionLabel(title: String(localized: "Pair a phone"), systemImage: "iphone")
+        }
+        .accessibilityIdentifier("connectRemoteReader")
+      }
+      remoteFailures
+    }
+
+    /// Keep a single observer across the handoff from setup to a paired identity.
+    internal var remoteReaderScreen: some View {
+      ZStack {
+        if remoteModel.hasPair {
+          modeForm
+        } else {
+          setupActionsScreen
+        }
+      }
+      .onChange(of: remoteModel.needsFreshPairing, initial: true) { _, needsFresh in
         if needsFresh {
           remoteModel.acknowledgeFreshPairing()
           pairingModel.startCodeEntry()

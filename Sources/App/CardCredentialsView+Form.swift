@@ -9,6 +9,7 @@ extension CardCredentialsView {
     private enum SetupScreenLayout {
       static let contentSpacing: CGFloat = 16
       static let horizontalPadding: CGFloat = 16
+      static let maximumWidth: CGFloat = 460
     }
   #endif
 
@@ -33,16 +34,24 @@ extension CardCredentialsView {
   }
 
   #if os(iOS)
-    /// The setup screen: its three actions centered, failures beneath.
-    @ViewBuilder internal var setupActionsScreen: some View {
-      VStack(spacing: SetupScreenLayout.contentSpacing) {
-        Spacer(minLength: 0)
-        SetupActionsView(choose: chooseDocument)
-        documentImportError
-        setupFailureContent
-        Spacer(minLength: 0)
+    /// Both device classes share the same setup actions and navigation.
+    internal var setupActionsScreen: some View {
+      GeometryReader { bounds in
+        ScrollView {
+          VStack(spacing: SetupScreenLayout.contentSpacing) {
+            if mode == .remoteOnly {
+              remoteSetupAction
+            }
+            SetupActionsView(offersNearField: offersNearField, choose: chooseDocument)
+            documentImportError
+            setupFailureContent
+          }
+          .frame(maxWidth: SetupScreenLayout.maximumWidth)
+          .padding(SetupScreenLayout.horizontalPadding)
+          .frame(maxWidth: .infinity, minHeight: bounds.size.height)
+        }
+        .scrollDismissesKeyboard(.interactively)
       }
-      .padding(.horizontal, SetupScreenLayout.horizontalPadding)
       .background(Color(.systemGroupedBackground).ignoresSafeArea())
     }
 
@@ -84,6 +93,8 @@ extension CardCredentialsView {
       #if os(iOS)
         if mode == .setup {
           setupActionsScreen
+        } else if mode == .remoteOnly {
+          remoteReaderScreen
         } else if mode == .holding {
           NearFieldHoldInstructionView()
         } else {

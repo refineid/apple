@@ -7,10 +7,8 @@
 
   /// The actions a fresh install offers, before any card is set up.
   ///
-  /// Each button names its whole job in short: verifying a document
-  /// needs no card when compiled in, while signing one and logging in
-  /// both read the card over NFC. Once an identity exists the regular
-  /// sections take over and this is gone.
+  /// Only a device with near-field access can sign or authenticate
+  /// from setup. A requester first pairs with a phone.
   ///
   /// A plain stack, never form rows: several links in one list row
   /// share the row's tap target and misroute taps, and the row draws
@@ -20,15 +18,20 @@
       static let stackSpacing: CGFloat = 12
     }
 
+    internal let offersNearField: Bool
     internal let choose: (CardCredentialsView.DocumentAction) -> Void
 
     internal var body: some View {
       VStack(spacing: Layout.stackSpacing) {
-        signButton
+        if offersNearField {
+          signButton
+        }
         #if FEATURE_DOCUMENT_VERIFICATION
           verifyButton
         #endif
-        authenticateButton
+        if offersNearField {
+          authenticateButton
+        }
         travelDocumentButton
       }
     }
