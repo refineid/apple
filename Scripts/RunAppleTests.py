@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 import re
 import select
+import shutil
 import signal
 import subprocess
 import sys
@@ -365,6 +366,40 @@ def forward_and_scan(
             source.close()
 
 
+TEST_APPS = frozenset({"RefineID.app", "RefineIDTestHost.app", "RefineIDUITests-Runner.app"})
+LSREGISTER = Path(
+    "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+)
+
+
+def remove_test_apps(derived_data: Path) -> None:
+    """Remove only inactive RefineID test products. Keep results and compiler caches."""
+    products = derived_data.resolve() / "Build" / "Products"
+    if not products.is_dir() or products.resolve() != products:
+        return
+    apps = [
+        path
+        for path in products.glob("*/*.app")
+        if path.name in TEST_APPS and path.is_dir() and path.resolve() == path
+    ]
+    if not apps:
+        return
+    running = process_snapshot()
+    for app in apps:
+        if any(record.executable.is_relative_to(app) for record in running):
+            continue
+        if LSREGISTER.is_file() and (app / "Contents/Info.plist").is_file():
+            for bundle in (*app.glob("Contents/PlugIns/*.appex"), app):
+                if bundle.resolve() == bundle:
+                    subprocess.run(
+                        [str(LSREGISTER), "-u", str(bundle)],
+                        capture_output=True,
+                        timeout=PROCESS_SNAPSHOT_TIMEOUT_SECONDS,
+                        check=False,
+                    )
+        shutil.rmtree(app)
+
+
 def supervise(
     command: Sequence[str],
     derived_data: Path,
@@ -428,7 +463,9 @@ def supervise(
             try:
                 if process is not None:
                     cleaned_up = cleanup(process, products, baseline, grace, completed_normally)
-                    if not cleaned_up:
+                    if cleaned_up:
+                        remove_test_apps(derived_data)
+                    else:
                         print(
                             "Apple test runner failed: owned process cleanup did not finish.",
                             file=sys.stderr,
@@ -455,6 +492,21 @@ def supervise(
     return status
 
 
+def virtual_mac_guest() -> bool:
+    """Require a macOS VM before taking control of the guest desktop."""
+    try:
+        result = subprocess.run(
+            ["/usr/sbin/sysctl", "-n", "hw.model", "kern.hv_vmm_present"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=PROCESS_SNAPSHOT_TIMEOUT_SECONDS,
+        )
+    except OSError, subprocess.SubprocessError:
+        return False
+    return re.fullmatch(r"VirtualMac[0-9]+,[0-9]+\n1", result.stdout.strip()) is not None
+
+
 def command_for_arguments(arguments: Sequence[str], root: Path) -> tuple[list[str], Path]:
     if not arguments or any(argument in OTHER_ACTIONS for argument in arguments):
         raise ValueError("provide xcodebuild test options only")
@@ -466,8 +518,10 @@ def command_for_arguments(arguments: Sequence[str], root: Path) -> tuple[list[st
         argument == "-testPlan" and next(option_values, "") == "RefineIDUITests"
         for argument in option_values
     )
-    if ui_selected and os.environ.get("REFINEID_UI_TEST_GUEST") != "tart":
-        raise ValueError("UI tests require the headless guest workflow")
+    if ui_selected:
+        guest = os.environ.get("REFINEID_UI_TEST_GUEST")
+        if guest != "tart" and not (guest == "virtual-mac" and virtual_mac_guest()):
+            raise ValueError("UI tests require the headless guest workflow or a dedicated macOS VM")
     if any(argument.startswith(f"{DERIVED_DATA_OPTION}=") for argument in arguments):
         raise ValueError("provide the derived-data directory as a separate argument")
     options = iter(arguments)

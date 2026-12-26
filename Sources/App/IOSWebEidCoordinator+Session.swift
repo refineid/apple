@@ -56,7 +56,7 @@
             registry.phoneSelectionGeneration == selected,
             CardPresence.shared.readerCardInsertionGeneration == arrival,
             !CardPresence.shared.isReaderCardPresent,
-            DocumentRegistry.shared.insertions.isEmpty,
+            !CardPresence.shared.hasCompletedInitialScan || !CardPresence.shared.blocksPhone,
             registry.identityOffer.rejectedLeaf == nil
           else { return .unavailable }
           if let login = RemoteWebEidLogin.current(for: session.request.command) {

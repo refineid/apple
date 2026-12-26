@@ -17,16 +17,11 @@
     private static let activationEntry = "1234567"
 
     /// The PIN 1 and PIN 2 the journeys choose.
+    private static let titleInset: CGFloat = 15
+    private static let centerDivisor: CGFloat = 2
+    private static let dragHold: TimeInterval = 0.2
     private static let pin1 = "1234"
     private static let pin2 = "123456"
-
-    /// Whether the window shows `text` somewhere in its tree.
-    private func speaks(_ text: String, in window: XCUIElement) -> Bool {
-      window.descendants(matching: .any)
-        .containing(NSPredicate(format: "label CONTAINS %@", text))
-        .firstMatch
-        .waitForExistence(timeout: UITestApp.appearTimeout)
-    }
 
     /// Types `text` into `field`, replacing whatever it holds.
     private func fill(_ field: XCUIElement, with text: String) {
@@ -41,6 +36,12 @@
         arguments: ["--virtual-card", "factory-fresh-reader", "--hide-diagnostics"])
       defer { app.terminate() }
       let window = openStatusWindow(app)
+      let title = window.coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: window.frame.width / Self.centerDivisor, dy: Self.titleInset))
+      title.click(
+        forDuration: Self.dragHold,
+        thenDragTo: title.withOffset(
+          CGVector(dx: 0, dy: -window.frame.minY)))
       let entry = window.secureTextFields[UITestIdentifiers.managementActivationEntry].firstMatch
       XCTAssertTrue(
         entry.waitForExistence(timeout: UITestApp.appearTimeout),
@@ -64,9 +65,11 @@
         sheet.waitForExistence(timeout: UITestApp.appearTimeout),
         "no confirmation for the activation")
       sheet.buttons[UITestIdentifiers.managementConfirm].firstMatch.click()
-      XCTAssertTrue(
-        speaks("DOE JANE", in: window),
-        "the activated card names no holder")
+      let holder = window.staticTexts["loginIdentityStatus"].firstMatch
+      XCTAssertTrue(holder.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertEqual(holder.value as? String, "DOE JANE")
+      XCTAssertFalse(entry.exists)
+      XCTAssertTrue(window.buttons[UITestIdentifiers.pinCodesButton].firstMatch.exists)
     }
   }
 

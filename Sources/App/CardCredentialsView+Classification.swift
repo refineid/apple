@@ -248,7 +248,7 @@ extension CardCredentialsView {
 
   /// A live reader identity opens management directly: its card is already present.
   internal func openCardManagement() {
-    if hasReaderIdentity {
+    if hasReaderIdentity || managesOrganizationOverNFC {
       synchronizeIdentityState()
       transition(.openVerifiedManagement)
       return

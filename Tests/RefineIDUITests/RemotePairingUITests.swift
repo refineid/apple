@@ -61,7 +61,8 @@
     /// The toggle is the opt-in, so a fresh launch shows it off even with
     /// a registered identity present. Each launch decides from its own
     /// arguments, so no earlier run can leak an on state into this one.
-    internal func testRemoteAccessDefaultsOff() {
+    internal func testRemoteAccessDefaultsOff() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard(scenario: "registered-nfc")
       openRemoteAccessIfNeeded(in: app)
       let toggle = element("remoteAccessToggle", in: app)
@@ -73,7 +74,8 @@
 
     /// Turning the toggle on reaches the pairing code with no alert of
     /// the app's own; only the system asks, and only when undecided.
-    internal func testToggleOnCompletesEducationFlow() {
+    internal func testToggleOnCompletesEducationFlow() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       ensureSystemLocalNetworkAccess()
       let app = UITestApp.launchVirtualCard(scenario: "registered-nfc")
       flipToggle(in: app)
@@ -90,7 +92,8 @@
     ///
     /// Off means off: the switch, the code boxes, and the stored
     /// pairings all go, with no separate disconnect step.
-    internal func testToggleOffWipesRemoteState() {
+    internal func testToggleOffWipesRemoteState() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       ensureSystemLocalNetworkAccess()
       let app = UITestApp.launchVirtualCard(scenario: "registered-nfc")
       flipToggle(in: app)
@@ -109,6 +112,7 @@
     /// (reinstalls do not reset it); after the denial the app returns
     /// to the main screen with the switch off and a Settings redirect.
     internal func testLocalNetworkDenialKeepsRemoteOff() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       try requireDevice()
       setSystemLocalNetworkAccess(enabled: false)
       let app = UITestApp.launchVirtualCard(scenario: "registered-nfc")
@@ -130,6 +134,7 @@
     /// after it the code boxes appear, leaving the phone as the test
     /// found it.
     internal func testLocalNetworkAllowShowsCodeEntry() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       try requireDevice()
       setSystemLocalNetworkAccess(enabled: true)
       let app = UITestApp.launchVirtualCard(scenario: "registered-nfc")

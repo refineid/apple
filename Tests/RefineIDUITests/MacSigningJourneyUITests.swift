@@ -32,13 +32,6 @@
       let window = openStatusWindow(app)
       confirmSavePanel(
         afterSigningWith: Self.pin2, in: app, window: window)
-      let row = app.descendants(matching: .any)[UITestIdentifiers.statusMessage].firstMatch
-      XCTAssertTrue(
-        row.waitForExistence(timeout: UITestApp.appearTimeout),
-        "no outcome row after signing")
-      XCTAssertTrue(
-        window.staticTexts["Signed and saved."].waitForExistence(
-          timeout: UITestApp.appearTimeout))
       XCTAssertFalse(
         window.buttons[UITestIdentifiers.statusAcknowledge].exists,
         "a saved signature should not require an acknowledgement button")
@@ -63,9 +56,6 @@
       XCTAssertFalse(window.buttons[UITestIdentifiers.statusAcknowledge].exists)
       confirmSavePanel(
         afterSigningWith: Self.pin2, in: app, window: window)
-      XCTAssertTrue(
-        window.staticTexts["Signed and saved."].waitForExistence(
-          timeout: UITestApp.appearTimeout))
     }
 
     /// Whether the window shows `text` in one of its elements.
@@ -87,19 +77,17 @@
       XCTAssertTrue(
         document.waitForExistence(timeout: UITestApp.appearTimeout),
         "the requested document never reached the pile")
-      let field = app.descendants(matching: .secureTextField)[UITestIdentifiers.signPin2]
-        .firstMatch
+      let sign = window.buttons[UITestIdentifiers.signDocument].firstMatch
+      XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(sign.isEnabled)
+      sign.click()
+      let field = app.secureTextFields.firstMatch
       XCTAssertTrue(
         field.waitForExistence(timeout: UITestApp.appearTimeout),
-        "no PIN 2 field beside the waiting document")
+        "Sign did not present a PIN 2 prompt")
       field.click()
       field.typeText(pin2)
-      let sign = app.descendants(matching: .button)[UITestIdentifiers.signDocument].firstMatch
-      XCTAssertTrue(
-        sign.waitForExistence(timeout: UITestApp.appearTimeout),
-        "no Sign button beside the waiting document")
-      XCTAssertTrue(sign.isEnabled, "Sign stayed disabled with a complete PIN 2")
-      sign.click()
+      field.typeKey(.return, modifierFlags: [])
     }
 
     /// Signs with `pin2` and answers the save panel it ends with.
@@ -108,14 +96,62 @@
     ) {
       signWith(pin2, in: app, window: window)
       let panel = window.sheets.firstMatch
-      XCTAssertTrue(
-        panel.waitForExistence(timeout: UITestApp.appearTimeout),
-        "no save panel after signing")
+      guard panel.waitForExistence(timeout: UITestApp.appearTimeout) else {
+        XCTFail("No save panel after signing")
+        return
+      }
       let save = panel.buttons["Save"].firstMatch
-      XCTAssertTrue(
-        save.waitForExistence(timeout: UITestApp.appearTimeout),
-        "the save panel has no Save button")
+      guard save.waitForExistence(timeout: UITestApp.appearTimeout) else {
+        XCTFail("The save panel has no Save button")
+        return
+      }
+      let files = FileManager.default
+      let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+      do {
+        try files.createDirectory(atPath: folder, withIntermediateDirectories: false)
+      } catch {
+        XCTFail("Could not create temporary save destination")
+        return
+      }
+      defer { XCTAssertNoThrow(try files.removeItem(atPath: folder)) }
+      app.typeKey("g", modifierFlags: [.command, .shift])
+      guard panel.sheets.firstMatch.waitForExistence(timeout: UITestApp.appearTimeout) else {
+        XCTFail("Could not choose the temporary directory")
+        return
+      }
+      app.typeText(folder)
+      app.typeKey(.return, modifierFlags: [])
+      let ready = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "hittable == true AND enabled == true"), object: save)
+      guard XCTWaiter.wait(for: [ready], timeout: UITestApp.appearTimeout) == .completed else {
+        XCTFail("Could not confirm the save destination")
+        return
+      }
       save.click()
+      assertSaved(in: window)
+      let written = XCTNSPredicateExpectation(
+        predicate: NSPredicate { _, _ in
+          (try? FileManager.default.contentsOfDirectory(atPath: folder).isEmpty) == false
+        }, object: nil)
+      XCTAssertEqual(XCTWaiter.wait(for: [written], timeout: UITestApp.appearTimeout), .completed)
+      let outputs = (try? files.contentsOfDirectory(atPath: folder)) ?? []
+      XCTAssertEqual(outputs.count, 1)
+      guard let name = outputs.first else { return }
+      let output = URL(fileURLWithPath: folder).appendingPathComponent(name)
+      XCTAssertEqual(output.pathExtension, "pdf")
+      let saved = (try? Data(contentsOf: output)) ?? Data()
+      XCTAssertTrue(saved.starts(with: Data("%PDF-".utf8)))
+    }
+
+    private func assertSaved(in window: XCUIElement) {
+      let savedText = "Signed and saved."
+      let outcome = window.descendants(matching: .any).matching(
+        NSPredicate(
+          format: "label CONTAINS %@ OR value CONTAINS %@ OR title CONTAINS %@",
+          savedText, savedText, savedText)
+      ).firstMatch
+      XCTAssertTrue(outcome.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(window.staticTexts["Review document.pdf"].exists)
     }
   }
 

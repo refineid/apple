@@ -6,6 +6,8 @@ import SwiftUI
 
 @MainActor
 internal final class CardManagementModel: ObservableObject {
+  internal let organizationSerial: ChipSerial?
+
   @Published internal private(set) var report: CredentialProbeReport? {
     didSet { CardRequest.publish(report) }
   }
@@ -58,9 +60,24 @@ internal final class CardManagementModel: ObservableObject {
   @Published internal var cardAccessNumber = ""
   internal let availableTransports = CardMaintenance.availableTransports
 
+  /// A PIN or PUK opens this channel only for the selected organization card.
+  internal var usesOrganizationPACE: Bool {
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      transport == .nearField && pinLengths?.numbering == .organization
+        && OrganizationCardStore.kind() == .organization
+    #else
+      false
+    #endif
+  }
+
   internal var canContactCard: Bool {
-    transport == .reader
-      || offeredCardAccessNumber?.count == CardAccessNumber.digitCount
+    if transport == .reader { return true }
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      if OrganizationCardStore.kind() == .organization || pinLengths?.numbering == .organization {
+        return usesOrganizationPACE
+      }
+    #endif
+    return offeredCardAccessNumber?.count == CardAccessNumber.digitCount
   }
 
   internal var unreadableCardMessage: String {
@@ -79,6 +96,9 @@ internal final class CardManagementModel: ObservableObject {
     activationNeeds: CardActivationNeeds?,
     pinLengths: CardPinLengths?
   ) {
+    organizationSerial =
+      pinLengths?.numbering == .organization && transport == .nearField
+      ? CardMaintenance.selectedOrganizationSerial : nil
     self.activationRequired = activationRequired
     self.transport = transport ?? CardMaintenance.preferredTransport
     self.activation = activation
@@ -240,7 +260,7 @@ internal final class CardManagementModel: ObservableObject {
   ) {
     report = snapshot.report
     activation = snapshot.activation
-    if let lengths = snapshot.pinLengths {
+    if !usesOrganizationPACE, let lengths = snapshot.pinLengths {
       pinLengths = lengths
     }
     if let needs = snapshot.activationNeeds {

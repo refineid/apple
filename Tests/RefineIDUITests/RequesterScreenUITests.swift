@@ -1,160 +1,100 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if os(iOS) && !REFINEID_LOCAL_CARD
+#if os(iOS) && REFINEID_REMOTE_CARD
 
   import XCTest
 
-  /// The screen a device with no card of its own offers.
-  ///
-  /// Such a device can do exactly two things: verify a document, which
-  /// touches no card, and borrow one from a paired phone. Everything else
-  /// the app can do needs a card this device can never reach, and a
-  /// control that can never open describes the app as broken rather than
-  /// the device as different.
-  ///
-  /// The build without `REFINEID_LOCAL_CARD` is the one that runs here, so
-  /// these tests exist only in it. On a build that talks to its own card
-  /// the same screen carries the setup this bundle's other tests drive.
+  /// An iPad without a reader or phone can still verify a document.
   @MainActor
   internal final class RequesterScreenUITests: XCTestCase {
-    /// Long enough for a first launch on the oldest supported hardware.
-    private static let appearTimeout: TimeInterval = 15
-
-    /// How long a code may take to be drawn once its sheet is up.
-    ///
-    /// Generating it asks nothing of a network or a peer, so this bounds
-    /// a local drawing rather than a conversation.
-    private static let codeTimeout: TimeInterval = 10
-
     override internal func setUp() {
       super.setUp()
       continueAfterFailure = false
     }
 
     override internal func tearDown() {
-      continueAfterFailure = true
+      MainActor.assumeIsolated {
+        XCUIApplication().terminate()
+      }
       super.tearDown()
     }
 
-    /// The screen offers what the device can do, and nothing else.
-    internal func testRequesterOffersOnlyTheRoutesItCanOpen() {
-      let app = UITestApp.launch()
+    internal func testRequesterOffersOnlyTheRoutesItCanOpen() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+      let app = UITestApp.launchVirtualCard()
       XCTAssertTrue(
         element(UITestIdentifiers.connectRemoteReader, in: app)
-          .waitForExistence(timeout: Self.appearTimeout),
-        "the requester cannot borrow a card")
-      XCTAssertTrue(
-        element(UITestIdentifiers.verifyDocuments, in: app).exists,
-        "verifying a document needs no card and must stay offered")
-      let sign = element(UITestIdentifiers.signDocuments, in: app)
-      XCTAssertTrue(sign.exists, "signing is offered once a paired identity exists")
-      XCTAssertFalse(sign.isEnabled, "signing stays closed until a person is named")
-
+          .waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(element(UITestIdentifiers.verifyDocuments, in: app).exists)
       for absent in [
+        UITestIdentifiers.signDocuments,
+        UITestIdentifiers.setupAuthenticate,
         UITestIdentifiers.pinCodesButton,
         UITestIdentifiers.remoteAccessToggle,
         UITestIdentifiers.cardAccessNumberField,
         UITestIdentifiers.pin1Field,
+        UITestIdentifiers.pairingCodeEntry,
       ] {
-        XCTAssertFalse(
-          element(absent, in: app).exists,
-          "\(absent) reaches a card this device does not have")
+        XCTAssertFalse(element(absent, in: app).exists, "\(absent) is unavailable without a card")
       }
     }
 
-    /// A stored pairing is asked, rather than replaced with a new one.
-    ///
-    /// This once went straight to the code whatever was stored, because a
-    /// pairing the peer had forgotten left the tap waiting for an answer
-    /// that never came and the button looked dead. The answer now comes,
-    /// so the pairing is asked; one the peer no longer honours still ends
-    /// at the code, by way of ``needsFreshPairing``.
-    internal func testConnectRemoteReaderAsksTheStoredPairing() {
-      let app = UITestApp.launch(arguments: ["--pretend-paired"])
-      let connect = element(UITestIdentifiers.connectRemoteReader, in: app)
-      XCTAssertTrue(connect.waitForExistence(timeout: Self.appearTimeout))
-      connect.tap()
-
-      XCTAssertFalse(
-        element(UITestIdentifiers.pairingCode, in: app)
-          .waitForExistence(timeout: Self.codeTimeout),
-        "a stored pairing was replaced with a fresh code instead of asked")
-    }
-
-    /// One tap reaches the code, and closing it leaves the screen whole.
-    ///
-    /// Completing the pairing needs a phone to read the code, so the walk
-    /// stops where the code is on screen. Everything up to there is the
-    /// stretch that has been failing.
-    internal func testConnectRemoteReaderShowsTheCodeDirectlyAndCloses() {
-      let app = UITestApp.launch()
-      let connect = element(UITestIdentifiers.connectRemoteReader, in: app)
-      XCTAssertTrue(connect.waitForExistence(timeout: Self.appearTimeout))
-      connect.tap()
-
-      XCTAssertTrue(
-        element(UITestIdentifiers.pairingCode, in: app)
-          .waitForExistence(timeout: Self.codeTimeout),
-        "the code a phone scans did not appear")
-      XCTAssertFalse(
-        element(UITestIdentifiers.pairPhone, in: app).exists,
-        "a page stands between the tap and the code")
-      XCTAssertEqual(
-        app.state, .runningForeground,
-        "the app did not survive showing the code")
-
-      // The code is the whole screen and carries no control of its own, so
-      // it is put away the way the platform puts a sheet away.
-      XCTAssertFalse(
-        element(UITestIdentifiers.closePairing, in: app).exists,
-        "the code screen grew a control it does not need")
-      dismissSheet(in: app)
-
+    /// A record without a live identity cannot offer signing or invent a name.
+    internal func testRememberedPairWithoutIdentityOffersNoSignature() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+      let app = UITestApp.launch(arguments: ["--virtual-card", "absent", "--pretend-paired"])
       XCTAssertTrue(
         element(UITestIdentifiers.verifyDocuments, in: app)
-          .waitForExistence(timeout: Self.appearTimeout),
-        "closing the code left no screen behind it")
-      XCTAssertTrue(
-        element(UITestIdentifiers.connectRemoteReader, in: app).exists,
-        "the route back to a card did not come back")
-      XCTAssertEqual(
-        app.state, .runningForeground,
-        "the app did not survive closing the code")
+          .waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(element(UITestIdentifiers.signDocuments, in: app).exists)
+      XCTAssertFalse(element(UITestIdentifiers.remoteCardHolder, in: app).exists)
+      XCTAssertFalse(element(UITestIdentifiers.pairingCodeEntry, in: app).exists)
+    }
+
+    internal func testIPadShowsOnlyEmptyBoxesForPairing() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+      let app = UITestApp.launchVirtualCard()
+      let pair = app.buttons[UITestIdentifiers.connectRemoteReader]
+      XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(app.buttons["setupTravelDocument"].exists)
+      XCTAssertFalse(app.buttons["readerDocumentMenu"].exists)
+      XCTAssertFalse(app.buttons["phoneCardMenu"].exists)
+      XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].exists)
+      pair.tap()
+      let code = app.textFields[UITestIdentifiers.pairingCodeEntry]
+      XCTAssertTrue(code.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(app.buttons["cancelRemotePairing"].exists)
+      XCTAssertFalse(
+        app.staticTexts["Enter the code shown on your other device to connect."].exists)
+      XCTAssertEqual(code.value as? String ?? "", "")
+      XCTAssertTrue(code.placeholderValue?.isEmpty ?? true)
+      let alignmentTolerance: CGFloat = 1
+      XCTAssertEqual(code.frame.midX, app.frame.midX, accuracy: alignmentTolerance)
+      code.typeText("2345")
+      XCTAssertEqual(code.value as? String, "2345")
+      XCTAssertEqual(code.frame.midX, app.frame.midX, accuracy: alignmentTolerance)
     }
 
     /// A document is verified without a card, a phone, or an identity.
-    internal func testVerifyOpensAndReturns() {
-      let app = UITestApp.launch()
+    internal func testVerifyOpensAndReturns() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+      let app = UITestApp.launchVirtualCard()
       let verify = element(UITestIdentifiers.verifyDocuments, in: app)
-      XCTAssertTrue(verify.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertTrue(verify.waitForExistence(timeout: UITestApp.appearTimeout))
       verify.tap()
 
       UITestApp.cancelDocumentPicker(in: app)
 
       XCTAssertTrue(
         element(UITestIdentifiers.connectRemoteReader, in: app)
-          .waitForExistence(timeout: Self.appearTimeout),
+          .waitForExistence(timeout: UITestApp.appearTimeout),
         "leaving verification did not return to the two routes")
       XCTAssertEqual(
         app.state, .runningForeground,
         "the app did not survive opening verification")
-    }
-
-    /// Puts a sheet away the way a hand does.
-    ///
-    /// A sheet with nothing but content on it is dragged down; one shown
-    /// as a card over a dimmed screen also goes when the screen behind it
-    /// is touched. Both gestures are tried because which one applies is
-    /// the platform's choice, not the app's.
-    private func dismissSheet(in app: XCUIApplication) {
-      let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
-      let past = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1.4))
-      top.press(forDuration: 0.05, thenDragTo: past)
-
-      let back = element(UITestIdentifiers.connectRemoteReader, in: app)
-      guard !back.waitForExistence(timeout: Self.codeTimeout) else { return }
-      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
     }
 
     /// Finds a control by identifier whatever element type it took.

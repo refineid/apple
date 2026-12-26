@@ -30,7 +30,8 @@
       XCTAssertEqual(overlay.label, "Virtual ID Card")
       XCTAssertFalse((overlay.value as? String ?? "").isEmpty)
 
-      applyScenario("registered-nfc", in: app)
+      let isPhone = UIDevice.current.userInterfaceIdiom == .phone
+      applyScenario(isPhone ? "registered-nfc" : "activated-reader", in: app)
       openEditor(in: app)
       try app.performAccessibilityAudit { issue in
         XCTFail(

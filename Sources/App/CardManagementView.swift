@@ -173,6 +173,10 @@ internal struct CardManagementView: View {
       #if os(iOS)
         .task(id: readerReadKey) {
           if readerCardIsPresent {
+            guard !model.usesOrganizationPACE, model.organizationSerial == nil else {
+              dismiss()
+              return
+            }
             model.transport = .reader
             guard readerCardIsReady else { return }
             // The token insertion event has already classified this as
@@ -279,6 +283,7 @@ internal struct CardManagementView: View {
     self.activationRequired = activationRequired
     let providesCardAccessNumber =
       cardAccessNumber?.count == CardAccessNumber.digitCount
+    let usesAntenna = providesCardAccessNumber || pinLengths?.numbering == .organization
     usesProvidedCardAccessNumber = providesCardAccessNumber
     self.onActivationSucceeded = onActivationSucceeded
     // Built before the wrapper, because a state object takes its value as
@@ -286,7 +291,7 @@ internal struct CardManagementView: View {
     let initialModel = CardManagementModel(
       transport: readerCardIsPresent
         ? .reader
-        : (providesCardAccessNumber ? .nearField : nil),
+        : (usesAntenna ? .nearField : nil),
       activationRequired: activationRequired,
       cardAccessNumber: cardAccessNumber,
       activation: activation,

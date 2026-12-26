@@ -12,13 +12,13 @@
 
   /// An organization prime kept under an answer to reset with no
   /// historical bytes, as the phone's own antenna reports one.
-  @Suite(.serialized)
+  @Suite(.serialized, DssGateFixtureScope())
   internal struct OrganizationPrimeStoreTests {
     /// A synthetic answer to reset that carries no historical bytes.
-    private static let antennaAnswer = Data("synthetic antenna answer".utf8)
+    private static let antennaAnswer = Data([0x3B, 0x00])
 
     /// Another such answer, naming another card model.
-    private static let otherAnswer = Data("synthetic other answer".utf8)
+    private static let otherAnswer = Data([0x3B, 0x10, 0x11])
 
     /// A synthetic chip serial.
     private static let serialText = "XA1234567"
@@ -41,10 +41,12 @@
 
     @Test
     internal func anAnswerWithoutHistoricalBytesKeepsItsPrime() throws {
-      OrganizationPrimeStore.forgetAll()
-      defer { OrganizationPrimeStore.forgetAll() }
+      try #require(TestCredentialEnvironment.isTestMode)
+      #expect(AnswerToReset(bytes: Self.antennaAnswer)?.historicalBytes.isEmpty == true)
+      #expect(AnswerToReset(bytes: Self.otherAnswer)?.historicalBytes.isEmpty == true)
       let chain = try CardAuthorityChainFixtures.make()
       let serial = try #require(ChipSerial(value: Self.serialText))
+      defer { OrganizationPrimeStore.forget(serial: serial) }
       let prime = try #require(
         OrganizationPrime(
           certificate: chain.leaf, issuer: nil, signatureCertificate: nil, chipSerial: serial,
@@ -53,8 +55,14 @@
       #expect(
         OrganizationPrimeStore.store(prime, answerToReset: Self.antennaAnswer) == errSecSuccess)
       #expect(OrganizationPrimeStore.read(answerToReset: Self.antennaAnswer) == prime)
+      #expect(OrganizationPrimeStore.storedPrimes().contains(prime))
       #expect(OrganizationPrimeStore.read(answerToReset: Self.otherAnswer) == nil)
       #expect(OrganizationPrimeStore.store(prime, answerToReset: Data()) == errSecParam)
+      OrganizationPrimeStore.forget(serial: serial)
+      #expect(OrganizationPrimeStore.read(answerToReset: Self.antennaAnswer) == nil)
+      #expect(OrganizationPrimeStore.store(prime, answerToReset: Self.otherAnswer) == errSecSuccess)
+      OrganizationPrimeStore.forgetAll()
+      #expect(OrganizationPrimeStore.storedPrimes().isEmpty)
     }
   }
 

@@ -40,6 +40,24 @@ use time. Inventory parsing alone establishes no trust.
 
 ## Local reader implementation
 
+The registry starts without evidence that the readers are empty.
+`SmartCardAdapter.Inventory` compares the full list of external slot names
+with the observations before opening handles. A duplicate name, a missing
+observation or an unavailable inventory cannot establish absence. A probing,
+mute or unidentified card takes priority even when there is no usable
+handle. The built-in phone NFC slot does not participate.
+
+An uncertain or occupied scan withdraws the phone document, including a
+retained offer. A complete empty scan permits discovery again. Only a new
+confirmation can supply another identity. This keeps the requester from
+selecting the wrong source while a card is still being identified (CC-102).
+The reader status shown to the holder still reports physical presence.
+
+Compare `RemoteDocumentReaderTests` with the
+[Core registry tests](https://github.com/refineid/core/blob/main/crates/card-ops/src/document/tests/remote.rs).
+These checks cover catalog membership and selection. The standalone Safari
+and token extension processes have their own session checks.
+
 On Apple, `CardPresence` feeds the slot observations to `DocumentRegistry`.
 The registry owns a `LocalDocumentReader` with a private `SmartCardAdapter`.
 Each valid insertion gets a fresh document ID and a reader handle. The

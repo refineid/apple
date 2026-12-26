@@ -26,16 +26,17 @@
       super.tearDown()
     }
 
-    #if FEATURE_ORGANIZATION_CARD
-      internal func testOrganizationModeLabelsItsCredentialAndOmitsCanFromSigning() {
-        let app = UITestApp.launch(
-          arguments: ["--virtual-card", "absent", "-organizationCardEnabled", "YES"])
-        applyScenario("activated-nfc", in: app)
-        let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
-        XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
-        auth.tap()
-        let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
-        XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
+    internal func testOrganizationSettingSelectsTheSupportedCredential() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+      let app = UITestApp.launch(
+        arguments: ["--virtual-card", "absent", "-organizationCardEnabled", "YES"])
+      applyScenario("activated-nfc", in: app)
+      let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
+      XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
+      auth.tap()
+      let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+      XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
+      #if FEATURE_ORGANIZATION_CARD
         XCTAssertTrue(app.buttons[UITestIdentifiers.primeStartButton].exists)
         XCTAssertTrue(field.label.contains("PIN 1"))
         app.navigationBars.buttons.firstMatch.tap()
@@ -49,24 +50,36 @@
         XCTAssertTrue(
           app.secureTextFields["signingPIN2"].waitForExistence(timeout: UITestApp.appearTimeout))
         XCTAssertFalse(app.secureTextFields["signingCardAccessNumber"].exists)
-      }
-
-    #else
-      /// A stale organization switch from an earlier build must not
-      /// switch the entry to an organization PIN 1 in a build without
-      /// organization-card support.
-      internal func testStaleOrganizationSwitchShowsCardAccessNumberEntry() {
-        let app = UITestApp.launch(
-          arguments: ["--virtual-card", "absent", "-organizationCardEnabled", "YES"])
-        applyScenario("activated-nfc", in: app)
-        let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
-        XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
-        auth.tap()
-        let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
-        XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
+      #else
         XCTAssertFalse(field.label.contains("PIN 1"))
-      }
-    #endif
+      #endif
+    }
+
+    /// Use a registered virtual identity to exercise the operation picker.
+    ///
+    /// No credential is typed or sent to a card.
+    internal func testOrganizationIdentityOpensPINManagementWithoutCAN() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+      #if FEATURE_ORGANIZATION_CARD
+        let app = UITestApp.launch(
+          arguments: ["--virtual-card", "registered-nfc", "-organizationCardEnabled", "YES"])
+        openManagement(in: app)
+        for (task, field) in [
+          ("Change PIN 1", "managementChangePIN1Current"),
+          ("Change PIN 2", "managementChangePIN2Current"),
+          ("Reset PIN 1", "managementResetPIN1Puk"),
+          ("Reset PIN 2", "managementResetPIN2Puk"),
+        ] {
+          selectMenu(identifier: UITestIdentifiers.managementTask, option: task, in: app)
+          XCTAssertTrue(
+            app.secureTextFields[field].waitForExistence(timeout: UITestApp.appearTimeout))
+          XCTAssertFalse(app.secureTextFields["managementCardAccessNumber"].exists)
+          XCTAssertFalse(app.buttons["managementReadCard"].exists)
+        }
+      #else
+        throw XCTSkip("Organization cards are disabled in this build")
+      #endif
+    }
 
     internal func testPhoneTravelDocumentOpensOnlyFromCardMenu() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
@@ -86,33 +99,8 @@
       XCTAssertTrue(can.waitForExistence(timeout: UITestApp.appearTimeout))
     }
 
-    internal func testIPadShowsOnlyEmptyBoxesForPairing() throws {
-      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
-      let app = UITestApp.launchVirtualCard()
-      let pair = app.buttons[UITestIdentifiers.connectRemoteReader]
-      XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertFalse(app.buttons["setupTravelDocument"].exists)
-      XCTAssertFalse(app.buttons["readerDocumentMenu"].exists)
-      XCTAssertFalse(app.buttons["phoneCardMenu"].exists)
-      XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
-      XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
-      XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].exists)
-      pair.tap()
-      let code = app.textFields["pairingCodeEntry"]
-      XCTAssertTrue(code.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertFalse(app.buttons["cancelRemotePairing"].exists)
-      XCTAssertFalse(
-        app.staticTexts["Enter the code shown on your other device to connect."].exists)
-      XCTAssertEqual(code.value as? String ?? "", "")
-      XCTAssertTrue(code.placeholderValue?.isEmpty ?? true)
-      let alignmentTolerance: CGFloat = 1
-      XCTAssertEqual(code.frame.midX, app.frame.midX, accuracy: alignmentTolerance)
-      code.typeText("2345")
-      XCTAssertEqual(code.value as? String, "2345")
-      XCTAssertEqual(code.frame.midX, app.frame.midX, accuracy: alignmentTolerance)
-    }
-
-    internal func testCancelVerificationReturnsToSetup() {
+    internal func testCancelVerificationReturnsToSetup() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
       let verify = app.buttons[UITestIdentifiers.verifyDocuments]
@@ -122,7 +110,8 @@
       XCTAssertTrue(verify.waitForExistence(timeout: UITestApp.appearTimeout))
     }
 
-    internal func testCancelSigningThenAuthenticateReachesIdentityThroughGUI() {
+    internal func testCancelSigningThenAuthenticateReachesIdentityThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launch(arguments: [
         "--virtual-card", "absent", "-organizationCardEnabled", "NO",
       ])

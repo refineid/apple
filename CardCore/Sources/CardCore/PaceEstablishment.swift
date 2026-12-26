@@ -54,6 +54,7 @@ public struct PaceEstablishment {
     /// card returned the try it took; this is the reading the retry floor
     /// and PIN 1 retention decide on.
     public let pinState: RetryProbeOutcome?
+    internal let companionState: RetryProbeOutcome?
   }
 
   /// Why a PACE run was abandoned.
@@ -237,6 +238,6 @@ public struct PaceEstablishment {
       password: password
     )
     reportPhase("confirmation", since: started)
-    return Established(keys: keys, pinState: pinState)
+    return Established(keys: keys, pinState: pinState.selected, companionState: pinState.companion)
   }
 }

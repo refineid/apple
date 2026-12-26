@@ -111,7 +111,7 @@
     @discardableResult
     internal static func publish(_ certificateDER: Data) -> PublishOutcome {
       guard Self.dialsPhones else { return .notPublished }
-      guard !CardPresence.shared.isReaderCardPresent else { return .readerHasPriority }
+      guard !CardPresence.shared.blocksPhone else { return .readerHasPriority }
       guard remoteUseOn else { return .remoteUseOff }
       guard
         let driver = driverConfiguration,

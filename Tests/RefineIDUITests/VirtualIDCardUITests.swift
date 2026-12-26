@@ -21,27 +21,33 @@
       super.tearDown()
     }
 
-    internal func testScenarioFactoryFreshNFCRoutesThroughGUI() {
+    internal func testScenarioFactoryFreshNFCRoutesThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       assertScenario("factory-fresh-nfc", destination: .setupActions)
     }
 
-    internal func testScenarioLegacyFactoryFreshNFCRoutesThroughGUI() {
+    internal func testScenarioLegacyFactoryFreshNFCRoutesThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       assertScenario("legacy-factory-fresh-nfc", destination: .setupActions)
     }
 
-    internal func testScenarioPartialActivationNFCRoutesThroughGUI() {
+    internal func testScenarioPartialActivationNFCRoutesThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       assertScenario("partial-activation-nfc", destination: .setupActions)
     }
 
-    internal func testScenarioActivatedNFCRoutesThroughGUI() {
+    internal func testScenarioActivatedNFCRoutesThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       assertScenario("activated-nfc", destination: .setupActions)
     }
 
-    internal func testScenarioRegisteredNFCRoutesThroughGUI() {
+    internal func testScenarioRegisteredNFCRoutesThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       assertScenario("registered-nfc", destination: .registeredIdentity)
     }
 
-    internal func testRegisteredNFCCardClassifiesAndReturnsToIdentityThroughGUI() {
+    internal func testRegisteredNFCCardClassifiesAndReturnsToIdentityThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("registered-nfc", in: app)
 
@@ -57,7 +63,8 @@
         "dismissing PIN management lost the registered identity origin")
     }
 
-    internal func testRegisteredNFCIdentityRowRemovesTheIdentityAtOnce() {
+    internal func testRegisteredNFCIdentityRowRemovesTheIdentityAtOnce() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("registered-nfc", in: app)
 
@@ -76,6 +83,30 @@
 
     internal func testScenarioFactoryFreshReaderRoutesThroughGUI() {
       assertScenario("factory-fresh-reader", destination: .activation)
+    }
+
+    internal func testScenarioEstonianInitialPIN2NFCRoutesThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+      assertScenario(
+        "estonian-initial-pin2-nfc", destination: .registeredIdentity, signing: .changePIN2)
+    }
+
+    internal func testScenarioEstonianReadyNFCRoutesThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+      assertScenario("estonian-ready-nfc", destination: .registeredIdentity, signing: .ready)
+    }
+
+    internal func testScenarioEstonianInitialPIN2ReaderRoutesThroughGUI() {
+      assertScenario(
+        "estonian-initial-pin2-reader", destination: .readerIdentity, signing: .changePIN2)
+    }
+
+    internal func testScenarioEstonianReadyReaderRoutesThroughGUI() {
+      assertScenario("estonian-ready-reader", destination: .readerIdentity, signing: .ready)
+    }
+
+    internal func testScenarioEstonianPIN2RecoveryReaderRoutesThroughGUI() {
+      assertScenario("estonian-pin2-recovery-reader", destination: .readerIdentity)
     }
 
     internal func testScenarioActivatedReaderRoutesThroughGUI() {
@@ -102,7 +133,8 @@
       assertFaultPreset("noFault")
     }
 
-    internal func testFaultPresetNFCDisconnectIsConfiguredThroughGUI() {
+    internal func testFaultPresetNFCDisconnectIsConfiguredThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       assertFaultPreset("nfcDisconnectBeforeConnection")
     }
 
@@ -138,7 +170,5 @@
       assertFaultPreset("responseLostAfterSignature")
     }
 
-    /// The audit arrived after the oldest system this app runs on, so
-    /// this check is offered only where it exists.
   }
 #endif

@@ -10,6 +10,7 @@
 #   Scripts/test.py pr        # fast per-push tier (lint, SPM, iOS build, macOS unit tests)
 #   Scripts/test.py release   # full release matrix (pr + iOS simulator, DSS, DMG/ASC CLI)
 #   Scripts/test.py nfc-signing # retained-field lifecycle and PACE regression tests
+#   Scripts/test.py virtual-ui <macos|iphone|ipad> [group] # dedicated guest only
 #   Scripts/test.py macos-mvp # localized local-card UI checks
 #   Scripts/test.py repeat <suite> [filter] [max_repetitions] # RappEngine, PKCS11Bridge, or Xcode
 
@@ -21,7 +22,6 @@ from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import threading
@@ -29,6 +29,7 @@ from typing import NoReturn
 
 import BuildPaths
 import RunAppleTests as apple_runner
+import VirtualCardJourneys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -146,40 +147,12 @@ def find_iphone_simulator_destination() -> str:
 
 derived_data = BuildPaths.derived_data_path(REPO_ROOT)
 spm_cache_root = BuildPaths.package_cache(REPO_ROOT)
-lsregister = Path(
-    "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-)
 
 
 def hide_build_from_spotlight() -> None:
     build_dir = derived_data.parent
     build_dir.mkdir(parents=True, exist_ok=True)
     (build_dir / ".metadata_never_index").touch(exist_ok=True)
-
-
-def unregister_gate_builds() -> None:
-    products = derived_data / "Build" / "Products"
-    if not products.is_dir():
-        return
-    for root, dirs, _ in os.walk(products):
-        rel_depth = len(Path(root).relative_to(products).parts)
-        if rel_depth >= 2:
-            dirs.clear()
-            continue
-        for d in list(dirs):
-            if d.endswith(".app"):
-                app_path = Path(root) / d
-                if lsregister.is_file():
-                    subprocess.run(
-                        [str(lsregister), "-u", str(app_path)],
-                        capture_output=True,
-                        check=False,
-                    )
-                shutil.rmtree(app_path, ignore_errors=True)
-                dirs.remove(d)
-
-
-atexit.register(unregister_gate_builds)
 
 
 def run_command(
@@ -330,6 +303,7 @@ def main() -> None:
         checked_tree = tree_res.stdout.strip()
 
         hide_build_from_spotlight()
+        atexit.register(apple_runner.remove_test_apps, derived_data)
         spm_cache_root.mkdir(parents=True, exist_ok=True)
         cardcore_scratch = str(spm_cache_root / "CardCore")
         pkcs11_scratch = str(spm_cache_root / "PKCS11Bridge")
@@ -451,7 +425,7 @@ def main() -> None:
         )
 
         collector.run(
-            "6. Running unit test suite (RefineIDTests on macOS)",
+            "6. Running RefineIDTests and virtual CardCore tests on macOS",
             lambda: run_command(
                 [
                     sys.executable,
@@ -463,6 +437,8 @@ def main() -> None:
                     "-destination",
                     "platform=macOS",
                     "-only-testing:RefineIDTests",
+                    "-only-testing:CardCoreTests/VirtualIDCardTests",
+                    "-only-testing:CardCoreTests/VirtualIDCardSigningTests",
                     "-quiet",
                 ],
                 "Unit tests failed.",
@@ -617,7 +593,7 @@ def main() -> None:
         else:
             print(
                 "\nPR gate passed: gate tests, lint, CardCore and PKCS11Bridge package tests, "
-                "iOS build, and macOS RefineIDTests "
+                "iOS build, macOS RefineIDTests and virtual CardCore tests "
                 "(run `Scripts/test.py release` before App Store / DMG release cuts)."
             )
 
@@ -647,6 +623,9 @@ def main() -> None:
             ],
             "NFC signing regression tests failed.",
         )
+
+    elif mode == "virtual-ui":
+        VirtualCardJourneys.run(sys.argv[2:], derived_data)
 
     elif mode == "macos-mvp":
         if os.environ.get("REFINEID_UI_TEST_GUEST") != "tart":
@@ -749,7 +728,7 @@ def main() -> None:
 
     else:
         print(
-            f"Usage: {sys.argv[0]} [commit|pr|release|nfc-signing|macos-mvp|repeat]",
+            f"Usage: {sys.argv[0]} [commit|pr|release|nfc-signing|virtual-ui|macos-mvp|repeat]",
             file=sys.stderr,
         )
         sys.exit(2)

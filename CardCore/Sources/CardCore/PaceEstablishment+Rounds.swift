@@ -49,9 +49,10 @@ extension PaceEstablishment {
   internal func setAuthenticationTemplate(
     suite: PaceInfo,
     password: borrowing PacePassword
-  ) throws -> RetryProbeOutcome? {
+  ) throws -> (selected: RetryProbeOutcome?, companion: RetryProbeOutcome?) {
+    var companion: RetryProbeOutcome?
     if let role = password.credential, role != .puk {
-      try checkOtherPin(before: role, suite: suite)
+      companion = try checkOtherPin(before: role, suite: suite)
     }
     guard
       let command = PaceCommand.securityEnvironment(
@@ -66,7 +67,7 @@ extension PaceEstablishment {
       guard response.statusWord == .success else {
         throw Failure.cardRejected(response.statusWord)
       }
-      return nil
+      return (nil, nil)
     }
     let state = try credentialState(response.statusWord)
     if password.credential != .puk {
@@ -74,7 +75,7 @@ extension PaceEstablishment {
       try CardOperations.requireIssuedPin(state)
     }
     try admit(state, spending: password.spending)
-    return state
+    return (state, companion)
   }
 
   private func credentialState(_ status: StatusWord) throws -> RetryProbeOutcome {
@@ -100,14 +101,18 @@ extension PaceEstablishment {
   }
 
   /// Check the other PIN first so the last template selects the PACE password.
-  private func checkOtherPin(before role: CredentialRole, suite: PaceInfo) throws {
+  private func checkOtherPin(
+    before role: CredentialRole, suite: PaceInfo
+  ) throws -> RetryProbeOutcome {
     let other: CredentialRole = role == .pin1 ? .pin2 : .pin1
     guard
       let command = PaceCommand.securityEnvironment(
         suite: suite, passwordReference: FineidValues.organizationReference(for: other))
     else { throw Failure.malformedResponse }
     let status = try ContinuedResponse.transmitting(command, over: channel).statusWord
-    try CardOperations.requireIssuedPin(RetryProbeOutcome(passwordStateAnswer: status))
+    let state = RetryProbeOutcome(passwordStateAnswer: status)
+    try CardOperations.requireIssuedPin(state)
+    return state
   }
 
   /// The retry floor on MSE:Set AT's answer, and for a held PIN 1 its

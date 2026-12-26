@@ -138,6 +138,27 @@ class RunnerTests(unittest.TestCase):
         self.addCleanup(events.queue.close)
         return events
 
+    def test_product_cleanup_is_limited_to_inactive_test_apps(self) -> None:
+        derived = self.root / "build" / "DerivedData"
+        products = derived / "Build/Products"
+        folder = products / "Debug"
+        folder.mkdir(parents=True)
+        for name in runner.TEST_APPS:
+            (folder / name).mkdir()
+        other = folder / "Unrelated.app"
+        other.mkdir()
+        external = self.root / "external"
+        (external / "RefineID.app").mkdir(parents=True)
+        (products / "Linked").symlink_to(external, target_is_directory=True)
+        live = folder / "RefineIDTestHost.app"
+        record = runner.ProcessRecord(os.getpid(), os.getpgrp(), live / "executable")
+        with patch.object(runner, "process_snapshot", return_value=(record,)):
+            runner.remove_test_apps(derived)
+        for kept in (live, other, external / "RefineID.app"):
+            self.assertTrue(kept.is_dir())
+        self.assertFalse((folder / "RefineID.app").exists())
+        self.assertFalse((folder / "RefineIDUITests-Runner.app").exists())
+
     def test_inherits_both_streams_and_preserves_success(self) -> None:
         source = "import sys; print('synthetic stdout'); print('synthetic stderr', file=sys.stderr)"
         status, stdout, stderr = self.finish(self.start(source))
@@ -146,17 +167,23 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("synthetic stderr", stderr)
 
     def test_preserves_nonzero_status(self) -> None:
+        app = self.root / "build/DerivedData/Build/Products/Debug/RefineID.app"
+        app.mkdir(parents=True)
         source = f"raise SystemExit({FIXTURE_FAILURE_STATUS})"
         status, _, _ = self.finish(self.start(source))
         self.assertEqual(status, FIXTURE_FAILURE_STATUS)
+        self.assertFalse(app.exists())
 
     def test_timeout_kills_ignoring_parent_and_descendant(self) -> None:
+        app = self.root / "build/DerivedData/Build/Products/Debug/RefineIDTestHost.app"
+        app.mkdir(parents=True)
         process = self.start(STALL_FIXTURE)
         group = self.ready(process)
         descendants = self.watch_group(group)
         status, _, stderr = self.finish(process)
         self.assertEqual(status, runner.TIMEOUT_EXIT_STATUS)
         self.assertIn("exceeded its deadline", stderr)
+        self.assertFalse(app.exists())
         self.assertNotIn(str(self.root), stderr)
         self.assertNotIn("fixture.py", stderr)
         self.assertIs(
@@ -415,6 +442,18 @@ class RunnerTests(unittest.TestCase):
         with patch.dict(os.environ, {"REFINEID_UI_TEST_GUEST": "tart"}):
             command, _ = runner.command_for_arguments(["-testPlan", "RefineIDUITests"], self.root)
             self.assertIn("RefineIDUITests", command)
+
+    def test_virtual_mac_ui_requires_a_real_guest(self) -> None:
+        options = ["-only-testing:RefineIDUITests/MacMvpUITests"]
+        with patch.dict(os.environ, {"REFINEID_UI_TEST_GUEST": "virtual-mac"}):
+            for facts in ("MacBookPro18,1\n0", "VirtualMac2,1\n0", "Mac14,2\n1"):
+                with patch("subprocess.run") as run, self.assertRaises(ValueError):
+                    run.return_value.stdout = facts
+                    runner.command_for_arguments(options, self.root)
+            with patch("subprocess.run") as run:
+                run.return_value.stdout = "VirtualMac2,1\n1\n"
+                command, _ = runner.command_for_arguments(options, self.root)
+                self.assertIn(options[0], command)
 
     def test_rejects_products_symlink_outside_derived_data(self) -> None:
         derived = self.root / "build" / "DerivedData"

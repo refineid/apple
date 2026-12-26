@@ -13,6 +13,7 @@
       internal static let widthGroupIndex = 3
       internal static let heightGroupIndex = 4
       internal static let centerDivisor: CGFloat = 2
+      internal static let midpoint: CGFloat = 0.5
       internal static let maximumScrollAttempts = 8
     }
 
@@ -106,10 +107,38 @@
         optionIdentifier.map { identifier in
           app.descendants(matching: .any)[identifier].firstMatch
         } ?? app.buttons[option].firstMatch
+      if identifier == UITestIdentifiers.virtualCardScenario {
+        revealScenario(choice, in: app)
+      }
       XCTAssertTrue(
         choice.waitForExistence(timeout: UITestApp.appearTimeout),
         "\(option) menu choice is missing")
       choice.tap()
+    }
+
+    /// Reveals an earlier scenario in the compact picker.
+    ///
+    /// The menu opens at "No card", the last row. Only visible rows
+    /// are available to the accessibility query.
+    @MainActor
+    internal func revealScenario(_ choice: XCUIElement, in app: XCUIApplication) {
+      let rows = app.descendants(matching: .any).matching(
+        NSPredicate(format: "identifier BEGINSWITH %@", "virtualCardScenarioOption."))
+      guard rows.firstMatch.waitForExistence(timeout: UITestApp.appearTimeout) else {
+        XCTFail("Scenario menu did not open")
+        return
+      }
+      for _ in 0..<AccessibilityFrameCapture.maximumScrollAttempts {
+        if choice.exists, choice.isHittable { return }
+        let visible = rows.allElementsBoundByIndex.filter(\.isHittable)
+        guard !visible.isEmpty else { break }
+        let middle = visible.count / Int(AccessibilityFrameCapture.centerDivisor)
+        let midpoint = AccessibilityFrameCapture.midpoint
+        let center = CGVector(dx: midpoint, dy: midpoint)
+        let start = visible[middle].coordinate(withNormalizedOffset: center)
+        let end = visible[visible.count - 1].coordinate(withNormalizedOffset: center)
+        start.press(forDuration: 0, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+      }
     }
 
     @MainActor

@@ -69,12 +69,12 @@
       let reader = app.descendants(
         matching: .any)["virtualCardScenarioOption.activated-reader"]
         .firstMatch
+      let nearField = app.descendants(
+        matching: .any)["virtualCardScenarioOption.factory-fresh-nfc"].firstMatch
+      revealScenario(offersNearField ? nearField : reader, in: app)
       XCTAssertTrue(reader.waitForExistence(timeout: Self.appearTimeout))
       XCTAssertEqual(
-        app.descendants(
-          matching: .any)["virtualCardScenarioOption.factory-fresh-nfc"]
-          .firstMatch.exists,
-        offersNearField,
+        nearField.exists, offersNearField,
         "NFC scenario offer does not match the device class")
       reader.tap()
     }

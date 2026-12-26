@@ -20,7 +20,7 @@
         .firstMatch
       XCTAssertTrue(windowMenu.waitForExistence(timeout: UITestApp.appearTimeout))
       windowMenu.click()
-      app.menuItems["RefineID"].click()
+      windowMenu.menuItems["RefineID"].firstMatch.click()
       let window = app.windows.firstMatch
       XCTAssertTrue(window.waitForExistence(timeout: UITestApp.appearTimeout))
       return window

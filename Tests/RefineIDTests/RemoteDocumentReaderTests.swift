@@ -11,12 +11,16 @@
 
   @MainActor
   internal struct RemoteDocumentReaderTests {
-    private struct Offer {
-      let pair: PersistentTokenPairing
-      let leaf: CertBundle
-      let fingerprint: RappCertificateFingerprint
+    internal struct Offer {
+      internal let pair: PersistentTokenPairing
+      internal let leaf: CertBundle
+      internal let fingerprint: RappCertificateFingerprint
 
-      init(commonName: String = "Test Holder") throws {
+      internal init() throws {
+        try self.init(commonName: "Test Holder")
+      }
+
+      internal init(commonName: String) throws {
         var identifier = UUID().uuid
         let bytes = withUnsafeBytes(of: &identifier) { Data($0) }
         pair = try #require(PersistentTokenPairing(pairID: bytes))
@@ -26,15 +30,21 @@
       }
 
       @MainActor
-      func present(to registry: DocumentRegistry) {
+      internal func present(to registry: DocumentRegistry) {
         registry.confirmPhone(
           published: pair, authentication: leaf, session: pair, fingerprint: fingerprint)
       }
     }
 
+    internal static func emptyRegistry() -> DocumentRegistry {
+      let registry = DocumentRegistry()
+      registry.observe([], slots: [:])
+      return registry
+    }
+
     @Test
     internal func aHandoffNamesOnePairAndAuthenticationLeaf() throws {
-      let registry = DocumentRegistry()
+      let registry = Self.emptyRegistry()
       let offer = try Offer()
       offer.present(to: registry)
       let reader = try #require(registry.phone)
@@ -86,7 +96,7 @@
 
       @Test(arguments: ["", "  "])
       internal func aBlankNameKeepsThePairingActionAvailable(_ name: String) throws {
-        let registry = DocumentRegistry()
+        let registry = Self.emptyRegistry()
         let offer = try Offer(commonName: name)
         offer.present(to: registry)
         let model = RemoteCardModel(pairID: offer.pair.pairID, reader: registry.phone, at: Date())
@@ -97,7 +107,7 @@
 
       @Test(arguments: ["ESTEID2018", "ESTEID2025", "ESTEID2025 test", "Other"])
       internal func pairedSafariGuideFollowsOnlyTheLiveEstonianOffer(_ issuer: String) throws {
-        let registry = DocumentRegistry()
+        let registry = Self.emptyRegistry()
         // The synthetic certificate is self-issued, so its CN is also the issuer CN.
         let offer = try Offer(commonName: issuer)
         offer.present(to: registry)
@@ -121,7 +131,7 @@
 
       @Test
       internal func theScreenUsesOnlyTheOfferedPairing() throws {
-        let registry = DocumentRegistry()
+        let registry = Self.emptyRegistry()
         let offer = try Offer()
         offer.present(to: registry)
         let other = try Offer()
@@ -143,7 +153,7 @@
 
     @Test
     internal func graceKeepsTheIdentityButNoOperation() throws {
-      let registry = DocumentRegistry()
+      let registry = Self.emptyRegistry()
       let offer = try Offer()
       offer.present(to: registry)
       let first = try #require(registry.documents.values.first)
@@ -172,7 +182,7 @@
 
     @Test
     internal func mismatchedSessionsAndCertificatesCannotConfirm() throws {
-      let registry = DocumentRegistry()
+      let registry = Self.emptyRegistry()
       let offer = try Offer()
       let other = try Offer()
       offer.present(to: registry)
@@ -212,7 +222,7 @@
 
     @Test
     internal func localArrivalWithdrawsEvenARetainedPhone() throws {
-      let registry = DocumentRegistry()
+      let registry = Self.emptyRegistry()
       let offer = try Offer()
       offer.present(to: registry)
       registry.retainPhone()

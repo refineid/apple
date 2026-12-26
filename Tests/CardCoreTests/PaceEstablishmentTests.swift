@@ -1,9 +1,10 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
 import Testing
+
+@testable import CardCore
 
 /// The offline gate for PACE.
 ///
@@ -215,6 +216,7 @@ internal struct PaceEstablishmentTests {
     let established = try Self.run(card, with: try Self.accessNumber(Self.accessNumberDigits))
     #expect(established.keys == (try #require(card.sessionKeys)))
     #expect(established.pinState == nil)
+    #expect(established.companionState == nil)
   }
 
   @Test
@@ -224,6 +226,7 @@ internal struct PaceEstablishmentTests {
     #expect(established.keys == (try #require(card.sessionKeys)))
     let initial = try #require(RetryCount(attemptsRemaining: Self.initialTries))
     #expect(established.pinState == .remaining(initial))
+    #expect(established.companionState == .remaining(initial))
   }
 
   @Test

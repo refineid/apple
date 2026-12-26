@@ -14,6 +14,11 @@
       case setupActions
     }
 
+    internal enum SigningOffer {
+      case changePIN2
+      case ready
+    }
+
     internal struct CredentialJourney {
       internal let task: String
       internal let fields: [(identifier: String, value: String)]

@@ -103,7 +103,11 @@ identity exists, the regular sections take over.
   macOS and iOS builds (`FEATURE_ORGANIZATION_CARD`; see
   [pin-and-credentials.md](pin-and-credentials.md)). On iOS, Settings
   exposes the Organization Card toggle so NFC setup and signing prompt for
-  PIN 1 / PIN 2 directly rather than a CAN.
+  PIN 1 and PIN 2 respectively. After organization setup, PIN management
+  on iPhone uses NFC without a CAN. The selected PIN opens PACE for a
+  change and the PUK opens PACE for a reset. The form starts with FINEID
+  bounds. The authenticated session checks the card's own limits before
+  a change. Switching card families dismisses the previous form.
 - **Card access number (CAN).** Personal setup binds the number to the
   chip identified on the secure channel. After upgrading from an unbound
   credential, repeat setup once. See [CAN custody](pin-and-credentials.md#card-access-number-can-and-card-families).
