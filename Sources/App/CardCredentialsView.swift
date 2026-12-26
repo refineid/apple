@@ -110,8 +110,8 @@ internal struct CardCredentialsView: View {
     /// The holder names read from the live reader tokens.
     @State internal var readerHolders: [String] = []
 
-    /// Whether to offer another pairing after a quiet reconnect.
-    @State internal var showRemotePairingAction = false
+    /// A reconnect timeout only applies to the pairing that started it.
+    @State internal var expiredReconnect: Data?
 
     /// Pairing model that drives inline pairing on both iPad and iPhone.
     @StateObject internal var pairingModel = RappPairingModel()

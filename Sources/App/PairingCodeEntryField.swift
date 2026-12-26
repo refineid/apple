@@ -15,24 +15,17 @@
     @State private var code = ""
 
     internal var body: some View {
-      Group {
-        if model.phase == .connecting {
-          ProgressView()
-            .accessibilityLabel(Text(String(localized: "Connecting to the phone")))
-        } else {
-          CodeBoxesField(
-            label: String(localized: "Pairing code"),
-            identifier: "pairingCodeEntry",
-            caption: nil,
-            length: RappPairingCode.codeLength,
-            groupSize: RappPairingCode.groupSize,
-            text: $code,
-            refused: .constant(false),
-            filter: Self.limitedCode,
-            onComplete: { model.acceptPairingCode($0) }
-          )
-        }
-      }
+      CodeBoxesField(
+        label: String(localized: "Pairing code"),
+        identifier: "pairingCodeEntry",
+        caption: nil,
+        length: RappPairingCode.codeLength,
+        groupSize: RappPairingCode.groupSize,
+        text: $code,
+        refused: .constant(false),
+        filter: Self.limitedCode,
+        onComplete: { model.acceptPairingCode($0) }
+      )
       .onValueChange(of: model.phase) { phase in
         if case .failed = phase { code = "" }
       }

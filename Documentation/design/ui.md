@@ -79,7 +79,9 @@ secret. Leave all six boxes empty and focus the first one.
   Submit once when the sixth character arrives. Reject an ambiguous paste.
 - Leave **Tarkasta asiakirja** available. There is no separate pairing
   screen to dismiss. Omit the example, instructions and extra buttons.
-- Show progress in place during discovery. On refusal, return focus
+- Replace the boxes with **Yhdistetään puhelimeen**. Keep the same line
+  and verification action through pairing and the first identity read.
+  A spinner alone leaves the person guessing. On refusal, return focus
   to an empty field and put the reason next to it. If access to the local
   network is denied, offer the route to Settings.
 
@@ -88,7 +90,8 @@ and [the shared field](../../Sources/App/CodeBoxesField.swift).
 
 ## Waiting for a name
 
-A saved pairing tells us which phone to ask. Show the identity heading
+A saved pairing tells us which phone to ask. Give it three seconds to
+reconnect before offering pairing again. Show the identity heading
 and the name together once the phone supplies the identity. Omit the
 “Person” label and question mark while reconnecting. Show a request to
 place the card as soon as the phone asks for it.

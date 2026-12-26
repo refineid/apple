@@ -9,52 +9,25 @@ import SwiftUI
     // MARK: Nested Types
 
     private enum RemoteReaderLayout {
-      static let reconnectSeconds = 3
       static let tapTargetSide: CGFloat = 44
       static let forgetButtonGap: CGFloat = 4
     }
 
-    @ViewBuilder private var remoteActionContent: some View {
-      switch pairingModel.phase {
-      case .codeEntry, .connecting, .failed:
-        PairingCodeEntryField(model: pairingModel)
-
-      case .idle, .offer, .paired:
-        if showRemotePairingAction {
-          Button(String(localized: "Pair a phone")) {
-            pairingModel.startCodeEntry()
-          }
-          .accessibilityIdentifier("connectRemoteReader")
-        }
-      }
+    private var remoteRow: RemoteCardModel.Row {
+      remoteModel.row(
+        hasCardRequest: PersistentTokenRegistry.shared.holderCardRequest != nil,
+        expiredReconnect: expiredReconnect)
     }
 
     @ViewBuilder internal var remoteReaderSection: some View {
-      let registry = PersistentTokenRegistry.shared
-      let request = registry.holderCardRequest
-      let row = remoteModel.row(
-        hasCardRequest: request != nil, phoneJustPaired: registry.phoneJustPaired)
-      switch row {
-      case .holder(let name, let pair):
+      if case .holder(let name, let pair) = remoteRow {
         Section {
           remoteIdentityRow(holder: name, pair: pair)
         } header: {
           CompactSectionHeader(title: String(localized: "Identity"))
         }
-
-      case .connecting(let phone):
-        HStack {
-          ProgressView()
-            .controlSize(.small)
-          Text("Connecting to \(phone)…")
-            .foregroundStyle(.secondary)
-        }
-        .accessibilityIdentifier("connectingPairedPhone")
-
-      case .unnamed:
-        remoteActionContent
       }
-      if let request {
+      if let request = PersistentTokenRegistry.shared.holderCardRequest {
         PhoneCardRequestLine(request: request)
       }
       remoteFailures
@@ -78,37 +51,60 @@ import SwiftUI
     }
 
     @ViewBuilder internal var remoteSetupAction: some View {
+      let registry = PersistentTokenRegistry.shared
       switch pairingModel.phase {
-      case .codeEntry, .connecting, .failed:
+      case .codeEntry, .failed:
         PairingCodeEntryField(model: pairingModel)
 
+      case .connecting:
+        phoneConnectionStatus
+
       case .idle, .offer, .paired:
-        Button {
-          pairingModel.startCodeEntry()
-        } label: {
-          SetupActionLabel(title: String(localized: "Pair a phone"), systemImage: "iphone")
+        if remoteRow == .connecting, !registry.localNetworkDenied,
+          registry.identityOffer.rejectedLeaf == nil
+        {
+          phoneConnectionStatus
+        } else if registry.holderCardRequest == nil {
+          Button {
+            pairingModel.startCodeEntry()
+          } label: {
+            SetupActionLabel(title: String(localized: "Pair a phone"), systemImage: "iphone")
+          }
+          .accessibilityIdentifier("connectRemoteReader")
         }
-        .accessibilityIdentifier("connectRemoteReader")
+      }
+      if let request = registry.holderCardRequest {
+        PhoneCardRequestLine(request: request)
       }
       remoteFailures
+    }
+
+    private var phoneConnectionStatus: some View {
+      Text("Connecting to the phone")
+        .foregroundStyle(.secondary)
+        .accessibilityIdentifier("connectingPairedPhone")
     }
 
     /// Keep a single observer across the handoff from setup to a paired identity.
     internal var remoteReaderScreen: some View {
       ZStack {
-        if remoteModel.hasPair {
+        if case .holder = remoteRow {
           modeForm
-            .task(id: remoteModel.holder == nil) {
-              // Give a saved pairing time to reconnect before offering to replace it.
-              // Names, card requests and failures appear as soon as they arrive.
-              showRemotePairingAction = false
-              guard remoteModel.holder == nil else { return }
-              try? await Task.sleep(for: .seconds(RemoteReaderLayout.reconnectSeconds))
-              guard !Task.isCancelled else { return }
-              showRemotePairingAction = true
-            }
         } else {
           setupActionsScreen
+            .task(id: remoteModel.pairID) { [pairID = remoteModel.pairID] in
+              expiredReconnect = nil
+              guard let pairID else { return }
+              let newPair: Data?
+              if case .paired(let pair) = pairingModel.phase {
+                newPair = pair.pairID
+              } else {
+                newPair = nil
+              }
+              try? await Task.sleep(for: remoteModel.connectionWait(justPaired: newPair))
+              guard !Task.isCancelled else { return }
+              expiredReconnect = pairID
+            }
         }
       }
       .onChange(of: PersistentTokenRegistry.shared.phoneThatForgot, initial: true) { _, phone in
