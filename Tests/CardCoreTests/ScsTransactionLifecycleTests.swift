@@ -163,6 +163,29 @@ internal struct ScsTransactionLifecycleTests {
   }
 
   @Test
+  internal func onlyANewSelectionCanReplaceAnUnexpiredAgreement() throws {
+    let service = service()
+    let scripted = backend()
+    let manager = ScsTransactionManager()
+    let now = Date()
+    func begin() -> Result<String, ScsTransactionError> {
+      manager.begin(
+        compactJws: beginJws(service, keyusages: ["nonRepudiation"]),
+        origin: Self.origin, at: now, backend: scripted)
+    }
+    _ = try begin().get()
+    let binding = scripted.documentBinding
+    scripted.documentBinding = nil
+    #expect((try? begin().get()) == nil)
+    scripted.documentBinding = binding
+    #expect((try? begin().get()) == nil)
+    #expect(scripted.signedData.count == 1)
+    scripted.documentBinding = ScsDocumentBinding(selection: UUID(), source: UUID())
+    _ = try begin().get()
+    #expect(scripted.signedData.count == 2)
+  }
+
+  @Test
   internal func executeConsumesAgreementOnDocumentChange() throws {
     let service = service()
     let scripted = backend()

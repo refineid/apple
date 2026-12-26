@@ -126,7 +126,8 @@ before credential use and before releasing the result. It refuses an
 unbound or virtual selection without searching other slots. A two-step
 transaction keeps only the local selection and source generations beside
 its agreement. Changing either consumes the pending transaction on
-execution. Neither generation goes on the wire. See DVV SCS 1.3 sections
+execution. A fresh selection can start a new agreement immediately.
+Neither generation goes on the wire. See DVV SCS 1.3 sections
 2.6 and 2.7 in the [references](../references.md).
 
 Some FINEID authentication leaves encode the default Basic Constraints
