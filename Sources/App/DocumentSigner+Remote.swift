@@ -23,6 +23,20 @@ extension DocumentSigner {
     #endif
   }
 
+  /// This notice belongs only to a currently confirmed phone identity.
+  @MainActor internal static var remoteRequiresInitialPin2Change: Bool {
+    #if REFINEID_REMOTE_CARD
+      guard usesRappSigning, let phone = DocumentRegistry.shared.remoteSelection,
+        let status = PersistentTokenRegistry.shared.holderCardStatus,
+        case .present(let fingerprint) = status.card,
+        fingerprint == phone.binding.fingerprint
+      else { return false }
+      return status.signing == .pin2ChangeRequired
+    #else
+      false
+    #endif
+  }
+
   #if REFINEID_REMOTE_CARD
     @MainActor internal static var selectedPhone: RemoteDocumentReader.Selection? {
       guard Self.usesRappSigning,

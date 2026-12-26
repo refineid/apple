@@ -267,7 +267,8 @@ internal struct CardCredentialsView: View {
     /// Whether local card signing is blocked until EstEID 2025's initial
     /// PIN 2 is changed (`GED24035_015` sections 3.1, 7.8.1 and 8.3.4).
     internal var signingBlockedByInitialPin2: Bool {
-      Self.isSigningBlockedByInitialPin2(
+      if DocumentSigner.remoteRequiresInitialPin2Change { return true }
+      return Self.isSigningBlockedByInitialPin2(
         hasLocalIdentity: hasIdentity || hasReaderIdentity,
         usesRemoteSigning: DocumentSigner.usesRappSigning,
         pin2RequiresChangeBeforeSigning: retryHealth.pin2RequiresChangeBeforeSigning

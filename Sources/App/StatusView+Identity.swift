@@ -15,11 +15,13 @@
     private static let boxCornerRadius: CGFloat = 10
     private static let boxBorderWidth: CGFloat = 1
 
-    /// Whether the card in this Mac's reader still requires changing its
+    /// Whether the currently selected card still requires changing its
     /// initial PIN 2 before document signing is possible (EstEID 2025).
     internal var signingBlockedByInitialPin2: Bool {
-      !DocumentSigner.usesRappSigning
-        && availability == .ready
+      if DocumentSigner.usesRappSigning {
+        return availability == .ready && DocumentSigner.remoteRequiresInitialPin2Change
+      }
+      return availability == .ready
         && retryHealth.pin2RequiresChangeBeforeSigning
     }
 

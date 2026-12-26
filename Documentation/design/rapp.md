@@ -213,10 +213,15 @@ changes mDNS advertisements or BLE broadcast payloads:
   attribute is published.
 - **In-band `card.status`:** `HolderCardServing` →
   `PhonePersistentTokenRelay.reportCardStatus` sends `card.status`
-  (`card_present`, `reader_attached`, 32-byte auth cert SHA-256 or zeros) on
-  session establishment and on every card or reader change across all open
-  sessions. While locked, `primedFingerprintWhileLocked` preserves the last
+  (`card_present`, `reader_attached`, `signing`, 32-byte auth cert SHA-256
+  or zeros) on session establishment and on every card, reader or signing
+  availability change across all open sessions. While locked, `primedFingerprintWhileLocked` preserves the last
   primed NFC card's fingerprint.
+- Only `available` allows the requester to read a signing certificate.
+  A confirmed `pin2_change_required` shows the existing PIN 2 change
+  instruction. Other restrictions hide signing quietly. The qualified
+  leaf expires independently of the identity and never receives a grace
+  period. The phone matches the selected leaf again before signing.
 - **Requester handling:** `RappHeldRequesterSession` →
   `RappConnectionCoordinator.Event.cardStatus(RappCardStatus)` →
   `PersistentTokenRegistry` / `RemoteIdentityOffer` offers a confirmed
