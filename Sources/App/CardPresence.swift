@@ -365,6 +365,8 @@ internal final class CardPresence: ObservableObject {
 
   #if DEBUG && REFINEID_REMOTE_CARD
     internal func setReaderCardPresentForTesting(_ present: Bool) {
+      // Each simulated insertion is a new event even on an occupied test host.
+      if present { phoneGate.interrupt() }
       isReaderCardPresent = present
       phoneGate.synchronize(present: isReaderCardPresent)
     }
