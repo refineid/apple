@@ -1,9 +1,10 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
 import Testing
+
+@testable import CardCore
 
 /// The offline gate for PACE.
 ///
