@@ -68,7 +68,12 @@
         if certificate != nil {
           check = .eligible
         } else if operations.resolvedNumbering == .estonian2025,
-          (try? operations.readPinChangeRecord(role: .pin2)) == .unchanged
+          (try? operations.readPinChangeRecord(role: .pin2)) == .unchanged,
+          case .remaining(let count)? = operations.probedRetryCounter(role: .pin2),
+          !count.isBlocked,
+          RetryFloor.evaluate(
+            freshReading: count, maximumAttempts: operations.pristineRetryAllowance
+          ) == .proceed
         {
           check = .initialPin2
         } else {
