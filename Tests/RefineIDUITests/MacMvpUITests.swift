@@ -47,22 +47,25 @@
       checkLocalCard(language: "et")
     }
 
-    internal func testNoCardShowsReaderInstructionAndNoRemoteUI() {
+    internal func testNoCardShowsReaderInstructionAndRemoteSwitch() {
       let app = UITestApp.launch(arguments: [
-        "--virtual-card", "absent", "--hide-diagnostics", UITestApp.remoteUseOnArgument,
+        "--virtual-card", "absent", "--hide-diagnostics",
       ])
       defer { app.terminate() }
       let window = openStatusWindow(app)
-      // With no card and no remote card, the row asks for a reader:
-      // no pairing field, no switch, and no key.
+      // The switch is available before the holder chooses to pair.
       let identity = app.descendants(matching: .any)["loginIdentityStatus"].firstMatch
       XCTAssertTrue(identity.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertTrue(
         window.staticTexts["Connect a card reader."].waitForExistence(
           timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.textFields[UITestIdentifiers.pairingCodeField].exists)
-      XCTAssertFalse(
-        app.descendants(matching: .button)[UITestIdentifiers.remoteUseSwitch].firstMatch.exists)
+      let remote = window.buttons[UITestIdentifiers.remoteUseSwitch].firstMatch
+      XCTAssertTrue(remote.exists)
+      XCTAssertFalse(window.toolbars.buttons[UITestIdentifiers.remoteUseSwitch].firstMatch.exists)
+      XCTAssertGreaterThanOrEqual(remote.frame.minX, identity.frame.maxX)
+      XCTAssertLessThan(remote.frame.minY, identity.frame.maxY)
+      XCTAssertGreaterThan(remote.frame.maxY, identity.frame.minY)
       XCTAssertFalse(
         app.descendants(matching: .button)[UITestIdentifiers.pinCodesButton].firstMatch
           .exists)
@@ -74,10 +77,7 @@
       add(attachment)
     }
 
-    /// No pane is compiled in, so the application menu carries no
-    /// Settings item and the command that would open one opens no
-    /// window, in every language the app ships.
-    internal func testNoSettingsItemWithoutASettingsPane() {
+    internal func testSettingsOffersLocalSigningService() {
       for language in Self.languages {
         let app = UITestApp.launch(
           language: language,
@@ -89,14 +89,11 @@
           applicationMenu.waitForExistence(timeout: UITestApp.appearTimeout),
           "no application menu in \(language)")
         applicationMenu.click()
-        XCTAssertFalse(
-          app.menuItems.matching(Self.settingsItemPredicate).firstMatch.exists,
-          "a Settings item appears in \(language)")
-        let windows = app.windows.count
-        app.typeKey(",", modifierFlags: [.command])
-        XCTAssertEqual(
-          app.windows.count, windows,
-          "the Settings command opened a window in \(language)")
+        let settings = app.menuItems.matching(Self.settingsItemPredicate).firstMatch
+        XCTAssertTrue(settings.exists)
+        settings.click()
+        let service = app.descendants(matching: .any)["scsEnabled"].firstMatch
+        XCTAssertTrue(service.waitForExistence(timeout: UITestApp.appearTimeout))
       }
     }
 
@@ -109,8 +106,7 @@
       XCTAssertEqual(window.title, "RefineID")
       let identity = app.descendants(matching: .any)["loginIdentityStatus"].firstMatch
       XCTAssertTrue(identity.waitForExistence(timeout: UITestApp.appearTimeout))
-      // The MVP carries no remote card or document verification: no
-      // pairing field, no switch, and no Verify button.
+      // A local card suspends remote use.
       XCTAssertFalse(app.textFields[UITestIdentifiers.pairingCodeField].exists)
       XCTAssertFalse(
         app.descendants(matching: .button)[UITestIdentifiers.remoteUseSwitch].firstMatch.exists)

@@ -3,7 +3,7 @@
 
 import Foundation
 
-#if canImport(CoreBluetooth) && canImport(RappEngine) && (!os(macOS) || DEBUG)
+#if canImport(CoreBluetooth) && canImport(RappEngine)
   @preconcurrency import CoreBluetooth
   import RappEngine
 
@@ -16,7 +16,7 @@ import Foundation
     }
 
     internal func stateChanged(_ state: CBManagerState) {
-      onEvent(.trace(.radio(RappBleGattPeripheral.radioState(state))))
+      onEvent(.trace(.radio(RappBleRadioState(state))))
       switch state {
       case .poweredOn:
         let service = CBUUID(string: RappBleGattProfile.serviceUUIDString)

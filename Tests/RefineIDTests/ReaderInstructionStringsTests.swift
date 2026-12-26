@@ -90,14 +90,10 @@ internal struct ReaderInstructionStringsTests {
   }
 
   @Test
-  internal func phoneReaderInstructionMatchesInEveryLanguage() throws {
+  internal func pairingCodeLabelMatchesInEveryLanguage() throws {
     try Self.expectTranslations(
-      for: "Open RefineID remote access on your phone and enter the pairing code:",
-      [
-        "fi": "Avaa puhelimesta RefineID etäkäyttö ja syötä yhdistämiskoodi:",
-        "sv": "Öppna RefineID fjärråtkomst på telefonen och ange kopplingskoden:",
-        "et": "Ava telefonis RefineID kaugkasutus ja sisesta sidumiskood:",
-      ],
+      for: "Pairing code",
+      ["fi": "Yhdistämiskoodi", "sv": "Kopplingskod", "et": "Sidumiskood"],
       in: try Self.catalog()
     )
   }
@@ -158,12 +154,8 @@ internal struct ReaderInstructionStringsTests {
   @Test
   internal func readerRequestWithRemoteUseOffMatchesInEveryLanguage() throws {
     try Self.expectTranslations(
-      for: "Turn on remote use from the top right corner.",
-      [
-        "fi": "Laita etäkäyttö päälle oikeasta yläreunasta.",
-        "sv": "Slå på fjärråtkomst uppe till höger.",
-        "et": "Lülita kaugkasutus sisse paremast ülanurgast.",
-      ],
+      for: "Connect a card reader.",
+      ["fi": "Liitä kortinlukija.", "sv": "Anslut en kortläsare.", "et": "Ühenda kaardilugeja."],
       in: try Self.catalog()
     )
   }
@@ -212,16 +204,15 @@ internal struct ReaderInstructionStringsTests {
       contentsOf: Self.root.appending(path: "Sources/App/RemotePairingPromptView.swift"),
       encoding: .utf8
     )
-    #expect(
-      prompt.contains("Open RefineID remote access on your phone and enter the pairing code:")
-    )
+    #expect(prompt.contains(#"label: String(localized: "Pairing code")"#))
+    #expect(prompt.contains("CodeBoxesField("))
     let notes = try String(
       contentsOf: Self.root.appending(path: "Sources/App/StatusView+Notes.swift"),
       encoding: .utf8
     )
-    #expect(notes.contains("RemoteUseSwitch.shared.isOn"))
+    #expect(identity.contains("RemoteUseSwitch.shared.isOn"))
     #expect(!notes.contains("isReaderConnected"))
-    #expect(identity.contains("Turn on remote use from the top right corner."))
+    #expect(identity.contains("Connect a card reader."))
     let remoteUseFiles = try ["RemoteUseState.swift", "RemoteUseBlockage+Cause.swift"].map { name in
       try String(contentsOf: Self.root.appending(path: "Sources/App/\(name)"), encoding: .utf8)
     }

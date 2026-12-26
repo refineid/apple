@@ -6,7 +6,7 @@
   import RappRequester
   import SwiftUI
 
-  /// The button at the right end of the window's toolbar, in the title bar.
+  /// The key at the right end of the identity row.
   ///
   /// While a card is in this Mac's reader it is the PIN codes key: the
   /// local card suspends remote use then (STPA CC-86, CC-102), and the
@@ -49,9 +49,11 @@
           remoteUse.toggle()
         } label: {
           Image(systemName: state.symbolName)
+            .font(.title2)
             .foregroundStyle(Self.style(state.tone))
             .replacingSymbol()
         }
+        .buttonStyle(.plain)
         .help(Text(state.help))
         .accessibilityLabel(Text(RemoteUseState.label))
         .accessibilityValue(Text(state.value))

@@ -38,7 +38,7 @@ encoding test (`StateConformanceTests`, `RappConformanceCorpusTests`,
 | Requester decisions | `CardCore/Sources/RappRequester/` | Platform-neutral requester UI state and forgetting logic (`IdentityLine`, `RemoteUseSwitch`, `RemoteUseForgetting`, `RequesterTransportPolicy`). **Must depend on `RappEngine` alone—never `CardCore`**—so Xcode keeps `CardCore_CardCore` (`TrustedListSigners`) resolvable in `CardCoreTests`. App bridges `CardCore` via `RemoteUseSetting` (`RemoteUseGateSetting`) and `PairingVault` (`VaultPairingVault`). |
 | Platform transports & vault | `CardCore/Sources/CardCore/` | `RappDeviceVault*`, `RappPairCatalog`, `RappPairRevocation`, `RappPairingCoordinator*`, `RappPairingSearch*`, `RappConnectionCoordinator*`, `RappSessionDriver`, `RappOperationDriver*`, `RappHeldRequesterSession*`, `RappHeldSessionHandoff*`, `RappPersistentRequesterClient*`, `StreamRelay*`, `StreamSessionListener`, `RappBleGattPeripheral*`, `RappBleGattCentral*`, `RappBleGattLink`, `RappBleAppearanceWatcher`, `RappLocalName`. |
 | Custodian (iPhone) | `Sources/App/` | `PhonePersistentTokenRelay*`, `RappPhoneProxyDispatcher*`, `RappAuthorizationInbox`, `RappCardExecutor*`, `RappNearFieldSessionHolder*`, `WarmNearField`, `RappReaderSessionHolder`, `CustodianUnlockGate`, `ProtectedDataLockState`, `PairingConnectionClaim`, `RappPairingModel*`, `RappPairingView*`. |
-| Requester (iPad & post-MVP Mac) | `Sources/App/` & `Sources/RappTokenExtension/` | `PersistentTokenRegistry*`, `RemoteIdentityOffer`, `RemoteUseSwitch+Shared`, `RemoteUseButton`, `RappTokenExtension/PersistentTokenDriver.swift`. |
+| Requester (iPad & Mac) | `Sources/App/` & `Sources/RappTokenExtension/` | `PersistentTokenRegistry*`, `RemoteIdentityOffer`, `RemoteUseSwitch+Shared`, `RemoteUseButton`, `RappTokenExtension/PersistentTokenDriver.swift`. |
 
 *(Four legacy L2CAP CoC files—`BleRelaySession.swift`,
 `BleL2CAPChannelHandler.swift`, `BleRelayEndpoint.swift`,
@@ -48,9 +48,7 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
 ## Platform and shipping topology
 
 - **Build gate (`REFINEID_REMOTE_CARD` in `Config/Features.xcconfig`):**
-  Enabled on iOS/iPadOS across all configurations; compiled out on macOS
-  (`sdk=macosx*`) across all configurations for the macOS MVP. `RappRequester`
-  and `RappEngine` still build and run tests on both platforms.
+  Enabled on macOS, iOS and iPadOS in every configuration.
 - **Role split:**
   - **iPhone:** Custodian (serves attached USB/Lightning CCID reader or
     built-in NFC card; attached contact reader always takes priority over
@@ -58,15 +56,15 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
   - **iPad:** Requester only (`dialsOverBluetooth == false` on iOS—stream
     only for both pairing and sessions; never shows a pairing code or serves
     a card).
-  - **macOS (post-MVP):** Outbound-only requester (`network.client`, never
-    `network.server`).
+  - **macOS** requests the paired phone over a stream or Bluetooth.
+    The separate SCS setting only controls the loopback signing server.
 - **CryptoTokenKit extension separation:**
   - `RefineIDTokenExtension.appex` (`fi.refineid.ReFineID.token`) drives
     local readers/NFC only and holds no RAPP network entitlement.
   - `RefineIDRappTokenExtension.appex` (`fi.refineid.ReFineID.rapp-token`,
     `PersistentTokenDriver`) owns persistent remote-token CTK operations.
-    Currently embedded on iOS only (`platformFilter = ios`; verified by
-    `RappShippingConfigurationTests` and `inspect-archive`).
+    Both platforms embed it. Archive inspection checks the distinct
+    driver class and the Mac pairing keychain group.
 
 ## Security and credential boundaries
 
@@ -248,7 +246,7 @@ changes mDNS advertisements or BLE broadcast payloads:
 - Pairings with no established session for 30 days expire silently (checked
   at launch and hourly; an open session never expires).
 
-## Requester runtime (iPad and post-MVP macOS)
+## Requester runtime (iPad and macOS)
 
 ### Transport selection, discovery, and handoff
 
@@ -288,12 +286,11 @@ changes mDNS advertisements or BLE broadcast payloads:
   `com.apple.developer.device-information.user-assigned-device-name`
   entitlement (`RappLocalName.readsUserAssignedDeviceName`).
 
-### Post-MVP macOS requester UI and lifecycle
+### macOS requester UI and lifecycle
 
-All macOS requester UI compiles behind `REFINEID_REMOTE_CARD` (off in macOS
-MVP; decisions tested cross-platform in `RappRequester`):
+The [Mac window](macos.md) offers the switch when a local card is absent.
 
-- **Single toolbar switch (`RemoteUseSwitch` / `RemoteUseButton`):** Off
+- **Identity row switch (`RemoteUseSwitch` / `RemoteUseButton`):** Off
   runs zero discovery/BLE/network prompts and refuses handoffs; turning on
   requests Bluetooth and Local Network permissions and shows the pairing
   prompt when unpaired; turning off persists the intent first

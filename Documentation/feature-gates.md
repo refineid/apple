@@ -18,12 +18,9 @@ Changing one without the others is a broken gate.
    stays in the tree behind the switch, and re-enabling is the
    flag back, never resuscitated dead code. Targets outside Xcode
    (SwiftPM packages) cannot see these flags and gate the same
-   split by platform instead. `CardCore` keeps the Bluetooth-driven
-   remote-card types off macOS
-   for that reason (`!os(macOS)`): a macOS build with
-   `REFINEID_REMOTE_CARD` on does not compile until the release reopens it
-   with the flag, the Mac app's Bluetooth entitlement, and the
-   `!os(macOS)` gate lifted off the Bluetooth types. Contactless CAN offer
+   split by platform instead. The Bluetooth central and pairing search
+   build for both platforms. Only the phone serves a remote card.
+   Contactless CAN offer
    and candidate readers (`CardCanOffer`, `CardCredentialStore`) stay
    compiled on both platforms because `FEATURE_CONTACTLESS` is enabled on
    macOS and iOS.
@@ -57,19 +54,19 @@ that machine only. There is no other override mechanism.
 | Flag | State | What it gates |
 |---|---|---|
 | `REFINEID_LOCAL_CARD` | On everywhere | Local card authentication, management, document signing |
-| `REFINEID_REMOTE_CARD` | On except macOS, in every macOS configuration | Pairing over RAPP and everything a pairing enables |
+| `REFINEID_REMOTE_CARD` | On everywhere | Pairing over RAPP and everything a pairing enables |
 | `FEATURE_CARD_ACTIVATION` | On everywhere | The activation form for factory-fresh cards |
 | `FEATURE_CONTACTLESS` | On everywhere | The CAN entry and contactless reader path on macOS (including organization cards on the antenna; iPhone NFC is not gated) |
 | `FEATURE_DOCUMENT_VERIFICATION` | Off on macOS in every configuration; on for iPhone and iPad | Signed document verification UI: the Verify action, sheet, and verify-only drop state on macOS, and the Verify routes on iPhone and iPad; the verifier and trusted-list store beneath stay built and tested on both platforms |
 | `FEATURE_TIMESTAMP_CONFIG` | Off on macOS in every configuration; set for iPhone and iPad, whose Settings app holds the address | The Time Stamp Settings pane on macOS; off, the macOS store ignores a stored address and every signature asks the shipped service |
 | `FEATURE_PDF_STAMP` | Off on macOS in every configuration; on for iPhone and iPad | The visible stamp; off means invisible signatures |
-| `FEATURE_SCS` | Off, set by no configuration | The loopback HTTPS signing service and its Settings pane. Compiled out rather than shipped off-by-default because loopback HTTPS requires minting a localhost CA and calling `SecTrustSettingsSetTrustSettings`, creating App Review risk if reachable in the binary. |
-| `FEATURE_ORGANIZATION_CARD` | On everywhere | Organization cards end to end across contact and contactless/NFC on macOS and iOS |
+| `FEATURE_SCS` | On for macOS, disabled at runtime until opt-in | The Settings switch controls the localhost HTTPS signing service |
+| `FEATURE_ORGANIZATION_CARD` | On everywhere | Organization cards across contact and contactless interfaces |
 
-The macOS MVP compiles out every Settings pane, so the app has no
-Settings window and no Settings item in its application menu. Its
-signatures ask `http://timestamp.sectigo.com/qualified` and carry no
-visible stamp.
+The Mac Settings menu opens the signing service switch. Enabling SCS
+creates a local TLS identity and may prompt for trust. Disabling it
+stops the listener and removes that identity and its trust settings.
+Remote Access has its own switch on the identity row and works with SCS off.
 
 ## What each feature needs
 
@@ -80,10 +77,10 @@ and the keychain groups serve every configuration.
 
 | Feature | Entitlements | Plist keys | Embeds |
 |---|---|---|---|
-| Remote card | `device.bluetooth` (Mac app, only when on), time-sensitive notifications (iOS app) | `NSBonjourServices` (`_refineid-stream._tcp`), `NSLocalNetworkUsageDescription`, `NSBluetoothAlwaysUsageDescription` | RAPP extension, iOS only |
+| Remote card | `device.bluetooth` (Mac app, only when on), time-sensitive notifications (iOS app) | `NSBonjourServices` (`_refineid-stream._tcp`), `NSLocalNetworkUsageDescription`, `NSBluetoothAlwaysUsageDescription` | RAPP extension on both platforms |
 | Local card | `smartcard` (Mac app and token extension), NFC `readersession.formats` (iOS app) | `NFCReaderUsageDescription` (iOS) | Token extension and Safari Web eID extension (`RefineIDSafariExtension.appex`), both platforms; discovery extension, iOS only and ungated |
 | Document verification | None beyond shared outbound network | `CFBundleDocumentTypes` (`com.adobe.pdf`, `org.etsi.asic-e`, `ee.ria.bdoc`), `ee.ria.bdoc` in `UTImportedTypeDeclarations` (`org.etsi.asic-e` stays on macOS so the save panel can write `.asice` containers) | None |
-| SCS | `network.server` when enabled, granted nowhere in shipping configurations | None | None |
+| SCS | `network.server` on the Mac app only | None | None |
 | Contactless macOS | None beyond shared infrastructure | None | None |
 | Stamp, timestamp pane, activation, organization | None | None | None |
 
@@ -94,11 +91,11 @@ smartcard access. The discovery extension advertises the card
 application identifier for polling; it mints nothing and carries
 only keychain access on iOS.
 
-Only RAPP uses Bluetooth, so Bluetooth follows the remote-card
-gate including linkage: a build without it must not link
-CoreBluetooth anywhere (ITMS-90683). The Mac is always the
-requester — it dials the paired phone and accepts nothing — so no
-macOS bundle carries the server side while nothing listens.
+The Mac dials the paired phone over the local network or Bluetooth.
+Only the containing app has the server entitlement, for the opt-in
+SCS endpoint at `127.0.0.1:53952`. The RAPP token extension has outbound
+access and shares the pairing keychain group. The direct reader extension
+has no network access.
 
 ## Platform packaging
 
@@ -107,14 +104,14 @@ configuration, with `sdk=macosx*` overrides:
 
 | Bundle | iOS | macOS |
 |---|---|---|
-| App entitlements | `Config/RefineID-iOS.entitlements` (NFC TAG, time-sensitive notifications, app group `group.fi.refineid.RefineID`, keychain) | `Config/RefineID-Store.entitlements` (sandbox, user-selected files, network client, smartcard, app group `group.fi.refineid.RefineID`, keychain; no Bluetooth, no server) |
-| App plist | `Config/RefineID-iOS-Info.plist` (NFC, Bluetooth, Bonjour, local-network, document-viewer, and ASiC-E/BDOC declarations) | `Config/RefineID-Store-Info.plist` (none of the RAPP keys, no `CFBundleDocumentTypes`, no `ee.ria.bdoc`; keeps `org.etsi.asic-e` for ASiC-E signing) |
+| App entitlements | `Config/RefineID-iOS.entitlements` (NFC TAG, time-sensitive notifications, app group `group.fi.refineid.RefineID`, keychain) | `Config/RefineID-Store.entitlements` (sandbox, user-selected files, network client, smartcard, app group `group.fi.refineid.RefineID`, keychain; Bluetooth, SCS server) |
+| App plist | `Config/RefineID-iOS-Info.plist` (NFC, Bluetooth, Bonjour, local-network, document-viewer, and ASiC-E/BDOC declarations) | `Config/RefineID-Store-Info.plist` (Bluetooth, Bonjour, local-network usage, no `CFBundleDocumentTypes`, no `ee.ria.bdoc`; keeps `org.etsi.asic-e` for ASiC-E signing) |
 | Token extension entitlements | `Config/TokenExtension-iOS.entitlements` (app group `group.fi.refineid.RefineID`, keychain) | `Config/TokenExtension.entitlements` (sandbox, smartcard, app group `group.fi.refineid.RefineID`, keychain; no network) |
 | Safari extension entitlements | `Config/SafariExtension-iOS.entitlements` (app group) | `Config/SafariExtension.entitlements` (sandbox, app group) |
-| RAPP extension entitlements | `Config/RappTokenExtension-iOS.entitlements` (keychain) | `Config/RappTokenExtension.entitlements` (sandbox, network client, app group, keychain; no smartcard) — unused while the embed is iOS-only |
+| RAPP extension entitlements | `Config/RappTokenExtension-iOS.entitlements` (keychain) | `Config/RappTokenExtension.entitlements` (sandbox, network client, app group, keychain; no smartcard) |
 | Discovery extension entitlements | `Config/DiscoveryExtension-iOS.entitlements` (keychain) | `Config/DiscoveryExtension.entitlements` — unused while the embed is iOS-only |
 | Settings bundle | `Sources/Settings.bundle` (copy phase, `platformFilter = ios`) | None |
-| Embeds | Token, RAPP, discovery, Safari | Token, Safari |
+| Embeds | Token, RAPP, discovery, Safari | Token, RAPP, Safari |
 
 ### Identifiers, keychain group ordering, and zero-log shipping builds
 

@@ -22,6 +22,8 @@
           Text(statusError)
             .foregroundStyle(.red)
             .accessibilityIdentifier("scsStatusError")
+          Button("Try Again") { service.restore() }
+            .accessibilityIdentifier("scsRetry")
         }
 
         if let pendingOrigin = service.pendingRequestOrigin {

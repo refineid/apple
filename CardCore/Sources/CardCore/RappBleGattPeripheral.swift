@@ -98,29 +98,6 @@ import Foundation
       super.init()
     }
 
-    /// The radio state name for a trace.
-    internal static func radioState(_ state: CBManagerState) -> RappBleRadioState {
-      switch state {
-      case .poweredOff:
-        .poweredOff
-
-      case .poweredOn:
-        .poweredOn
-
-      case .resetting:
-        .resetting
-
-      case .unauthorized:
-        .unauthorized
-
-      case .unsupported:
-        .unsupported
-
-      default:
-        .unknown
-      }
-    }
-
     /// Publishes and advertises once Bluetooth is powered on.
     public func start() {
       queue.async { [weak self] in

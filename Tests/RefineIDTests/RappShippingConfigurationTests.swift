@@ -69,7 +69,7 @@ internal struct RappShippingConfigurationTests {
     #expect(rappAttributes["com.apple.ctk.token-type"] == nil)
   }
 
-  @Test("RAPP extension is a distinct embedded product on iOS only")
+  @Test("RAPP extension is a distinct embedded product on both platforms")
   internal func separateRappExtensionTarget() throws {
     let project = try String(
       contentsOf: Self.root.appending(path: "RefineID.xcodeproj/project.pbxproj"),
@@ -78,18 +78,16 @@ internal struct RappShippingConfigurationTests {
     #expect(project.contains(Self.classID))
     #expect(project.contains("RappTokenExtension"))
     #expect(project.contains("Config/RappTokenExtension-iOS.entitlements"))
-    // With the remote card gated off, macOS embeds no RAPP extension;
-    // the filter below is what keeps it out of the Mac archive.
     let embed = try #require(
       project.split(whereSeparator: \.isNewline).first { line in
         line.contains("RefineIDRappTokenExtension.appex in Embed Foundation Extensions")
       })
-    #expect(embed.contains("platformFilter = ios"))
+    #expect(!embed.contains("platformFilter"))
     #expect(!project.contains("RefineIDRappTokenExtension.appex */; platformFilters"))
   }
 
-  @Test("macOS carries the local card and excludes RAPP, SCS, verification and Settings panes")
-  internal func macOSShipsTheLocalCardOnly() throws {
+  @Test("macOS supports local readers, remote cards and opt-in SCS")
+  internal func macOSShipsLocalAndRemoteCards() throws {
     let project = try String(
       contentsOf: Self.root.appending(path: "RefineID.xcodeproj/project.pbxproj"),
       encoding: .utf8)
@@ -98,9 +96,6 @@ internal struct RappShippingConfigurationTests {
         separatedBy:
           "\"INFOPLIST_FILE[sdk=macosx*]\" = \"Config/RefineID-Store-Info.plist\";"
       ).count - 1 == 4)
-    // Every configuration signs macOS with the store entitlements
-    // (decisions 2026-11-08), which grant no Bluetooth without the
-    // remote card.
     #expect(
       project.components(
         separatedBy:
@@ -115,9 +110,9 @@ internal struct RappShippingConfigurationTests {
     #expect(settingsCopy.contains("platformFilter = ios"))
     #expect(!settingsCopy.contains("platformFilters"))
     let store = try Self.plist("Config/RefineID-Store.entitlements")
-    #expect(store["com.apple.security.device.bluetooth"] == nil)
+    #expect(store["com.apple.security.device.bluetooth"] as? Bool == true)
     #expect(store["com.apple.security.network.client"] as? Bool == true)
-    #expect(store["com.apple.security.network.server"] == nil)
+    #expect(store["com.apple.security.network.server"] as? Bool == true)
     let features = try String(
       contentsOf: Self.root.appending(path: "Config/Features.xcconfig"), encoding: .utf8)
     #expect(
@@ -131,17 +126,10 @@ internal struct RappShippingConfigurationTests {
       .filter { !$0.hasPrefix("//") }
     #expect(
       assignments.filter { $0.hasPrefix("REFINEID_FEATURES[sdk=macosx*] =") }
-        == ["REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS"])
-    #expect(features.contains("REFINEID_REMOTE_CARD_FEATURE = REFINEID_REMOTE_CARD\n"))
+        == ["REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_SCS"])
     #expect(
-      features.contains(
-        "REFINEID_REMOTE_CARD_FEATURE[config=TestFlight] = REFINEID_REMOTE_CARD\n"))
-    #expect(
-      features.contains(
-        "REFINEID_REMOTE_CARD_FEATURE[config=Release] = REFINEID_REMOTE_CARD\n"))
-    #expect(features.contains("REFINEID_REMOTE_CARD_FEATURE[sdk=macosx*] =\n"))
-    #expect(features.contains("REFINEID_REMOTE_CARD_FEATURE[sdk=macosx*,config=TestFlight] =\n"))
-    #expect(features.contains("REFINEID_REMOTE_CARD_FEATURE[sdk=macosx*,config=Release] =\n"))
+      assignments.filter { $0.hasPrefix("REFINEID_REMOTE_CARD_FEATURE") }
+        == ["REFINEID_REMOTE_CARD_FEATURE = REFINEID_REMOTE_CARD"])
     #expect(features.contains("REFINEID_ACTIVATION_FEATURE = FEATURE_CARD_ACTIVATION"))
   }
 
@@ -152,15 +140,15 @@ internal struct RappShippingConfigurationTests {
     #expect(
       features.contains(
         "REFINEID_ORGANIZATION_CARD_FEATURE = FEATURE_ORGANIZATION_CARD\n"))
-    #expect(features.contains("REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS\n"))
+    #expect(features.contains("REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_SCS\n"))
   }
 
-  @Test("macOS declares no remote-card services or permission prompts")
-  internal func macOSDeclaresNoRemoteCardServices() throws {
+  @Test("macOS declares the remote card service and usage descriptions")
+  internal func macOSDeclaresRemoteCardServices() throws {
     let store = try Self.plist("Config/RefineID-Store-Info.plist")
-    #expect(store["NSBonjourServices"] == nil)
-    #expect(store["NSLocalNetworkUsageDescription"] == nil)
-    #expect(store["NSBluetoothAlwaysUsageDescription"] == nil)
+    #expect(store["NSBonjourServices"] as? [String] == [Self.service])
+    #expect((store["NSLocalNetworkUsageDescription"] as? String)?.isEmpty == false)
+    #expect((store["NSBluetoothAlwaysUsageDescription"] as? String)?.isEmpty == false)
   }
 
   @Test("macOS declares no document-viewer role or BDOC type while keeping ASiC-E for signing")
@@ -199,18 +187,16 @@ internal struct RappShippingConfigurationTests {
     #expect(rappIOS["com.apple.security.smartcard"] == nil)
     #expect(rappIOS["com.apple.security.network.client"] == nil)
 
-    // The shipping Mac keeps outbound network access for timestamps and
-    // revocation checks, and nothing listens. The macOS RAPP extension
-    // entitlements stay a client-only file for its target's macOS build;
-    // the MVP embeds no such extension.
-    for path in [
-      "Config/RefineID-Store.entitlements",
-      "Config/RappTokenExtension.entitlements",
-    ] {
-      let entitlements = try Self.plist(path)
-      #expect(entitlements["com.apple.security.network.client"] as? Bool == true, "\(path)")
-      #expect(entitlements["com.apple.security.network.server"] == nil, "\(path)")
-    }
+    let app = try Self.plist("Config/RefineID-Store.entitlements")
+    let remote = try Self.plist("Config/RappTokenExtension.entitlements")
+    #expect(remote["com.apple.security.network.client"] as? Bool == true)
+    #expect(remote["com.apple.security.network.server"] == nil)
+    #expect(remote["com.apple.security.device.bluetooth"] == nil)
+    let groups = try #require(app["keychain-access-groups"] as? [String])
+    #expect(groups == ["$(AppIdentifierPrefix)fi.refineid.ReFineID"])
+    #expect(remote["keychain-access-groups"] as? [String] == groups)
+    let safari = try Self.plist("Config/SafariExtension.entitlements")
+    #expect(safari["com.apple.security.network.server"] == nil)
 
     let reader = try Self.plist("Config/TokenExtension.entitlements")
     #expect(reader["com.apple.security.smartcard"] as? Bool == true)
@@ -232,10 +218,11 @@ internal struct RappShippingConfigurationTests {
     #expect(source.contains("fi.refineid.ReFineID.rapp-token"))
     #expect(source.contains("RAPP and direct-reader entitlements are separated"))
     #expect(!source.contains("network entitlements match the gated-relay shape"))
-    // Only the iOS archive carries the remote card.
-    #expect(source.components(separatedBy: "hasRapp: true").count - 1 == 1)
-    #expect(source.components(separatedBy: "hasRapp: false").count - 1 == 1)
-    #expect(source.contains("network.server entitlement; a Mac never listens"))
+    #expect(source.components(separatedBy: "hasRapp: true").count - 1 == 2)
+    #expect(!source.contains("hasRapp: false"))
+    #expect(source.contains("RAPP requester must not listen"))
+    #expect(source.contains("Mac app requires Bluetooth for RAPP and network.server for SCS"))
+    #expect(source.contains("NSBluetoothAlwaysUsageDescription missing from the containing app"))
     #expect(source.contains("NSBonjourServices present without the remote card"))
     #expect(source.contains("NSBluetoothAlwaysUsageDescription present without the remote card"))
     #expect(source.contains("network.server entitlement present without the remote card"))

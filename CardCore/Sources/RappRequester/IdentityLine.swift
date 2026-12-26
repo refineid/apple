@@ -26,8 +26,7 @@ public enum IdentityLine: Equatable, Sendable {
   /// its first card status or the redial window.
   case connectingToPairedPhone(String)
 
-  /// "Turn on remote use from the top right corner.": remote use is off and
-  /// no reader is attached.
+  /// Remote use is off and no reader is attached.
   case connectReader
 
   /// "Insert the card into the reader.": remote use is off and a reader is

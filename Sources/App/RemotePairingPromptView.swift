@@ -7,21 +7,15 @@
   import SwiftUI
 
   internal struct RemotePairingPromptView: View {
-    private enum Layout {
-      /// The invitation wraps past this width instead of stretching
-      /// the content-sized window to fit one long line.
-      static let promptMaxWidth: CGFloat = 600
-    }
-
     @StateObject private var model = RappPairingModel()
     @State private var codeEntry = ""
     @State private var refused = false
 
     internal var body: some View {
-      Group {
+      VStack {
         promptText
-          .frame(maxWidth: Layout.promptMaxWidth, alignment: .leading)
       }
+      .frame(maxWidth: .infinity)
       .announcesOutcome(failure)
       .onValueChange(of: failure) { message in
         refused = message != nil
@@ -49,13 +43,6 @@
     }
 
     @ViewBuilder private var promptText: some View {
-      Text(
-        String(
-          localized: "Open RefineID remote access on your phone and enter the pairing code:"
-        )
-      )
-      .textSelection(.enabled)
-      .fixedSize(horizontal: false, vertical: true)
       HStack {
         CodeBoxesField(
           label: String(localized: "Pairing code"),

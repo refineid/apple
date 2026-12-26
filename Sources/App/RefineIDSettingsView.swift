@@ -31,30 +31,36 @@
     #endif
 
     internal var body: some View {
-      TabView(selection: $pane) {
-        #if FEATURE_TIMESTAMP_CONFIG
-          TimestampAuthoritySettingsView()
-            .tabItem {
-              Label(String(localized: "Time Stamp"), systemImage: "clock.badge.checkmark")
-            }
-            .tag(Pane.timeStamp)
-        #endif
-        #if FEATURE_PDF_STAMP
-          StampSettingsView()
-            .tabItem {
-              Label(String(localized: "Stamp"), systemImage: "checkmark.seal.text.page")
-            }
-            .tag(Pane.stamp)
-        #endif
-        #if FEATURE_SCS
-          ScsSettingsView()
-            .tabItem {
-              Label(String(localized: "Signing Service"), systemImage: "network")
-            }
-            .tag(Pane.webSigning)
-        #endif
-      }
-      .frame(minWidth: Self.paneWidth, minHeight: Self.paneHeight)
+      #if FEATURE_SCS && !FEATURE_TIMESTAMP_CONFIG && !FEATURE_PDF_STAMP
+        ScsSettingsView()
+          .frame(minWidth: Self.paneWidth)
+          .fixedSize(horizontal: false, vertical: true)
+      #else
+        TabView(selection: $pane) {
+          #if FEATURE_TIMESTAMP_CONFIG
+            TimestampAuthoritySettingsView()
+              .tabItem {
+                Label(String(localized: "Time Stamp"), systemImage: "clock.badge.checkmark")
+              }
+              .tag(Pane.timeStamp)
+          #endif
+          #if FEATURE_PDF_STAMP
+            StampSettingsView()
+              .tabItem {
+                Label(String(localized: "Stamp"), systemImage: "checkmark.seal.text.page")
+              }
+              .tag(Pane.stamp)
+          #endif
+          #if FEATURE_SCS
+            ScsSettingsView()
+              .tabItem {
+                Label(String(localized: "Signing Service"), systemImage: "network")
+              }
+              .tag(Pane.webSigning)
+          #endif
+        }
+        .frame(minWidth: Self.paneWidth, minHeight: Self.paneHeight)
+      #endif
     }
   }
 

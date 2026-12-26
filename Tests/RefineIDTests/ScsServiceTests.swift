@@ -81,6 +81,33 @@ internal struct ScsServiceTests {
   }
 
   #if os(macOS) && FEATURE_SCS
+    @Test("A failed listener retries on request and ignores callbacks after opt-out")
+    internal func retryAfterListenerFailure() throws {
+      let name = "fi.refineid.tests.scs.service." + UUID().uuidString
+      let defaults = try #require(UserDefaults(suiteName: name))
+      defer { defaults.removePersistentDomain(forName: name) }
+      var starts = 0
+      var stops = 0
+      var removals = 0
+      let service = ScsService(
+        defaults: defaults, start: { starts += 1 }, stop: { stops += 1 },
+        removeIdentity: { removals += 1 })
+      service.setEnabled(true)
+      service.setStatusError("port conflict")
+      #expect(service.statusError != nil)
+      #expect(stops == 1)
+      #expect(removals == 0)
+      service.restore()
+      service.restore()
+      #expect(starts == 2)
+      #expect(service.statusError == nil)
+      service.setEnabled(false)
+      service.setStatusError("late callback")
+      #expect(service.statusError == nil)
+      #expect(stops == 2)
+      #expect(removals == 1)
+    }
+
     @Test("Disabling ScsService clears published status error, pending request, and notice")
     internal func scsServiceClearsPublishedStateOnDisable() throws {
       let name = "fi.refineid.tests.scs.service." + UUID().uuidString

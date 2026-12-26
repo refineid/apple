@@ -9,6 +9,14 @@
 		<string>fi</string>
 		<string>sv</string>
 	</array>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_refineid-stream._tcp</string>
+	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>RefineID connects your phone and computer over Bluetooth while Remote Access is on.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>RefineID connects your phone and computer over the local network while Remote Access is on.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<!-- Outbound network contract. ATS stays open because an archival

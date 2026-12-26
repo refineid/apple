@@ -56,6 +56,30 @@
       }
     }
 
+    @Test("No-card status window speaks reader guidance and hides card controls")
+    internal func noCardJourneySpeaksReaderGuidance() async throws {
+      let demo = DemoMode.shared
+      demo.activate(scenario: .absent)
+      defer { demo.deactivate() }
+
+      let nodes = await Self.inspect(StatusView())
+      #expect(nodes.speaks("Connect a card reader."))
+      #expect(!nodes.hasIdentifier("pinCodesButton"))
+      #expect(!nodes.hasIdentifier("documentDropArea"))
+      #if REFINEID_REMOTE_CARD
+        let instruction = try #require(
+          nodes.first { $0.spokenText.contains("Connect a card reader.") })
+        let remote = try #require(nodes.first { $0.identifier == "remoteUseSwitch" })
+        #expect(remote.isEnabled)
+        #expect(remote.frame.minX >= instruction.frame.maxX)
+        #expect(remote.frame.minY < instruction.frame.maxY)
+        #expect(remote.frame.maxY > instruction.frame.minY)
+      #else
+        #expect(!nodes.hasIdentifier("remoteUseSwitch"))
+      #endif
+      #expect(!nodes.hasIdentifier("pairingCodeField"))
+    }
+
     @Test("Document signing PIN 2 field and outcome rows are spoken")
     internal func documentSigningPinAndOutcomeJourneyIsSpoken() async {
       let firstDocument = URL(filePath: "/documents/Agreement.pdf")
