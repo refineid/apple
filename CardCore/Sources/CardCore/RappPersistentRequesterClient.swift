@@ -13,7 +13,7 @@
   public final class RappPersistentRequesterClient: Sendable {
     internal struct State: Sendable {
       internal var started = false
-      private var confirmed: RappHeldRequesterSession.CardBinding?
+      internal private(set) var confirmed: RappHeldRequesterSession.CardBinding?
       internal var session: RappHeldRequesterSession?
       internal var outcome: Result<RappRequesterResponse, RappRequesterClientError>?
 
@@ -47,16 +47,31 @@
       self.vault = vault
     }
 
-    #if DEBUG
-      /// Interactive diagnostic probes have no published token.
-      public init() {
-        webLogin = nil
-        policy = .interactive
-        explicitPairing = nil
-        authentication = nil
-        vault = RappDeviceVault()
-      }
-    #endif
+    /// Only certificate discovery can run without a published identity.
+    private init() {
+      webLogin = nil
+      policy = .interactive
+      explicitPairing = nil
+      authentication = nil
+      vault = RappDeviceVault()
+    }
+
+    /// Reads the selected phone's current authentication identity for diagnostics.
+    public static func readIdentity() throws -> (
+      pairing: PersistentTokenPairing, authentication: CertBundle
+    ) {
+      let client = Self()
+      guard
+        case .authenticationCertificate(let der) = try client.perform(
+          .readAuthenticationCertificate),
+        let leaf = CertBundle(leafDER: der, issuerDER: nil, role: .authentication),
+        let binding = client.state.withLock({ $0.confirmed }), binding.confirms(leaf, at: Date()),
+        let session = client.state.withLock({ $0.session }),
+        let pairing = PersistentTokenPairing(pairID: session.pairID),
+        (try? client.vault.selectedPairID()) == pairing.pairID
+      else { throw RappRequesterClientError.protocolFailure }
+      return (pairing, leaf)
+    }
 
     /// The most recently made pairing, which is the one to use when the
     /// holder has not chosen among several.

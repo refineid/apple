@@ -7,28 +7,27 @@
 
   extension RappPersistentRequesterClient {
     internal func isSelected(_ operation: RappRequesterOperation) -> Bool {
-      if let explicitPairing {
-        guard let authentication, authentication.role == .authentication,
-          authentication.isCurrent(at: Date()),
-          (try? vault.selectedPairID()) == explicitPairing.pairID,
-          (try? vault.activePairIDs())?.contains(explicitPairing.pairID) == true
-        else { return false }
-        switch operation {
-        case .browserAuthentication(_, let profile, _, _):
-          return webLogin == nil && profile.cardKeyProfile == authentication.keyProfile
-        case .webEidAuthentication(let binding, let profile, _, _):
-          guard profile.cardKeyProfile == authentication.keyProfile,
-            binding.certificate == RappCertificateFingerprint(certificate: authentication.leafDER)
-          else { return false }
-        case .readAuthenticationCertificate, .readSignatureCertificate, .documentSigning:
-          return false
-        }
-      }
-      guard case .webEidAuthentication(_, _, _, let digest) = operation else {
-        return webLogin == nil
-      }
-      guard let webLogin, explicitPairing != nil, webLogin.expiresAt > Date()
+      guard let explicitPairing else { return operation == .readAuthenticationCertificate }
+      guard let authentication, authentication.role == .authentication,
+        authentication.isCurrent(at: Date()),
+        (try? vault.selectedPairID()) == explicitPairing.pairID,
+        (try? vault.activePairIDs())?.contains(explicitPairing.pairID) == true
       else { return false }
+      switch operation {
+      case .browserAuthentication(_, let profile, _, _):
+        return webLogin == nil && profile.cardKeyProfile == authentication.keyProfile
+      case .webEidAuthentication(let binding, let profile, _, let digest):
+        guard profile.cardKeyProfile == authentication.keyProfile,
+          binding.certificate == RappCertificateFingerprint(certificate: authentication.leafDER),
+          let webLogin, webLogin.expiresAt > Date()
+        else { return false }
+        return matches(webLogin, digest: digest)
+      case .readAuthenticationCertificate, .readSignatureCertificate, .documentSigning:
+        return false
+      }
+    }
+
+    private func matches(_ webLogin: WebEidFreshPinLease, digest: Data) -> Bool {
       let snapshot = WebEidFreshPinLeaseStore.shared.inspectLeases(matchingDigest: digest)
       return WebEidTokenSignPolicy.evaluate(snapshot: snapshot) == .matched(webLogin)
     }
