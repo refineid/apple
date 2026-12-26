@@ -21,6 +21,40 @@ internal struct ActivationBindingTests {
     }
 
     @Test
+    internal func signingFollowsTheLivePin2ReadingAcrossPublicationChanges() throws {
+      let registry = DocumentRegistry()
+      let selection = CardSelection(registry: registry)
+      let card = try Self.citizen("Reader")
+      let token = PublishedCardSlot(tokenID: "one", slotName: card.slotName)
+      registry.replace([card])
+      registry.publish([token])
+      selection.show([
+        DocumentChoice(publication: token, holderLine: "Example", documentID: card.documentID)
+      ])
+      let state = try #require(selection.retries)
+      #expect(!selection.permitsSigning)
+      let allowed = try #require(RetryCount(attemptsRemaining: RetryFloor.minimumAttemptsToProceed))
+      let reserved = try #require(RetryCount(attemptsRemaining: RetryCount.lowAttemptCeiling))
+      let readings: [RetryProbeOutcome] = [
+        .remaining(reserved), .locked, .noInformation, .remaining(allowed),
+      ]
+      for pin2 in readings {
+        state.record(
+          CredentialProbeReport(
+            pin1: .locked, pin2: pin2, puk: .noInformation, numbering: .citizen))
+        #expect(selection.permitsSigning == (pin2 == .remaining(allowed)))
+      }
+      state.record(nil)
+      #expect(!selection.permitsSigning)
+      registry.publish([])
+      registry.publish([token])
+      state.record(
+        CredentialProbeReport(
+          pin1: .verified, pin2: .verified, puk: .verified, numbering: .citizen))
+      #expect(!selection.permitsSigning)
+    }
+
+    @Test
     internal func aPinFormCannotFollowAnotherChoiceOrReissuedPublication() throws {
       let registry = DocumentRegistry()
       let selection = CardSelection(registry: registry)

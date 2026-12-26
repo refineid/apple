@@ -32,6 +32,11 @@ public struct DocumentSource: Equatable, Sendable {
   /// The maintenance operation available before collecting credentials.
   public let maintenance: Maintenance?
 
+  /// A local signing request may start before its qualified leaf is read.
+  ///
+  /// This never supplies a certificate or authorizes a card command.
+  public let canRequestLocalSignature: Bool
+
   /// The identity of the reporting reader.
   public let reader: Reader
 
@@ -82,6 +87,11 @@ public struct DocumentSource: Equatable, Sendable {
     let activated = kind.references?.isEstonian == true || activation == .alreadyActivated
     let ready = lifecycle == .ready && activated
     self.certificates = ready ? certificates : nil
+    let signing = certificates?.signing ?? []
+    canRequestLocalSignature =
+      ready && capabilities.canSignDocuments
+      && pinStatus?.permits(.qualifiedSignature, on: kind) == true
+      && (signing.isEmpty || signing.contains { $0.isCurrent(at: date) })
     if lifecycle == .awaitingActivation, activation == .ready {
       maintenance = .activate
       readiness = .activation
@@ -104,6 +114,7 @@ public struct DocumentSource: Equatable, Sendable {
       kind.capabilities.canSignDocuments || certificates.signing.isEmpty
     else { return nil }
     self.reader = .remote(reader)
+    canRequestLocalSignature = false
     maintenance = nil
     self.kind = kind
     lifecycle = .ready

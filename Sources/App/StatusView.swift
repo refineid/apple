@@ -123,7 +123,7 @@
         guard wasDeferred, !isDeferred, availability == .noCard else { return }
         react(to: .noCard)
       }
-      .onChange(of: signingUnavailable) { _, blocked in
+      .onChange(of: signingRouteBlocked) { _, blocked in
         let canClear =
           blocked && !StatusDocumentControls.defaultOffersVerification
           && !signing.working && !signing.readingStamp
@@ -256,6 +256,7 @@
       // for one file. Several PDFs each keep their own signature
       // inside themselves, so those ask for a folder.
       let documents = signing.queued
+      let chosenFormat = format
       let several = documents.count > 1
       let separately = several && format == .pades
       let request = CardRequest()
@@ -266,7 +267,6 @@
         entry: local ? Pin2Entry(digits: entered) : nil,
         demoDigits: local && DemoMode.shared.isActive ? entered : "")
       let number = accessNumber
-      let chosenFormat = format
       #if DEBUG
         // An unattended destination never asks, so one that is an
         // original is refused before the card is touched.
@@ -282,8 +282,11 @@
           for: documents, format: chosenFormat, signed: signed, typedName: typedName
         )
       }
-      signing.beginAction()
       request.start {
+        guard local == asksLocalPin2, confirmsSelection(request), signing.queued == documents,
+          format == chosenFormat
+        else { return }
+        signing.beginAction()
         if separately {
           await signing.signAll(
             pin2: input, accessNumber: number, format: chosenFormat

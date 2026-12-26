@@ -14,10 +14,25 @@
     }
     internal let holder: String
     internal let slotName: String
+    private let reader = LocalReaderID()
+    private let kind: DocumentKind
     private let card: TKSmartCard
     private var removal: NSKeyValueObservation?
 
+    /// Recovery checked activation but did not read a qualified leaf.
+    internal var source: DocumentSource? {
+      guard card.isValid else { return nil }
+      return DocumentSource(
+        local: reader, kind: kind, lifecycle: .ready, certificates: nil,
+        pinStatus: retries.report.map(PinStatus.init(report:)),
+        activation: .alreadyActivated, at: Date())
+    }
+
     private init(card: TKSmartCard, holder: String) {
+      let answer = card.slot.atr?.bytes
+      kind = DocumentKind(
+        model: answer.flatMap(AnswerToReset.init(bytes:))
+          .flatMap(FineidCardModel.classify(answerToReset:)))
       self.card = card
       self.slotName = card.slot.name
       self.holder = holder

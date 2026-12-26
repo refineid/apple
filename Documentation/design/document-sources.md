@@ -110,6 +110,15 @@ provides no trust decision. The Mac Web eID prompt and its execution use
 the same insertion and publication, with the live chip, leaf, activation
 and retry checks still enforced in the card session.
 
+The Mac asks the selected local source whether it can start a signing
+request before opening PIN 2 and again before dispatch. The source needs
+a ready signing profile and a usable PIN 2 reading for this insertion.
+CryptoTokenKit publishes the authentication leaf alone. An absent
+qualified leaf leaves the signing certificate check pending. A known
+inventory of expired signing leaves blocks the request. Only the live
+signing session can establish the signing key and authorize its use.
+A retry refresh keeps the document queue intact.
+
 Some FINEID authentication leaves encode the default Basic Constraints
 value explicitly. As in the signing parser, the compatibility case is a
 sequence containing only the single FALSE boolean. A duplicate extension,

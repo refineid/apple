@@ -79,7 +79,7 @@
     }
 
     internal var permitsSigning: Bool {
-      activationTarget == .noActivation && !awaitsChoice
+      registry.permitsSigning(for: self)
     }
 
     /// Whether the holder must choose a card before it can be used.
