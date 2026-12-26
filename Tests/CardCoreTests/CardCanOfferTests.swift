@@ -11,14 +11,107 @@ import Testing
 /// per-card library, machine use only.
 @Suite(.serialized)
 internal struct CardCanOfferTests {
-  /// Clears the offer, the library entries a test named, and the
-  /// stored number.
-  private static func cleanup(serials: [String] = []) {
+  private static func cleanup() {
     CardCanOffer.withdraw()
-    for serial in serials {
-      CardCanOffer.forget(printedSerial: serial)
+    CardCanOffer.forgetEveryNumber()
+    CardCredentialStore.forgetSelectedNumber()
+  }
+
+  private static func library(_ digits: String, chip value: String) throws {
+    let chip = try #require(ChipSerial(value: value))
+    let account = CardCanOffer.libraryAccount(chip: chip)
+    let status = CardCredentialStore.writeShared(digits, account: account)
+    #expect(status == errSecSuccess)
+  }
+
+  #if !os(macOS)
+    private static func selectFixture() throws {
+      let chip = try #require(ChipSerial(value: "fixture"))
+      let account = CardCredentialStore.freshAccount(for: chip)
+      #expect(CardCredentialStore.write("111111", account: account) == errSecSuccess)
+      let selected = CardCredentialStore.write(
+        account, account: CardCredentialStore.selectionAccount)
+      #expect(selected == errSecSuccess)
     }
-    CardCredentialStore.delete(account: CardCredentialStore.cardAccessNumberAccount)
+  #endif
+
+  private static func fixtureIdentity(_ serial: String) throws -> PrimedIdentity {
+    let chip = try #require(ChipSerial(value: serial))
+    return try #require(
+      PrimedIdentity(
+        can: "111111", certificate: Data([1]), issuer: nil, chipSerial: chip,
+        activationCheck: .passed))
+  }
+
+  @Test
+  internal func failedSelectionPreservesTheExistingPrime() throws {
+    let lookup = try #require(PrimeLookupIdentifier(answerToReset: Data("rollback".utf8)))
+    defer { PrimeStore.forget(lookupID: lookup) }
+    let old = try Self.fixtureIdentity("old")
+    let replacement = try Self.fixtureIdentity("replacement")
+    #expect(PrimeStore.store(old, forLookup: lookup) == errSecSuccess)
+    let status = PrimeStore.storeSelecting(replacement, forLookup: lookup) { _ in
+      let unchanged = PrimeStore.read(lookupID: lookup)?.chipSerial == old.chipSerial
+      #expect(unchanged)
+      return errSecNotAvailable
+    }
+    #expect(status == errSecNotAvailable)
+    let preserved = PrimeStore.read(lookupID: lookup)?.chipSerial == old.chipSerial
+    #expect(preserved)
+  }
+
+  @Test
+  internal func interruptedReplacementKeepsTheSelectedGeneration() throws {
+    Self.cleanup()
+    let lookup = try #require(PrimeLookupIdentifier(answerToReset: Data("generation".utf8)))
+    let identity = try Self.fixtureIdentity("same-chip")
+    defer {
+      PrimeStore.forget(serial: identity.chipSerial)
+      Self.cleanup()
+    }
+    let status = PrimeStore.storeSelecting(identity, forLookup: lookup) { account in
+      let written = CardCredentialStore.write(identity.can, account: account)
+      guard written == errSecSuccess else { return written }
+      return CardCredentialStore.write(account, account: CardCredentialStore.selectionAccount)
+    }
+    #expect(status == errSecSuccess)
+    let original = CardCredentialStore.selectedAccount
+    let replacement = PrimeStore.storeSelecting(identity, forLookup: lookup) { account in
+      #expect(account != original)
+      #expect(PrimeStore.selectedContactless(lookupID: lookup) != nil)
+      return errSecNotAvailable
+    }
+    #expect(replacement == errSecNotAvailable)
+    #expect(PrimeStore.selectedContactless(lookupID: lookup) != nil)
+    #expect(CardCredentialStore.selectedAccount == original)
+    CardCredentialStore.forgetSelectedNumber()
+    #expect(PrimeStore.selectedContactless(lookupID: lookup) == nil)
+  }
+
+  @Test
+  internal func ambiguousSubmissionsDoNotBlockTheNextRetap() {
+    Self.cleanup()
+    defer { Self.cleanup() }
+    let slot = "Ambiguous"
+    let prefix = "refineid-reader-pipe-" + Data(slot.utf8).base64EncodedString() + ":"
+    for _ in 0..<2 {
+      let key = prefix + "0:" + UUID().uuidString
+      #expect(ReaderCanOffer.storeKey("synthetic", account: key))
+    }
+    #expect(ReaderCanOffer.candidates(slotName: slot).isEmpty)
+    #expect(CardCanOffer.accounts(prefix: prefix, suffix: "").isEmpty)
+  }
+
+  @Test
+  internal func aPendingOfferCannotOutliveItsPublisher() {
+    Self.cleanup()
+    defer { Self.cleanup() }
+    let now = Date()
+    do {
+      let offer = ReaderCanOffer(slotName: "Transient", issued: now)
+      #expect(offer.publish(digits: "112233"))
+    }
+    #expect(ReaderCanOffer.take(slotName: "Transient", now: now) == nil)
   }
 
   @Test
@@ -35,7 +128,12 @@ internal struct CardCanOfferTests {
     #expect(next.publish(digits: "223344"))
     first.withdraw()
     CardCanOffer.forgetEveryNumber()
-    #expect(ReaderCanOffer.take(slotName: "First", now: now) != nil)
+    let taken = ReaderCanOffer.take(slotName: "First", now: now)
+    let token = taken.map { candidate in
+      CardTokenNamespace.tokenPrefix + ActivationTokenIdentity.instanceID(for: candidate.submission)
+    }
+    #expect(token == next.activationTokenID)
+    #expect(token != first.activationTokenID)
     #expect(ReaderCanOffer.take(slotName: "First", now: now) == nil)
     #expect(ReaderCanOffer.take(slotName: "Second", now: now.addingTimeInterval(121)) == nil)
     #expect(second.publish(digits: "332211"))
@@ -44,42 +142,41 @@ internal struct CardCanOfferTests {
   }
 
   @Test
-  internal func offerRoundTrip() {
+  internal func unboundEntriesAreIgnoredUntilExplicitCleanup() {
     Self.cleanup()
     defer { Self.cleanup() }
-    #expect(CardCanOffer.offeredDigits() == nil)
-    #expect(CardCanOffer.publish(digits: "123677"))
-    #expect(CardCanOffer.offeredDigits() == "123677")
-    CardCanOffer.withdraw()
-    #expect(CardCanOffer.offeredDigits() == nil)
+    let old = CardCredentialStore.cardAccessNumberAccount
+    let printed = "refineid-card-legacy-can"
+    #expect(CardCredentialStore.write("123677", account: old) == errSecSuccess)
+    #expect(CardCredentialStore.writeShared("123677", account: printed) == errSecSuccess)
+    #expect(!CardCredentialStore.contents().hasCardAccessNumber)
+    #expect(CardCredentialStore.cardAccessNumberCandidates().isEmpty)
+    #expect(CardCredentialStore.exists(account: old))
+    Self.cleanup()
+    #expect(!CardCredentialStore.exists(account: old))
+    #expect(!CardCredentialStore.existsShared(account: printed))
   }
 
   @Test
   internal func invalidOfferIsRefused() {
-    Self.cleanup()
-    defer { Self.cleanup() }
-    #expect(!CardCanOffer.publish(digits: "12345"))
-    #expect(CardCanOffer.offeredDigits() == nil)
-  }
-
-  @Test
-  internal func libraryAccountNamesThePrintedSerial() {
-    #expect(
-      CardCanOffer.libraryAccount(printedSerial: "HA2167943")
-        == "refineid-card-ha2167943-can")
+    let offer = ReaderCanOffer(slotName: "Invalid")
+    #expect(!offer.publish(digits: "12345"))
   }
 
   #if !os(macOS)
     /// iOS tries the one stored number: the offer and the library are
     /// macOS-handoff state the iOS branch ignores.
     @Test
-    internal func candidatesHoldOnlyTheStoredNumber() {
-      Self.cleanup(serials: ["AA0000001", "BB0000002"])
-      defer { Self.cleanup(serials: ["AA0000001", "BB0000002"]) }
-      #expect(CardCredentialStore.save(cardAccessNumber: "111111") == errSecSuccess)
-      #expect(CardCanOffer.publish(digits: "222222"))
-      CardCanOffer.remember(digits: "222222", printedSerial: "AA0000001")
-      CardCanOffer.remember(digits: "333333", printedSerial: "BB0000002")
+    internal func candidatesHoldOnlyTheStoredNumber() throws {
+      Self.cleanup()
+      defer { Self.cleanup() }
+      try Self.selectFixture()
+      let match = try Self.fixtureIdentity("fixture")
+      let unrelated = try Self.fixtureIdentity("other-chip")
+      #expect(CardCredentialStore.isSelected(match))
+      #expect(!CardCredentialStore.isSelected(unrelated))
+      try Self.library("222222", chip: "AA0000001")
+      try Self.library("333333", chip: "BB0000002")
 
       let candidates = CardCredentialStore.cardAccessNumberCandidates()
       #expect(candidates.count == 1)
@@ -95,11 +192,10 @@ internal struct CardCanOfferTests {
     /// Without a stored number there is nothing to try: the offer and
     /// the library alone open no card.
     @Test
-    internal func candidatesAreEmptyWithoutAStoredNumber() {
-      Self.cleanup(serials: ["BD0000001"])
-      defer { Self.cleanup(serials: ["BD0000001"]) }
-      #expect(CardCanOffer.publish(digits: "222222"))
-      CardCanOffer.remember(digits: "333333", printedSerial: "BD0000001")
+    internal func candidatesAreEmptyWithoutAStoredNumber() throws {
+      Self.cleanup()
+      defer { Self.cleanup() }
+      try Self.library("333333", chip: "BD0000001")
 
       #expect(CardCredentialStore.cardAccessNumberCandidates().isEmpty)
     }
@@ -110,21 +206,23 @@ internal struct CardCanOfferTests {
     /// the offer, and the library: those are handoff state, not stored
     /// numbers.
     @Test
-    internal func refusalWipesTheStoredNumberButKeepsMarkerOfferAndLibrary() {
-      Self.cleanup(serials: ["AA0000001", "BB0000002"])
-      defer { Self.cleanup(serials: ["AA0000001", "BB0000002"]) }
-      #expect(CardCredentialStore.save(cardAccessNumber: "111111") == errSecSuccess)
-      #expect(CardCanOffer.publish(digits: "222222"))
-      CardCanOffer.remember(digits: "222222", printedSerial: "AA0000001")
-      CardCanOffer.remember(digits: "333333", printedSerial: "BB0000002")
+    internal func refusalWipesTheStoredNumberButKeepsMarkerAndLibrary() throws {
+      Self.cleanup()
+      defer { Self.cleanup() }
+      try Self.selectFixture()
+      let match = try Self.fixtureIdentity("fixture")
+      let unrelated = try Self.fixtureIdentity("other-chip")
+      #expect(CardCredentialStore.isSelected(match))
+      #expect(!CardCredentialStore.isSelected(unrelated))
+      try Self.library("222222", chip: "AA0000001")
+      try Self.library("333333", chip: "BB0000002")
       CardCanOffer.recordRefusal()
 
       CardCredentialStore.forgetEveryCardAccessNumber()
 
       #expect(!CardCredentialStore.hasStoredNumbers())
       #expect(CardCanOffer.refusalRecorded())
-      #expect(CardCanOffer.offeredDigits() == "222222")
-      #expect(CardCanOffer.storedSerials().count == 2)
+      #expect(CardCanOffer.libraryAccounts().count == 2)
     }
   #endif
 
@@ -136,15 +234,6 @@ internal struct CardCanOfferTests {
     CardCanOffer.recordRefusal()
     #expect(CardCanOffer.refusalRecorded())
     CardCanOffer.clearRefusal()
-    #expect(!CardCanOffer.refusalRecorded())
-  }
-
-  @Test
-  internal func publishClearsAStandingRefusal() {
-    Self.cleanup()
-    defer { Self.cleanup() }
-    CardCanOffer.recordRefusal()
-    #expect(CardCanOffer.publish(digits: "123677"))
     #expect(!CardCanOffer.refusalRecorded())
   }
 
@@ -163,15 +252,15 @@ internal struct CardCanOfferTests {
   }
 
   @Test
-  internal func libraryListsOnlyLibraryAccounts() {
-    Self.cleanup(serials: ["CC0000001"])
-    defer { Self.cleanup(serials: ["CC0000001"]) }
-    #expect(CardCanOffer.publish(digits: "123677"))
-    CardCanOffer.remember(digits: "444444", printedSerial: "CC0000001")
+  internal func libraryListsOnlyLibraryAccounts() throws {
+    Self.cleanup()
+    defer { Self.cleanup() }
+    let chip = try #require(ChipSerial(value: "CC0000001"))
+    try Self.library("444444", chip: "CC0000001")
 
     #expect(
       CardCanOffer.libraryAccounts() == [
-        CardCanOffer.libraryAccount(printedSerial: "CC0000001")
+        CardCanOffer.libraryAccount(chip: chip)
       ])
   }
 }

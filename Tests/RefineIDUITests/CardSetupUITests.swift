@@ -8,23 +8,9 @@ import XCTest
 ///
 /// The value comes from the test runner's environment and is never
 /// written down here. Physical-card tests require an explicit opt-in; after
-/// that opt-in a missing credential fails and names the missing variable.
+/// that opt-in use an empty NFC field.
 @MainActor
 internal final class CardSetupUITests: XCTestCase {
-  // MARK: Static Functions
-
-  /// What to say when the run was not given a value it cannot invent.
-  ///
-  /// The message names the exact placement, because the wrong one fails
-  /// silently: appended after the arguments the assignment is taken as a
-  /// build setting and never reaches the runner.
-  private static func missing(_ variable: String) -> String {
-    "\(variable) was not set on the test runner. Set it in xcodebuild's own "
-      + "environment, BEFORE the command: "
-      + "TEST_RUNNER_\(variable)=... xcodebuild test ... - not appended "
-      + "after the arguments, and not as a plain exported variable."
-  }
-
   // MARK: Overridden Functions
 
   override internal func setUpWithError() throws {
@@ -48,23 +34,11 @@ internal final class CardSetupUITests: XCTestCase {
   /// No card is needed: the prompt dismissing proves the hold started,
   /// and the NFC sheet waits for a card that never comes until the run
   /// ends the app.
-  internal func testCompleteEntryStartsTheHoldThroughGUI() throws {
-    let cardAccessNumber = try XCTUnwrap(
-      UITestEnvironment.cardAccessNumber,
-      Self.missing(UITestEnvironment.cardAccessNumberVariable))
-
+  internal func testCompleteEntryStartsTheHoldThroughGUI() {
     let app = UITestApp.launch()
-    attachScreenshot(app.screenshot(), named: "01-setup-opened")
-    // Sizes, never values: this is what catches a shell that ate a
-    // leading zero, and it is all a result bundle may know about them.
-    attachText(
-      """
-      card access number digits: \(cardAccessNumber.count)
-      """,
-      named: "02-input-sizes")
-
+    // Synthetic input only. Leave the NFC field empty for this test.
     let entered = CardSetupScreen.enterCredentials(
-      cardAccessNumber: cardAccessNumber,
+      cardAccessNumber: "123456",
       in: app)
     XCTAssertTrue(
       entered,

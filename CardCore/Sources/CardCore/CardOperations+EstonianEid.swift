@@ -35,6 +35,13 @@ extension CardOperations {
   /// document number from `DF.DD / EF.5007`; EstEID 2018 reads its validated
   /// document number from `MF / EF.D003` (with `DF.5000 / EF.5007` fallback).
   public func readCardIdentitySerials() throws -> CardIdentitySerials {
+    referenceMemo.observedChip = nil
+    let serials = try identitySerials()
+    referenceMemo.observedChip = serials.chipSerial
+    return serials
+  }
+
+  private func identitySerials() throws -> CardIdentitySerials {
     if referenceMemo.resolved == .estonian2018 {
       let documentNumber = try readEstonian2018DocumentNumber()
       return CardIdentitySerials(

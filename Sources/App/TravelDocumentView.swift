@@ -165,6 +165,7 @@ internal struct TravelDocumentView: View {
           caption: "CAN",
           length: CardAccessNumber.digitCount,
           groupSize: nil,
+          concealed: true,
           text: $model.cardAccessNumber,
           refused: $canRefused,
           filter: LimitedDigits.cardAccessNumber,
@@ -183,24 +184,23 @@ internal struct TravelDocumentView: View {
             .foregroundStyle(.secondary)
         }
       } else {
-        TextField(
-          String(localized: "Card Access Number (CAN)"),
-          text: $model.cardAccessNumber
+        CodeBoxesField(
+          label: String(localized: "Card Access Number (CAN)"),
+          identifier: "travelDocumentCanField",
+          caption: "CAN",
+          length: CardAccessNumber.digitCount,
+          groupSize: nil,
+          concealed: true,
+          text: $model.cardAccessNumber,
+          refused: $canRefused,
+          filter: ReaderTravelView.acceptedDigits,
+          onComplete: { _ in
+            canRefused = false
+            model.read()
+          },
+          keyboardType: .numberPad
         )
-        .keyboardType(.numberPad)
-        .autocorrectionDisabled()
-        .accessibilityIdentifier("travelDocumentCanField")
-        .onValueChange(of: model.cardAccessNumber) { typed in
-          model.cardAccessNumber = LimitedDigits.cardAccessNumber(typed)
-        }
-
-        Button(String(localized: "Read")) {
-          canRefused = false
-          model.read()
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(!model.canRead)
-        .accessibilityIdentifier("readTravelDocumentButton")
+        .textContentType(.none)
       }
     }
   #endif

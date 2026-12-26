@@ -54,6 +54,7 @@
           caption: nil,
           length: CardAccessNumber.digitCount,
           groupSize: nil,
+          concealed: true,
           text: $number,
           refused: .constant(false),
           filter: Self.acceptedDigits,

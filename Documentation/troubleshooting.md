@@ -193,7 +193,7 @@ certificate request entirely, so reloading the page cannot recover.
 3. If you do not want iOS Safari to prompt for the NFC identity, tap
    **Remove identity from phone** in the app (`CardIdentitySection`). This
    unregisters the global `ctkd` token, clears `PrimeStore`, and revokes
-   phone pairings while keeping the stored CAN so re-setup takes one tap.
+   phone pairings. It also removes the stored CAN. You need the card for setup again.
 
 **Developer rule (never enumerate `com.apple.token`):** Broad
 `SecItemCopyMatching` queries against `com.apple.token` are active on iOS

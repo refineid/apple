@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The six-digit card access number printed on a personal card.
+/// A syntactically valid, unclassified CAN entry.
 ///
 /// An organization card has none: its PACE password is PIN 1 or PIN 2,
 /// which travels as ``Pin1`` or ``Pin2`` and never as this type.
@@ -28,7 +28,7 @@ import Foundation
 /// Provenance: the CAN handling of the RefineID iOS browser donor
 /// `Sources/RefineIDBrowserKit/Card/Pace.swift`, whose `establish` took the
 /// six digits as a bare `String` and validated them inline.
-public struct CardAccessNumber: Sendable {
+public struct CardAccessNumber: Sendable, CustomReflectable {
   /// The exact number of digits a card access number carries.
   public static let digitCount: Int = 6
 
@@ -40,6 +40,15 @@ public struct CardAccessNumber: Sendable {
 
   /// The owned, zeroizing digit storage.
   private let store: ZeroizingDigitStore
+
+  /// No digits in reflected values.
+  public var customMirror: Mirror { Mirror(self, children: []) }
+
+  /// Restricted to the local credential boundary.
+  internal var storageValue: String {
+    // The initializer accepts only ASCII digits.
+    String(bytes: store.bytes, encoding: .ascii) ?? ""
+  }
 
   /// Validates and takes ownership of the entered digits.
   ///

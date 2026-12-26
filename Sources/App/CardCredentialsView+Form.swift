@@ -181,7 +181,6 @@ extension CardCredentialsView {
       .onAppear {
         model.refresh()
         refreshRegistration()
-        showStoredCardAccessNumber()
         synchronizeIdentityState()
         #if DEBUG && os(iOS)
           if ProcessInfo.processInfo.arguments.contains("--open-document-signing") {
@@ -216,14 +215,10 @@ extension CardCredentialsView {
       #endif
       .onValueChange(of: hasIdentity) { registered in
         if registered {
-          showStoredCardAccessNumber()
           finishBrowserRegistration(succeeded: true)
         } else {
           synchronizeIdentityState()
         }
-      }
-      .onValueChange(of: model.contents) { _ in
-        showStoredCardAccessNumber()
       }
       #if os(iOS)
         .onReceive(
@@ -253,18 +248,6 @@ extension CardCredentialsView {
         if !entered.isEmpty {
           model.clearFailure()
         }
-        #if REFINEID_LOCAL_CARD && os(iOS)
-          // Emptied after an organization card's hold, the field held
-          // its PIN 1, not the stored access number.
-          guard !effectiveOrganizationCardEnabled, primingModel.cardKind != .organization else {
-            return
-          }
-        #endif
-        guard entered.isEmpty,
-          !isDemonstration,
-          model.contents.hasCardAccessNumber
-        else { return }
-        Task { await model.forgetEverything() }
       }
       .onReceive(
         NotificationCenter.default.publisher(
@@ -344,7 +327,7 @@ extension CardCredentialsView {
           CardManagementView(
             readerCardIsPresent: false,
             activationRequired: true,
-            cardAccessNumber: cardAccessNumberEntry,
+            cardAccessNumber: managementCardAccessNumber,
             activation: activation,
             activationNeeds: activationNeeds,
             pinLengths: activationPinLengths,

@@ -49,9 +49,6 @@
     /// Supplies the access number the hold proves, entered or already stored.
     internal let cardAccessNumber: @MainActor () -> String?
 
-    /// Commits the access number only after PACE proved it.
-    internal let storeCardAccessNumber: @MainActor (String) -> Bool
-
     /// Lets the application flow enter and leave its registration state.
     internal var onRegistrationStarted: @MainActor () -> Void = {
       // optional hook; default is a no-op
@@ -113,7 +110,7 @@
           let succeeded = await Self.registerIdentity(
             entry: entry,
             model: model,
-            commit: IdentityCommitments(storeCardAccessNumber: storeCardAccessNumber) {
+            markRegistered: {
               isRegistered = true
             })
           onRegistrationFinished(succeeded)
@@ -138,8 +135,8 @@
     /// Runs the one credential-registration path used by both initial setup
     /// and the later explicit certificate-read action.
     ///
-    /// One hold does the whole thing: PACE proves the access number, which
-    /// is committed immediately. The identity is registered once activation
+    /// The PACE session stores the verified personal number with its chip
+    /// identity. The identity is registered once activation
     /// succeeds. A personal card's PIN 1 is asked for when it first signs
     /// (RAPP v26.12.25 §11 item 2).
     ///
@@ -149,24 +146,11 @@
     internal static func registerIdentity(
       entry: CardPriming.SetupEntry,
       model: CardPrimingModel,
-      commit: IdentityCommitments
+      markRegistered: () -> Void
     ) async -> Bool {
       await model.prime(entry: entry)
-      if case .activationRequired = model.refusal, entry.kind == .personal {
-        guard
-          let proven = entry.personalAccessNumber(),
-          commit.storeCardAccessNumber(proven.digits)
-        else { return false }
-        return false
-      }
       guard case .succeeded = model.lastRunResult else { return false }
-      if entry.kind == .personal {
-        guard
-          let proven = entry.personalAccessNumber(),
-          commit.storeCardAccessNumber(proven.digits)
-        else { return false }
-      }
-      commit.markRegistered()
+      markRegistered()
       return true
     }
   }

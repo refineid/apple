@@ -54,12 +54,13 @@ internal final class CardManagementModel: ObservableObject {
     }
   }
 
-  @Published internal var cardAccessNumber: String
+  internal let providedNumber: String?
+  @Published internal var cardAccessNumber = ""
   internal let availableTransports = CardMaintenance.availableTransports
 
   internal var canContactCard: Bool {
     transport == .reader
-      || cardAccessNumber.count == CardAccessNumber.digitCount
+      || offeredCardAccessNumber?.count == CardAccessNumber.digitCount
   }
 
   internal var unreadableCardMessage: String {
@@ -88,8 +89,9 @@ internal final class CardManagementModel: ObservableObject {
     } else {
       offersActivation = activationRequired
     }
-    self.cardAccessNumber =
-      cardAccessNumber ?? CardCredentialStore.displayedCardAccessNumber() ?? ""
+    self.providedNumber = cardAccessNumber.flatMap { digits in
+      CardAccessNumber(digits: digits) != nil ? digits : nil
+    }
     #if DEBUG
       DebugConsole.emit(
         "card-management: initialized activationRequired=\(activationRequired) "

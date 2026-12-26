@@ -26,10 +26,36 @@
     /// verdict arrives. Deriving the line from card presence alone
     /// flashed "take the card off" again the moment the card came
     /// back, which is the opposite of what the holder just did.
-    private enum Step {
+    internal enum Step {
       case liftCard
       case layCard
       case verdict
+    }
+
+    /// Keep the step with the prompt when the panel moves between layouts.
+    internal struct Submission {
+      internal let prompt: ScopedDriverAsk
+      private let started = ContinuousClock.now
+      internal private(set) var step: Step = .liftCard
+
+      internal init(prompt: ScopedDriverAsk, occupied: [String]) {
+        self.prompt = prompt
+        update(occupied: occupied, lift: nil)
+      }
+
+      /// Only the submitting antenna can advance the instructions.
+      internal mutating func update(
+        occupied: [String], lift: CardPresence.ReaderLift?
+      ) {
+        let present = occupied.contains(prompt.slotName)
+        let lifted = lift.map { $0.slotName == prompt.slotName && $0.observed > started } ?? false
+        if step == .liftCard, !present || lifted {
+          step = .layCard
+        }
+        if step == .layCard, present {
+          step = .verdict
+        }
+      }
     }
 
     /// How long a submitted number is watched for its verdict.
@@ -46,27 +72,21 @@
     /// Whether this run already took back an earlier run's number.
     @MainActor private static var withdrewEarlierOffer = false
 
-    @Binding internal var submitted: ScopedDriverAsk?
+    @Binding internal var submitted: Submission?
     internal let prompt: ScopedDriverAsk
 
     @State private var number = ""
     @State private var refused = false
-    @State private var step: Step?
-
-    private var present: Bool {
-      CardPresence.shared.contactlessSlotNames.contains(prompt.slotName)
-    }
 
     internal var body: some View {
       Group {
-        if submitted == prompt {
+        if submitted?.prompt == prompt {
           instruction
         } else {
           entry
         }
       }
       .onAppear { refused = prompt.ask == .refusedAccessNumber }
-      .onChange(of: present) { _, now in advance(cardPresent: now) }
     }
 
     /// The step the flow is on, forward only.
@@ -76,7 +96,7 @@
     /// Once the card is back the line does not return; the quiet
     /// indicator stands for the verdict being fetched.
     @ViewBuilder private var instruction: some View {
-      switch step {
+      switch submitted?.step {
       case .liftCard:
         Text("Take the card off the reader.")
           .foregroundStyle(.secondary)
@@ -100,6 +120,7 @@
         caption: "CAN",
         length: CardAccessNumber.digitCount,
         groupSize: nil,
+        concealed: true,
         text: $number,
         refused: $refused,
         filter: LimitedDigits.cardAccessNumber,
@@ -125,24 +146,15 @@
       }
     }
 
-    /// Moves the flow forward on the reader's answer, never back.
-    private func advance(cardPresent: Bool) {
-      guard submitted == prompt else { return }
-      if step == .liftCard, !cardPresent {
-        step = .layCard
-      } else if step == .layCard, cardPresent {
-        step = .verdict
-      }
-    }
-
     /// The offer survives the requested lift and retap on this antenna.
     ///
     /// Only a new event or a publication on this reader ends the wait.
     private func submit(_ digits: String) {
       CardPresence.shared.reconcileReaderInsertions()
       guard submitted == nil, DocumentRegistry.shared.accepts(prompt) else { return }
-      submitted = prompt
-      step = present ? .liftCard : .layCard
+      number = ""
+      submitted = Submission(
+        prompt: prompt, occupied: CardPresence.shared.occupiedReaderSlotNames)
       let target = prompt
       let offer = ReaderCanOffer(slotName: target.slotName)
       Task {
@@ -152,8 +164,11 @@
         if offered {
           for _ in 0..<Self.verdictPolls {
             try? await Task.sleep(for: .milliseconds(Self.refusalPollMilliseconds))
-            guard submitted == target else { break }
-            if let document = DocumentRegistry.shared.activationDocument(in: target.slotName) {
+            guard submitted?.prompt == target else { break }
+            let registry = DocumentRegistry.shared
+            if let document = registry.activationDocument(in: target.slotName),
+              registry.activations[offer.activationTokenID]?.documentID == document
+            {
               ActivationWatch.shared.management.activationNumber = (document, digits)
               break
             }
@@ -163,9 +178,8 @@
             offer.withdraw()
           }.value
         }
-        guard submitted == target else { return }
+        guard submitted?.prompt == target else { return }
         submitted = nil
-        step = nil
       }
     }
   }

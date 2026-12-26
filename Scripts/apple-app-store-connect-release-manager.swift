@@ -609,7 +609,7 @@ private func inspectReleaseArchive(
     #"refineid-token-extension\.log|Uniffi callback interface .*handle missing in uniffiFree|"#
     + #"\[(persistent-relay|persistent-token)\]|"#
     + #"^(sign|session|discovery|mintFromPrime|createToken|supports|beginAuth|unseal|reader|prime): |"#
-    + #"^--(diagnostics|trace|reset-card-state|set-can|forget-can|prime)$"#
+    + #"^--(diagnostics|trace|reset-card-state|forget-can|prime)$"#
   for executable in executables {
     let output = releaseRun(
       "/usr/bin/strings",

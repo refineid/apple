@@ -57,7 +57,7 @@
       }
       guard let accessNumber = CardCredentialStore.cardAccessNumber() else {
         return DebugModeReport(
-          lines: lines + ["no card access number stored; use --set-can first"],
+          lines: lines + ["no card access number stored; set up the card first"],
           succeeded: false)
       }
       guard let (name, card) = Self.firstCard(in: manager, named: names) else {

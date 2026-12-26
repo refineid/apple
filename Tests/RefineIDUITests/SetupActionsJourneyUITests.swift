@@ -78,7 +78,7 @@
       XCTAssertFalse(app.buttons["travelDocumentRow"].exists)
       let travel = app.buttons["phoneTravelDocument"]
       XCTAssertFalse(travel.exists)
-      let can = app.textFields["travelDocumentCanField"]
+      let can = app.secureTextFields["travelDocumentCanField"]
       XCTAssertFalse(can.exists)
       menu.tap()
       XCTAssertTrue(travel.waitForExistence(timeout: UITestApp.appearTimeout))
@@ -94,7 +94,7 @@
       XCTAssertFalse(app.buttons["setupTravelDocument"].exists)
       XCTAssertFalse(app.buttons["readerDocumentMenu"].exists)
       XCTAssertFalse(app.buttons["phoneCardMenu"].exists)
-      XCTAssertFalse(app.textFields["travelDocumentCanField"].exists)
+      XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
       XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
       XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].exists)
       pair.tap()
@@ -149,7 +149,7 @@
         "the hold registered no identity")
       XCTAssertTrue(app.buttons["phoneCardMenu"].waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.buttons["travelDocumentRow"].exists)
-      XCTAssertFalse(app.textFields["travelDocumentCanField"].exists)
+      XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
     }
   }
 

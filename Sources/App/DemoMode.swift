@@ -161,9 +161,9 @@
     }
 
     internal func connectionSnapshot(
-      cardAccessNumber: String
+      cardAccessNumber: CardAccessNumber
     ) async -> CardMaintenance.ConnectionSnapshotResult {
-      let result = await card.connect(cardAccessNumber: cardAccessNumber)
+      let result = await card.connect(accessNumber: cardAccessNumber)
       let latest = await synchronizeFromCard()
       switch result {
       case .connected:

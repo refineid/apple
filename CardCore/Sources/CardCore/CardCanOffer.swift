@@ -16,7 +16,12 @@ import Security
 /// number, and a card that refuses it wipes the offer and the library.
 public enum CardCanOffer {
   /// One validated candidate: the digits to spend and their parsed form.
-  public struct Candidate {
+  public struct Candidate: CustomReflectable {
+    /// Correlates a manual submission with its activation result.
+    public let submission: UUID
+    /// Keeps the input and session identifier out of diagnostics.
+    public var customMirror: Mirror { Mirror(self, children: []) }
+
     /// The six digits, for spending and for remembering on success.
     public let digits: String
 
@@ -24,19 +29,18 @@ public enum CardCanOffer {
     public let number: CardAccessNumber
 
     /// Groups validated digits with their parsed form.
-    public init(digits: String, number: CardAccessNumber) {
+    public init(digits: String, number: CardAccessNumber, submission: UUID = UUID()) {
+      self.submission = submission
       self.digits = digits
       self.number = number
     }
   }
 
-  /// The active offer the driver reads: what the holder just typed, or
-  /// the stored number the app selected for the card on the reader.
+  /// Legacy unbound offer for cleanup only.
   internal static let offerAccount = "refineid-offer-can"
 
-  /// Per-card library entries live under this prefix and suffix, with
-  /// the card's printed serial between them.
-  internal static let libraryPrefix = "refineid-card-"
+  /// The library uses the full chip identity, separate from legacy printed serial keys.
+  internal static let libraryPrefix = "refineid-chip-"
   internal static let librarySuffix = "-can"
 
   /// The marker the driver leaves when the card refused the offer.
@@ -44,19 +48,6 @@ public enum CardCanOffer {
 
   /// How many stored numbers one unseal tries at most.
   internal static let maximumCandidates = 5
-
-  /// Offers `digits` as the active number, replacing any previous one.
-  @discardableResult
-  internal static func publish(digits: String) -> Bool {
-    guard CardAccessNumber(digits: digits) != nil else { return false }
-    clearRefusal()
-    return CardCredentialStore.writeShared(digits, account: offerAccount) == errSecSuccess
-  }
-
-  /// The active offer, or nil when nothing is offered.
-  internal static func offeredDigits() -> String? {
-    CardCredentialStore.readShared(account: offerAccount)
-  }
 
   /// Withdraws the offer, markers included.
   public static func withdraw() {
@@ -89,41 +80,19 @@ public enum CardCanOffer {
   /// A pending manual submission on another antenna belongs to its own request.
   public static func forgetEveryNumber() {
     CardCredentialStore.deleteShared(account: offerAccount)
-    for account in libraryAccounts() {
+    for account in libraryAccounts() + accounts(prefix: "refineid-card-", suffix: librarySuffix) {
       CardCredentialStore.deleteShared(account: account)
     }
   }
 
-  /// Forgets the stored number for the card with this printed serial.
-  public static func forget(printedSerial: String) {
-    CardCredentialStore.deleteShared(account: libraryAccount(printedSerial: printedSerial))
+  /// Use the full chip binding supplied by the session that opened PACE.
+  internal static func remember(_ verified: PersonalCardAccessNumber) {
+    let account = libraryAccount(chip: verified.chip)
+    _ = CardCredentialStore.writeShared(verified.number.storageValue, account: account)
   }
 
-  /// The printed serials with a stored number, in stable account order.
-  ///
-  /// Serials are printed on the card and safe to display; digits never
-  /// leave the keychain through this call.
-  public static func storedSerials() -> [String] {
-    libraryAccounts().compactMap { account in
-      guard
-        account.hasPrefix(libraryPrefix),
-        account.hasSuffix(librarySuffix)
-      else { return nil }
-      let serial = account.dropFirst(libraryPrefix.count).dropLast(librarySuffix.count)
-      return serial.isEmpty ? nil : String(serial)
-    }
-  }
-
-  /// Remembers `digits` for the card with this printed serial.
-  internal static func remember(digits: String, printedSerial: String) {
-    guard CardAccessNumber(digits: digits) != nil else { return }
-    _ = CardCredentialStore.writeShared(
-      digits, account: libraryAccount(printedSerial: printedSerial))
-  }
-
-  /// The library account for one printed serial.
-  internal static func libraryAccount(printedSerial: String) -> String {
-    libraryPrefix + printedSerial.lowercased() + librarySuffix
+  internal static func libraryAccount(chip: ChipSerial) -> String {
+    libraryPrefix + PersonalCardAccessNumber.account(for: chip) + librarySuffix
   }
 
   /// Every stored number to try, active offer first.
@@ -133,8 +102,7 @@ public enum CardCanOffer {
   internal static func candidates() -> [Candidate] {
     var seen = Set<String>()
     var selected: [Candidate] = []
-    let offered = [offeredDigits()].compactMap(\.self) + libraryDigits()
-    for digits in offered {
+    for digits in libraryDigits() {
       guard !seen.contains(digits), let number = CardAccessNumber(digits: digits) else {
         continue
       }
@@ -188,7 +156,6 @@ public enum CardCanOffer {
   /// wrote can only be told apart by asking the failing process itself.
   public static func missDescription() -> String {
     let group = CardCredentialStore.sharedKeychainGroup ?? "default"
-    let offered = offeredDigits() != nil
-    return "group=\(group) offered=\(offered) library=\(libraryAccounts().count)"
+    return "group=\(group) library=\(libraryAccounts().count)"
   }
 }

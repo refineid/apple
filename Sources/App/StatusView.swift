@@ -51,7 +51,7 @@
     /// model its activation form works through.
     internal let activation = ActivationWatch.shared
     #if FEATURE_CONTACTLESS
-      @State private var submittedPrompt: ScopedDriverAsk?
+      @State private var submittedPrompt: SealedCardSection.Submission?
     #endif
     @State private var accessNumber = ""
     @State private var format = SignatureFormat.pades
@@ -65,7 +65,7 @@
 
       /// Sealed contactless CAN prompt bound to this view's state.
       internal var sealedCardView: some View {
-        let visible = submittedPrompt.map { [$0] } ?? accessPrompts
+        let visible = submittedPrompt.map { [$0.prompt] } ?? accessPrompts
         return ForEach(visible, id: \.insertionID) { event in
           if visible.count > 1 { Text(verbatim: event.slotName) }
           SealedCardSection(submitted: $submittedPrompt, prompt: event)
@@ -119,6 +119,12 @@
         seedVirtualRequestIfNeeded()
       }
       #if FEATURE_CONTACTLESS
+        .onReceive(cardPresence.$occupiedReaderSlotNames) { occupied in
+          submittedPrompt?.update(occupied: occupied, lift: nil)
+        }
+        .onReceive(cardPresence.readerLifts) { lift in
+          submittedPrompt?.update(occupied: cardPresence.occupiedReaderSlotNames, lift: lift)
+        }
         .onChange(of: isOfferingNumber || awaitingAccessNumber || awaitsPassportAccess) { _, _ in
           observeActivation()
         }

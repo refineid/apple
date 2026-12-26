@@ -21,7 +21,6 @@
     private static let pin2Key = "REFINEID_MANAGEMENT_PIN2"
     private static let temporaryPin1Key = "REFINEID_MANAGEMENT_TEMP_PIN1"
     private static let temporaryPin2Key = "REFINEID_MANAGEMENT_TEMP_PIN2"
-    private static let canKey = "REFINEID_MANAGEMENT_CAN"
 
     internal static func run() async -> Bool {
       guard let configuration = configuration() else {
@@ -92,7 +91,7 @@
         pin2: pin2,
         temporaryPin1: temporaryPin1,
         temporaryPin2: temporaryPin2,
-        can: environment(canKey)
+        can: CardCredentialStore.accessNumberForOperation()
       )
     }
 

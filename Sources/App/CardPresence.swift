@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
+import Combine
 import CryptoTokenKit
 import SwiftUI
 
@@ -23,7 +24,23 @@ internal final class CardPresence: ObservableObject {
     }
   #endif
 
+  #if os(macOS) && FEATURE_CONTACTLESS
+    /// A physical lift captured before the main actor recounts reader slots.
+    internal struct ReaderLift: Sendable {
+      internal let slotName: String
+      internal let observed: ContinuousClock.Instant
+    }
+  #endif
+
   internal static let shared = CardPresence()
+
+  #if os(macOS) && FEATURE_CONTACTLESS
+    private let liftEvents = PassthroughSubject<ReaderLift, Never>()
+
+    internal var readerLifts: AnyPublisher<ReaderLift, Never> {
+      liftEvents.eraseToAnyPublisher()
+    }
+  #endif
 
   /// Whether any slot reports a card, responsive or not.
   @Published internal private(set) var isCardPresent = false
@@ -83,9 +100,6 @@ internal final class CardPresence: ObservableObject {
     /// antenna. Only this certainty makes the access-number entry
     /// appear: a contact card never needs one.
     internal var isContactlessCardPresent: Bool { !contactlessInventory.slotNames.isEmpty }
-
-    /// Names of currently occupied contactless slots.
-    internal var contactlessSlotNames: Set<String> { contactlessInventory.slotNames }
 
     /// Whether an ICAO Doc 9303 biometric passport is currently present.
     internal var isTravelDocumentPresent: Bool { !contactlessInventory.passportSlotNames.isEmpty }
@@ -156,10 +170,19 @@ internal final class CardPresence: ObservableObject {
   /// Watches one slot's card state.
   private func watch(_ slot: TKSmartCardSlot, named name: String) {
     slots[name] = slot
-    stateObservations[name] = slot.observe(\.state, options: [.initial]) {
-      [weak self] _, _ in
+    stateObservations[name] = slot.observe(\.state, options: [.initial, .new]) {
+      [weak self] observed, change in
+      #if os(macOS) && FEATURE_CONTACTLESS
+        let lift = change.newValue == .empty ? ReaderLift(slotName: name, observed: .now) : nil
+        let source = ObjectIdentifier(observed)
+      #endif
       Task { @MainActor [weak self] in
         self?.recount()
+        #if os(macOS) && FEATURE_CONTACTLESS
+          if let lift, let self, let current = slots[name], ObjectIdentifier(current) == source {
+            liftEvents.send(lift)
+          }
+        #endif
       }
     }
     recount()

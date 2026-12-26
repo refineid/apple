@@ -123,7 +123,7 @@
         DebugConsole.finish(succeeded: await Self.prime())
 
       case .bleSpike, .diagnostics, .forgetCan, .localNetworkProbe, .paceCheck,
-        .resetCardState, .selectPair, .setCan, .signDocument, .signProbe,
+        .resetCardState, .selectPair, .signDocument, .signProbe,
         .tokenPublishProbe, .trace:
         DebugConsole.emit(mode.rawValue + ": runs before the window opens, not here")
         DebugConsole.finish(succeeded: false)
@@ -252,7 +252,7 @@
         DebugConsole.emit("card access number stored: \(contents.hasCardAccessNumber)")
         DebugConsole.emit(
           "near field available: \(SupportedCardTransports.offersNearField)")
-        guard let storedAccessNumber = CardCredentialStore.displayedCardAccessNumber() else {
+        guard let storedAccessNumber = CardCredentialStore.accessNumberForOperation() else {
           DebugConsole.emit("prime: a stored card access number is required")
           DebugConsole.emit("=== end ===")
           return false

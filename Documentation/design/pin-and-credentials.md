@@ -137,47 +137,52 @@ invalidated handle stops that request. Replacement also closes the PIN
 window and discards travel data for the departing insertion.
 
 A CAN prompt belongs to one empty driver token. Submission requires that
-request to remain current. Only its reader can retrieve the pending offer
-from the shared device-local Keychain. The holder lifts and returns the
-card on that antenna. No other reader is reset. A refusal arrives as a new
-setup token, and a publication on another slot cannot complete the wait.
-The driver checks the two-minute expiry and removes the offer on retrieval.
-Timeout cleanup names that submission only. If the card needs activation,
-the app retains the number in memory for that insertion and clears it on
-removal.
-Before PACE the reader cannot prove the same card was returned. The holder
-must retap that card. Previously remembered CANs remain a separate library.
+request to remain current. The holder lifts and returns the card on that
+antenna. No other reader is reset. A refusal arrives as a new setup token,
+and a publication on another slot cannot complete the wait. Before PACE
+the driver cannot tell if the holder returned the same card.
+
+The macOS app queues the unclassified entry in a local named pipe in the
+shared app group. Only the name exists on disk. CryptoKit AES-GCM binds
+the packet to the reader, timestamp and submission UUID. The device-only
+Keychain holds a fresh random key for that submission. The driver accepts
+one packet within two minutes and must claim the key before reading it.
+The app closes the pipe on withdrawal. Closing the last descriptor drops
+any unread packet. If the card needs activation, the driver uses the submission UUID in the empty activation token.
+Only a matching token lets the app keep the number
+in memory for that insertion and clears it on removal.
 
 ## Card Access Number (CAN) and card families
 
-- **Holder-visible access number.** The Card Access Number (CAN) is printed on
-  the physical card. On iOS, the camera scanner reads it via OCR so the user
-  does not have to type it manually, with manual typing entry always available.
-- **Retention and keychain accessibility.** Once PACE establishes a secure
-  messaging channel with the CAN, `CardCredentialStore` stores it in the
-  shared keychain group `fi.refineid.ReFineID` under service
-  `fi.refineid.credentials` (account `can`), even if the card is awaiting
-  activation. Items use `AfterFirstUnlockThisDeviceOnly`, non-synchronizable,
-  with **no** `SecAccessControl` biometric gate because `TokenExtension`
-  reads them during background Safari requests where no UI is available for a
-  biometric prompt. Writes update-or-add (handling `errSecDuplicateItem`),
-  and `delete` never sets `kSecUseAuthenticationUISkip` (skipping UI lets
-  protected items survive deletion and causes duplicate-item errors).
-- **Candidate management and PACE refusal.** A contactless card reveals no
-  chip serial or identifier before PACE, so software cannot determine which card
-  is present on the antenna prior to establishing secure messaging. When a card
-  is tapped, the driver tries candidate numbers (the unbound CAN in keychain
-  service `fi.refineid.credentials` / account `can`, plus any per-card candidate
-  managed by `CardCanOffer` on macOS). If PACE rejects the offered number, all
-  candidate numbers in memory and keychain are wiped immediately
-  (`CardCredentialStore.forgetEveryCardAccessNumber`) to stop repeated failed
-  attempts from locking the card.
-- **Activation guard.** A stored CAN does not mean a published identity. Storing
-  the CAN allows re-trying PACE across NFC reconnects during setup and
-  activation without re-prompting. However, authentication certificates,
-  registered identities, and TokenExtension / Safari token publication remain
-  strictly withheld until activation succeeds; an unactivated card is never
-  offered to a browser or over RAPP.
+- **Entry.** A typed or scanned CAN starts as an unclassified
+  `CardAccessNumber`. The entry is masked. A saved number never fills an
+  editor. Do not pass credentials through arguments, environment variables,
+  logs, screenshots or RAPP. Hardware setup tests require local entry.
+- **Proof.** `PersonalCardAccessNumber.Session` opens CAN PACE. Only the
+  same secure channel can supply the full chip identity and evidence of
+  a personal card. A fallback to citizen numbering is insufficient. The
+  driver and phone require a recognized FINEID citizen or EstEID 2025
+  response, or the EstEID 2018 IAS-ECC application. A PIN entry and an
+  unclassified number cannot be saved. The CAN remains copyable across
+  automatic NFC retaps, sharing one zeroizing buffer. The buffer is cleared
+  on final release. Swift strings at the UI and Keychain boundaries do
+  not provide that guarantee.
+- **Selection.** The personal Keychain account uses a digest of the full
+  chip identifier and a fresh registration UUID. The fixed selection
+  account contains only its name.
+  The phone checks the selected chip and credential before serving a
+  registration record. An ATR locates a family record but cannot select a
+  person. Setup stages both items under fresh names and switches one
+  pointer last. A failed selection leaves the previous pair untouched.
+  Credential items use `WhenUnlockedThisDeviceOnly` and do not sync.
+- **Upgrade.** Never infer a chip from the old unbound `can` entry or a
+  printed serial. Repeat personal setup once. Successful replacement or
+  explicit removal clears the unbound entry. Clearing the Mac library
+  also removes legacy printed-serial entries. A rejected new phone entry
+  cannot erase a different registration or its pairings.
+- **Activation.** Keep unfinished setup in memory. An unactivated card
+  cannot publish an authentication certificate or sign. Travel document
+  access remains independent.
 - **Organization cards.** Organization cards (FINEID Organization Card,
   AIDs `A0000000181002030000000000000000` and `A000000018434D00`) are
   enabled across macOS and iOS builds (`FEATURE_ORGANIZATION_CARD` together

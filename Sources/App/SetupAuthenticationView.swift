@@ -11,8 +11,7 @@
   /// A personal card's six digits start the hold on their own, typed or
   /// scanned, with the entry field accompanied by card specimen guidance.
   /// An organization card's PIN 1 runs four to twelve digits and keeps its
-  /// start button; only its longest length starts by itself. A retained
-  /// entry can be read again with the same start button. The prompt
+  /// start button; only its longest length starts by itself. The prompt
   /// dismisses as the hold starts, leaving the hold instruction behind
   /// the system sheet.
   internal struct SetupAuthenticationView: View {
@@ -90,9 +89,7 @@
       .navigationBarTitleDisplayMode(.inline)
       .onAppear {
         isEntryFocused = true
-        if organizationMode {
-          entry = ""
-        }
+        entry = ""
       }
       .onValueChange(of: entry) { typed in
         entry =

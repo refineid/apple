@@ -11,7 +11,7 @@
   extension CardPriming {
     /// Stores a personal card's identity with the access number its PACE
     /// proved.
-    internal typealias StorePersonalIdentity = (Identity, ProvenAccessNumber) throws -> Void
+    internal typealias StorePersonalIdentity = (Identity, PersonalCardAccessNumber) throws -> Void
 
     /// Reads everything the later signature must not have to read.
     ///
@@ -33,12 +33,12 @@
       return try execution.session.withCardSession(waits: waitBudget) { channel in
         switch execution.entry.kind {
         case .personal:
-          guard let proven = execution.entry.personalAccessNumber() else {
+          guard let entered = execution.entry.personalAccessNumber() else {
             throw Failure.wrongCardAccessNumber
           }
           return try Self.readPersonal(
             channel: channel,
-            proven: proven,
+            entered: entered,
             execution: execution,
             store: store)
 
@@ -54,7 +54,7 @@
       }
     }
 
-    /// PACE with the proven access number, then the secured reads.
+    /// PACE with the entered access number, then the secured reads.
     ///
     /// A transport answer that stops inside the secured reads is
     /// interrupted communication: the card was found and the channel
@@ -62,28 +62,29 @@
     /// the generic unread-card sentence.
     private static func readPersonal(
       channel: SmartCardChannel,
-      proven: ProvenAccessNumber,
+      entered: CardAccessNumber,
       execution: HoldExecution,
       store: @escaping StorePersonalIdentity
     ) throws -> HoldRead {
       let prefersEstonian2018 = AnswerToReset.indicatesEstonian2018(
         bytes: execution.session.answerToReset
       )
-      let secureOperations = try Self.establishPace(
+      let session = try Self.establishPace(
         channel: channel,
-        accessNumber: proven.value,
+        accessNumber: entered,
         prefersEstonian2018: prefersEstonian2018,
         sheet: execution.sheet,
         isRecovery: execution.isRecovery)
       OperationPhaseTrace.mark("priming-pace-done")
-      let saved = CardCredentialStore.save(cardAccessNumber: proven.digits)
-      guard saved == errSecSuccess else { throw Self.storeFailure(saved) }
       let payload: Payload
       do {
         payload = try Self.readSecuredPayload(
-          operations: secureOperations,
+          operations: session.operations,
           sheet: execution.sheet,
-          store: { identity in try store(identity, proven) })
+          store: { identity in
+            guard let verified = session.verifiedNumber else { throw Failure.unidentifiedCard }
+            try store(identity, verified)
+          })
       } catch SmartCardChannel.TransportError.responseTimedOut,
         CardOperationError.exchangeUnanswered,
         CardOperationError.sessionUnavailable
@@ -103,7 +104,7 @@
       prefersEstonian2018: Bool,
       sheet: NearFieldSheet,
       isRecovery: Bool
-    ) throws -> CardOperations {
+    ) throws -> PersonalCardAccessNumber.Session {
       if !prefersEstonian2018 {
         try? CardOperations(channel: channel).selectMainFile()
       }
@@ -115,12 +116,11 @@
       }
       OperationPhaseTrace.mark("priming-pace-begin")
       do {
-        return try CardOperations.openCanSecureChannel(
+        return try PersonalCardAccessNumber.Session(
           over: channel,
           accessNumber: accessNumber,
-          prefersEstonian2018: prefersEstonian2018,
-          diagnostic: nil
-        ).operations
+          prefersEstonian2018: prefersEstonian2018
+        )
       } catch SmartCardChannel.TransportError.responseTimedOut {
         OperationPhaseTrace.mark("priming-pace-timed-out")
         throw Failure.secureChannelTimedOut

@@ -24,7 +24,7 @@
   /// Two kinds of mode, and the difference is the scene:
   ///
   /// - ``DebugLaunchMode/diagnostics``, ``DebugLaunchMode/forgetCan``,
-  ///   ``DebugLaunchMode/resetCardState``, ``DebugLaunchMode/setCan`` and
+  ///   ``DebugLaunchMode/resetCardState`` and
   ///   ``DebugLaunchMode/trace`` only read or write this device's own
   ///   state. They run from the app initializer, before any window exists,
   ///   and exit there.
@@ -44,11 +44,6 @@
   /// from a command line.
   ///
   /// No mode prints a PIN, a card access number, a serial or a holder name.
-  /// ``DebugLaunchMode/setCan`` reads its value from the command line at
-  /// each launch -- a value is never committed, never defaulted, and never
-  /// echoed back; only whether the store accepted it and the keychain
-  /// status are printed.
-  ///
   /// Provenance: `--dump-ctk`, `--ctk-reset`, `--test-sign` and the
   /// `--prime-*` family in the donor
   /// `platform/apple/RefineID/Shared/RefineIDApp.swift`.
@@ -114,8 +109,8 @@
       case .diagnostics:
         DebugModeReport(lines: DebugDiagnosticsReport.lines(), succeeded: true)
 
-      case .forgetCan, .setCan:
-        Self.credentialReport(for: mode)
+      case .forgetCan:
+        Self.forgetCardAccessNumber()
 
       case .localNetworkProbe:
         #if canImport(Network)
@@ -252,14 +247,6 @@
       return SignProbe.report(pin: pin)
     }
 
-    /// Stores the card access number given after `--set-can`.
-    private static func storeCardAccessNumber() -> DebugModeReport {
-      Self.storeCredential(
-        named: "set-can",
-        digits: Self.value(after: .setCan),
-        save: CardCredentialStore.save(cardAccessNumber:))
-    }
-
     /// Drops the stored card access number, every copy of it.
     ///
     /// `CardCredentialStore.forgetCardAccessNumber` deletes the keychain
@@ -272,41 +259,6 @@
       return DebugModeReport(
         lines: ["forget-can: " + (remains ? "a stored number remains" : "nothing stored remains")],
         succeeded: !remains)
-    }
-
-    private static func credentialReport(for mode: DebugLaunchMode) -> DebugModeReport {
-      switch mode {
-      case .forgetCan:
-        Self.forgetCardAccessNumber()
-      case .setCan:
-        Self.storeCardAccessNumber()
-      default:
-        DebugModeReport(lines: [], succeeded: false)
-      }
-    }
-
-    /// Writes one credential and reports what the keychain said.
-    ///
-    /// The keychain status is printed rather than a yes or a no. A refused
-    /// write and a write the platform would not build an access control for
-    /// are different faults with the same shape from outside, and the
-    /// status is what tells them apart. The digits themselves are never
-    /// printed.
-    private static func storeCredential(
-      named name: String,
-      digits: String?,
-      save: (String) -> OSStatus
-    ) -> DebugModeReport {
-      guard let digits else {
-        return DebugModeReport(
-          lines: [name + ": expected digits directly after the flag"],
-          succeeded: false)
-      }
-      let status = save(digits)
-      let stored = status == errSecSuccess
-      return DebugModeReport(
-        lines: ["\(name): \(stored ? "stored" : "refused") (os \(status))"],
-        succeeded: stored)
     }
 
     /// Prints what the token extension left in the shared trace.

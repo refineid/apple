@@ -78,10 +78,19 @@ extension PrimeStore {
     SecItemDelete(query(account: account) as CFDictionary)
   }
 
+  private static func signatureItem(for number: String) -> StoredItem? {
+    #if os(iOS)
+      guard let item = selectedItem(), item.identity.can == number else { return nil }
+      return item
+    #else
+      return storedItems().first { $0.identity.can == number }
+    #endif
+  }
+
   /// The qualified signature certificate cached for the card opened with
   /// `cardAccessNumber`, or nil when none is cached for that card.
   public static func signatureCertificate(cardAccessNumber: String) -> Data? {
-    storedItems().first { $0.identity.can == cardAccessNumber }?.identity.signatureCertDER
+    signatureItem(for: cardAccessNumber)?.identity.signatureCertDER
   }
 
   /// Caches the qualified signature certificate in the prime of the card
@@ -93,7 +102,7 @@ extension PrimeStore {
   /// holds that access number.
   @discardableResult
   public static func updateSignatureCertificate(_ der: Data, cardAccessNumber: String) -> Bool {
-    guard let item = storedItems().first(where: { $0.identity.can == cardAccessNumber }) else {
+    guard let item = signatureItem(for: cardAccessNumber) else {
       return false
     }
     guard

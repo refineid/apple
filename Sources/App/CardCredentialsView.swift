@@ -291,7 +291,7 @@ internal struct CardCredentialsView: View {
 
     /// Whether the credential management route can be taken right now.
     internal var managementAvailable: Bool {
-      (isCardAccessNumberEntryComplete || hasReaderIdentity)
+      (isCardAccessNumberEntryComplete || hasConfiguredCard || hasReaderIdentity)
         && !model.isConnecting
     }
 

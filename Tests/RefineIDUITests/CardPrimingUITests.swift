@@ -32,21 +32,6 @@
     /// complete entry usually starts the hold before it is looked for.
     private static let shortTimeout: TimeInterval = 2
 
-    // MARK: Static Functions
-
-    /// Brings the device's stored credentials up to date when the run was
-    /// given them.
-    ///
-    /// Silent when it was not: a device that is already set up is a
-    /// perfectly good subject for a priming run, and refusing to prime it
-    /// would make this test unusable for the case it is most often wanted
-    /// in.
-    private static func storeCredentialsIfGiven(in app: XCUIApplication) {
-      _ = CardSetupScreen.enterCredentials(
-        cardAccessNumber: UITestEnvironment.cardAccessNumber,
-        in: app)
-    }
-
     // MARK: Overridden Functions
 
     override internal func setUpWithError() throws {
@@ -71,10 +56,7 @@
     /// only where it exists, an organization card's shorter PIN.
     internal func testRegistersCardForSafari() {
       let app = UITestApp.launch()
-      attachScreenshot(app.screenshot(), named: "01-setup-opened")
-      Self.storeCredentialsIfGiven(in: app)
-      attachScreenshot(app.screenshot(), named: "02-registration-ready")
-
+      // Enter the CAN on the device. Never copy it through the test runner.
       let start = app.buttons[UITestIdentifiers.primeStartButton]
       if start.waitForExistence(timeout: Self.shortTimeout) {
         guard start.isEnabled else {
