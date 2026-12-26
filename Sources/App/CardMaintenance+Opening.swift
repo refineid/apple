@@ -189,11 +189,7 @@ extension CardMaintenance {
     switch kind {
     case .personal:
       #if FEATURE_CONTACTLESS
-        let offered = offeredAccessNumber(opener.cardAccessNumber)
-        let matchingPrime =
-          offered.flatMap { candidate in
-            PrimeStore.storedIdentities().first { $0.can == candidate.digits }
-          } ?? PrimeStore.storedIdentities().first
+        let matchingPrime = PrimeStore.selectedIdentity
         let prefersEstonian2018 = matchingPrime?.cardNumbering == .estonian2018
         if !prefersEstonian2018 {
           try? CardOperations(channel: channel).selectMainFile()
@@ -223,16 +219,7 @@ extension CardMaintenance {
       if let digits, let number = CardAccessNumber(digits: digits) {
         return CardCanOffer.Candidate(digits: digits, number: number)
       }
-      if let first = CardCredentialStore.cardAccessNumberCandidates().first {
-        return first
-      }
-      guard
-        let primed = PrimeStore.storedIdentities().first?.can,
-        let number = CardAccessNumber(digits: primed)
-      else {
-        return nil
-      }
-      return CardCanOffer.Candidate(digits: primed, number: number)
+      return CardCredentialStore.cardAccessNumberCandidates().first
     }
 
     /// PACE with the card access number ``offeredAccessNumber(_:)`` names.
@@ -251,10 +238,10 @@ extension CardMaintenance {
         )
         return .opened(secureOperations)
       } catch PaceEstablishment.Failure.authenticationTokenMismatch {
-        CardCredentialStore.forgetEveryCardAccessNumber()
+        if cardAccessNumber == nil { CardCredentialStore.forgetEveryCardAccessNumber() }
         return .unavailable
       } catch PaceEstablishment.Failure.cardRejected(.authenticationFailed) {
-        CardCredentialStore.forgetEveryCardAccessNumber()
+        if cardAccessNumber == nil { CardCredentialStore.forgetEveryCardAccessNumber() }
         return .unavailable
       } catch {
         return .unavailable

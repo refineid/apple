@@ -3,31 +3,8 @@
 
 import Foundation
 
-/// What a run was told from outside, and nothing that could have been
-/// written down here.
-///
-/// A card access number and a PIN1 belong to a holder, not to a
-/// repository. They are read from the test runner's environment on every
-/// run, never defaulted, never printed, and never attached to a result.
-/// The most a failure is allowed to say about them is how many digits
-/// arrived, which is what catches a shell that ate a leading zero.
-///
-/// `xcodebuild` copies every variable in ITS OWN environment whose name
-/// starts with `TEST_RUNNER_` into the runner process, with the prefix
-/// stripped, so `TEST_RUNNER_REFINEID_TEST_CAN` arrives here as
-/// `REFINEID_TEST_CAN`. The prefix is required: the runner is a separate
-/// process the system launches, and a plain `REFINEID_TEST_CAN` never
-/// reaches it.
-///
-/// The variable must be set on the `xcodebuild` invocation itself --
-/// `TEST_RUNNER_REFINEID_TEST_CAN=... xcodebuild test ...` -- and NOT
-/// appended after the arguments. Measured: a trailing
-/// `TEST_RUNNER_REFINEID_TEST_CAN=...` is parsed as a build setting,
-/// xcodebuild accepts it silently, and nothing arrives here at all.
+/// Physical card setup requires manual entry on the device.
 internal enum UITestEnvironment {
-  /// Variable holding the six digits printed on the card.
-  internal static let cardAccessNumberVariable = "REFINEID_TEST_CAN"
-
   /// Variable holding PIN 2.
   internal static let pin2Variable = "REFINEID_TEST_PIN2"
 
@@ -59,11 +36,6 @@ internal enum UITestEnvironment {
   /// Whether the app opens the target page instead of Safari's keyboard.
   internal static var opensViaApp: Bool {
     Self.value(Self.opensViaAppVariable) == "1"
-  }
-
-  /// The card access number, or nil when the run was not given one.
-  internal static var cardAccessNumber: String? {
-    Self.digits(Self.cardAccessNumberVariable)
   }
 
   /// PIN 2, or nil when the run was not given one.

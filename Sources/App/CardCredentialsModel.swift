@@ -6,10 +6,8 @@ import SwiftUI
 
 /// What the credential screen knows and what it is allowed to do.
 ///
-/// Nothing here ever holds a secret longer than the moment it is written,
-/// and no PIN is ever stored (RAPP v26.12.25 §11 item 2). The card access
-/// number is the one value read back: it is printed on the card face and
-/// is the holder's to see.
+/// The UI observes credential presence only. Setup stores an access
+/// number inside the verified personal card session.
 @MainActor
 internal final class CardCredentialsModel: ObservableObject {
   // MARK: Nested Types
@@ -28,10 +26,6 @@ internal final class CardCredentialsModel: ObservableObject {
 
   /// What the device currently holds.
   @Published internal private(set) var contents = CardCredentialStore.contents()
-
-  /// The stored card access number, shown by the manager window.
-  @Published internal private(set) var storedCardAccessNumber =
-    CardCredentialStore.displayedCardAccessNumber()
 
   /// Whether there is anything behind the destructive forget action.
   @Published internal private(set) var hasForgettableState =
@@ -80,8 +74,6 @@ internal final class CardCredentialsModel: ObservableObject {
       snapshot = connected
 
     case .wrongCardAccessNumber:
-      CardCredentialStore.forgetCardAccessNumber()
-      refresh()
       failure = String(localized: "The Card Access Number (CAN) is incorrect.")
       return .wrongCardAccessNumber
 
@@ -129,35 +121,8 @@ internal final class CardCredentialsModel: ObservableObject {
 
   /// Refreshes what is stored.
   internal func refresh() {
-    let refreshedContents = CardCredentialStore.contents()
-    let refreshedCardAccessNumber = CardCredentialStore.displayedCardAccessNumber()
-    let refreshedForgettableState = CardStateReset.hasForgettableState()
-
-    // Publish the value before the presence flag. Views reacting to a
-    // removed credential must see nil, not briefly restore the old CAN
-    // and feed it back through automatic persistence.
-    storedCardAccessNumber = refreshedCardAccessNumber
-    contents = refreshedContents
-    hasForgettableState = refreshedForgettableState
-  }
-
-  /// Stores the card access number, with no gate in front.
-  ///
-  /// Ungated: the number is printed on the card face, so a prompt in
-  /// front of storing it protected nothing and cost every setup an
-  /// interruption.
-  @discardableResult
-  internal func saveCardAccessNumber(_ digits: String) -> Bool {
-    failure = nil
-    let status = CardCredentialStore.save(cardAccessNumber: digits)
-    guard status == errSecSuccess else {
-      CardCredentialStore.forgetCardAccessNumber()
-      refresh()
-      failure = Self.saveFailure(status)
-      return false
-    }
-    refresh()
-    return contents.hasCardAccessNumber
+    contents = CardCredentialStore.contents()
+    hasForgettableState = CardStateReset.hasForgettableState()
   }
 
   /// Forgets the card access number, so it can be entered again.

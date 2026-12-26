@@ -4,15 +4,13 @@
 import Foundation
 import Security
 
-/// One short-lived retap offer in the device-local shared Keychain.
-///
-/// The account identifies the antenna, issue time and unique submission.
-/// Only the Keychain value holds the number.
+/// One short-lived retap offer held by the running app.
 public struct ReaderCanOffer: Sendable {
-  private static let prefix = "refineid-reader-offer-"
+  private static let prefix = "refineid-reader-pipe-"
   private static let metadataFieldCount = 2
   private static let lifetime: TimeInterval = 120
 
+  private let pipe = ReaderOfferPipe()
   private let account: String
 
   /// Makes a new offer for this antenna.
@@ -40,20 +38,21 @@ public struct ReaderCanOffer: Sendable {
     guard parts.count == metadataFieldCount, let issued = TimeInterval(parts[0]),
       UUID(uuidString: String(parts[1])) != nil,
       (0..<lifetime).contains(now.timeIntervalSince1970 - issued),
-      let digits = CardCredentialStore.readShared(account: key),
+      let digits = ReaderOfferPipe.take(account: key),
       let number = CardAccessNumber(digits: digits)
     else {
-      CardCredentialStore.deleteShared(account: key)
+      discard(key)
       return nil
     }
-    // A concurrent withdrawal or another consumer may have won the race.
-    guard CardCredentialStore.deleteShared(account: key) else { return nil }
     return CardCanOffer.Candidate(digits: digits, number: number)
   }
 
   internal static func withdrawAll() {
-    for key in CardCanOffer.accounts(prefix: prefix, suffix: "") {
+    for key in CardCanOffer.accounts(prefix: "refineid-reader-offer-", suffix: "") {
       CardCredentialStore.deleteShared(account: key)
+    }
+    for key in CardCanOffer.accounts(prefix: prefix, suffix: "") {
+      discard(key)
     }
   }
 
@@ -61,20 +60,31 @@ public struct ReaderCanOffer: Sendable {
     prefix + Data(slotName.utf8).base64EncodedString() + ":"
   }
 
+  internal static func storeKey(_ secret: String, account: String) -> Bool {
+    CardCredentialStore.writeShared(secret, account: account) == errSecSuccess
+  }
+
+  private static func discard(_ key: String) {
+    if CardCredentialStore.deleteShared(account: key) {
+      ReaderOfferPipe.remove(account: key)
+    }
+  }
+
   /// Replaces any older request on just this antenna.
   public func publish(digits: String) -> Bool {
-    guard CardAccessNumber(digits: digits) != nil,
+    guard let number = CardAccessNumber(digits: digits),
       let separator = account.firstIndex(of: ":")
     else { return false }
     let reader = String(account[...separator])
     for key in CardCanOffer.accounts(prefix: reader, suffix: "") {
-      CardCredentialStore.deleteShared(account: key)
+      Self.discard(key)
     }
-    return CardCredentialStore.writeShared(digits, account: account) == errSecSuccess
+    return pipe.publish(number, account: account)
   }
 
   /// A delayed withdrawal cannot remove a newer request.
   public func withdraw() {
-    CardCredentialStore.deleteShared(account: account)
+    pipe.close()
+    Self.discard(account)
   }
 }

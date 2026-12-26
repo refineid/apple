@@ -60,6 +60,11 @@ public actor VirtualIDCard {
     current.device = DeviceState()
   }
 
+  /// Checks a validated entry without exposing its digits outside CardCore.
+  public func connect(accessNumber: CardAccessNumber) -> ConnectionResult {
+    connect(cardAccessNumber: accessNumber.storageValue)
+  }
+
   /// Opens a connection, checking the CAN on the near-field transport.
   ///
   /// A successful near-field connection to an activated card also stores

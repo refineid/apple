@@ -324,16 +324,15 @@
     /// certificate is kept.
     private static func store(
       _ identity: Identity,
-      accessNumber: ProvenAccessNumber,
+      accessNumber: PersonalCardAccessNumber,
       execution: HoldExecution
     ) throws {
       let known = PrimeStore.read(lookupID: execution.lookup)
       let signatureCertificate =
         known?.certDER == identity.certificate ? known?.signatureCertDER : nil
-      let saved = CardCredentialStore.save(cardAccessNumber: accessNumber.digits)
-      guard saved == errSecSuccess else { throw Self.storeFailure(saved) }
       guard
         let primed = CardCredentialStore.primedIdentity(
+          verified: accessNumber,
           certificate: identity.certificate,
           issuer: identity.issuer,
           chipSerial: identity.chipSerial,
@@ -344,7 +343,7 @@
       else {
         throw Failure.primeNotStored
       }
-      let stored = PrimeStore.store(primed, forLookup: execution.lookup)
+      let stored = PrimeStore.store(primed, forLookup: execution.lookup, verified: accessNumber)
       guard stored == errSecSuccess else { throw Self.storeFailure(stored) }
     }
 

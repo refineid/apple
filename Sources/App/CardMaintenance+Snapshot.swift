@@ -81,8 +81,10 @@
       readsPinLengths: Bool
     ) async -> ConnectionSnapshotResult {
       if await DemoMode.shared.isActive, let cardAccessNumber {
-        return await DemoMode.shared.connectionSnapshot(
-          cardAccessNumber: cardAccessNumber)
+        guard let number = CardAccessNumber(digits: cardAccessNumber) else {
+          return .wrongCardAccessNumber
+        }
+        return await DemoMode.shared.connectionSnapshot(cardAccessNumber: number)
       }
       if let readerResult = await readerConnectionSnapshot(
         cardAccessNumber: cardAccessNumber, readsPinLengths: readsPinLengths)
@@ -197,7 +199,7 @@
 
     #if DEBUG
       internal static func debugActivationSignals() async -> DebugModeReport {
-        guard let cardAccessNumber = CardCredentialStore.displayedCardAccessNumber() else {
+        guard let cardAccessNumber = CardCredentialStore.accessNumberForOperation() else {
           return DebugModeReport(
             lines: ["activation-probe: no card access number stored"],
             succeeded: false)

@@ -154,10 +154,9 @@ public enum MockCardCertificate {
     ])
   }
 
-  /// Primes a synthetic identity into the device's PrimeStore and CardCredentialStore.
+  /// Primes a synthetic identity into the device's PrimeStore.
   @discardableResult
   public static func primeSyntheticIdentity(
-    can: String = "123456",
     holderName: String = "DOE JANE 12345678N",
     chipSerial: ChipSerial = syntheticChipSerial,
     certificate: Data? = nil
@@ -166,7 +165,7 @@ public enum MockCardCertificate {
       let certDER = try certificate ?? makeCertificate(commonName: holderName)
       guard
         let identity = PrimedIdentity(
-          can: can,
+          can: "123456",
           certificate: certDER,
           issuer: nil,
           chipSerial: chipSerial,
@@ -176,7 +175,6 @@ public enum MockCardCertificate {
       else {
         return false
       }
-      CardCredentialStore.save(cardAccessNumber: can)
       return PrimeStore.store(identity, forLookup: lookupID) == errSecSuccess
     } catch {
       return false

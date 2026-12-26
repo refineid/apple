@@ -5,23 +5,10 @@ import CryptoKit
 import Foundation
 import Security
 
-/// Where this device keeps the card access number.
+/// Machine-use credentials are bound to an identified personal card.
 ///
-/// The card access number is the holder's to see -- it is printed on the
-/// card face -- and ``displayedCardAccessNumber()`` returns it for the
-/// manager window. It never enters a log. No PIN is ever stored: PIN 1 is
-/// held only in the memory of the process that asked for it, and PIN 2 is
-/// asked for every signature (RAPP v26.12.25 §11 item 2).
-///
-/// The item is `AfterFirstUnlockThisDeviceOnly` and non-synchronizable, so
-/// it is never written into a backup, restored onto another device, or
-/// sent to iCloud. Neither attribute implies the other; both are set. It
-/// is after-first-unlock rather than when-unlocked, and carries no
-/// `SecAccessControl`, because the token extension reads it in the
-/// background while opening the card for a Safari request and has no
-/// interface to answer a prompt. On macOS the item is in the file-based
-/// keychain, where the accessibility value does not apply; see
-/// `KeychainPlatform`.
+/// The iOS Keychain item is device-only, non-synchronizable and available
+/// only while unlocked. PINs never enter this store.
 public enum CardCredentialStore {
   // MARK: Nested Types
 
@@ -52,28 +39,14 @@ public enum CardCredentialStore {
   /// Keychain service the card credentials live under.
   internal static let service = "fi.refineid.credentials"
 
-  /// Account for the card access number.
+  /// Legacy unbound account for deletion only.
   internal static let cardAccessNumberAccount = "can"
 
   // MARK: Static Functions
 
   /// What is stored, without reading any secret.
   public static func contents() -> Contents {
-    Contents(hasCardAccessNumber: exists(account: cardAccessNumberAccount))
-  }
-
-  /// Stores the card access number, replacing any previous one.
-  ///
-  /// Also hands it to the token driver, which on macOS cannot read the
-  /// keychain item this just wrote.
-  @discardableResult
-  public static func save(cardAccessNumber digits: String) -> OSStatus {
-    guard CardAccessNumber(digits: digits) != nil else { return errSecParam }
-    let status = write(digits, account: cardAccessNumberAccount)
-    if status == errSecSuccess {
-      publishToDriver(digits: digits)
-    }
-    return status
+    Contents(hasCardAccessNumber: selectedAccount.map(exists(account:)) ?? false)
   }
 
   /// An opaque name for the stored number: equal when the number is,
@@ -84,12 +57,7 @@ public enum CardCredentialStore {
   /// stops a wrong number from being retried against the card for as
   /// long as it rests on the antenna.
   public static func cardAccessNumberFingerprint() -> Data? {
-    var digits = read(account: cardAccessNumberAccount).map { Data($0.utf8) }
-    #if os(macOS)
-      if digits == nil {
-        digits = CardCanOffer.offeredDigits().map { Data($0.utf8) }
-      }
-    #endif
+    let digits = accessNumberForOperation().map { Data($0.utf8) }
     guard let digits else { return nil }
     return Data(SHA256.hash(data: digits))
   }
@@ -101,37 +69,6 @@ public enum CardCredentialStore {
   /// rests on the antenna.
   public static func fingerprint(canDigits: String) -> Data {
     Data(SHA256.hash(data: Data(canDigits.utf8)))
-  }
-
-  /// Hands the stored card access number to the token driver, for the
-  /// platform where it cannot read the keychain item itself.
-  ///
-  /// Called by the app when it starts, not only when the number is
-  /// entered: a number stored before this channel existed, or by a
-  /// previous version, would otherwise stay invisible to the driver
-  /// until the holder happened to type it again.
-  ///
-  /// Answers whether anything was published, so a caller can say so.
-  /// False covers both nothing stored and a process that is not the
-  /// driver's hosting application, neither of which is an error.
-  @discardableResult
-  public static func publishCardAccessNumberToDriver() -> Bool {
-    guard let digits = read(account: cardAccessNumberAccount) else { return false }
-    return publishToDriver(digits: digits)
-  }
-
-  /// Publishes a just-typed card access number for the driver's next
-  /// unseal, keeping it nowhere else.
-  ///
-  /// This is the macOS route for a sealed contactless card: the holder
-  /// types the number where the card appeared, the driver reads it for
-  /// the mint, and `withdrawCardAccessNumberFromDriver` takes it back
-  /// once the card is published or gone. Nothing is written to the
-  /// keychain, so nothing survives to be a previously saved number.
-  @discardableResult
-  public static func publishCardAccessNumberToDriver(digits: String) -> Bool {
-    guard CardAccessNumber(digits: digits) != nil else { return false }
-    return publishToDriver(digits: digits)
   }
 
   /// Withdraws the published number, and the configuration-store
@@ -168,35 +105,13 @@ public enum CardCredentialStore {
     #endif
   }
 
-  /// The stored card access number, for the holder to see.
-  ///
-  /// The number is printed on the card face; hiding it from its holder
-  /// protected nothing and cost the manager window its one job. PIN1
-  /// has no counterpart to this, and the value still never reaches a
-  /// log, a trace or a diagnostics export.
-  public static func displayedCardAccessNumber() -> String? {
-    read(account: cardAccessNumberAccount)
-  }
-
   /// The stored card access number.
   ///
   /// Reads without prompting: the number is printed on the card, and a
   /// prompt in front of it would cost the holder an interruption on
   /// every card setup for very little.
   public static func cardAccessNumber() -> CardAccessNumber? {
-    if let stored = read(account: cardAccessNumberAccount)
-      .flatMap(CardAccessNumber.init(digits:))
-    {
-      return stored
-    }
-    // The app's offer in the shared keychain group, which on macOS is
-    // the only copy the driver can read. Second rather than first, so
-    // the keychain stays the source of truth wherever it is readable.
-    #if os(macOS)
-      return CardCanOffer.offeredDigits().flatMap(CardAccessNumber.init(digits:))
-    #else
-      return nil
-    #endif
+    accessNumberForOperation().flatMap(CardAccessNumber.init(digits:))
   }
 
   /// The keychain's own answer to "could the card access number be read
@@ -215,27 +130,20 @@ public enum CardCredentialStore {
   public static func cardAccessNumberReadStatus() -> OSStatus {
     #if DEBUG
       if TestCredentialEnvironment.isTestMode {
-        return read(account: cardAccessNumberAccount) != nil ? errSecSuccess : errSecItemNotFound
+        return accessNumberForOperation() != nil ? errSecSuccess : errSecItemNotFound
       }
     #endif
-    var query = self.query(account: cardAccessNumberAccount)
+    guard let account = selectedAccount else { return errSecItemNotFound }
+    var query = self.query(account: account)
     query[kSecMatchLimit as String] = kSecMatchLimitOne
     query[kSecReturnData as String] = true
     var item: CFTypeRef?
     return SecItemCopyMatching(query as CFDictionary, &item)
   }
 
-  /// The primed identity for a card that was just read, built around the
-  /// stored card access number.
-  ///
-  /// The prime store needs the six digits, and this type is where they
-  /// live. Handing them out so a caller could assemble the record itself
-  /// would put a card access number in a `String` in the app, in the
-  /// extension, and in every caller added later; assembling the record
-  /// here means the digits go from the keychain into the prime without
-  /// passing through any other file. Returns nil when nothing is stored
-  /// or the record would not validate.
+  /// Builds a registration record from the same chip that accepted the CAN.
   public static func primedIdentity(
+    verified: PersonalCardAccessNumber,
     certificate: Data,
     issuer: Data?,
     chipSerial: ChipSerial,
@@ -244,11 +152,9 @@ public enum CardCredentialStore {
     printedSerial: PrintedSerial? = nil,
     cardNumbering: CredentialReferenceSet? = nil
   ) -> PrimedIdentity? {
-    guard let digits = read(account: cardAccessNumberAccount) else {
-      return nil
-    }
+    guard verified.chip == chipSerial else { return nil }
     return PrimedIdentity(
-      can: digits,
+      can: verified.number.storageValue,
       certificate: certificate,
       issuer: issuer,
       chipSerial: chipSerial,
@@ -266,7 +172,7 @@ public enum CardCredentialStore {
   /// one printed on the card. The refusal marker stays for the window
   /// that is waiting for the verdict.
   public static func forgetEveryCardAccessNumber() {
-    delete(account: cardAccessNumberAccount)
+    forgetSelectedNumber()
     #if os(macOS)
       CardCanOffer.forgetEveryNumber()
     #endif
@@ -277,7 +183,7 @@ public enum CardCredentialStore {
 
   /// Removes the card access number, from the driver's copy as well.
   public static func forgetCardAccessNumber() {
-    delete(account: cardAccessNumberAccount)
+    forgetSelectedNumber()
     NotificationCenter.default.post(
       name: cardAccessNumberDidInvalidate,
       object: nil)

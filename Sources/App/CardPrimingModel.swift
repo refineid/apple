@@ -87,14 +87,14 @@
       guard !isRunning else { return }
       cardKind = entry.kind
       if DemoMode.shared.isActive {
-        guard let proven = entry.personalAccessNumber() else {
+        guard let entered = entry.personalAccessNumber() else {
           failVirtualRegistration(.transportFailure(.connectionLost))
           #if DEBUG
             DevErrorLog.report("demonstration setup refused: card mode unsupported", source: .app)
           #endif
           return
         }
-        await primeVirtualCard(cardAccessNumber: proven.digits)
+        await primeVirtualCard(cardAccessNumber: entered)
         return
       }
       refresh()
@@ -163,7 +163,7 @@
     /// A hold proves the access number over PACE before anything else,
     /// so the virtual run connects with the entered digits first and
     /// only registers once the card has accepted them.
-    private func primeVirtualCard(cardAccessNumber: String) async {
+    private func primeVirtualCard(cardAccessNumber: CardAccessNumber) async {
       isRunning = true
       lastRunResult = .notRun
       failure = nil
@@ -177,7 +177,7 @@
     /// Proves the entered digits against the virtual card.
     ///
     /// Mirrors the PACE step of a hold. False when the run ends here.
-    private func connectVirtualCard(cardAccessNumber: String) async -> Bool {
+    private func connectVirtualCard(cardAccessNumber: CardAccessNumber) async -> Bool {
       switch await DemoMode.shared.connectionSnapshot(cardAccessNumber: cardAccessNumber) {
       case .connected:
         return true

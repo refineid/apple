@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CardCore
 import SwiftUI
 
 extension CardCredentialsView {
@@ -45,7 +46,7 @@ extension CardCredentialsView {
     }
   #endif
 
-  /// The complete visible CAN handed to signing and PIN management.
+  /// Select a credential for this operation without populating the editor.
   ///
   /// These routes can establish and verify their own card session, so they
   /// become available at a personal card's six digits without requiring
@@ -54,7 +55,13 @@ extension CardCredentialsView {
     #if os(iOS)
       guard !effectiveOrganizationCardEnabled else { return nil }
     #endif
-    return isCardAccessNumberEntryComplete ? cardAccessNumberEntry : nil
+    if !cardAccessNumberEntry.isEmpty {
+      return isCardAccessNumberEntryComplete ? cardAccessNumberEntry : nil
+    }
+    #if os(iOS)
+      if isDemonstration { return demoMode.displayedCardAccessNumber }
+    #endif
+    return CardCredentialStore.accessNumberForOperation()
   }
 
   /// The one thing the screen is showing.

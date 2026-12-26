@@ -7,40 +7,22 @@ import SwiftUI
 extension CardCredentialsView {
   // MARK: Functions
 
-  /// Puts a stored card access number back in its field.
-  internal func showStoredCardAccessNumber() {
-    #if os(iOS)
-      if isDemonstration {
-        guard cardAccessNumberEntry.isEmpty else { return }
-        cardAccessNumberEntry = demoMode.displayedCardAccessNumber ?? ""
-        return
-      }
-    #endif
-    #if os(iOS)
-      guard !effectiveOrganizationCardEnabled else { return }
-    #endif
-    guard cardAccessNumberEntry.isEmpty, let stored = model.storedCardAccessNumber else {
-      return
-    }
-    cardAccessNumberEntry = stored
-  }
-
   /// Reads the persistent registration state, on the platform that has it.
   internal func refreshRegistration() {
     #if REFINEID_LOCAL_CARD && os(iOS)
       isRegistered = CardRegistrationSections.hasRegisteredIdentity
-      hasPrimedEstonianCard = PrimeStore.storedIdentities().contains { identity in
-        identity.cardNumbering == .estonian2018 || identity.cardNumbering == .estonian2025
-      }
+      hasPrimedEstonianCard =
+        PrimeStore.selectedIdentity.map { identity in
+          identity.cardNumbering == .estonian2018 || identity.cardNumbering == .estonian2025
+        } ?? false
     #endif
   }
 
   /// One side-effect-free NFC snapshot decides activation, recovery, and the
   /// healthy path before PIN management opens.
   internal func classifyIdentityCard(for purpose: CardConnectionPurpose) {
-    guard isCardAccessNumberEntryComplete, !model.isConnecting else { return }
+    guard let entered = managementCardAccessNumber, !model.isConnecting else { return }
     guard transition(.startManagementClassification) else { return }
-    let entered = cardAccessNumberEntry
     activation = nil
     activationNeeds = nil
     activationPinLengths = nil
@@ -58,26 +40,24 @@ extension CardCredentialsView {
       transition(.classificationFailed)
       return
     }
-    guard entered == cardAccessNumberEntry else {
+    guard entered == managementCardAccessNumber else {
       model.invalidateCardStatus()
       transition(.classificationFailed)
       return
     }
-    handleClassificationResult(result, entered: entered, purpose: purpose)
+    handleClassificationResult(result, purpose: purpose)
   }
 
   private func handleClassificationResult(
     _ result: CardCredentialsModel.ConnectionResult,
-    entered: String,
     purpose: CardConnectionPurpose
   ) {
     switch result {
     case .activated:
-      handleActivated(entered: entered, purpose: purpose)
+      handleActivated(purpose: purpose)
 
     case .activationRequired(let activation, let needs, let pinLengths):
       handleActivationRequired(
-        entered: entered,
         activation: activation,
         needs: needs,
         pinLengths: pinLengths)
@@ -90,13 +70,7 @@ extension CardCredentialsView {
     }
   }
 
-  private func handleActivated(entered: String, purpose _: CardConnectionPurpose) {
-    if !isDemonstration, !model.saveCardAccessNumber(entered) {
-      cardAccessNumberEntry = ""
-      isCardAccessNumberFieldFocused = true
-      transition(.classificationFailed)
-      return
-    }
+  private func handleActivated(purpose _: CardConnectionPurpose) {
     if retryHealth.recovery != nil {
       transition(.classificationRecoveryRequired)
       return
@@ -105,17 +79,10 @@ extension CardCredentialsView {
   }
 
   private func handleActivationRequired(
-    entered: String,
     activation: ActivationClassification,
     needs: CardActivationNeeds,
     pinLengths: CardPinLengths
   ) {
-    if !isDemonstration, !model.saveCardAccessNumber(entered) {
-      cardAccessNumberEntry = ""
-      isCardAccessNumberFieldFocused = true
-      transition(.classificationFailed)
-      return
-    }
     self.activation = activation
     activationNeeds = needs
     activationPinLengths = pinLengths
@@ -123,7 +90,7 @@ extension CardCredentialsView {
   }
 
   private func handleWrongCardAccessNumber() {
-    if !isDemonstration {
+    if !isDemonstration, cardAccessNumberEntry.isEmpty {
       model.forgetCardAccessNumber()
       if hasIdentity {
         Task { await model.forgetEverythingAfterCardMismatch() }
@@ -139,15 +106,7 @@ extension CardCredentialsView {
     activation = nil
     activationNeeds = nil
     activationPinLengths = nil
-    if isDemonstration {
-      showStoredCardAccessNumber()
-      transition(.activationSucceeded)
-      return
-    }
-    if !model.saveCardAccessNumber(cardAccessNumberEntry) {
-      cardAccessNumberEntry = ""
-      isCardAccessNumberFieldFocused = true
-    }
+    model.refresh()
     transition(.activationSucceeded)
   }
 
@@ -181,21 +140,6 @@ extension CardCredentialsView {
     case .rejected:
       return false
     }
-  }
-
-  /// The access number a registration hold should prove.
-  @MainActor
-  internal func registrationCardAccessNumber() -> String? {
-    if isCardAccessNumberEntryComplete { return cardAccessNumberEntry }
-    return CardCredentialStore.displayedCardAccessNumber()
-  }
-
-  /// Commits the access number at the device boundary, once proved.
-  internal func storeProvenCardAccessNumber(_ digits: String) -> Bool {
-    #if os(iOS)
-      if isDemonstration { return demoMode.hasValidatedConnection }
-    #endif
-    return model.saveCardAccessNumber(digits)
   }
 
   /// Sets the identity up in one hold.
@@ -236,9 +180,10 @@ extension CardCredentialsView {
         let succeeded = await CardRegistrationSections.registerIdentity(
           entry: entry,
           model: primingModel,
-          commit: IdentityCommitments(storeCardAccessNumber: storeProvenCardAccessNumber) {
+          markRegistered: {
             isRegistered = true
           })
+        model.refresh()
         finishIdentitySetup(succeeded: succeeded)
       #else
         transition(.classificationFailed)
@@ -251,9 +196,9 @@ extension CardCredentialsView {
   internal func finishIdentitySetup(succeeded: Bool) {
     #if REFINEID_LOCAL_CARD && os(iOS)
       retryHealth.update(primingModel.credentialReport)
-      if primingModel.cardKind == .organization {
-        // The entry was the organization card's PIN 1: it leaves the
-        // field as soon as the hold that spent it has ended.
+      if primingModel.cardKind == .organization || (succeeded && !isDemonstration) {
+        // An organization PIN never survives its hold. A successful
+        // personal setup now has a chip-bound credential for future operations.
         cardAccessNumberEntry = ""
       }
       if retryHealth.recovery != nil {
@@ -267,21 +212,16 @@ extension CardCredentialsView {
       }
       switch primingModel.refusal {
       case .wrongCardAccessNumber:
-        Task { @MainActor in
-          if !isDemonstration {
-            model.forgetCardAccessNumber()
-            if hasIdentity {
-              await model.forgetEverythingAfterCardMismatch()
-            }
-          }
-          cardAccessNumberEntry = ""
-          isCardAccessNumberFieldFocused = true
-          transition(.classificationWrongCardAccessNumber)
-          isCorrectingCardAccessNumber = true
-        }
+        cardAccessNumberEntry = ""
+        isCardAccessNumberFieldFocused = true
+        transition(.classificationWrongCardAccessNumber)
+        isCorrectingCardAccessNumber = true
 
       case .activationRequired(let activation, let needs, let pinLengths):
-        guard isDemonstration || model.contents.hasCardAccessNumber else {
+        guard
+          isDemonstration || primingModel.cardKind == .organization
+            || isCardAccessNumberEntryComplete
+        else {
           cardAccessNumberEntry = ""
           isCardAccessNumberFieldFocused = true
           transition(.classificationFailed)
@@ -312,7 +252,7 @@ extension CardCredentialsView {
       transition(.openVerifiedManagement)
       return
     }
-    guard isCardAccessNumberEntryComplete, !model.isConnecting else { return }
+    guard managementCardAccessNumber != nil, !model.isConnecting else { return }
     synchronizeIdentityState()
     if let activationNeeds, activationNeeds.any {
       transition(.openKnownActivation)

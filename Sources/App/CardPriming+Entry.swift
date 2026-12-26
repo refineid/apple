@@ -12,7 +12,7 @@
     /// Reflection never exposes the credential, and neither kind can be
     /// reinterpreted as the other after a card response or setting change.
     internal enum SetupCredential: Sendable {
-      case personal(ProvenAccessNumber)
+      case personal(CardAccessNumber)
       case organization(Pin1Entry)
     }
 
@@ -37,14 +37,14 @@
         switch kind {
         case .personal:
           guard let number = CardAccessNumber(digits: digits) else { return nil }
-          credential = .personal(ProvenAccessNumber(value: number, digits: digits))
+          credential = .personal(number)
         case .organization:
           guard let pin = Pin1Entry(digits: digits) else { return nil }
           credential = .organization(pin)
         }
       }
 
-      internal func personalAccessNumber() -> ProvenAccessNumber? {
+      internal func personalAccessNumber() -> CardAccessNumber? {
         guard case .personal(let number) = credential else { return nil }
         return number
       }

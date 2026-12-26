@@ -5,11 +5,6 @@ import Foundation
 import Security
 
 extension CardCredentialStore {
-  private enum DuplicatePolicy {
-    case replace
-    case preserve
-  }
-
   /// Suffix of the keychain group the app and its extensions share.
   internal static let sharedKeychainGroupSuffix = "fi.refineid.ReFineID"
 
@@ -28,18 +23,6 @@ extension CardCredentialStore {
       return groups.first { $0.hasSuffix(sharedKeychainGroupSuffix) }
     #else
       return nil
-    #endif
-  }
-
-  /// The platform half of the above: iOS shares a keychain access group
-  /// with its extensions and needs no second copy of the number, so it
-  /// does not make one.
-  @discardableResult
-  internal static func publishToDriver(digits: String) -> Bool {
-    #if os(macOS)
-      return CardCanOffer.publish(digits: digits)
-    #else
-      return false
     #endif
   }
 
@@ -116,13 +99,13 @@ extension CardCredentialStore {
   /// is invalid when the store merely could not replace an item sends
   /// them looking in the wrong place.
   internal static func write(_ digits: String, account: String) -> OSStatus {
-    keychainWrite(digits, account: account, accessGroup: nil, duplicatePolicy: .replace)
+    keychainWrite(digits, account: account, accessGroup: nil)
   }
 
   /// Writes a value into the shared group both binaries are entitled to.
   internal static func writeShared(_ digits: String, account: String) -> OSStatus {
     keychainWrite(
-      digits, account: account, accessGroup: sharedKeychainGroup, duplicatePolicy: .preserve)
+      digits, account: account, accessGroup: sharedKeychainGroup)
   }
 
   /// Removes an item.
@@ -175,8 +158,7 @@ extension CardCredentialStore {
   private static func keychainWrite(
     _ digits: String,
     account: String,
-    accessGroup: String?,
-    duplicatePolicy: DuplicatePolicy
+    accessGroup: String?
   ) -> OSStatus {
     guard let data = digits.data(using: .utf8) else { return errSecParam }
     #if DEBUG
@@ -190,21 +172,15 @@ extension CardCredentialStore {
     let updated = SecItemUpdate(
       coordinates as CFDictionary,
       replacement as CFDictionary)
-    if updated == errSecSuccess { return updated }
-    if duplicatePolicy == .preserve, updated != errSecItemNotFound {
-      return updated
-    }
+    guard updated == errSecItemNotFound else { return updated }
 
     var insertion = coordinates
     insertion[kSecValueData as String] = data
     insertion[kSecAttrAccessible as String] =
-      kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     let added = SecItemAdd(insertion as CFDictionary, nil)
-    if duplicatePolicy == .replace, added == errSecDuplicateItem {
-      SecItemDelete(coordinates as CFDictionary)
-      return SecItemAdd(insertion as CFDictionary, nil)
-    }
-    return added
+    guard added == errSecDuplicateItem else { return added }
+    return SecItemUpdate(coordinates as CFDictionary, replacement as CFDictionary)
   }
 
   @discardableResult

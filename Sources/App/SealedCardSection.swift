@@ -100,6 +100,7 @@
         caption: "CAN",
         length: CardAccessNumber.digitCount,
         groupSize: nil,
+        concealed: true,
         text: $number,
         refused: $refused,
         filter: LimitedDigits.cardAccessNumber,
@@ -141,6 +142,7 @@
     private func submit(_ digits: String) {
       CardPresence.shared.reconcileReaderInsertions()
       guard submitted == nil, DocumentRegistry.shared.accepts(prompt) else { return }
+      number = ""
       submitted = prompt
       step = present ? .liftCard : .layCard
       let target = prompt

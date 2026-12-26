@@ -72,27 +72,28 @@ public enum PrimeStore {
   /// A fresh field waits for the app to validate and store this insertion.
   public static var registrationID: UUID? { registrationMark()?.fieldID }
 
-  /// Stores the primed identity for one card, replacing any previous one.
-  ///
-  /// Returns the keychain's own status, so a caller can tell the holder
-  /// that priming did not stick, and why, rather than leaving them to
-  /// discover it at the next login.
   @discardableResult
-  public static func store(
+  internal static func store(
     _ identity: PrimedIdentity,
-    forLookup lookupID: PrimeLookupIdentifier
+    forLookup lookupID: PrimeLookupIdentifier,
+    insertOnly: Bool
   ) -> OSStatus {
     guard let payload = try? JSONEncoder().encode(identity) else { return errSecParam }
     #if DEBUG
       if TestCredentialEnvironment.isTestMode {
+        if insertOnly, TestCredentialEnvironment.readPrime(account: lookupID.value) != nil {
+          return errSecDuplicateItem
+        }
         TestCredentialEnvironment.storePrime(payload, account: lookupID.value)
         return errSecSuccess
       }
     #endif
     let coordinates = query(account: lookupID.value)
     let replacement = [kSecValueData as String: payload]
-    let updated = SecItemUpdate(coordinates as CFDictionary, replacement as CFDictionary)
-    guard updated == errSecItemNotFound else { return updated }
+    if !insertOnly {
+      let updated = SecItemUpdate(coordinates as CFDictionary, replacement as CFDictionary)
+      guard updated == errSecItemNotFound else { return updated }
+    }
 
     var insertion = coordinates
     insertion[kSecValueData as String] = payload
@@ -100,7 +101,7 @@ public enum PrimeStore {
       insertion[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     }
     let addStatus = SecItemAdd(insertion as CFDictionary, nil)
-    guard addStatus == errSecDuplicateItem else { return addStatus }
+    guard !insertOnly, addStatus == errSecDuplicateItem else { return addStatus }
     return SecItemUpdate(coordinates as CFDictionary, replacement as CFDictionary)
   }
 

@@ -361,8 +361,7 @@
 
     private func resolvedCardAccessNumber(isReader: Bool) -> String? {
       guard !isReader, OrganizationCardStore.kind() == .personal else { return nil }
-      return CardCredentialStore.displayedCardAccessNumber()
-        ?? PrimeStore.storedIdentities().first?.can
+      return PrimeStore.selectedIdentity?.can
     }
   }
 #endif

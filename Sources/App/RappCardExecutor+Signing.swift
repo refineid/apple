@@ -329,7 +329,7 @@
         guard case .organization(let prime)? = PhoneCardPrime.current else { return nil }
         return organizationCertificate(prime, slot: params.slot)
       }
-      let stored = PrimeStore.storedIdentities().first
+      let stored = PrimeStore.selectedIdentity
       switch params.slot {
       case .authentication:
         return stored?.certDER

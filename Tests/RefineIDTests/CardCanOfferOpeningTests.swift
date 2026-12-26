@@ -19,13 +19,33 @@ internal struct CardCanOfferOpeningTests {
     /// A fictitious number the operation offers itself.
     private static let offeredDigits = "135792"
 
-    /// A fictitious printed serial for the library entry.
-    private static let printedSerial = "ZZ0000009"
-
     private static func cleanupOpening() {
       CardCanOffer.withdraw()
-      CardCanOffer.forget(printedSerial: printedSerial)
-      CardCredentialStore.delete(account: CardCredentialStore.cardAccessNumberAccount)
+      CardCanOffer.forgetEveryNumber()
+      CardCredentialStore.forgetSelectedNumber()
+    }
+
+    private static func seedOpening(select: Bool) throws {
+      let chip = try #require(ChipSerial(value: "ZZ0000009"))
+      let account = CardCanOffer.libraryAccount(chip: chip)
+      let shared = CardCredentialStore.writeShared(libraryDigits, account: account)
+      #expect(shared == errSecSuccess)
+      if select {
+        let key = CardCredentialStore.personalPrefix + PersonalCardAccessNumber.account(for: chip)
+        #expect(CardCredentialStore.write(libraryDigits, account: key) == errSecSuccess)
+        let saved = CardCredentialStore.write(key, account: CardCredentialStore.selectionAccount)
+        #expect(saved == errSecSuccess)
+      }
+    }
+
+    @Test
+    @MainActor
+    internal func aProvidedNumberNeverPopulatesTheEditor() {
+      let model = CardManagementModel(
+        transport: .nearField, activationRequired: true, cardAccessNumber: Self.libraryDigits,
+        activation: nil, activationNeeds: nil, pinLengths: nil)
+      #expect(model.cardAccessNumber.isEmpty)
+      #expect(model.canContactCard)
     }
 
     #if os(macOS)
@@ -44,19 +64,19 @@ internal struct CardCanOfferOpeningTests {
       }
 
       @Test
-      internal func aNumberOnlyInTheDriversLibraryOpensTheCard() {
+      internal func aNumberOnlyInTheDriversLibraryOpensTheCard() throws {
         Self.cleanupOpening()
         defer { Self.cleanupOpening() }
-        CardCanOffer.remember(digits: Self.libraryDigits, printedSerial: Self.printedSerial)
+        try Self.seedOpening(select: false)
 
         #expect(CardMaintenance.offeredAccessNumber(nil)?.digits == Self.libraryDigits)
       }
     #else
       @Test
-      internal func aStoredNumberOpensTheCardOnIOS() {
+      internal func aStoredNumberOpensTheCardOnIOS() throws {
         Self.cleanupOpening()
         defer { Self.cleanupOpening() }
-        #expect(CardCredentialStore.save(cardAccessNumber: Self.libraryDigits) == errSecSuccess)
+        try Self.seedOpening(select: true)
 
         let actual = CardMaintenance.offeredAccessNumber(nil)?.number
         let expected = CardAccessNumber(digits: Self.libraryDigits)
@@ -68,11 +88,10 @@ internal struct CardCanOfferOpeningTests {
     #endif
 
     @Test
-    internal func theOperationsOwnNumberComesFirst() {
+    internal func theOperationsOwnNumberComesFirst() throws {
       Self.cleanupOpening()
       defer { Self.cleanupOpening() }
-      CardCanOffer.remember(digits: Self.libraryDigits, printedSerial: Self.printedSerial)
-      #expect(CardCredentialStore.save(cardAccessNumber: Self.libraryDigits) == errSecSuccess)
+      try Self.seedOpening(select: true)
 
       #expect(
         CardMaintenance.offeredAccessNumber(Self.offeredDigits)?.digits == Self.offeredDigits)

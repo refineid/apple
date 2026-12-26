@@ -116,7 +116,7 @@
     // MARK: Functions
 
     private static func livePrimedContext() -> PrimedContext {
-      let primed = PrimeStore.storedIdentities().first
+      let primed = PrimeStore.selectedIdentity
       let numbering = primed?.cardNumbering ?? .estonian2025
       #if FEATURE_CONTACTLESS
         let hasStoredCan = CardMaintenance.offeredAccessNumber(nil) != nil

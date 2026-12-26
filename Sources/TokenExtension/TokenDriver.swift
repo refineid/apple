@@ -107,7 +107,9 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
         let found = ContactlessCardKindStore.load()
           .gated(organizationSupported: OrganizationCardSupport.isEnabled)
           .select(
-            personal: { PrimeStore.readContactless(lookupID: lookupID).map(FieldPrime.personal) },
+            personal: {
+              PrimeStore.selectedContactless(lookupID: lookupID).map(FieldPrime.personal)
+            },
             organization: {
               OrganizationPrimeStore.read(answerToReset: answerToReset).map { prime in
                 FieldPrime.organization(

@@ -113,7 +113,7 @@ extension CardManagementView {
     @ViewBuilder
     private func iosNearFieldConnectionSection(model: CardManagementModel) -> some View {
       Section("NFC") {
-        TextField(
+        SecureField(
           "Card Access Number (CAN)",
           text: Binding(
             get: { model.cardAccessNumber },
@@ -141,7 +141,7 @@ extension CardManagementView {
     @ViewBuilder
     private func macOsContactlessConnectionSection(model: CardManagementModel) -> some View {
       Section("NFC") {
-        TextField(
+        SecureField(
           "Card Access Number (CAN)",
           text: Binding(
             get: { model.cardAccessNumber },

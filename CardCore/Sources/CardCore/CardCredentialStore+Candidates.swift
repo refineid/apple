@@ -12,7 +12,7 @@ extension CardCredentialStore {
   public static func cardAccessNumberCandidates() -> [CardCanOffer.Candidate] {
     #if os(macOS)
       var strings: [String] = []
-      if let stored = read(account: cardAccessNumberAccount) {
+      if let stored = accessNumberForOperation() {
         strings.append(stored)
       }
       for candidate in CardCanOffer.candidates()
@@ -39,12 +39,10 @@ extension CardCredentialStore {
     !cardAccessNumberCandidates().isEmpty
   }
 
-  /// Remembers working digits for the card with this chip serial.
-  ///
-  /// Called by the driver after a number mints: the serial is known
-  /// only once PACE has run, so the library grows one card at a time.
-  public static func rememberCan(digits: String, chipSerial: ChipSerial) {
-    guard let printed = PrintedSerial(chipSerial: chipSerial) else { return }
-    CardCanOffer.remember(digits: digits, printedSerial: printed.value)
+  /// The Mac driver retains only the number accepted by this personal chip.
+  public static func rememberCan(_ verified: PersonalCardAccessNumber) {
+    #if os(macOS)
+      CardCanOffer.remember(verified)
+    #endif
   }
 }

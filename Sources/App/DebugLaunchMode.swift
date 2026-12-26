@@ -104,9 +104,6 @@
     /// knows which of them it shares.
     case selectPair = "--select-pair"
 
-    /// Store a card access number given on the command line.
-    case setCan = "--set-can"
-
     /// Sign a PDF at the archival level, with PIN2 read from the
     /// environment, and report what each step produced.
     case signDocument = "--sign-document"
@@ -133,7 +130,7 @@
     internal var needsScene: Bool {
       switch self {
       case .bleSpike, .diagnostics, .forgetCan, .localNetworkProbe, .paceCheck,
-        .resetCardState, .selectPair, .setCan, .signDocument, .signProbe, .tokenPublishProbe,
+        .resetCardState, .selectPair, .signDocument, .signProbe, .tokenPublishProbe,
         .trace:
         false
 
@@ -161,7 +158,7 @@
       case .localNetworkProbe:
         true
 
-      case .managementProbe, .selectPair, .setCan, .signDocument, .signProbe:
+      case .managementProbe, .selectPair, .signDocument, .signProbe:
         true
 
       case .pairWithOffer:

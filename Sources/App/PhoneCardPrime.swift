@@ -25,7 +25,7 @@
     /// Only a prime of the kind selected in Settings can be served.
     internal static var current: Self? {
       OrganizationCardStore.kind().select(
-        personal: { PrimeStore.storedIdentities().first.map(Self.personal) },
+        personal: { PrimeStore.selectedIdentity.map(Self.personal) },
         organization: { OrganizationPrimeStore.storedPrimes().first.map(Self.organization) })
     }
 

@@ -69,6 +69,9 @@
     /// Boxes per group; groups are drawn apart, as the code is printed.
     internal let groupSize: Int?
 
+    /// Conceal credentials and leave pairing codes visible.
+    internal var concealed: Bool = false
+
     @Binding internal var text: String
 
     /// Whether the last code was refused.
@@ -120,7 +123,7 @@
             // The field draws nothing: its text, caret and selection
             // highlight would cover the boxes. It keeps focus, input
             // and its accessibility element.
-            TextField("", text: $text)
+            input
               .textFieldStyle(.plain)
               .labelsHidden()
               #if os(iOS)
@@ -170,6 +173,14 @@
         if !reduceMotion {
           withAnimation { shakes += 1 }
         }
+      }
+    }
+
+    @ViewBuilder private var input: some View {
+      if concealed {
+        SecureField("", text: $text)
+      } else {
+        TextField("", text: $text)
       }
     }
 
@@ -275,7 +286,7 @@
 
     private func character(at index: Int) -> String? {
       guard index < text.count else { return nil }
-      return String(Array(text)[index])
+      return concealed ? "\u{2022}" : String(Array(text)[index])
     }
   }
 

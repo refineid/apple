@@ -289,20 +289,17 @@ extension Token {
     ) -> PaceAttempt {
       let started = ContinuousClock.now
       do {
-        let (_, operations) = try CardOperations.openCanSecureChannel(
-          over: channel,
-          accessNumber: candidate.number,
-          prefersEstonian2018: prefersEstonian2018,
-          diagnostic: nil
+        let session = try PersonalCardAccessNumber.Session(
+          over: channel, accessNumber: candidate.number, prefersEstonian2018: prefersEstonian2018
         )
         RefusedUnseal.shared.clear()
         CardCredentialStore.clearOfferedNumberRefusal()
         TokenLog.info(
           "readIdentity: PACE ok, candidate \(index + 1)/\(total) "
             + "ms=\(Self.elapsed(since: started))")
-        let identity = try Self.certificates(read: operations)
-        CardCredentialStore.rememberCan(
-          digits: candidate.digits, chipSerial: identity.chipSerial)
+        let identity = try Self.certificates(read: session.operations)
+        guard let verified = session.verifiedNumber else { throw TokenError.primeMissing }
+        CardCredentialStore.rememberCan(verified)
         return .minted(identity, candidate.number)
       } catch let failure as PaceEstablishment.Failure {
         TokenLog.error(
