@@ -80,11 +80,11 @@ toolbar controls (post-MVP remote use adds the toolbar switch described in
    action (disabling `"Sign…"`) so Return cannot re-sign unread. Completion
    shows `"Signed and saved."` (or count for a pile) briefly before
    returning to the identity row.
-2. **Document drop area:** In the MVP (`FEATURE_DOCUMENT_VERIFICATION` off),
-   reads `"Drop documents here to sign them."` and appears only while a card
-   can sign or documents are queued. When verification is enabled, stays
-   visible without a card (`"Drop documents here to sign or verify them."` /
-   `"Drop documents here to verify them."`).
+2. **Document drop area:** [Name only the available actions](ui.md#document-signing).
+   Without a card, show “Drop documents here to verify them.” when
+   `FEATURE_DOCUMENT_VERIFICATION` is enabled. Otherwise hide the empty
+   drop area. With signing available, invite signing and include verification
+   if enabled. Keep selected documents listed when the card is removed.
 3. **Signing configuration:** Format selector (`PDF` / `ASiC-E`) and PIN 2
    entry, shown only while a card can sign or signing is in flight.
 4. **Button bar:** Appears only once at least one document is listed:

@@ -18,6 +18,11 @@ changes the same line. Nothing to dismiss.
 
 ## Show actions only when they apply
 
+Offer only tasks the person can start now. Apply the same rule to
+buttons, menus, drop areas and the words on them.
+
+### PIN management
+
 PINs belong to a card. With no reader or an empty reader, leave PIN
 management off the screen and out of VoiceOver. Even a greyed-out key
 would make someone wonder how to enable it.
@@ -26,8 +31,20 @@ On the Mac, the [PIN Codes key](../../Sources/App/PinCodesButton.swift)
 appears beside the local card’s identity. Remove the key when the card
 leaves the reader. A FINEID awaiting activation offers activation alone.
 
-Apply this rule to each action separately. A document can be verified
-without a card, so verification can stay available.
+### Document signing
+
+With no card or paired phone available to sign, omit **Sign**, the format
+selector and the signature PIN field. Leave out the invitation to sign, too.
+There is no need to explain that signing is unavailable.
+
+If verification is available, the [Mac drop area](../../Sources/App/SignDropInvitation.swift)
+has one job.
+
+> Drop documents here to verify them.
+
+Otherwise, omit the empty drop area. If the card is removed after files
+are selected, [keep the files listed](../../Sources/App/StatusDocumentControls.swift)
+and remove the signing controls. The person keeps their work.
 
 ## Pairing on iPad
 
@@ -104,8 +121,8 @@ Can they tell what is editable, what will happen and whose request it is?
 If they cannot tell where to type, improve the field. If they need to do
 something on another device, name that action when it becomes possible.
 
-Remove the card. Which actions still make sense? Check what remains
-on screen and what VoiceOver announces.
+Remove the card. Which actions still make sense? Check the controls,
+drop invitations and VoiceOver announcements.
 
 Check empty, partial, waiting, refused and completed states. Try a narrow
 window, large text, VoiceOver and a hardware keyboard. Check the longest
