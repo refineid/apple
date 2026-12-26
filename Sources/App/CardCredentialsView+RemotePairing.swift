@@ -29,7 +29,7 @@ import SwiftUI
           return phoneRelay.isPeerConnected
         }
       #endif
-      if remoteModel.holder != nil {
+      if remoteModel.holder != nil, DocumentRegistry.shared.remoteSelection != nil {
         return true
       }
       return false

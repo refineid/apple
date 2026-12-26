@@ -32,6 +32,46 @@
       }
     }
 
+    #if REFINEID_REMOTE_CARD
+      /// Confirm the website here and leave PIN entry on the paired phone.
+      internal func runPhoneLogin(
+        _ request: WebEidBridgeRequest, login: RemoteWebEidLogin
+      ) async -> Result<WebEidResponsePayload, WebEidError> {
+        let refusal = WebEidError(code: .nativeFatal, message: "Card operation failed")
+        guard !activeCancelled, !Task.isCancelled else { return .failure(Self.cancelledError) }
+        guard Date() < request.expiresAt else { return .failure(Self.timeoutError) }
+        guard login == RemoteWebEidLogin.current(for: request.command),
+          let reader = DocumentRegistry.shared.phone
+        else { return .failure(refusal) }
+        let prompt = WebEidNativeAlert.ConfirmPrompt(
+          title: Self.dialogTitle(for: request.command),
+          origin: Self.originText(for: request.command),
+          detail: String(localized: "Enter Basic PIN 1 on your paired phone."),
+          confirmTitle: Self.confirmTitle(for: request.command),
+          expiresAt: request.expiresAt)
+        let answer = WebEidNativeAlert.requestConfirmation(prompt) { [weak self] in
+          self?.activeCancelled ?? true
+        }
+        guard answer != .timedOut, Date() < request.expiresAt else {
+          return .failure(Self.timeoutError)
+        }
+        guard answer == .confirmed, !activeCancelled else { return .failure(Self.cancelledError) }
+        let response = await reader.requestAuthentication(login, request: request) {
+          !Task.isCancelled
+        }
+        guard !activeCancelled, !Task.isCancelled else { return .failure(Self.cancelledError) }
+        guard Date() < request.expiresAt else { return .failure(Self.timeoutError) }
+        switch response {
+        case .success(let payload):
+          return .success(payload)
+        case .failure(.userCancelled):
+          return .failure(Self.cancelledError)
+        case .failure:
+          return .failure(refusal)
+        }
+      }
+    #endif
+
     internal func requestInsertion(for request: WebEidBridgeRequest)
       -> WebEidNativeAlert.ConfirmOutcome
     {

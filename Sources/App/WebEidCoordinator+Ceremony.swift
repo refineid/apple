@@ -27,6 +27,11 @@
     internal func runCeremony(
       for request: WebEidBridgeRequest
     ) async -> Result<WebEidResponsePayload, WebEidError> {
+      #if REFINEID_REMOTE_CARD
+        if let login = RemoteWebEidLogin.current(for: request.command) {
+          return await runPhoneLogin(request, login: login)
+        }
+      #endif
       var retryMessage: String?
       var previous: LocalRetryState?
       defer { CredentialRetryHealth.shared.reprobeIfSelected(previous) }

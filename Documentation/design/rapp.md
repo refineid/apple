@@ -254,9 +254,14 @@ changes mDNS advertisements or BLE broadcast payloads:
   the standing session (`RappHeldRequesterSession`) and exposes a
   peer-verified local Unix stream socket in the shared app-group container.
   `RappTokenExtension` hands CTK client-auth operations (explicit 16-byte
-  `pairID`, fixed `"macOS CryptoTokenKit"` context, never PINs) to the
-  running app and dials directly only when no verified app holds the socket.
-  A busy socket or timeout fails—never opens a duplicate session.
+  `pairID`, authentication leaf fingerprint, key profile and fixed
+  `"macOS CryptoTokenKit"` context) to the running app. These local fields
+  do not change RAPP. A missing or busy listener, mismatched token or
+  timeout ends the request. Only the Mac app dials the phone (CC-78).
+  A retained offer may trigger reconnection (CC-64). The app checks the
+  confirmed reader again when a queued operation takes its turn. A new
+  local card or a withdrawn selection must prevent dispatch even when
+  the session still reports the same leaf.
 - **Backoff & presence hold:** Failed dials or dropped sessions back off
   exponentially from 2 s to 32 s (`CertificateFetchBackoff`), reset when a
   session connects or the phone reappears on Bonjour.

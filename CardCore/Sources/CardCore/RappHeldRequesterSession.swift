@@ -71,7 +71,7 @@
       internal var established = false
       internal var finished = false
       internal var bluetoothPeer: UUID?
-      internal var pending: CheckedContinuation<RappOperationResult, any Error>?
+      internal var pending: AsyncThrowingStream<RappOperationResult, any Error>.Continuation?
       /// Whether an operation holds the session's turn (§8.1 item 1).
       internal var operating = false
       internal var cardBinding: CardBinding?
@@ -128,12 +128,18 @@
       _ state: OSAllocatedUnfairLock<State>, _ outcome: Result<RappOperationResult, any Error>
     ) {
       let waiting = state.withLock {
-        state -> CheckedContinuation<RappOperationResult, any Error>? in
+        state -> AsyncThrowingStream<RappOperationResult, any Error>.Continuation? in
         let pending = state.pending
         state.pending = nil
         return pending
       }
-      waiting?.resume(with: outcome)
+      switch outcome {
+      case .success(let result):
+        waiting?.yield(result)
+        waiting?.finish()
+      case .failure(let error):
+        waiting?.finish(throwing: error)
+      }
     }
 
     /// Answers everyone waiting for the session to come up.
@@ -173,7 +179,7 @@
         startStream()
 
       case .bluetooth(let peers):
-        #if !os(macOS)
+        #if (!os(macOS) || DEBUG)
           startBluetooth(peers)
         #else
           _ = peers

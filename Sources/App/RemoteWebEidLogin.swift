@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if os(iOS) && REFINEID_REMOTE_CARD
+#if REFINEID_REMOTE_CARD
   import CardCore
   import Foundation
   import RappEngine
@@ -9,9 +9,7 @@
 
   /// The confirmed offer and challenge selected when Safari opens the sheet.
   internal struct RemoteWebEidLogin: Equatable, Sendable {
-    private let document: DocumentID
-    private let pairing: PersistentTokenPairing
-    internal let binding: RappHeldRequesterSession.CardBinding
+    internal let selection: RemoteDocumentReader.Selection
     private let leaf: CertBundle
     internal let operation: RappRequesterOperation
 
@@ -21,9 +19,8 @@
       command: WebEidCommand
     ) {
       guard case .authenticate(let origin, let nonce, _) = command,
-        let identity = reader.identity(at: Date()), identity.readiness.canAuthenticate,
-        let auth = identity.certificates?.auth,
-        RappCertificateFingerprint(certificate: auth.leafDER) == binding.fingerprint
+        let selected = RemoteDocumentReader.Selection(reader: reader, binding: binding),
+        let auth = reader.identity(at: Date())?.certificates?.auth
       else { return nil }
       let parameters = WebEidCrypto.authParameters(for: auth.keyProfile)
       guard let algorithm = RappOperationDriver.SignatureAlgorithm(parameters.cardAlgorithm),
@@ -31,9 +28,7 @@
         let digest = WebEidCrypto.authenticationDigest(
           origin: origin, challengeNonce: nonce, hashFunction: parameters.hashFunction)
       else { return nil }
-      document = identity.documentID
-      pairing = reader.pairing
-      self.binding = binding
+      selection = selected
       leaf = auth
       operation = .webEidAuthentication(
         binding: RappWebEidBinding(
@@ -45,16 +40,11 @@
     /// The caller cannot supply a PIN or substitute a different card.
     @MainActor
     internal static func current(for command: WebEidCommand) -> Self? {
-      let registry = PersistentTokenRegistry.shared
-      guard PersistentTokenRegistry.followsPhone, !CardPresence.shared.isReaderCardPresent,
-        let reader = DocumentRegistry.shared.phone,
-        let session = registry.holderSession, let liveBinding = session.cardBinding,
-        reader.pairing.pairID == session.pairID,
-        PersistentTokenRegistry.pairedPhoneID(in: RappDeviceVault()) == session.pairID,
-        registry.certificatePairID == session.pairID,
-        registry.identityOffer.standing == .confirmed
-      else { return nil }
-      return Self(reader: reader, binding: liveBinding, command: command)
+      let registry = DocumentRegistry.shared
+      guard let reader = registry.phone, let selected = registry.remoteSelection else {
+        return nil
+      }
+      return Self(reader: reader, binding: selected.binding, command: command)
     }
 
     /// Only a response verified with the original authentication leaf reaches Safari.

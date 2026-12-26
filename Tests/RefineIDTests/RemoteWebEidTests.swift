@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if os(iOS) && REFINEID_REMOTE_CARD
+#if REFINEID_REMOTE_CARD
   @testable import CardCore
   import CryptoKit
   import Foundation
@@ -38,7 +38,10 @@
       let fingerprint = try #require(RappCertificateFingerprint(certificate: der))
       let binding = try #require(Binding.observing(.present(fingerprint), after: nil))
       var reader = try #require(RemoteDocumentReader(pairing: pair, authentication: auth))
-      let command = try IOSWebEidCoordinatorTests.makeAuthRequest().command
+      let command = WebEidCommand.authenticate(
+        origin: try #require(WebEidOrigin("https://example.test")),
+        challengeNonce: String(repeating: "A", count: WebEidValues.minimumChallengeNonceLength),
+        lang: "et")
       #expect(RemoteWebEidLogin(reader: reader, binding: binding, command: command) == nil)
       let confirmed = reader.confirm(session: pair, fingerprint: fingerprint, at: Date())
       #expect(confirmed)
@@ -71,16 +74,18 @@
       #expect(RemoteWebEidLogin(reader: reader, binding: binding, command: command) == nil)
     }
 
-    @Test
-    internal func originAppearsOnlyAfterUnlock() throws {
-      let origin = try #require(WebEidOrigin("https://example.test:8443"))
-      let prompt = RappAuthorizationRequest(
-        requestID: "one", requester: "Computer", action: .webEidAuthentication(origin: origin),
-        documentNames: [], notice: nil)
-      let locked = RappUnlockWait(
-        requestID: prompt.requestID, requester: prompt.requester, action: prompt.action)
-      #expect(prompt.message.contains(origin.value))
-      #expect(!locked.message.contains(origin.value))
-    }
+    #if os(iOS)
+      @Test
+      internal func originAppearsOnlyAfterUnlock() throws {
+        let origin = try #require(WebEidOrigin("https://example.test:8443"))
+        let prompt = RappAuthorizationRequest(
+          requestID: "one", requester: "Computer", action: .webEidAuthentication(origin: origin),
+          documentNames: [], notice: nil)
+        let locked = RappUnlockWait(
+          requestID: prompt.requestID, requester: prompt.requester, action: prompt.action)
+        #expect(prompt.message.contains(origin.value))
+        #expect(!locked.message.contains(origin.value))
+      }
+    #endif
   }
 #endif

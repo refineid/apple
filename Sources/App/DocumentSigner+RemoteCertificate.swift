@@ -6,23 +6,23 @@ import Foundation
 
 extension DocumentSigner {
   /// The paired phone's qualified signature certificate, read once per
-  /// pairing and shared by every signature that needs it.
+  /// uninterrupted card presence and shared by every signature that needs it.
   ///
   /// A read already under way is joined rather than repeated, so a
   /// document chosen before Sign is pressed has its certificate ready
   /// by the time the phone is asked to sign.
   internal actor RemoteCertificateStore {
-    private var pairID: Data?
+    private var binding: RappHeldRequesterSession.CardBinding?
     private var read: Task<Data, Error>?
 
-    /// The certificate for `pairID`, reading it with `fetch` when none
+    /// The certificate for this card presence, reading it with `fetch` when none
     /// is held or under way.
     internal func certificate(
-      for pairID: Data?,
+      for binding: RappHeldRequesterSession.CardBinding,
       fetch: @escaping @Sendable () async throws -> Data
     ) async throws -> Data {
-      if pairID != self.pairID {
-        self.pairID = pairID
+      if binding != self.binding {
+        self.binding = binding
         read = nil
       }
       let current: Task<Data, Error>
@@ -42,7 +42,8 @@ extension DocumentSigner {
 
     /// Forgets the held certificate, as when the phone signed with a
     /// different one.
-    internal func forget() {
+    internal func forget(_ binding: RappHeldRequesterSession.CardBinding) {
+      guard binding == self.binding else { return }
       read = nil
     }
   }
@@ -54,21 +55,33 @@ extension DocumentSigner {
   /// signature, when the phone is the one that will sign.
   @MainActor
   internal static func prepareRemoteSigning() {
-    guard Self.usesRappSigning else { return }
     #if REFINEID_REMOTE_CARD
+      guard let phone = Self.selectedPhone else { return }
       Task.detached(priority: .utility) {
-        _ = try? await Self.remoteSignatureCertificate()
+        _ = try? await Self.remoteSignatureCertificate(for: phone)
       }
     #endif
   }
 
   #if REFINEID_REMOTE_CARD
-    /// The paired phone's signature certificate, read once per pairing.
-    internal static func remoteSignatureCertificate() async throws -> Data {
-      let pairID = try? RappDeviceVault().selectedPairID()
-      return try await Self.remoteCertificates.certificate(for: pairID) {
-        try await Self.fetchRemoteSignatureCertificate()
+    /// Recheck the selection even when joining a read already in flight.
+    @MainActor
+    internal static func remoteSignatureCertificate(
+      for phone: RemoteDocumentReader.Selection
+    ) async throws -> Data {
+      guard selectedPhone == phone else { throw RappRequesterClientError.transport }
+      let certificate = try await Self.remoteCertificates.certificate(for: phone.binding) {
+        guard
+          case .signatureCertificate(let der) = try await phone.signingResponse(
+            .readSignatureCertificate),
+          let leaf = CertBundle(leafDER: der, issuerDER: nil, role: .qualifiedSignature),
+          leaf.isCurrent(at: Date())
+        else { throw Failure.remote(.unusableCertificate) }
+        return der
       }
+      try Task.checkCancellation()
+      guard selectedPhone == phone else { throw RappRequesterClientError.transport }
+      return certificate
     }
   #endif
 }

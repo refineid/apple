@@ -135,7 +135,7 @@ internal struct CardCredentialsView: View {
     internal let readerModel: ReaderIdentityModeModel?
 
     /// The requester's view of the selected remote card.
-    internal let remoteModel: RemoteCardModel
+    internal var remoteModel: RemoteCardModel { .current }
   #endif
 
   // MARK: Computed Properties
@@ -286,8 +286,7 @@ internal struct CardCredentialsView: View {
 
     /// Whether a paired phone has already named a person to sign as.
     private var hasRemoteSigningIdentity: Bool {
-      remoteModel.holder != nil
-        && PersistentTokenRegistry.shared.holderLine != nil
+      remoteModel.holder != nil && DocumentSigner.selectedPhone != nil
     }
 
     /// Whether the credential management route can be taken right now.
@@ -355,12 +354,8 @@ internal struct CardCredentialsView: View {
   // MARK: Lifecycle
 
   #if os(iOS)
-    internal init(
-      readerModel: ReaderIdentityModeModel?,
-      remoteModel: RemoteCardModel
-    ) {
+    internal init(readerModel: ReaderIdentityModeModel?) {
       self.readerModel = readerModel
-      self.remoteModel = remoteModel
     }
 
     // MARK: Static Functions

@@ -27,29 +27,41 @@
       state.withLock { $0.established && !$0.finished ? $0.cardBinding : nil }
     }
 
-    /// Do not queue an interactive request behind a different operation.
+    /// Queue TLS handoffs in arrival order and admit interactive requests only when idle.
+    @preconcurrency
+    @MainActor
     public func performBound(
-      _ operation: RappRequesterOperation, for binding: CardBinding, until deadline: Date
+      _ operation: RappRequesterOperation,
+      for binding: CardBinding,
+      until deadline: Date,
+      isSelected: @MainActor () -> Bool
     ) async throws -> RappRequesterResponse {
       try Task.checkCancellation()
-      let acquired = state.withLock { held in
-        guard !held.finished, held.established, held.cardBinding == binding,
-          !held.operating
-        else { return false }
-        held.operating = true
-        return true
+      if case .browserAuthentication = operation {
+        await takeTurn()
+      } else {
+        let acquired = state.withLock { held in
+          guard !held.finished, held.established, held.cardBinding == binding,
+            !held.operating
+          else { return false }
+          held.operating = true
+          return true
+        }
+        guard acquired else { throw OperationError.notEstablished }
       }
-      guard acquired else { throw OperationError.notEstablished }
       defer { releaseTurn() }
+      try Task.checkCancellation()
+      guard cardBinding == binding else { throw OperationError.closed }
       let millisecondsPerSecond = 1_000.0
       let remaining = deadline.timeIntervalSinceNow * millisecondsPerSecond
       guard remaining >= 1 else { throw OperationError.terminal(.operationExpired) }
       let limit = policy.maximumOperationLifetimeMilliseconds
       let lifetime = remaining < Double(limit) ? UInt64(remaining) : limit
       let response = try await withTaskCancellationHandler {
-        try await performOnTurn(operation, lifetime: lifetime, binding: binding)
+        try await performOnTurn(
+          operation, lifetime: lifetime, binding: binding, isSelected: isSelected)
       } onCancel: {
-        self.close()
+        self.finish(.localRequest)
       }
       try Task.checkCancellation()
       guard cardBinding == binding, Date() < deadline else { throw OperationError.closed }

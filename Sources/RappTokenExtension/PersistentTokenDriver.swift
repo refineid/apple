@@ -69,15 +69,6 @@ internal final class PersistentTokenDriver: TKTokenDriver,
   {
     private static let logger = Logger(subsystem: "fi.refineid.ReFineID", category: "rapp-token")
 
-    /// The requesting surface named on the authorizer's approval sheet.
-    private static var displayContext: String {
-      #if os(macOS)
-        "macOS CryptoTokenKit"
-      #else
-        "iOS CryptoTokenKit"
-      #endif
-    }
-
     /// Milliseconds in one second, for the ages this token reports.
     private static let millisecondsPerSecond = 1_000.0
 
@@ -226,14 +217,8 @@ internal final class PersistentTokenDriver: TKTokenDriver,
       }
     }
 
-    /// Runs `operation` on the phone.
-    ///
-    /// A Mac holds one session to the phone, and the running app holds it,
-    /// over Bluetooth or the stream: the operation goes to the app, which
-    /// carries it on that session. Only when no app holds the handoff port
-    /// does this extension dial the phone itself. The identity stays offered
-    /// between sessions: with none open the request dials and waits for the
-    /// phone within its own wait (RAPP v26.12.25 §8.4 item 3).
+    /// The Mac app alone owns the held session and checks the selected document.
+    /// iOS extensions use their own stream client.
     private func perform(
       keyProfile: RappOperationDriver.KeyProfile,
       algorithm: RappOperationDriver.SignatureAlgorithm,
@@ -241,25 +226,30 @@ internal final class PersistentTokenDriver: TKTokenDriver,
     ) throws -> RappRequesterResponse {
       #if os(macOS)
         guard
+          let fingerprint = RappCertificateFingerprint(
+            certificate: SecCertificateCopyData(persistentToken.certificate) as Data),
           let handoff = RappHeldSessionHandoff.Request(
-            pairID: persistentToken.pairing.pairID, keyProfile: keyProfile,
+            pairID: persistentToken.pairing.pairID, fingerprint: fingerprint,
+            keyProfile: keyProfile,
             algorithm: algorithm, digest: digest)
         else { throw RappRequesterClientError.protocolFailure }
-        if let answer = RappHeldSessionHandoff.ask(handoff) {
-          if case .failed(let error) = answer { throw error }
-          if case .response(let response) = answer {
-            Self.say("rapp sign carried by the app")
-            return response
-          }
+        guard let answer = RappHeldSessionHandoff.ask(handoff) else {
+          throw RappRequesterClientError.peerNotFound
         }
-        Self.say("rapp sign: no verified app holds the handoff listener")
+        switch answer {
+        case .failed(let error):
+          throw error
+        case .response(let response):
+          return response
+        }
+      #else
+        return try RappPersistentRequesterClient(
+          policy: .offeredIdentity, pairing: persistentToken.pairing
+        ).perform(
+          .browserAuthentication(
+            displayContext: "iOS CryptoTokenKit", keyProfile: keyProfile,
+            algorithm: algorithm, digest: digest))
       #endif
-      return try RappPersistentRequesterClient(
-        policy: .offeredIdentity, pairing: persistentToken.pairing
-      ).perform(
-        .browserAuthentication(
-          displayContext: Self.displayContext, keyProfile: keyProfile,
-          algorithm: algorithm, digest: digest))
     }
 
     private func mapErrorToTKError(_ error: Error) -> TKError {

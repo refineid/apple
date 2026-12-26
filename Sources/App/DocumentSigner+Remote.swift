@@ -4,23 +4,9 @@
 import CardCore
 import CryptoKit
 import Foundation
-import OSLog
 import Security
 
 extension DocumentSigner {
-  private enum RemoteSigningPolicy {
-    static let maximumCertificateAttempts = 3
-    static let maximumSigningAttempts = 5
-    static let retryDelaySeconds: TimeInterval = 1.0
-    static let settleDelaySeconds: TimeInterval = 1.0
-  }
-
-  #if DEBUG
-    private static let logger = Logger(
-      subsystem: "fi.refineid.ReFineID", category: "document-signer"
-    )
-  #endif
-
   /// A selected RAPP phone is the signing device only while remote use is
   /// on and no card is in a local reader: a local card overrides the phone.
   ///
@@ -38,16 +24,25 @@ extension DocumentSigner {
   }
 
   #if REFINEID_REMOTE_CARD
+    @MainActor internal static var selectedPhone: RemoteDocumentReader.Selection? {
+      guard Self.usesRappSigning, let phone = DocumentRegistry.shared.remoteSelection,
+        (try? RappDeviceVault().selectedPairID()) == phone.pairing.pairID
+      else { return nil }
+      return phone
+    }
+
     /// Builds the same locally verified card material as the reader path while
     /// delegating only the certificate read and PIN 2 card signature to the
     /// explicitly paired phone.
     internal static func remoteCardMaterial(
+      phone: RemoteDocumentReader.Selection,
       prepared: PdfSignaturePlaceholder,
       documentName: String,
       byteRangeDigest: Data,
       expectedCertificate: Data?
     ) async throws -> CardMaterial {
       let product = try await Self.remoteQualifiedSignature(
+        phone: phone,
         documentName: documentName,
         containedFiles: [],
         expectedCertificate: expectedCertificate
@@ -68,49 +63,6 @@ extension DocumentSigner {
   #endif
 
   #if REFINEID_REMOTE_CARD
-    /// Fetches the qualified signature certificate from the paired phone
-    /// with retries, leaving the phone a moment before the next request.
-    internal static func fetchRemoteSignatureCertificate() async throws -> Data {
-      var certificate: Data?
-      var certificateError: Error?
-      for attempt in 1...RemoteSigningPolicy.maximumCertificateAttempts {
-        do {
-          let certificateResponse = try await Self.askPhone(.readSignatureCertificate)
-          if case .signatureCertificate(let cert) = certificateResponse {
-            certificate = cert
-            break
-          }
-        } catch let error as RappRequesterClientError {
-          certificateError = error
-          guard Self.isRecoverableRemoteError(error),
-            attempt < RemoteSigningPolicy.maximumCertificateAttempts
-          else {
-            throw error
-          }
-          try? await Task.sleep(for: .seconds(RemoteSigningPolicy.retryDelaySeconds))
-        } catch {
-          throw error
-        }
-      }
-      guard let certificate else {
-        throw certificateError ?? Failure.remote(.noSignature)
-      }
-      try? await Task.sleep(for: .seconds(RemoteSigningPolicy.settleDelaySeconds))
-      return certificate
-    }
-  #endif
-
-  #if REFINEID_REMOTE_CARD
-    /// Runs `operation` on the paired phone over this computer's one session
-    /// with it, so signing never opens a second session beside it.
-    private static func askPhone(
-      _ operation: RappRequesterOperation
-    ) async throws -> RappRequesterResponse {
-      try await PersistentTokenRegistry.shared.perform(operation)
-    }
-  #endif
-
-  #if REFINEID_REMOTE_CARD
     /// Performs one remote qualified-signature operation.
     ///
     /// The requester sends only the digest and public algorithm metadata;
@@ -121,18 +73,14 @@ extension DocumentSigner {
     /// `containedFiles` the names of the files it holds, in container order
     /// (RAPP v26.12.25 §9.3); empty for a single document.
     internal static func remoteQualifiedSignature(
+      phone: RemoteDocumentReader.Selection,
       documentName: String,
       containedFiles: [String],
       expectedCertificate: Data?,
       content: @escaping @Sendable (Data) -> Data
     ) async throws -> CardMaintenance.QualifiedProduct {
-      let certificate: Data
-      if let expectedCertificate {
-        certificate = expectedCertificate
-      } else {
-        Self.report(.phone)
-        certificate = try await Self.remoteSignatureCertificate()
-      }
+      Self.report(.phone)
+      let certificate = try await Self.remoteSignatureCertificate(for: phone)
       guard
         CardMaintenance.qualifiedCertificate(
           certificate, matches: expectedCertificate
@@ -149,6 +97,7 @@ extension DocumentSigner {
       }
       do {
         return try await Self.executeRemoteQualifiedSignature(
+          phone: phone,
           documentName: documentName,
           containedFiles: containedFiles,
           certificate: certificate,
@@ -156,7 +105,7 @@ extension DocumentSigner {
       } catch Failure.remote(.unverifiedSignature) {
         // The card on the phone is not the one the certificate was read
         // from; the next signature reads it again.
-        await Self.remoteCertificates.forget()
+        await Self.remoteCertificates.forget(phone.binding)
         throw Failure.remote(.unverifiedSignature)
       }
     }
@@ -164,6 +113,7 @@ extension DocumentSigner {
 
   #if REFINEID_REMOTE_CARD
     private static func executeRemoteQualifiedSignature(
+      phone: RemoteDocumentReader.Selection,
       documentName: String,
       containedFiles: [String],
       certificate: Data,
@@ -174,11 +124,13 @@ extension DocumentSigner {
           nil, certificate as CFData
         ),
         let publicKey = SecCertificateCopyKey(securityCertificate),
-        let profile = CardKeyProfile.resolve(fromPublicKey: publicKey)
+        let leaf = CertBundle(leafDER: certificate, issuerDER: nil, role: .qualifiedSignature),
+        leaf.isCurrent(at: Date())
       else {
         throw Failure.remote(.unusableCertificate)
       }
 
+      let profile = leaf.keyProfile
       let signedContent = content(certificate)
       let digest = Data(SHA384.hash(data: signedContent))
       guard
@@ -189,13 +141,15 @@ extension DocumentSigner {
       }
 
       Self.report(.phone)
-      let signature = try await Self.executeRemoteDocumentSigning(
-        documentName: documentName,
-        containedFiles: containedFiles,
+      let operation = RappRequesterOperation.documentSigning(
+        document: RappSigningDocument(name: documentName, containedFiles: containedFiles),
         keyProfile: RappOperationDriver.KeyProfile(profile),
         algorithm: remoteAlgorithm,
-        digest: digest
-      )
+        digest: digest)
+      // Losing the response does not prove that the phone never used PIN 2.
+      // A new attempt requires a new user action.
+      guard case .signature(let signature) = try await phone.signingResponse(operation)
+      else { throw Failure.remote(.noSignature) }
       guard let wireSignature = request.verifiedRemoteSignature(signature, from: publicKey) else {
         throw Failure.remote(.unverifiedSignature)
       }
@@ -207,77 +161,23 @@ extension DocumentSigner {
       )
     }
   #endif
-
-  #if REFINEID_REMOTE_CARD
-    /// Sends the document signing request to the paired phone, retrying transparently
-    /// when the transport connection drops or the peer was not found before authorization.
-    private static func executeRemoteDocumentSigning(
-      documentName: String,
-      containedFiles: [String],
-      keyProfile: RappOperationDriver.KeyProfile,
-      algorithm: RappOperationDriver.SignatureAlgorithm,
-      digest: Data
-    ) async throws -> Data {
-      var signingError: Error?
-      for attempt in 1...RemoteSigningPolicy.maximumSigningAttempts {
-        do {
-          trace("remote signing attempt \(attempt)/\(RemoteSigningPolicy.maximumSigningAttempts)")
-          let signatureResponse = try await Self.askPhone(
-            .documentSigning(
-              document: RappSigningDocument(name: documentName, containedFiles: containedFiles),
-              keyProfile: keyProfile,
-              algorithm: algorithm,
-              digest: digest
-            ))
-          if case .signature(let signature) = signatureResponse {
-            trace("remote signing succeeded: \(signature.count) bytes")
-            return signature
-          }
-          throw Failure.remote(.noSignature)
-        } catch let error as RappRequesterClientError {
-          signingError = error
-          trace("attempt \(attempt) failed: \(error)")
-          guard Self.isRecoverableRemoteError(error),
-            attempt < RemoteSigningPolicy.maximumSigningAttempts
-          else {
-            throw error
-          }
-          try? await Task.sleep(for: .seconds(RemoteSigningPolicy.retryDelaySeconds))
-        } catch {
-          trace("attempt \(attempt) non-client error: \(error)")
-          throw error
-        }
-      }
-      guard let signingError else { throw Failure.remote(.noSignature) }
-      throw signingError
-    }
-  #endif
-
-  /// Debug builds trace the remote exchange; release builds say nothing.
-  private static func trace(_ message: String) {
-    #if DEBUG
-      logger.notice("[DocumentSigner] \(message, privacy: .public)")
-    #endif
-  }
-
-  #if REFINEID_REMOTE_CARD
-    /// Whether another attempt may succeed.
-    ///
-    /// It may when the session dropped, or, where each attempt dials a
-    /// session of its own, when the phone was not found in that dial's
-    /// window; the held session already waited out its own.
-    private static func isRecoverableRemoteError(_ error: RappRequesterClientError) -> Bool {
-      switch error {
-      case .transport, .protocolFailure:
-        return true
-
-      case .peerNotFound:
-        return false
-
-      case .noActivePair, .noSelectedPair, .terminal, .timedOut,
-        .unexpectedResult:
-        return false
-      }
-    }
-  #endif
 }
+
+#if REFINEID_REMOTE_CARD
+  extension RemoteDocumentReader.Selection {
+    @MainActor
+    internal func signingResponse(
+      _ operation: RappRequesterOperation
+    ) async throws -> RappRequesterResponse {
+      guard DocumentSigner.selectedPhone == self else { throw RappRequesterClientError.transport }
+      let response: RappRequesterResponse
+      do {
+        response = try await perform(operation, until: .distantFuture)
+      } catch {
+        throw PersistentTokenRegistry.clientError(error)
+      }
+      guard DocumentSigner.selectedPhone == self else { throw RappRequesterClientError.transport }
+      return response
+    }
+  }
+#endif

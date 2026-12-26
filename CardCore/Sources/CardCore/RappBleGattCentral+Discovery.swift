@@ -3,7 +3,7 @@
 
 import Foundation
 
-#if canImport(CoreBluetooth) && canImport(RappEngine) && !os(macOS)
+#if canImport(CoreBluetooth) && canImport(RappEngine) && (!os(macOS) || DEBUG)
   @preconcurrency import CoreBluetooth
   import RappEngine
 

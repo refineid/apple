@@ -8,7 +8,6 @@
 
   /// The holder's remote-use choice as the switch reads and records it,
   /// kept where the device keeps it.
-  @MainActor
   internal final class RemoteUseGateSetting: RemoteUseSetting {
     /// Whether remote transports may run now.
     internal var isEnabled: Bool {

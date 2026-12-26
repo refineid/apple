@@ -119,6 +119,7 @@
     private func checkBrowserCancellation() {
       guard let activeNonce, store.isCancelled(nonce: activeNonce) else { return }
       cancellationRequested = true
+      activeTask?.cancel()
       WebEidNativeAlert.abortActiveAlert()
     }
 
@@ -128,6 +129,7 @@
     internal func cancelActiveRequest() {
       guard let nonce = activeNonce, let expiresAt = activeExpiresAt else { return }
       cancellationRequested = true
+      activeTask?.cancel()
       if !activeDelivered {
         activeDelivered = true
         deliver(

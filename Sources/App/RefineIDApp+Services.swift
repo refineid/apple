@@ -6,12 +6,12 @@ import Foundation
 
 #if REFINEID_REMOTE_CARD
   import RappEngine
+  import RappRequester
 #endif
 
 #if os(macOS)
   import AppKit
 #elseif os(iOS)
-  import RappRequester
   import UIKit
 #endif
 

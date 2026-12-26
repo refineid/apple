@@ -31,7 +31,7 @@ internal final class DocumentRegistry {
   @ObservationIgnored internal var catalogChanged: (() -> Void)?
   internal let reader = LocalDocumentReader()
   #if REFINEID_REMOTE_CARD
-    @ObservationIgnored internal var phone: RemoteDocumentReader?
+    internal var phone: RemoteDocumentReader?
   #endif
   // Only an observed departure establishes a vacancy. A new reader's
   // watcher events can precede its first slot observation.

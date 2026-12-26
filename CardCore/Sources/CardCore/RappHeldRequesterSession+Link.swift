@@ -12,7 +12,7 @@
     internal final class Link: @unchecked Sendable {
       private let browser = OSAllocatedUnfairLock<StreamRelayBrowser?>(initialState: nil)
       private let dialer = OSAllocatedUnfairLock<StreamRelaySession?>(initialState: nil)
-      #if !os(macOS)
+      #if (!os(macOS) || DEBUG)
         private let central = OSAllocatedUnfairLock<RappBleGattCentral?>(initialState: nil)
       #endif
 
@@ -29,14 +29,14 @@
         }
       }
 
-      #if !os(macOS)
+      #if (!os(macOS) || DEBUG)
         internal func carry(over made: RappBleGattCentral) {
           central.withLock { $0 = made }
         }
       #endif
 
       internal func send(_ frame: Data) async throws {
-        #if !os(macOS)
+        #if (!os(macOS) || DEBUG)
           if let link = central.withLock({ $0 }) {
             try await link.send(frame)
             return
@@ -49,7 +49,7 @@
       internal func cancel() {
         browser.withLock { $0 }?.cancel()
         dialer.withLock { $0 }?.cancel()
-        #if !os(macOS)
+        #if (!os(macOS) || DEBUG)
           central.withLock { $0 }?.cancel()
         #endif
       }

@@ -22,7 +22,7 @@
       found.start()
     }
 
-    #if !os(macOS)
+    #if (!os(macOS) || DEBUG)
       internal func startBluetooth(_ peers: RappBleCentralPeers) {
         guard
           let preamble = try? pair.sessionPreamble(transportProfile: RappBleGattProfile.name)
@@ -53,7 +53,7 @@
       made.start()
     }
 
-    #if !os(macOS)
+    #if (!os(macOS) || DEBUG)
       private func receive(_ event: RappBleGattEvent) {
         switch event {
         case .peer(let peer):

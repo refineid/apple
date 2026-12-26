@@ -4,6 +4,7 @@
 #if os(macOS) && REFINEID_REMOTE_CARD
 
   import Foundation
+  import RappRequester
   import Testing
 
   @testable import RefineIDTestHost

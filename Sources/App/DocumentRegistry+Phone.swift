@@ -7,6 +7,21 @@
   import RappEngine
 
   extension DocumentRegistry {
+    /// Catalog membership alone never authorizes an operation.
+    internal var remoteSelection: RemoteDocumentReader.Selection? {
+      let registry = PersistentTokenRegistry.shared
+      guard PersistentTokenRegistry.followsPhone, insertions.isEmpty,
+        CardPresence.shared.hasCompletedInitialScan,
+        !CardPresence.shared.isReaderCardPresent, let phone,
+        let session = registry.holderSession, let binding = session.cardBinding,
+        phone.pairing.pairID == session.pairID,
+        PersistentTokenRegistry.pairedPhoneID(in: RappDeviceVault()) == session.pairID,
+        registry.certificatePairID == session.pairID,
+        registry.identityOffer.standing == .confirmed
+      else { return nil }
+      return RemoteDocumentReader.Selection(reader: phone, binding: binding)
+    }
+
     /// Only the pairing named in the published token can confirm that identity.
     internal func confirmPhone(
       published: PersistentTokenPairing,

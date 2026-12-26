@@ -76,6 +76,22 @@ internal enum DocumentSigner {
 
     /// The card access number, when the route needs one.
     internal let cardAccessNumber: String?
+
+    #if REFINEID_REMOTE_CARD
+      internal let phone: RemoteDocumentReader.Selection?
+    #endif
+
+    /// Capture the source before PDF preparation or trust lookups can suspend.
+    @MainActor
+    internal init(pin2: Pin2Entry?, transport: CardMaintenance.Transport, cardAccessNumber: String?)
+    {
+      self.pin2 = pin2
+      self.transport = transport
+      self.cardAccessNumber = cardAccessNumber
+      #if REFINEID_REMOTE_CARD
+        phone = pin2 == nil && cardAccessNumber == nil ? DocumentSigner.selectedPhone : nil
+      #endif
+    }
   }
 
   /// What one card session produced.
@@ -207,8 +223,9 @@ internal enum DocumentSigner {
     }
     let digest = prepared.digest(QualifiedDocumentCms.signingDigestAlgorithm)
     #if REFINEID_REMOTE_CARD
-      if await MainActor.run(body: { Self.usesRappSigning }) {
+      if let phone = access.phone {
         return try await Self.remoteCardMaterial(
+          phone: phone,
           prepared: prepared,
           documentName: name,
           byteRangeDigest: digest,

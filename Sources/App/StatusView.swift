@@ -263,10 +263,12 @@
       let several = documents.count > 1
       let separately = several && format == .pades
       let request = CardRequest()
-      let entered = asksLocalPin2 ? promptForPin2() : ""
-      guard let entered, confirmsSelection(request) else { return }
-      let pin2Entry = asksLocalPin2 ? Pin2Entry(digits: entered) : nil
-      let demoPin2 = asksLocalPin2 && DemoMode.shared.isActive ? entered : ""
+      let local = asksLocalPin2
+      let entered = local ? promptForPin2() : ""
+      guard let entered, local == asksLocalPin2, confirmsSelection(request) else { return }
+      let input = SignDocumentModel.Pin2Input(
+        entry: local ? Pin2Entry(digits: entered) : nil,
+        demoDigits: local && DemoMode.shared.isActive ? entered : "")
       let number = accessNumber
       let chosenFormat = format
       #if DEBUG
@@ -288,15 +290,15 @@
       request.start {
         if separately {
           await signing.signAll(
-            pin2: pin2Entry, demoPin2: demoPin2, accessNumber: number, format: chosenFormat
+            pin2: input, accessNumber: number, format: chosenFormat
           ) {
             await SignedOutput.chooseFolder(startingAt: source.deletingLastPathComponent())
           }
         } else if several {
-          await signing.signTogether(pin2: pin2Entry, demoPin2: demoPin2, destination: file)
+          await signing.signTogether(pin2: input, destination: file)
         } else {
           await signing.sign(
-            pin2: pin2Entry, demoPin2: demoPin2, accessNumber: number, format: chosenFormat,
+            pin2: input, accessNumber: number, format: chosenFormat,
             destination: file
           )
         }

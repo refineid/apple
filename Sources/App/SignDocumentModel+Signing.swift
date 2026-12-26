@@ -14,13 +14,19 @@
     /// offered under already carries its best signature time. A choice
     /// answered with nothing leaves nothing written.
     internal struct Pin2Input {
-      internal let entry: Pin2Entry?
+      internal let access: DocumentSigner.SigningAccess
       internal let demoDigits: String
+
+      @MainActor
+      internal init(entry: Pin2Entry?, demoDigits: String) {
+        access = DocumentSigner.SigningAccess(
+          pin2: entry, transport: .reader, cardAccessNumber: nil)
+        self.demoDigits = demoDigits
+      }
     }
 
     internal func sign(
-      pin2: Pin2Entry?,
-      demoPin2: String,
+      pin2: Pin2Input,
       accessNumber: String,
       format: SignatureFormat,
       destination choose: DestinationChoice
@@ -31,7 +37,7 @@
       guard
         let finished = await signature(
           of: source,
-          pin2: Pin2Input(entry: pin2, demoDigits: demoPin2),
+          pin2: pin2,
           accessNumber: accessNumber,
           format: format,
           appearance: appearance
@@ -53,8 +59,7 @@
       destination choose: DestinationChoice
     ) async {
       await sign(
-        pin2: Pin2Entry(digits: pin2),
-        demoPin2: pin2,
+        pin2: Pin2Input(entry: Pin2Entry(digits: pin2), demoDigits: pin2),
         accessNumber: accessNumber,
         format: format,
         destination: choose
@@ -79,10 +84,10 @@
       do {
         switch format {
         case .asice:
-          return try await signContainer([source], pin2: pin2.entry)
+          return try await signContainer([source], access: pin2.access)
 
         case .pades:
-          return try await signPdf(source, pin2: pin2.entry, accessNumber: accessNumber)
+          return try await signPdf(source, access: pin2.access, accessNumber: accessNumber)
         }
       } catch {
         report(error, from: appearance)

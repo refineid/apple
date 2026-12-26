@@ -11,6 +11,48 @@
   /// A session can confirm the same offer again during departure grace. Its
   /// fingerprint alone identifies neither the pairing nor a signing credential.
   internal struct RemoteDocumentReader: Sendable {
+    /// One live document and one uninterrupted card presence on the selected phone.
+    internal struct Selection: Equatable, Sendable {
+      private let document: DocumentID
+      private let keyProfile: CardKeyProfile
+      internal let pairing: PersistentTokenPairing
+      internal let binding: RappHeldRequesterSession.CardBinding
+
+      internal init?(reader: RemoteDocumentReader, binding: RappHeldRequesterSession.CardBinding) {
+        guard let identity = reader.identity(at: Date()), identity.readiness.canAuthenticate,
+          let leaf = identity.certificates?.auth,
+          RappCertificateFingerprint(certificate: leaf.leafDER) == binding.fingerprint
+        else { return nil }
+        document = identity.documentID
+        keyProfile = leaf.keyProfile
+        pairing = reader.pairing
+        self.binding = binding
+      }
+
+      /// Even the same pairing can present a different card after a reconnect.
+      internal func accepts(_ request: RappHeldSessionHandoff.Request) -> Bool {
+        request.pairID == pairing.pairID && request.fingerprint == binding.fingerprint
+          && request.keyProfile.cardKeyProfile == keyProfile
+      }
+
+      /// The session enforces its own lifetime limit even without a browser deadline.
+      @MainActor
+      internal func perform(
+        _ operation: RappRequesterOperation, until deadline: Date
+      ) async throws -> RappRequesterResponse {
+        let registry = DocumentRegistry.shared
+        guard registry.remoteSelection == self,
+          let session = PersistentTokenRegistry.shared.holderSession,
+          session.pairID == pairing.pairID
+        else { throw RappRequesterClientError.transport }
+        let response = try await session.performBound(operation, for: binding, until: deadline) {
+          registry.remoteSelection == self
+        }
+        guard registry.remoteSelection == self else { throw RappRequesterClientError.transport }
+        return response
+      }
+    }
+
     private let reader = RemoteReaderID()
     private let document = DocumentID()
     internal let pairing: PersistentTokenPairing
@@ -44,33 +86,28 @@
       return true
     }
 
-    #if os(iOS)
-      /// Only the selected login can dispatch on this live reader.
-      @MainActor
-      internal func requestAuthentication(
-        _ login: RemoteWebEidLogin,
-        request: WebEidBridgeRequest,
-        shouldContinue: @Sendable () -> Bool
-      ) async -> Result<WebEidResponsePayload, WebEidCardFailure> {
+    /// Only the selected login can dispatch on this live reader.
+    @MainActor
+    internal func requestAuthentication(
+      _ login: RemoteWebEidLogin,
+      request: WebEidBridgeRequest,
+      shouldContinue: @Sendable () -> Bool
+    ) async -> Result<WebEidResponsePayload, WebEidCardFailure> {
+      guard shouldContinue(), RemoteWebEidLogin.current(for: request.command) == login,
+        Selection(reader: self, binding: login.selection.binding) == login.selection
+      else { return .failure(.certificateUnavailable) }
+      do {
+        let response = try await login.selection.perform(login.operation, until: request.expiresAt)
         guard shouldContinue(), RemoteWebEidLogin.current(for: request.command) == login,
-          let session = PersistentTokenRegistry.shared.holderSession,
-          session.pairID == pairing.pairID,
-          RemoteWebEidLogin(reader: self, binding: login.binding, command: request.command) == login
-        else { return .failure(.certificateUnavailable) }
-        do {
-          let response = try await session.performBound(
-            login.operation, for: login.binding, until: request.expiresAt)
-          guard shouldContinue(), RemoteWebEidLogin.current(for: request.command) == login,
-            case .signature(let raw) = response, let payload = login.verifiedResponse(raw)
-          else { return .failure(.cardError) }
-          return .success(payload)
-        } catch RappHeldRequesterSession.OperationError.terminal(.userCancelled) {
-          return .failure(.userCancelled)
-        } catch {
-          return .failure(.cardError)
-        }
+          case .signature(let raw) = response, let payload = login.verifiedResponse(raw)
+        else { return .failure(.cardError) }
+        return .success(payload)
+      } catch RappHeldRequesterSession.OperationError.terminal(.userCancelled) {
+        return .failure(.userCancelled)
+      } catch {
+        return .failure(.cardError)
       }
-    #endif
+    }
 
     internal mutating func retain() {
       availability = .retained

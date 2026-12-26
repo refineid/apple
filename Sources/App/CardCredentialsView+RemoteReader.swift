@@ -32,9 +32,7 @@ import SwiftUI
     }
 
     @ViewBuilder private var remoteIdentityRow: some View {
-      if case .identity(let holder) = remoteModel.phase,
-        PersistentTokenRegistry.shared.holderLine != nil
-      {
+      if let holder = remoteModel.holder, let pair = remoteModel.pairing {
         HStack {
           PersonRowLabel.cardIcon(systemName: "person.fill.checkmark", lit: true)
           Text(holder)
@@ -42,10 +40,8 @@ import SwiftUI
             .accessibilityIdentifier("remoteCardHolder")
           Spacer(minLength: RemoteReaderLayout.forgetButtonGap)
           Button(role: .destructive) {
-            withAnimation {
-              pairingModel.cancel()
-              remoteModel.forget()
-            }
+            pairingModel.cancel()
+            Task { await pairingModel.forget(pairID: pair.pairID) }
           } label: {
             Image(systemName: "minus.circle")
               .font(.title3)
@@ -110,8 +106,8 @@ import SwiftUI
       } else if PersistentTokenRegistry.shared.localNetworkDenied {
         LocalNetworkNotice(message: LocalNetworkSettings.deniedMessage)
       }
-      if remoteModel.phase == .failed {
-        Text(remoteModel.failureText ?? String(localized: "The remote card could not be read."))
+      if PersistentTokenRegistry.shared.identityOffer.rejectedLeaf != nil {
+        Text(String(localized: "The remote card could not be read."))
           .foregroundStyle(.secondary)
       }
     }
@@ -155,9 +151,9 @@ import SwiftUI
           setupActionsScreen
         }
       }
-      .onChange(of: remoteModel.needsFreshPairing, initial: true) { _, needsFresh in
-        if needsFresh {
-          remoteModel.acknowledgeFreshPairing()
+      .onChange(of: PersistentTokenRegistry.shared.phoneThatForgot, initial: true) { _, phone in
+        if phone != nil, !remoteModel.hasPair {
+          PersistentTokenRegistry.shared.phoneThatForgot = nil
           pairingModel.startCodeEntry()
         }
       }
@@ -167,11 +163,6 @@ import SwiftUI
         // Back from the settings: the code is offered afresh.
         if pairingModel.phase == .failed(.localNetworkDenied) {
           pairingModel.startCodeEntry()
-        }
-      }
-      .onReceive(pairingModel.$phase) { phase in
-        if case .paired = phase {
-          remoteModel.refreshThenConnect()
         }
       }
     }

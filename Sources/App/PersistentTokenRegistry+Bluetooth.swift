@@ -24,7 +24,7 @@
 
     /// The failure a requester reports for an operation the held session
     /// could not answer.
-    private static func clientError(
+    internal static func clientError(
       _ error: any Error
     ) -> RappRequesterClientError {
       switch error as? RappHeldRequesterSession.OperationError {
@@ -41,33 +41,9 @@
 
     /// Carries a validated client-authentication operation handed over by `RappTokenExtension` (CC-71).
     ///
-    /// External handoff requests carry a mandatory 16-byte `pairID` and materialize
-    /// the fixed `"macOS CryptoTokenKit"` display context; wildcard `pairID == nil`
-    /// matching is reserved strictly for in-process `RefineID.app` calls.
+    /// The token must name the exact phone that published it.
     internal func carry(
       _ request: RappHeldSessionHandoff.Request
-    ) async -> RappHeldSessionHandoff.Answer {
-      await carryOperation(pairID: request.pairID, operation: request.operation)
-    }
-
-    /// Runs `operation` for this app on the computer's one session with the
-    /// phone (CC-71), and answers what the phone answered.
-    internal func perform(_ operation: RappRequesterOperation) async throws
-      -> RappRequesterResponse
-    {
-      switch await carryOperation(pairID: nil, operation: operation) {
-      case .response(let response):
-        return response
-
-      case .failed(let error):
-        throw error
-      }
-    }
-
-    /// Waits for a phone session matching `pairID` (or any held pairing when nil) and runs `operation`.
-    private func carryOperation(
-      pairID: Data?,
-      operation: RappRequesterOperation
     ) async -> RappHeldSessionHandoff.Answer {
       guard Self.followsPhone else {
         #if DEBUG
@@ -85,34 +61,20 @@
       let deadline = ContinuousClock.now + .seconds(RappHeldSessionHandoff.establishWaitSeconds)
       let poll = Duration.milliseconds(Self.carryPollMilliseconds)
       while ContinuousClock.now < deadline {
+        guard !Task.isCancelled, Self.followsPhone, !CardPresence.shared.isReaderCardPresent
+        else { return .failed(.peerNotFound) }
         openHolderSession()
-        if let session = holderSession, pairID == nil || pairID == session.pairID,
-          await session.established(within: deadline - .now)
-        {
-          #if DEBUG
-            print("[persistent-token] carrying the extension's operation")
-            fflush(stdout)
-          #endif
-          return await perform(operation, on: session)
+        if let selection = DocumentRegistry.shared.remoteSelection {
+          guard selection.accepts(request) else { return .failed(.noActivePair) }
+          do {
+            return .response(try await selection.perform(request.operation, until: .distantFuture))
+          } catch {
+            return .failed(Self.clientError(error))
+          }
         }
         try? await Task.sleep(for: min(poll, deadline - .now))
       }
       return .failed(.peerNotFound)
-    }
-
-    /// Runs a handed-over operation on `session` and answers its outcome.
-    private func perform(
-      _ operation: RappRequesterOperation, on session: RappHeldRequesterSession
-    ) async -> RappHeldSessionHandoff.Answer {
-      do {
-        return .response(try await session.perform(operation))
-      } catch {
-        #if DEBUG
-          DevErrorLog.report(
-            "handed-over operation failed: \(DevErrorLog.reason(error))", source: .app)
-        #endif
-        return .failed(Self.clientError(error))
-      }
     }
 
     /// Follows the Bluetooth link's steps: Bluetooth found off or refused

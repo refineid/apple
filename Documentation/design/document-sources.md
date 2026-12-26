@@ -108,9 +108,23 @@ reports keep the original deadline. The same pairing and leaf can restore
 the offer during that interval. A replacement gets a new document ID.
 Withdrawal, revocation or a local insertion retires the offer.
 
-This catalog entry cannot authorize an operation. The token driver still
-checks the live session at use time. The macOS requester remains disabled
-in shipping builds.
+The iPad identity view observes this offer without opening a second
+connection. For each operation the registry checks the initial local scan,
+local card absence, selected pairing, document ID, current authentication
+leaf and a continuous card presence on one session. A retained entry alone
+cannot authorize a request. The app checks again after waiting for a turn
+and before accepting the response.
+
+PDF and ASiC-E signing share this selection. A batch or a visible PDF stamp
+cannot silently move to another card. The requester caches the qualified
+leaf only for the same card presence, checks the expected signer and trust
+before dispatch, and verifies the returned signature. Failure ends the
+operation without an automatic retry. The phone owns PIN 2 and its policy.
+
+The macOS requester remains off in shipping builds. With the feature
+enabled for tests, Web eID uses the local insertion flow unless a confirmed
+phone is available. The Mac token extension requires a verified app handoff.
+The iOS token extension still has a separate stream client.
 
 For a paired iPad with no local card, Safari authentication takes a snapshot
 of the confirmed reader, pairing, card binding and challenge. The sheet

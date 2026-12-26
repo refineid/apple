@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if REFINEID_REMOTE_CARD
-  import CardCore
+  @testable import CardCore
   import Foundation
   import RappEngine
   import Testing
@@ -31,6 +31,57 @@
           published: pair, authentication: leaf, session: pair, fingerprint: fingerprint)
       }
     }
+
+    @Test
+    internal func aHandoffNamesOnePairAndAuthenticationLeaf() throws {
+      let registry = DocumentRegistry()
+      let offer = try Offer()
+      offer.present(to: registry)
+      let reader = try #require(registry.phone)
+      let binding = try #require(
+        RappHeldRequesterSession.CardBinding.observing(.present(offer.fingerprint), after: nil))
+      let selection = try #require(RemoteDocumentReader.Selection(reader: reader, binding: binding))
+      let other = try Offer()
+      func accepts(_ pair: PersistentTokenPairing, _ leaf: RappCertificateFingerprint) throws
+        -> Bool
+      {
+        let request = try #require(
+          RappHeldSessionHandoff.Request(
+            pairID: pair.pairID, fingerprint: leaf,
+            keyProfile: RappOperationDriver.KeyProfile(offer.leaf.keyProfile),
+            algorithm: .ecdsaSHA256, digest: Data("digest".utf8)))
+        return selection.accepts(request)
+      }
+      #expect(try accepts(offer.pair, offer.fingerprint))
+      #expect(try !accepts(other.pair, offer.fingerprint))
+      let wrong = try #require(RappCertificateFingerprint(certificate: Data("replacement".utf8)))
+      #expect(try !accepts(offer.pair, wrong))
+      registry.retainPhone()
+      let retained = try #require(registry.phone)
+      #expect(RemoteDocumentReader.Selection(reader: retained, binding: binding) == nil)
+      registry.withdrawPhone()
+      offer.present(to: registry)
+      let newReader = try #require(registry.phone)
+      #expect(RemoteDocumentReader.Selection(reader: newReader, binding: binding) != selection)
+    }
+
+    #if os(iOS)
+      @Test
+      internal func theScreenUsesOnlyTheOfferedPairing() throws {
+        let registry = DocumentRegistry()
+        let offer = try Offer()
+        offer.present(to: registry)
+        let other = try Offer()
+        let stale = RemoteCardModel(pairID: other.pair.pairID, reader: registry.phone, at: Date())
+        #expect(stale.hasPair && stale.identity == nil)
+        let matched = RemoteCardModel(pairID: offer.pair.pairID, reader: registry.phone, at: Date())
+        #expect(matched.identity?.readiness.canAuthenticate == true)
+        registry.retainPhone()
+        let held = RemoteCardModel(pairID: offer.pair.pairID, reader: registry.phone, at: Date())
+        #expect(held.identity?.readiness.canAuthenticate == false)
+        #expect(held.identity?.documentID == matched.identity?.documentID)
+      }
+    #endif
 
     @Test
     internal func graceKeepsTheIdentityButNoOperation() throws {

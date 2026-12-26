@@ -19,44 +19,46 @@
       await takeTurn()
       defer { releaseTurn() }
       try Task.checkCancellation()
-      return try await performOnTurn(
-        operation, lifetime: policy.maximumOperationLifetimeMilliseconds, binding: nil)
+      return try await withTaskCancellationHandler {
+        try await performOnTurn(
+          operation, lifetime: policy.maximumOperationLifetimeMilliseconds, binding: nil
+        ) { true }
+      } onCancel: {
+        self.finish(.localRequest)
+      }
     }
 
-    /// Run only the operation that holds the session turn.
+    /// Select and arm in one main-actor turn.
+    ///
+    /// Buffer a fast reply until
+    /// begin returns, so dispatch stays in the caller's cancellable task.
+    @MainActor
     internal func performOnTurn(
-      _ operation: RappRequesterOperation, lifetime: UInt64, binding: CardBinding?
+      _ operation: RappRequesterOperation,
+      lifetime: UInt64,
+      binding: CardBinding?,
+      isSelected: @MainActor () -> Bool
     ) async throws -> RappRequesterResponse {
-      let shared = state
-      let result = try await withCheckedThrowingContinuation {
-        (continuation: CheckedContinuation<RappOperationResult, any Error>) in
-        let armed: Result<RappConnectionCoordinator, OperationError> = shared.withLock { held in
-          guard !held.finished, !Task.isCancelled,
-            binding == nil || held.cardBinding == binding
-          else { return .failure(.closed) }
-          guard held.established, let coordinator = held.coordinator else {
-            return .failure(.notEstablished)
-          }
-          held.pending = continuation
-          return .success(coordinator)
+      let (stream, continuation) = AsyncThrowingStream<RappOperationResult, any Error>.makeStream()
+      try Task.checkCancellation()
+      guard isSelected() else { throw OperationError.closed }
+      let coordinator = try state.withLock { held -> RappConnectionCoordinator in
+        guard !held.finished, !Task.isCancelled,
+          binding == nil || held.cardBinding == binding
+        else { throw OperationError.closed }
+        guard held.established, let coordinator = held.coordinator else {
+          throw OperationError.notEstablished
         }
-        switch armed {
-        case .failure(let refusal):
-          continuation.resume(throwing: refusal)
-
-        case .success(let coordinator):
-          Task {
-            do {
-              if let binding, !shared.withLock({ $0.cardBinding == binding && !$0.finished }) {
-                throw OperationError.closed
-              }
-              try await coordinator.begin(operation, lifetime: lifetime)
-            } catch {
-              Self.settle(shared, .failure(OperationError.unexpectedResult))
-            }
-          }
-        }
+        held.pending = continuation
+        return coordinator
       }
+      do {
+        try await coordinator.begin(operation, lifetime: lifetime)
+      } catch {
+        Self.settle(state, .failure(OperationError.unexpectedResult))
+      }
+      var iterator = stream.makeAsyncIterator()
+      guard let result = try await iterator.next() else { throw OperationError.closed }
       guard let response = operation.response(for: result) else {
         throw OperationError.unexpectedResult
       }
@@ -65,7 +67,7 @@
 
     /// Waits until no other operation runs over the session, and returns at
     /// once when the session has ended, so the caller finds it closed.
-    private func takeTurn() async {
+    internal func takeTurn() async {
       let shared = state
       await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
         let proceeds = shared.withLock { held -> Bool in
