@@ -15,10 +15,7 @@
   /// when the reading says so. With no card in the reader it shows
   /// nothing.
   internal struct PinCodesButton: View {
-    private static let horizontalPadding: CGFloat = 12
     private static let pinCodesSymbol = "key.2.on.ring.fill"
-
-    internal let minimumHeight: CGFloat
 
     @ObservedObject private var cardPresence = CardPresence.shared
     @ObservedObject private var demoMode = DemoMode.shared
@@ -74,13 +71,6 @@
               .replacingSymbol()
           }
           .buttonStyle(.plain)
-          .padding(.horizontal, Self.horizontalPadding)
-          .frame(minHeight: minimumHeight)
-          .overlay {
-            RoundedRectangle(cornerRadius: StatusView.boxCornerRadius)
-              .strokeBorder(.secondary, lineWidth: StatusView.boxBorderWidth)
-              .allowsHitTesting(false)
-          }
           // The PIN codes belong to one card; with several, to the one chosen.
           .disabled(selection.awaitsChoice)
           .help(Text("PIN Codes"))

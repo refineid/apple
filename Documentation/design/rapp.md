@@ -290,7 +290,7 @@ changes mDNS advertisements or BLE broadcast payloads:
 
 The [Mac window](macos.md) offers the switch when a local card is absent.
 
-- **Single toolbar switch (`RemoteUseSwitch` / `RemoteUseButton`):** Off
+- **Identity row switch (`RemoteUseSwitch` / `RemoteUseButton`):** Off
   runs zero discovery/BLE/network prompts and refuses handoffs; turning on
   requests Bluetooth and Local Network permissions and shows the pairing
   prompt when unpaired; turning off persists the intent first

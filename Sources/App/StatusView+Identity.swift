@@ -10,9 +10,10 @@
   /// holder about signing, and otherwise whose identity is offered.
   extension StatusView {
     private static let identityBoxPaddingHorizontal: CGFloat = 10
+    private static let keyBoxPaddingHorizontal: CGFloat = 12
     private static let identityToKeySpacing: CGFloat = 4
-    internal static let boxCornerRadius: CGFloat = 10
-    internal static let boxBorderWidth: CGFloat = 1
+    private static let boxCornerRadius: CGFloat = 10
+    private static let boxBorderWidth: CGFloat = 1
 
     /// Whether the currently selected card still requires changing its
     /// initial PIN 2 before document signing is possible (EstEID 2025).
@@ -33,15 +34,6 @@
 
     internal var safariExtensionStatus: SafariWebEidExtensionStatus {
       SafariWebEidExtensionStatus.shared
-    }
-
-    /// Whether the RAPP toolbar toggle belongs in the status window right now.
-    internal var showsRemoteUseToolbarButton: Bool {
-      #if FEATURE_CONTACTLESS
-        !activation.awaitsActivation && !awaitsPassportAccess
-      #else
-        !activation.awaitsActivation
-      #endif
     }
 
     /// Whether the window should show the Safari Web eID extension enablement
@@ -98,9 +90,27 @@
     internal var identityRow: some View {
       HStack(spacing: Self.identityToKeySpacing) {
         identityBox(for: availability)
-        PinCodesButton(minimumHeight: statusRowHeight)
+
+        statusKey
+          .padding(.horizontal, Self.keyBoxPaddingHorizontal)
+          .frame(minHeight: statusRowHeight)
+          .clipShape(RoundedRectangle(cornerRadius: Self.boxCornerRadius))
+          .overlay(
+            RoundedRectangle(cornerRadius: Self.boxCornerRadius).strokeBorder(
+              Color.secondary, lineWidth: Self.boxBorderWidth
+            )
+            .allowsHitTesting(false))
       }
+      // The card stays the one chosen while it is being used.
       .disabled(signingModel.working || signingModel.readingStamp)
+    }
+
+    @ViewBuilder private var statusKey: some View {
+      #if REFINEID_REMOTE_CARD
+        RemoteUseButton()
+      #else
+        PinCodesButton()
+      #endif
     }
 
     internal func identityBox(for state: IdentityAvailability) -> some View {

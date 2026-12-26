@@ -248,8 +248,11 @@
           PairedPhoneLine(lead: lead, holder: holder ?? borrowedHolderLine)
 
         case .phoneForgot(let phone):
-          Text("\(phone) forgot this computer.")
-            .foregroundStyle(.secondary)
+          VStack {
+            Text("\(phone) forgot this computer.")
+              .foregroundStyle(.secondary)
+            RemotePairingPromptView()
+          }
 
         case .pairPhone:
           RemotePairingPromptView()

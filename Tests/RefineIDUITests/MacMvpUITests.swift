@@ -60,8 +60,12 @@
         window.staticTexts["Connect a card reader."].waitForExistence(
           timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.textFields[UITestIdentifiers.pairingCodeField].exists)
-      XCTAssertTrue(
-        app.descendants(matching: .button)[UITestIdentifiers.remoteUseSwitch].firstMatch.exists)
+      let remote = window.buttons[UITestIdentifiers.remoteUseSwitch].firstMatch
+      XCTAssertTrue(remote.exists)
+      XCTAssertFalse(window.toolbars.buttons[UITestIdentifiers.remoteUseSwitch].firstMatch.exists)
+      XCTAssertGreaterThanOrEqual(remote.frame.minX, identity.frame.maxX)
+      XCTAssertLessThan(remote.frame.minY, identity.frame.maxY)
+      XCTAssertGreaterThan(remote.frame.maxY, identity.frame.minY)
       XCTAssertFalse(
         app.descendants(matching: .button)[UITestIdentifiers.pinCodesButton].firstMatch
           .exists)

@@ -66,7 +66,7 @@ that machine only. There is no other override mechanism.
 The Mac Settings menu opens the signing service switch. Enabling SCS
 creates a local TLS identity and may prompt for trust. Disabling it
 stops the listener and removes that identity and its trust settings.
-Remote Access has its own toolbar switch and works with SCS off.
+Remote Access has its own switch on the identity row and works with SCS off.
 
 ## What each feature needs
 

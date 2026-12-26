@@ -210,7 +210,7 @@ internal struct ReaderInstructionStringsTests {
       contentsOf: Self.root.appending(path: "Sources/App/StatusView+Notes.swift"),
       encoding: .utf8
     )
-    #expect(notes.contains("RemoteUseSwitch.shared.isOn"))
+    #expect(identity.contains("RemoteUseSwitch.shared.isOn"))
     #expect(!notes.contains("isReaderConnected"))
     #expect(identity.contains("Connect a card reader."))
     let remoteUseFiles = try ["RemoteUseState.swift", "RemoteUseBlockage+Cause.swift"].map { name in

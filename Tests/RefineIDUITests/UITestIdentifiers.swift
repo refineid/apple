@@ -15,15 +15,14 @@
 /// `Sources/App/DiagnosticsView.swift`, the setup actions and the
 /// setup authentication prompt under `Sources/App/`, the
 /// card-management sections under `Sources/App/`, the Mac PIN codes
-/// button `Sources/App/PinCodesButton.swift` and toolbar button
+/// button `Sources/App/PinCodesButton.swift` and remote-use button
 /// `Sources/App/RemoteUseButton.swift`, the Mac signing sections and
 /// action bar, and the status message row.
 /// A UI test drives a separate process and cannot share a constant with
 /// it, so this is the register that keeps the two sides honest.
 
 internal enum UITestIdentifiers {
-  /// The Mac toolbar's remote-use switch, present only with the remote
-  /// card; the macOS MVP gates it off.
+  /// The Remote Access switch at the end of the Mac identity row.
   internal static let remoteUseSwitch = "remoteUseSwitch"
 
   /// The Mac signing PIN 2 field.

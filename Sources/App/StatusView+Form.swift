@@ -88,9 +88,9 @@
     internal var showsReadySection: Bool {
       #if FEATURE_CONTACTLESS
         !showsContactlessEntry
-          && !activation.awaitsActivation && !activation.isReading && !shouldShowPairingPrompt
+          && !activation.awaitsActivation && !activation.isReading
       #else
-        !activation.awaitsActivation && !activation.isReading && !shouldShowPairingPrompt
+        !activation.awaitsActivation && !activation.isReading
       #endif
     }
 
@@ -172,14 +172,12 @@
     }
 
     /// The form without the contactless entry: activation, reading,
-    /// pairing prompt, or the ready section.
+    /// or the ready section.
     @ViewBuilder internal var sharedFormBody: some View {
       if activation.awaitsActivation {
         activationSection
       } else if activation.isReading {
         readingSection
-      } else if shouldShowPairingPrompt {
-        pairingPromptSection
       }
     }
   }

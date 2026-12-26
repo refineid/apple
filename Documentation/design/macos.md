@@ -53,14 +53,15 @@ actions the selected card supports.
 
 ## The window (`StatusView`)
 
-With no local card present, the toolbar offers Remote Access. Turning it
-on with no pairing shows a single code field. Inserting a local card
-suspends phone use and hides the switch until removal.
+With no local card present, the key at the right end of the identity row
+controls Remote Access. Turning it on with no pairing shows the code field
+on that row. Inserting a local card suspends phone use and replaces the
+switch with the PIN Codes key until removal.
 
 1. **Status row:** The identity line gives
    [one instruction at a time](ui.md#one-instruction-at-a-time).
    The [PIN Codes key](ui.md#show-actions-only-when-they-apply) appears
-   on the right for a local card. It disappears when the card is removed.
+   on the right for a local card. Remote Access returns when the card is removed.
    During signing the row shows the active step with a spinner
    (`"Signing document…"`, `"Timestamping…"`). Errors replace the
    step immediately, announce to VoiceOver, and hold `"OK"` as the default
