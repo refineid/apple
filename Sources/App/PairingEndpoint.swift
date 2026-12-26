@@ -7,7 +7,7 @@
   import Network
 
   /// A custodian a requester found in pairing mode, on the transport it was
-  /// found on (RAPP v26.11.8 §4.2, "Trying Each Custodian in Pairing Mode"
+  /// found on (RAPP v26.12.25 §4.2, "Trying Each Custodian in Pairing Mode"
   /// item 1).
   internal enum PairingEndpoint: Equatable, Sendable {
     /// A peripheral advertising the RAPP service, by the identifier Core

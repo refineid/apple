@@ -88,7 +88,7 @@ import SwiftUI
       Section {
         remoteIdentityRow
         // The paired phone holds no card: ask for it the way its reader
-        // allows (RAPP v26.11.8 §8.4 item 6).
+        // allows (RAPP v26.12.25 §8.4 item 6).
         if let request = PersistentTokenRegistry.shared.holderCardRequest {
           PhoneCardRequestLine(request: request)
         }
@@ -131,7 +131,7 @@ import SwiftUI
     }
 
     /// The paired phone's name while the iPad is connecting after pairing
-    /// (RAPP v26.11.8 §4.7), nil once an identity or card request is shown.
+    /// (RAPP v26.12.25 §4.7), nil once an identity or card request is shown.
     nonisolated internal static func connectingPhoneName(
       holderLine: String?,
       hasCardRequest: Bool,

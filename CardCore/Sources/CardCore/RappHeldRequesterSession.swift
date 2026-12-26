@@ -6,7 +6,7 @@
   import os
   import RappEngine
 
-  /// The requester's standing session with the custodian (RAPP v26.11.8
+  /// The requester's standing session with the custodian (RAPP v26.12.25
   /// §8.3, §8.4): dialled over the stream when the custodian is on the
   /// network and over Bluetooth otherwise, held open so the custodian's
   /// `card.status` reaches the requester, and used for the operations the
@@ -43,7 +43,7 @@
       /// The custodian's word on the card it holds and on its card reader.
       case cardStatus(RappCardStatus)
       /// The custodian's current name, from its `session.ready` (RAPP
-      /// v26.11.8 §4.3 item 4); record it in the pair record.
+      /// v26.12.25 §4.3 item 4); record it in the pair record.
       case peerNamed(RappDisplayName)
       /// The Bluetooth link went to this advertiser, which routed the
       /// preamble or refused it.
@@ -74,6 +74,7 @@
       internal var pending: CheckedContinuation<RappOperationResult, any Error>?
       /// Whether an operation holds the session's turn (§8.1 item 1).
       internal var operating = false
+      internal var cardBinding: CardBinding?
       /// The operations waiting for the turn, first come first served.
       internal var waitingForTurn: [CheckedContinuation<Void, Never>] = []
       internal var awaitingEstablishment: [UUID: CheckedContinuation<Bool, Never>] = [:]
@@ -218,79 +219,6 @@
       return der
     }
 
-    /// Runs one operation over the session and answers what it yields.
-    ///
-    /// The session carries one operation at a time (RAPP v26.11.8 §8.1
-    /// item 1): one that arrives while another runs waits for it, first come
-    /// first served, instead of being refused. The session must be
-    /// established.
-    public func perform(_ operation: RappRequesterOperation) async throws
-      -> RappRequesterResponse
-    {
-      await takeTurn()
-      defer { releaseTurn() }
-      let lifetime = policy.maximumOperationLifetimeMilliseconds
-      let shared = state
-      let result = try await withCheckedThrowingContinuation {
-        (continuation: CheckedContinuation<RappOperationResult, any Error>) in
-        let armed: Result<RappConnectionCoordinator, OperationError> = shared.withLock { held in
-          guard !held.finished else { return .failure(.closed) }
-          guard held.established, let coordinator = held.coordinator else {
-            return .failure(.notEstablished)
-          }
-          held.pending = continuation
-          return .success(coordinator)
-        }
-        switch armed {
-        case .failure(let refusal):
-          continuation.resume(throwing: refusal)
-
-        case .success(let coordinator):
-          Task {
-            do {
-              try await coordinator.begin(operation, lifetime: lifetime)
-            } catch {
-              Self.settle(shared, .failure(OperationError.unexpectedResult))
-            }
-          }
-        }
-      }
-      guard let response = operation.response(for: result) else {
-        throw OperationError.unexpectedResult
-      }
-      return response
-    }
-
-    /// Waits until no other operation runs over the session, and returns at
-    /// once when the session has ended, so the caller finds it closed.
-    private func takeTurn() async {
-      let shared = state
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        let proceeds = shared.withLock { held -> Bool in
-          if held.finished { return true }
-          if !held.operating {
-            held.operating = true
-            return true
-          }
-          held.waitingForTurn.append(continuation)
-          return false
-        }
-        if proceeds { continuation.resume() }
-      }
-    }
-
-    /// Hands the turn to the operation that waited longest.
-    private func releaseTurn() {
-      let next = state.withLock { held -> CheckedContinuation<Void, Never>? in
-        guard !held.waitingForTurn.isEmpty else {
-          held.operating = false
-          return nil
-        }
-        return held.waitingForTurn.removeFirst()
-      }
-      next?.resume()
-    }
-
     /// Ends the session with a plain close, after the frames in flight.
     public func close() {
       let coordinator = state.withLock { $0.coordinator }
@@ -301,7 +229,7 @@
     }
 
     /// Ends the session with `pairing_revoked`, as the pairing it runs over
-    /// is forgotten (RAPP v26.11.8 §4.6 items 1 and 6).
+    /// is forgotten (RAPP v26.12.25 §4.6 items 1 and 6).
     ///
     /// The close frame is sent before the connection goes; the answer says
     /// whether the custodian echoed it, the only answer that lets the
@@ -314,7 +242,7 @@
     }
 
     /// Ends the session with `service_withdrawn`, as this computer stops
-    /// using remote access (RAPP v26.11.8 §4.5 item 8); the pairing stays.
+    /// using remote access (RAPP v26.12.25 §4.5 item 8); the pairing stays.
     ///
     /// An open session sends the close before the connection goes; one
     /// still being dialled closes without a notice. The answer says whether

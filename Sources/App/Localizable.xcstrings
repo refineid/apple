@@ -4147,6 +4147,28 @@
         }
       }
     },
+    "Enter Basic PIN 1 on your paired phone.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sisesta PIN 1 oma seotud telefonis."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syötä PIN 1 pariksi liitetyssä puhelimessa."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ange PIN 1 på din parkopplade telefon."
+          }
+        }
+      }
+    },
     "Enter Basic PIN 1": {
       "extractionState": "manual",
       "localizations": {

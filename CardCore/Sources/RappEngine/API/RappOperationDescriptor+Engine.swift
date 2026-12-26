@@ -22,6 +22,13 @@ extension RappOperationDescriptor {
         keyProfile: RappCardKeyProfile(profile),
         algorithm: RappSignatureAlgorithm(algorithm), digest: digest)
 
+    case .webEidAuthenticate(let binding, let profile, let algorithm, let digest):
+      self.init(
+        kind: .webEidAuthenticate, displayContext: binding.origin,
+        keyProfile: RappCardKeyProfile(profile),
+        algorithm: RappSignatureAlgorithm(algorithm), digest: digest,
+        certificate: binding.certificate)
+
     case .signDocument(let document, let profile, let algorithm, let digest):
       self.init(
         kind: .signDocument, displayContext: document.name,

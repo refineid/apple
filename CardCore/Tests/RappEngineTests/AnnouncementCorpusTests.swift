@@ -8,7 +8,7 @@ import Testing
 @testable import RappEngine
 
 /// Replays the routing and withdrawal corpora byte for byte.
-@Suite("RAPP v26.11.8 routing and withdrawal corpora")
+@Suite("RAPP v26.12.25 routing and withdrawal corpora")
 internal struct AnnouncementCorpusTests {
   private static let accepted = "accepted"
 
@@ -50,7 +50,7 @@ internal struct AnnouncementCorpusTests {
   @Test("Both endpoints derive the vector's keys from the static agreement")
   internal func pairKeys() throws {
     let corpus = try CorpusFile.routing(filePath: #filePath)
-    #expect(corpus.protocolDocumentVersion == "26.11.8")
+    #expect(corpus.protocolDocumentVersion == "26.12.25")
     for vector in corpus.pairKeys {
       let pairID = try Data(hex: vector.pairIDHex)
       for (info, expected) in [
@@ -173,7 +173,7 @@ internal struct AnnouncementCorpusTests {
   @Test("Withdrawal keys, hints and their minute window match")
   internal func withdrawalHints() throws {
     let corpus = try CorpusFile.withdrawal(filePath: #filePath)
-    #expect(corpus.protocolDocumentVersion == "26.11.8")
+    #expect(corpus.protocolDocumentVersion == "26.12.25")
     let keys = try #require(corpus.withdrawalKey.first)
     let key = try Self.withdrawalKey(corpus)
     for vector in corpus.withdrawalHint {

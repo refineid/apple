@@ -134,6 +134,7 @@
       case readAuthenticationCertificate
       case readSignatureCertificate
       case browserAuthenticate
+      case webEidAuthenticate
       case signDocument
       case batchSignDocuments
 
@@ -153,6 +154,8 @@
 
         case .browserAuthenticate:
           self = .browserAuthenticate
+        case .webEidAuthenticate:
+          self = .webEidAuthenticate
 
         case .signDocument:
           self = .signDocument
@@ -169,6 +172,8 @@
       public let kind: OperationKind
       /// User-visible request context such as an origin or a document name.
       public let displayContext: String?
+      /// Expected authentication leaf for a Web eID login.
+      public let certificate: RappCertificateFingerprint?
       /// Card key profile for signing operations; nil otherwise.
       public let keyProfile: KeyProfile?
       /// Signature algorithm for signing operations; nil otherwise.
@@ -180,12 +185,13 @@
       /// A batch's digests, paired with `documentNames`; empty otherwise.
       public let digests: [Data]
       /// A package's files in container order, shown under its name (RAPP
-      /// v26.11.8 §9.3); empty otherwise.
+      /// v26.12.25 §9.3); empty otherwise.
       public let containedFiles: [String]
 
       internal init(_ value: RappOperationDescriptor) {
         kind = OperationKind(value.kind)
         displayContext = value.displayContext
+        certificate = value.certificate
         keyProfile = value.keyProfile.map(KeyProfile.init)
         algorithm = value.algorithm.map(SignatureAlgorithm.init)
         digest = value.digest

@@ -14,6 +14,25 @@
     private static let pin1Digits = "1234"
     private static let pin2Digits = "123456"
 
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      @Test
+      internal func webLoginCannotPopulateTheTlsCache() throws {
+        let entry = try #require(Pin1Entry(digits: Self.pin1Digits))
+        let outcome = RappCardExecutor.BrowserAuthenticationOutcome(
+          outcome: .result(Data("answer".utf8)), preVerifyProbe: .verified,
+          pristineAllowance: RetryCount.pristineAllowance, authenticatedCard: nil)
+        let fresh = RappCardExecutor.SigningPin.enteredPin1(entry)
+        #expect(fresh.isFreshEntry)
+        #expect(!RappCardExecutor.SigningPin.heldPin1(entry).isFreshEntry)
+        guard case .probed = outcome.pin1Settlement(spending: fresh, for: .webEidAuthenticate),
+          case .accepted = outcome.pin1Settlement(spending: fresh, for: .browserAuthenticate)
+        else {
+          Issue.record("Fresh authorization and TLS cache settlement must stay distinct")
+          return
+        }
+      }
+    #endif
+
     @Test(
       "Types reachable from authorization decision do not conform to string conversion protocols")
     internal func nonConvertibleCredentialTypes() {

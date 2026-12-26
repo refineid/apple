@@ -27,7 +27,10 @@ extension CardOperations {
   /// carrying the remaining attempts, and any other answer throws
   /// `pinVerifyFailed`. The caller must already have cleared the retry
   /// floor.
-  public func verifyPin1(_ transmission: consuming Pin1Transmission) throws {
+  /// The optional cancellation check runs after discovery, immediately before VERIFY.
+  public func verifyPin1(
+    _ transmission: consuming Pin1Transmission, mayTransmit: () -> Bool = { true }
+  ) throws {
     try requireActivatedCard()
     let references = try resolveCredentialReferences()
     if references == .estonian2018 {
@@ -35,6 +38,7 @@ extension CardOperations {
     } else if references == .estonian2025 {
       discoverEstonian2025Directory()
     }
+    guard mayTransmit() else { throw CancellationError() }
     let command = CredentialBearingCommand.verifyPin1(
       transmission,
       references: references

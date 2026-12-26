@@ -13,7 +13,7 @@
   internal struct RemoteDocumentReader: Sendable {
     private let reader = RemoteReaderID()
     private let document = DocumentID()
-    private let pairing: PersistentTokenPairing
+    internal let pairing: PersistentTokenPairing
     private let inventory: DocumentCertificates
     private let holder: String?
     private var availability = DocumentSource.RemoteAvailability.retained
@@ -43,6 +43,34 @@
       availability = .confirmed(authentication: true, signing: false)
       return true
     }
+
+    #if os(iOS)
+      /// Only the selected login can dispatch on this live reader.
+      @MainActor
+      internal func requestAuthentication(
+        _ login: RemoteWebEidLogin,
+        request: WebEidBridgeRequest,
+        shouldContinue: @Sendable () -> Bool
+      ) async -> Result<WebEidResponsePayload, WebEidCardFailure> {
+        guard shouldContinue(), RemoteWebEidLogin.current(for: request.command) == login,
+          let session = PersistentTokenRegistry.shared.holderSession,
+          session.pairID == pairing.pairID,
+          RemoteWebEidLogin(reader: self, binding: login.binding, command: request.command) == login
+        else { return .failure(.certificateUnavailable) }
+        do {
+          let response = try await session.performBound(
+            login.operation, for: login.binding, until: request.expiresAt)
+          guard shouldContinue(), RemoteWebEidLogin.current(for: request.command) == login,
+            case .signature(let raw) = response, let payload = login.verifiedResponse(raw)
+          else { return .failure(.cardError) }
+          return .success(payload)
+        } catch RappHeldRequesterSession.OperationError.terminal(.userCancelled) {
+          return .failure(.userCancelled)
+        } catch {
+          return .failure(.cardError)
+        }
+      }
+    #endif
 
     internal mutating func retain() {
       availability = .retained

@@ -8,21 +8,19 @@
 
   /// Card execution and failure handling for ``IOSWebEidCoordinator``.
   extension IOSWebEidCoordinator {
-    internal final class CancellationLatch: @unchecked Sendable {
-      private let lock = NSLock()
-      private var cancelled = false
-
-      internal var isCancelled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return cancelled
-      }
-
-      internal func trip() {
-        lock.lock()
-        cancelled = true
-        lock.unlock()
-      }
+    private func executor(for session: ActiveSession) -> CardExecutor {
+      #if REFINEID_REMOTE_CARD
+        if let phone = session.phone {
+          return { _, _, _, _, shouldContinue in
+            guard let reader = await DocumentRegistry.shared.phone else {
+              return .failure(.cardError)
+            }
+            return await reader.requestAuthentication(
+              phone, request: session.request, shouldContinue: shouldContinue)
+          }
+        }
+      #endif
+      return executor
     }
 
     /// Runs the active Web eID command against the card over `transport`.
@@ -44,9 +42,9 @@
       phase = .prompting(session)
       let request = session.request
       let canToOffer = transport == .nearField ? cardAccessNumber : nil
-      let runExecutor = executor
+      let runExecutor = executor(for: session)
       let bridgeStore = store
-      let latch = CancellationLatch()
+      let latch = WebEidCancellation()
       activeLatch = latch
       let shouldContinue: @Sendable () -> Bool = {
         !latch.isCancelled
@@ -197,6 +195,9 @@
           session: session,
           showNotice: String(localized: "No suitable certificate was found on the card.")
         )
+
+      case .userCancelled:
+        finishWithError(WebEidLabels.cancelledError, session: session, showNotice: nil)
 
       case .unsupportedAlgorithm, .cardError:
         finishWithError(

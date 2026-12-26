@@ -142,6 +142,9 @@
 
       case .failure(let failure):
         switch failure {
+        case .userCancelled:
+          return nil
+
         case .certificateMismatch, .certificateUnavailable:
           return .certificate
 

@@ -188,6 +188,7 @@
       #if DEBUG
         HolderTrace.say("NearFieldCardSession.open: opening slot with message '\(message)'")
       #endif
+      guard WebEidCancellation.acquisition?.isCancelled != true else { throw CancellationError() }
       let marked = PrimeStore.markRegistrationField()
       guard marked == errSecSuccess else {
         throw StorageFailure.isOutOfSpace(marked) ? StorageFailure.outOfSpace : Failure.slotRefused
@@ -284,6 +285,9 @@
       defer { observation.invalidate() }
       var cardPrompted = false
       for attempt in 1...Self.arrivalPollLimit {
+        if WebEidCancellation.acquisition?.isCancelled == true {
+          return (.dismissed, cardPrompted)
+        }
         if let found = arrival.take() {
           return (.arrived(found), cardPrompted)
         }

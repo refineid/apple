@@ -13,7 +13,7 @@ private let fixturePairingCode = "246813"
   import RappEngine
 
   /// A custodian that stored its record and then hears nonsense instead of
-  /// the peer's `pairing.stored` revokes the record (RAPP v26.11.8 §4.3
+  /// the peer's `pairing.stored` revokes the record (RAPP v26.12.25 §4.3
   /// item 4).
   @Suite(.serialized)
   internal final class RappPairingStorageFailureTests {
@@ -138,7 +138,7 @@ private let fixturePairingCode = "246813"
     /// A custodian whose keychain refuses the record confirms nothing,
     /// keeps nothing and reports the keychain's status.
     ///
-    /// RAPP v26.11.8 §4.3 item 4.
+    /// RAPP v26.12.25 §4.3 item 4.
     @Test
     internal func testARefusedWriteAbortsInsteadOfConfirming() async throws {
       for status in [errSecAuthFailed, errSecMissingEntitlement, errSecIO] {

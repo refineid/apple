@@ -6,7 +6,7 @@ import Testing
 
 @testable import RappEngine
 
-/// Operations end to end between the two operation bridges (RAPP v26.11.8
+/// Operations end to end between the two operation bridges (RAPP v26.12.25
 /// §8, §9).
 @Suite("RAPP operations between the bridges")
 internal struct BridgeDriveTests {

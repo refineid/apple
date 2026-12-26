@@ -65,6 +65,9 @@
       ) {
         IOSWebEidSheetView(coordinator: webEidCoordinator)
       }
+      .onChange(of: authorizationInbox.request?.requestID) { _, _ in
+        enteredPin = ""
+      }
       .alert(
         authorizationInbox.request?.title ?? "",
         isPresented: Binding(
@@ -118,7 +121,7 @@
     /// the field; no `String` of the digits outlives this call.
     private func submitPin(for req: RappAuthorizationRequest) {
       switch req.action {
-      case .browserAuthentication:
+      case .browserAuthentication, .webEidAuthentication:
         let entry = Pin1Entry(digits: enteredPin)
         enteredPin = ""
         if let entry {
@@ -140,7 +143,7 @@
 
     private func isPinValid(_ pin: String, for action: RappAuthorizationRequest.Action) -> Bool {
       switch action {
-      case .browserAuthentication:
+      case .browserAuthentication, .webEidAuthentication:
         Pin1(digits: pin) != nil
       case .documentSignature:
         Pin2(digits: pin) != nil

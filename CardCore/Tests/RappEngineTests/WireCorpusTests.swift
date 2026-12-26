@@ -15,7 +15,7 @@ internal struct WireCorpusTests {
   internal func corpusIdentity() throws {
     let corpus = try CorpusFile.conformance(filePath: #filePath)
     #expect(corpus.format == "fi.refineid.rapp.conformance")
-    #expect(corpus.protocolDocumentVersion == "26.11.8")
+    #expect(corpus.protocolDocumentVersion == "26.12.25")
     #expect(corpus.noiseHandshake.count == 4)
     #expect(corpus.pairingOffer.count == 3)
     #expect(corpus.pairingBusy.count == 3)

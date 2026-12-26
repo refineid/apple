@@ -19,7 +19,7 @@
     ///
     /// Bonjour browse results drop a live name for a moment without the
     /// holder having left. An open session and the offered identity do not
-    /// follow the advertisement (RAPP v26.11.8 §4.5 item 6, §8.4 item 3).
+    /// follow the advertisement (RAPP v26.12.25 §4.5 item 6, §8.4 item 3).
     private static let advertisementLossHoldSeconds = 30
 
     private static var advertisementLossHold: Duration {
@@ -109,7 +109,7 @@
     /// Browses for a holder in session mode whose hints name a pairing.
     ///
     /// The holder's record says it is on the network and worth dialing;
-    /// whether a card can answer is what its session says (RAPP v26.11.8
+    /// whether a card can answer is what its session says (RAPP v26.12.25
     /// §8.4). Losing the record stops the dialing; the identity follows the
     /// session's word and its grace. The pairing stays so the next card can
     /// use it. Nothing browses while remote use is off.
@@ -184,7 +184,7 @@
       startWatchingPresence()
     }
 
-    /// The holder closed a session with `pairing_revoked` (RAPP v26.11.8
+    /// The holder closed a session with `pairing_revoked` (RAPP v26.12.25
     /// §4.6 item 4).
     ///
     /// This computer forgets the pairing too, the borrowed identity leaves
@@ -215,7 +215,7 @@
     }
 
     /// A one-shot requester session of this process heard `pairing_revoked`
-    /// (RAPP v26.11.8 §4.6 item 4): the identity leaves at once, as on the
+    /// (RAPP v26.12.25 §4.6 item 4): the identity leaves at once, as on the
     /// held session, when it was published for a pairing the vault no longer
     /// holds.
     ///
@@ -228,7 +228,7 @@
     }
 
     /// The holder announced that it stopped serving, in a withdrawn record
-    /// or in its session's `service_withdrawn` close (RAPP v26.11.8 §4.5
+    /// or in its session's `service_withdrawn` close (RAPP v26.12.25 §4.5
     /// item 6): the borrowed identity leaves at once, without the hold an
     /// unannounced loss gets, and no stream dial goes out until the
     /// holder's session record is seen again.

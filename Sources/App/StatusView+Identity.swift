@@ -60,7 +60,7 @@
 
     /// Ready when a document is waiting and PIN 2 has been entered for
     /// it: PIN 2 is asked for every signature or batch and kept no longer
-    /// (RAPP v26.11.8 §11 item 2).
+    /// (RAPP v26.12.25 §11 item 2).
     internal var canSign: Bool {
       availability == .ready
         && !signingBlockedByInitialPin2

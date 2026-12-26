@@ -14,7 +14,7 @@
       digest: Data
     )
     /// A document signature, of a single document or a package (RAPP
-    /// v26.11.8 §9.3).
+    /// v26.12.25 §9.3).
     case documentSigning(
       document: RappSigningDocument,
       keyProfile: RappOperationDriver.KeyProfile,
@@ -23,6 +23,12 @@
     )
     case readAuthenticationCertificate
     case readSignatureCertificate
+    case webEidAuthentication(
+      binding: RappWebEidBinding,
+      keyProfile: RappOperationDriver.KeyProfile,
+      algorithm: RappOperationDriver.SignatureAlgorithm,
+      digest: Data
+    )
 
     /// The answer `result` carries, when its kind is the one this
     /// operation asked for.
@@ -35,6 +41,7 @@
         der.isEmpty ? nil : .signatureCertificate(der)
 
       case (.browserAuthentication, .signature(let signature)),
+        (.webEidAuthentication, .signature(let signature)),
         (.documentSigning, .signature(let signature)):
         signature.isEmpty ? nil : .signature(signature)
 
@@ -60,6 +67,13 @@
       case .browserAuthentication(let context, let keyProfile, let algorithm, let digest):
         try await beginBrowserAuthentication(
           origin: context, keyProfile: keyProfile, algorithm: algorithm, digest: digest,
+          expiresAfterMilliseconds: lifetime)
+
+      case .webEidAuthentication(
+        let binding, let keyProfile, let algorithm, let digest):
+        try await beginWebEidAuthentication(
+          binding: binding, keyProfile: keyProfile, algorithm: algorithm,
+          digest: digest,
           expiresAfterMilliseconds: lifetime)
 
       case .documentSigning(let document, let keyProfile, let algorithm, let digest):

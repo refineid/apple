@@ -18,12 +18,14 @@ public struct RappOperationDescriptor: Equatable, Sendable {
   public var algorithm: RappSignatureAlgorithm?
   /// The already-hashed value to be signed.
   public var digest: Data
+  /// Required live authentication certificate for Web eID.
+  public var certificate: RappCertificateFingerprint?
   /// A batch's document names, in signing order; empty otherwise.
   public var documentNames: [String]
   /// A batch's digests, paired with `documentNames`; empty otherwise.
   public var digests: [Data]
   /// A package's files, in container order, shown under its name (RAPP
-  /// v26.11.8 §9.3, §11 item 1); empty for any other operation.
+  /// v26.12.25 §9.3, §11 item 1); empty for any other operation.
   public var containedFiles: [String]
 
   /// Describes one operation for the holder.
@@ -33,6 +35,7 @@ public struct RappOperationDescriptor: Equatable, Sendable {
     keyProfile: RappCardKeyProfile?,
     algorithm: RappSignatureAlgorithm?,
     digest: Data,
+    certificate: RappCertificateFingerprint? = nil,
     documentNames: [String] = [],
     digests: [Data] = [],
     containedFiles: [String] = []
@@ -42,6 +45,7 @@ public struct RappOperationDescriptor: Equatable, Sendable {
     self.keyProfile = keyProfile
     self.algorithm = algorithm
     self.digest = digest
+    self.certificate = certificate
     self.documentNames = documentNames
     self.digests = digests
     self.containedFiles = containedFiles

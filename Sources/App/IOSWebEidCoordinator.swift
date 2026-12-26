@@ -30,28 +30,6 @@
 
     internal typealias PrimedContextProvider = () -> PrimedContext
 
-    internal struct ActiveSession: Equatable {
-      internal let request: WebEidBridgeRequest
-      internal let numbering: CredentialReferenceSet
-      internal let pinLengths: CardPinLengths
-      internal let hasStoredCardAccessNumber: Bool
-      internal var requiresCardAccessNumberEntry: Bool
-      internal var retryMessage: String?
-      internal var isBusy: Bool
-    }
-
-    internal enum Phase: Equatable {
-      case idle
-      case prompting(ActiveSession)
-      case blockingNotice(origin: String, title: String, message: String)
-      case completed(origin: String, title: String)
-    }
-
-    internal struct PrimedContext: Equatable {
-      internal let numbering: CredentialReferenceSet
-      internal let hasStoredCan: Bool
-    }
-
     private enum Constants {
       static let uninitializedToken: Int32 = -1
     }
@@ -69,7 +47,7 @@
     internal let notifyResponse: () -> Void
     internal var expiryTask: Task<Void, Never>?
     internal var executionTask: Task<Void, Never>?
-    internal var activeLatch: CancellationLatch?
+    internal var activeLatch: WebEidCancellation?
 
     private let primedContextProvider: PrimedContextProvider
     private var cancelNotificationToken: Int32 = Constants.uninitializedToken
@@ -279,8 +257,12 @@
         )
         return
       }
+      prompt(for: request)
+    }
+
+    private func prompt(for request: WebEidBridgeRequest) {
       let context = primedContextProvider()
-      let session = ActiveSession(
+      var session = ActiveSession(
         request: request,
         numbering: context.numbering,
         pinLengths: CardPinLengths.notListed(numbering: context.numbering),
@@ -289,6 +271,22 @@
         retryMessage: nil,
         isBusy: false
       )
+      #if REFINEID_REMOTE_CARD
+        if case .authenticate = request.command, PersistentTokenRegistry.followsPhone,
+          PersistentTokenRegistry.shared.pairedPhoneID != nil,
+          !CardPresence.shared.isReaderCardPresent
+        {
+          guard let phone = RemoteWebEidLogin.current(for: request.command) else {
+            finishWithError(
+              WebEidError(
+                code: .nativeFatal, message: "No suitable certificate was found on the card"),
+              session: session,
+              showNotice: String(localized: "No suitable certificate was found on the card."))
+            return
+          }
+          session.phone = phone
+        }
+      #endif
       phase = .prompting(session)
       scheduleExpiry(for: request)
     }

@@ -7,7 +7,7 @@
   import RappEngine
   import UIKit
 
-  /// The custodian's word on its card (RAPP v26.11.8 §8.4).
+  /// The custodian's word on its card (RAPP v26.12.25 §8.4).
   @MainActor
   extension PhonePersistentTokenRelay {
     /// What this phone knows of the reader card it serves.

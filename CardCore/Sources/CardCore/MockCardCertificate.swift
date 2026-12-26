@@ -56,7 +56,18 @@ public enum MockCardCertificate {
     organizationName: String? = nil,
     serialNumber: Int = defaultSerialNumber
   ) throws -> Data {
-    let privateKey = P256.Signing.PrivateKey()
+    try makeCertificate(
+      key: P256.Signing.PrivateKey(), commonName: commonName, organizationName: organizationName,
+      serialNumber: serialNumber)
+  }
+
+  /// Lets a synthetic card sign a test challenge with the certificate's key.
+  internal static func makeCertificate(
+    key privateKey: P256.Signing.PrivateKey,
+    commonName: String,
+    organizationName: String?,
+    serialNumber: Int
+  ) throws -> Data {
     let publicKeyBytes = privateKey.publicKey.x963Representation
     let sigAlg = DerEncoder.sequence([DerEncoder.objectIdentifier(ecdsaSha256Oid)])
     let tbsCertificate = buildTbsCertificate(

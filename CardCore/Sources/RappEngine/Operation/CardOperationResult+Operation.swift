@@ -11,6 +11,7 @@ extension CardOperationResult {
       (.identity, .readIdentity),
       (.certificate, .readCertificate),
       (.signature, .browserAuthenticate),
+      (.signature, .webEidAuthenticate),
       (.signature, .signDocument):
       true
 

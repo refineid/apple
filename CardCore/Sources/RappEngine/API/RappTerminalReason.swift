@@ -6,7 +6,7 @@
 // swiftlint:disable sorted_enum_cases
 
 /// Why an operation ended without completing: the registered error name
-/// (RAPP v26.11.8 §10.3).
+/// (RAPP v26.12.25 §10.3).
 public enum RappTerminalReason: Sendable, Equatable, CaseIterable {
   /// Another operation of the session was live.
   case busy

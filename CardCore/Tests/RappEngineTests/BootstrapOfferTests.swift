@@ -6,7 +6,7 @@ import Testing
 
 @testable import RappEngine
 
-@Suite("RAPP v26.11.8 offer bootstrap on BLE and stream (section 4.2)")
+@Suite("RAPP v26.12.25 offer bootstrap on BLE and stream (section 4.2)")
 internal struct BootstrapOfferTests {
   private static let code = "7KX4M9"
   private static let profiles = [

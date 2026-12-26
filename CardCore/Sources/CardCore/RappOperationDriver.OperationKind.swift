@@ -3,13 +3,13 @@
 
 extension RappOperationDriver.OperationKind {
   /// Whether the operation only reads: it commands no private key and no
-  /// PIN, and asks the holder nothing (RAPP v26.11.8 §8.2 item 6).
+  /// PIN, and asks the holder nothing (RAPP v26.12.25 §8.2 item 6).
   public var isSafeRead: Bool {
     switch self {
     case .inspectCard, .readIdentity, .readAuthenticationCertificate, .readSignatureCertificate:
       return true
 
-    case .browserAuthenticate, .signDocument, .batchSignDocuments:
+    case .browserAuthenticate, .webEidAuthenticate, .signDocument, .batchSignDocuments:
       return false
     }
   }

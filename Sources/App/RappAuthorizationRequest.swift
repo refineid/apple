@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
+  import CardCore
   import Foundation
 
   /// One authenticated RAPP request awaiting the card holder's decision.
@@ -13,25 +14,26 @@
     internal enum Action: Sendable, Equatable {
       case browserAuthentication
       case documentSignature
+      case webEidAuthentication(origin: WebEidOrigin)
     }
 
     internal let requestID: String
     internal let requester: String
     internal let action: Action
     /// The documents a signature names, in signing order; empty for an
-    /// authentication, which names only the computer (§11 item 1).
+    /// authentication.
     internal let documentNames: [String]
     /// The files a package holds, in container order, shown under its
-    /// name; empty for anything but a package (RAPP v26.11.8 §9.3).
+    /// name; empty for anything but a package (RAPP v26.12.25 §9.3).
     internal var containedFiles: [String] = []
     /// What the card said about the PIN the holder entered last for this
-    /// request, when it refused it (RAPP v26.11.8 §10.2).
+    /// request, when it refused it (RAPP v26.12.25 §10.2).
     internal let notice: String?
 
     /// The prompt's title, naming the act.
     internal var title: String {
       switch action {
-      case .browserAuthentication:
+      case .browserAuthentication, .webEidAuthentication:
         RappAuthorizationPrompt.authenticationTitle
 
       case .documentSignature:
@@ -44,6 +46,9 @@
       switch action {
       case .browserAuthentication:
         RappAuthorizationPrompt.authenticationMessage(computer: requester)
+
+      case .webEidAuthentication(let origin):
+        RappAuthorizationPrompt.authenticationMessage(computer: requester) + "\n" + origin.value
 
       case .documentSignature:
         if let package = documentNames.first, documentNames.count == 1, !containedFiles.isEmpty {

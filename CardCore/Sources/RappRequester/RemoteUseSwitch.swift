@@ -13,7 +13,7 @@ import Observation
 /// Bluetooth permission. The holder's click turning it on starts the watches
 /// whose Bluetooth manager and first browse ask for them (CC-96), and the
 /// requester follows the paired phone or offers the code entry. The holder's
-/// click turning it off forgets every pairing (RAPP v26.11.8 §4.6 item 6,
+/// click turning it off forgets every pairing (RAPP v26.12.25 §4.6 item 6,
 /// CC-100). It also turns off, keeping the pairings as they are, as the app
 /// quits; a pairing that ends otherwise leaves it on. A card in the
 /// requester's reader suspends it: the switch keeps its state and its watches

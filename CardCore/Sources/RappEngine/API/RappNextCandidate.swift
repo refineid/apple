@@ -4,7 +4,7 @@
 import Foundation
 
 /// What a requester does after a pairing connection closed without its
-/// custodian taking the code (RAPP v26.11.8 §4.2, "Trying Each Custodian in
+/// custodian taking the code (RAPP v26.12.25 §4.2, "Trying Each Custodian in
 /// Pairing Mode").
 public enum RappNextCandidate: Equatable, Sendable {
   /// The custodian answered busy and is kept for another opening: open the

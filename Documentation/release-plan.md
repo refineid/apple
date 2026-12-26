@@ -221,7 +221,7 @@ verification. PIN2 and PUK never enter this memory.
 
 No PIN is ever written to storage on any device: PIN1 is asked for once and
 held only in memory, and PIN2 is asked for every signature or batch (RAPP
-v26.11.8 section 11 item 2). The first confirmed PIN1 rejection clears that
+v26.12.25 section 11 item 2). The first confirmed PIN1 rejection clears that
 card's accepted PIN memory and nothing else; the card the phone holds stays
 added. Transport, PACE, signature, and TLS failures do not revoke identity
 state.

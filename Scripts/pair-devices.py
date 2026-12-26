@@ -86,7 +86,7 @@ def main() -> None:
     # 1. Terminate running instances
     subprocess.run(["xcrun", "simctl", "terminate", ipad_udid, "fi.refineid.ReFineID"], check=False)
 
-    # 2. The iPhone holds the card, so it shows the code (RAPP v26.11.8 section 3).
+    # 2. The iPhone holds the card, so it shows the code (RAPP v26.12.25 section 3).
     print("==> Showing a pairing code on the iPhone...")
     devicectl_cmd = [
         "xcrun",

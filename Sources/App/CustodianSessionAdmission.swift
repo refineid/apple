@@ -8,7 +8,7 @@
   import RappEngine
 
   /// Which session a dial's first frame opens on the custodian (RAPP
-  /// v26.11.8 §2.2.1, §8.3).
+  /// v26.12.25 §2.2.1, §8.3).
   ///
   /// Every dial whose session preamble routes to a pairing this custodian
   /// serves opens a session of its own, however many are open already, under

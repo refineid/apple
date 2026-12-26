@@ -141,7 +141,7 @@
     /// One hold does the whole thing: PACE proves the access number, which
     /// is committed immediately. The identity is registered once activation
     /// succeeds. A personal card's PIN 1 is asked for when it first signs
-    /// (RAPP v26.11.8 §11 item 2).
+    /// (RAPP v26.12.25 §11 item 2).
     ///
     /// An organization card's entry is its PIN 1, which opens the card and
     /// is never stored: only a personal card's access number is committed.

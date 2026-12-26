@@ -110,7 +110,17 @@ Withdrawal, revocation or a local insertion retires the offer.
 
 This catalog entry cannot authorize an operation. The token driver still
 checks the live session at use time. The macOS requester remains disabled
-in shipping builds. Remote Web eID awaits fresh authorization on the phone.
+in shipping builds.
+
+For a paired iPad with no local card, Safari authentication takes a snapshot
+of the confirmed reader, pairing, card binding and challenge. The sheet
+has no credential fields. After confirmation the remote reader rechecks
+that selection and dispatches a single `web_eid_authenticate` operation
+on the same idle session. Absence ends the binding even if the same
+certificate returns during grace. The requester verifies the response
+with the selected leaf and checks that the selection still holds. An
+unpaired device continues to use the local flow. An unavailable paired
+source cannot trigger local fallback.
 
 The following sections describe the target for verified source matching,
 remote readers and browser integration.
@@ -269,7 +279,5 @@ before a platform advertises them.
 | [Signing unavailable](https://github.com/refineid/core/issues/49) | Disable signing independently of authentication and document verification. Confirm that a status change or departure cannot leave a stale signing offer. Keep retry counters on the phone. |
 | [Consented travel reads](https://github.com/refineid/core/issues/89) | Offer a scanner only to supporting peers. Test consent, cancellation, wrong sessions and interrupted transfers. Release no partial data and clear an approved result on dismissal or loss of activity. |
 
-RAPP 26.11.8 presence alone cannot assert signing readiness. Retained
-offers cannot start operations. Remote Web eID also needs a way for the
-phone to distinguish fresh authorization from ordinary browser login
-before the requester enables it.
+RAPP 26.12.25 presence alone cannot assert signing readiness. Retained
+offers cannot start operations. The separate [Web eID action](rapp.md#security-and-credential-boundaries) authorizes authentication only.

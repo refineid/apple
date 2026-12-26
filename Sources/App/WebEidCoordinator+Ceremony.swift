@@ -333,6 +333,9 @@
         retryMessage = String(localized: "Check the PIN length and try again.")
         return nil
 
+      case .userCancelled:
+        return .failure(Self.cancelledError)
+
       case .unsupportedAlgorithm, .certificateUnavailable, .cardError:
         return .failure(WebEidError(code: .nativeFatal, message: "Card operation failed"))
       }

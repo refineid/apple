@@ -30,8 +30,10 @@
     /// PIN 1 for each browser authentication, typed or held, until the card
     /// command spends it.
     internal var pin1ByOperation: [RappOperationIdentifier: RappCardExecutor.SigningPin] = [:]
+    /// Survives handoff to the card executor so a close during NFC can revoke the entry.
+    internal var webLogins: [RappOperationIdentifier: WebEidCancellation] = [:]
     /// PIN 2 the holder typed for each signature or batch, until the card
-    /// command spends it; never kept beyond it (RAPP v26.11.8 §11 item 2).
+    /// command spends it; never kept beyond it (RAPP v26.12.25 §11 item 2).
     internal var pin2ByOperation: [RappOperationIdentifier: Pin2Entry] = [:]
     /// The prompt each operation shows the holder, by operation.
     internal var requestIDs: [RappOperationIdentifier: String] = [:]
@@ -111,6 +113,8 @@
       let prompts = Array(requestIDs.values)
       let waiting = Array(requestIDs.keys)
       sessionEnded = true
+      for login in webLogins.values { login.trip() }
+      webLogins.removeAll()
       pin1ByOperation.removeAll(keepingCapacity: false)
       pin2ByOperation.removeAll(keepingCapacity: false)
       requestIDs.removeAll(keepingCapacity: false)

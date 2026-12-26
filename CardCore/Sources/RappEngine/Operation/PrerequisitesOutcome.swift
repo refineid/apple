@@ -4,7 +4,7 @@
 import Foundation
 
 /// What follows once an operation has the card and its prerequisite reads
-/// are done (RAPP v26.11.8 §8.2 items 3 and 6).
+/// are done (RAPP v26.12.25 §8.2 items 3 and 6).
 internal enum PrerequisitesOutcome: Equatable {
   /// Take the PIN, prompting the holder when it is not held.
   case awaitConsent

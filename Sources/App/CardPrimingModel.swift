@@ -82,7 +82,7 @@
     ///
     /// The selected kind binds the entry to CAN or PIN 1. A personal
     /// card's setup sends no PIN: PIN 1 is asked for when it first signs
-    /// (RAPP v26.11.8 §11 item 2).
+    /// (RAPP v26.12.25 §11 item 2).
     internal func prime(entry: CardPriming.SetupEntry) async {
       guard !isRunning else { return }
       cardKind = entry.kind

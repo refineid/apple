@@ -7,7 +7,7 @@ import Foundation
 extension RappNoiseAndEnvelopeCorpusSupport {
   // MARK: Functions
 
-  /// Independently check the envelope shapes in the RAPP v26.11.8 rejection corpus.
+  /// Independently check the envelope shapes in the RAPP v26.12.25 rejection corpus.
   internal static func validateEnvelope(_ value: CBORValue) -> String? {
     guard case .map(let envelope) = value else { return "WrongType { field: \"envelope\" }" }
     if let failure = validateEnvelopeVersion(envelope) {

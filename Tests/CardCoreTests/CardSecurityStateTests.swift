@@ -27,6 +27,23 @@ internal struct CardSecurityStateTests {
   }
 
   @Test
+  internal func cancellationAfterCardAcquisitionPreventsVerification() throws {
+    let mock = StatefulSmartCardMock()
+    let operations = CardOperations(channel: mock)
+    try operations.selectCardApplication()
+    guard let pin = Pin1(digits: "1234") else {
+      Issue.record("Invalid synthetic entry")
+      return
+    }
+    do {
+      try operations.verifyPin1(pin.consumeForSingleTransmission()) { false }
+      Issue.record("Cancelled credential was accepted")
+    } catch is CancellationError {
+      #expect(mock.verifyPin1Count == 0)
+    }
+  }
+
+  @Test
   internal func signingSucceedsAfterPin1Verification() throws {
     let mock = StatefulSmartCardMock()
     let operations = CardOperations(channel: mock)

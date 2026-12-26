@@ -6,7 +6,7 @@
   import RappEngine
 
   /// How a connection ends with a close of this endpoint's own, and the
-  /// wait for its echo (RAPP v26.11.8 §7.1 item 7).
+  /// wait for its echo (RAPP v26.12.25 §7.1 item 7).
   extension RappConnectionCoordinator {
     /// Waits until the connection has closed.
     public func waitUntilClosed() async {
@@ -57,7 +57,7 @@
 
     /// Ends the session with `service_withdrawn` because this endpoint
     /// withdraws: its holder turned remote access off, a local card
-    /// suspended remote use, or the holder quit (RAPP v26.11.8 §4.5 items 3
+    /// suspended remote use, or the holder quit (RAPP v26.12.25 §4.5 items 3
     /// and 8), and returns once the echo arrived or the wait for it ended.
     ///
     /// An open session sends the close before the connection goes; one not
