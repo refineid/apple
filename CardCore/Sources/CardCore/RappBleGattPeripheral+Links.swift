@@ -11,7 +11,7 @@ import Foundation
   /// service, and each central's link, on the server's queue.
   extension RappBleGattPeripheral {
     internal func stateChanged(_ state: CBManagerState) {
-      onEvent(.trace(.radio(Self.radioState(state))))
+      onEvent(.trace(.radio(RappBleRadioState(state))))
       switch state {
       case .poweredOn:
         guard !finished else { return }

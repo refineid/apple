@@ -16,7 +16,7 @@ import Foundation
     }
 
     internal func stateChanged(_ state: CBManagerState) {
-      onEvent(.trace(.radio(RappBleGattPeripheral.radioState(state))))
+      onEvent(.trace(.radio(RappBleRadioState(state))))
       switch state {
       case .poweredOn:
         let service = CBUUID(string: RappBleGattProfile.serviceUUIDString)
