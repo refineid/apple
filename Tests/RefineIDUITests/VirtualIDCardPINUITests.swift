@@ -84,17 +84,18 @@
       let stepper = app.steppers[UITestIdentifiers.virtualCardPIN1Attempts]
       scrollTo(stepper, in: app)
       XCTAssertTrue(stepper.waitForExistence(timeout: UITestApp.appearTimeout))
-      let decrement = stepper.buttons.firstMatch
+      let decrement = stepper.buttons[UITestIdentifiers.virtualCardPIN1Attempts + "-Decrement"]
       XCTAssertTrue(decrement.exists)
-      decrement.tap()
-      decrement.tap()
-      decrement.tap()
+      // The activated reader starts at five. Two still permit a manual PIN.
+      for _ in 1..<5 {
+        decrement.tap()
+      }
       applyEditor(in: app)
 
       openManagement(in: app)
 
       XCTAssertTrue(
-        app.buttons["Reset Basic PIN 1"].firstMatch
+        app.buttons[UITestIdentifiers.managementResetPin1].firstMatch
           .waitForExistence(timeout: UITestApp.appearTimeout),
         "a PIN 1 retry floor did not select PIN 1 recovery")
     }
