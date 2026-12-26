@@ -419,8 +419,20 @@ identical implementation or feature coverage.
 1. **Core value types**. [CardCore models one effective source per document](document-sources.md#what-cardcore-implements). The local reader projects `PinStatus` into `DocumentReadiness`. The registry receives no counters. Compare [Core’s implementation](https://github.com/refineid/core/issues/88) using the cases above.
 2. **Local readers and registry**. The Swift app uses insertion-scoped driver events, local card selection and travel tabs. Hardware acceptance must cover two active readers, an identical replacement in the same slot, and contactless retap while a different reader publishes a token.
 3. **Per-document PIN status and activation**. The Mac binds activation and retry health to the live insertion. The [local reader](document-sources.md#local-reader-implementation) keeps counter details and projects readiness into the document.
-4. **PR 4 (Unify RAPP & Browser bridges)**. The iPad requester now [registers a paired phone's authentication offer](document-sources.md#paired-phone-implementation) through `RemoteDocumentReader` and uses the authentication leaf's `CertBundle.keyProfile` for token publication. Web eID authentication and both PDF and ASiC-E signing use the confirmed reader. The Mac requester also binds CryptoTokenKit handoffs to that selection in test builds. Remaining work includes physical acceptance, the iOS token extension and independent signing readiness.
+4. **RAPP and browser bridges**. Mac and iPad requesters use the
+   [paired phone](document-sources.md#paired-phone-implementation) for
+   authentication and signing. RAPP v26.12.26 tracks signing readiness
+   independently. The Mac token extension checks the app handoff. The
+   iOS token extension still has a separate stream client. See the
+   [Mac authentication results](rapp.md#hardware-verification-on-2026-12-26).
 5. **Remote travel reads**. RAPP v26.12.26 does not include this operation. Follow [refineid/core#89](https://github.com/refineid/core/issues/89) for the protocol and conformance work before enabling this operation.
+
+Compare each Swift path with [Core's document operation model](https://github.com/refineid/core/blob/main/Documentation/architecture/document-operations.md).
+For example, a PIN change should keep the selected insertion from the
+first prompt through completion. Today `CardRequest`, `CardSelection`
+and `CardMaintenance.targetReaderCards` share that responsibility on
+macOS. Moving selection into the registry should preserve the refusal
+when a card is removed and reinserted while the prompt is open.
 
 ---
 

@@ -323,3 +323,19 @@ The [Mac window](macos.md) offers the switch when a local card is absent.
 - `StateConformanceTests` — bidirectional check against `rapp-state-machine-v26.12.26.yaml`.
 - `RappConformanceCorpusTests`, `OperationBodyTests`, `BleSarTests`, `LifecycleTests` — byte-for-byte replay of all 6 JSON vector files.
 - `RappIntegrationTests*` (including `+Revocation`), `RemoteIdentityOfferTests`, `CardStatusReportsTests`, `IdentityLineTests`, `RappShippingConfigurationTests`, `NetworkContractTests`.
+
+### Hardware verification on 2026-12-26
+
+The project owner completed [DVV FineID authentication](https://dvv.fineid.fi/en/authentication)
+on an M1 Mac with an organization card through each paired phone.
+
+| RAPP requester | Card provider | Authentication |
+| --- | --- | --- |
+| macOS on Apple M1 | iPhone | Passed |
+| macOS on Apple M1 | Android phone | Passed |
+
+The report covers authentication only. It leaves automatic card type
+detection, document signing and PIN or PUK management unverified.
+The report did not identify exact builds or the card interface on either
+phone. The [release checklist](../release-runbook.md) still applies to
+the uploaded build.
