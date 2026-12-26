@@ -190,7 +190,11 @@
       nonisolated private static func holderNameFromReader() async -> String? {
         let read = await RappReaderSessionHolder.shared.execute(cardAccessNumber: nil) {
           operations, _ in
-          guard let certificate = try? operations.readCertificate(.authentication) else {
+          // Citizen activation classification needs the certificate date. Keep the
+          // leaf inside this session until both activation and publication pass.
+          guard let certificate = try? operations.readCertificate(.authentication),
+            operations.canPublishCertificate(.authentication, leaf: certificate)
+          else {
             return .refusedBeforeCredentialTransmit(.certificateUnavailable)
           }
           return .result(certificate)
@@ -232,7 +236,11 @@
         if !published.isEmpty {
           return await Self.publishedNames(published)
         }
-        return await Self.holderNameFromReader().map { [$0] } ?? []
+        let source = holderReadKey
+        guard case .readerSlot = source, let name = await Self.holderNameFromReader(),
+          !Task.isCancelled, holderReadKey == source, listedCardTokenIdentifiers.isEmpty
+        else { return [] }
+        return [name]
       #else
         return []
       #endif
