@@ -279,6 +279,7 @@ internal struct CardManagementView: View {
     self.activationRequired = activationRequired
     let providesCardAccessNumber =
       cardAccessNumber?.count == CardAccessNumber.digitCount
+    let usesAntenna = providesCardAccessNumber || pinLengths?.numbering == .organization
     usesProvidedCardAccessNumber = providesCardAccessNumber
     self.onActivationSucceeded = onActivationSucceeded
     // Built before the wrapper, because a state object takes its value as
@@ -286,7 +287,7 @@ internal struct CardManagementView: View {
     let initialModel = CardManagementModel(
       transport: readerCardIsPresent
         ? .reader
-        : (providesCardAccessNumber ? .nearField : nil),
+        : (usesAntenna ? .nearField : nil),
       activationRequired: activationRequired,
       cardAccessNumber: cardAccessNumber,
       activation: activation,

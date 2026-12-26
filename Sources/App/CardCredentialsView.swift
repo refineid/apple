@@ -292,8 +292,10 @@ internal struct CardCredentialsView: View {
 
     /// Whether the credential management route can be taken right now.
     internal var managementAvailable: Bool {
-      (isCardAccessNumberEntryComplete || hasConfiguredCard || hasReaderIdentity)
-        && !model.isConnecting
+      guard !model.isConnecting else { return false }
+      if hasReaderIdentity { return true }
+      if effectiveOrganizationCardEnabled { return managesOrganizationOverNFC }
+      return isCardAccessNumberEntryComplete || hasConfiguredCard
     }
 
     /// Whether Read Identity Card can start the NFC hold that primes the card.

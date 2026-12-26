@@ -55,6 +55,32 @@
       #endif
     }
 
+    /// Use a registered virtual identity to exercise the operation picker.
+    ///
+    /// No credential is typed or sent to a card.
+    internal func testOrganizationIdentityOpensPINManagementWithoutCAN() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+      #if FEATURE_ORGANIZATION_CARD
+        let app = UITestApp.launch(
+          arguments: ["--virtual-card", "registered-nfc", "-organizationCardEnabled", "YES"])
+        openManagement(in: app)
+        for (task, field) in [
+          ("Change PIN 1", "managementChangePIN1Current"),
+          ("Change PIN 2", "managementChangePIN2Current"),
+          ("Reset PIN 1", "managementResetPIN1Puk"),
+          ("Reset PIN 2", "managementResetPIN2Puk"),
+        ] {
+          selectMenu(identifier: UITestIdentifiers.managementTask, option: task, in: app)
+          XCTAssertTrue(
+            app.secureTextFields[field].waitForExistence(timeout: UITestApp.appearTimeout))
+          XCTAssertFalse(app.secureTextFields["managementCardAccessNumber"].exists)
+          XCTAssertFalse(app.buttons["managementReadCard"].exists)
+        }
+      #else
+        throw XCTSkip("Organization cards are disabled in this build")
+      #endif
+    }
+
     internal func testPhoneTravelDocumentOpensOnlyFromCardMenu() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()

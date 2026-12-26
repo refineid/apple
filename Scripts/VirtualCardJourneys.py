@@ -9,7 +9,6 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import sys
 import tempfile
 
 import BuildPaths
@@ -100,9 +99,17 @@ def run(arguments: list[str], derived_data: Path) -> None:
         parser.error("Choose groups from " + ", ".join(groups))
     if not RunAppleTests.virtual_mac_guest():
         parser.error("Use a dedicated macOS virtual machine")
-    with destination(args.platform) as target:
-        for group in args.group or groups:
-            run_group(group, groups[group], target, derived_data)
+    # Queue cancellation during simulator creation and disposal. While the
+    # group is running the supervisor handles signals and reaps its children.
+    try:
+        with RunAppleTests.SignalEvents() as cancellation:
+            with destination(args.platform) as target:
+                for group in args.group or groups:
+                    cancellation.raise_if_requested()
+                    run_group(group, groups[group], target, derived_data)
+            cancellation.raise_if_requested()
+    except RunAppleTests.TestInterruption as interrupted:
+        raise SystemExit(RunAppleTests.SIGNAL_EXIT_STATUS_BASE + interrupted.signum) from None
 
 
 def run_group(group: str, tests: list[str], target: str, derived_data: Path) -> None:
@@ -111,9 +118,6 @@ def run_group(group: str, tests: list[str], target: str, derived_data: Path) -> 
     print(f"Running {group} ({len(tests)} tests)", flush=True)
     result = Path(tempfile.mkdtemp(prefix="virtual-ui-", dir=cache)) / "tests.xcresult"
     command = [
-        sys.executable,
-        "-B",
-        "Scripts/RunAppleTests.py",
         "-scheme",
         "RefineID",
         "-testPlan",
@@ -130,15 +134,16 @@ def run_group(group: str, tests: list[str], target: str, derived_data: Path) -> 
         "-quiet",
     ]
     if target == "platform=macOS":
+        entitlements = UI.parents[1] / "Config/RefineIDTestHost.entitlements"
         command.extend(
             [
                 "CODE_SIGN_IDENTITY=-",
                 "CODE_SIGN_STYLE=Manual",
-                "CODE_SIGN_ENTITLEMENTS=",
+                f"CODE_SIGN_ENTITLEMENTS={entitlements}",
                 "PROVISIONING_PROFILE_SPECIFIER=",
             ]
         )
-    if subprocess.run(command, check=False).returncode:
+    if RunAppleTests.main(command):
         raise SystemExit(f"{group} failed. Inspect the guest test result.")
     summary = json.loads(
         subprocess.check_output(

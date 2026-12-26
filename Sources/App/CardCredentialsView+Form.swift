@@ -190,6 +190,10 @@ extension CardCredentialsView {
       }
       #if os(iOS)
         .onValueChange(of: organizationCardEnabled) { _ in
+          if !hasReaderIdentity {
+            flowDestination.wrappedValue = nil
+            documentRoute = nil
+          }
           entryKindChangePending = !cardAccessNumberEntry.isEmpty
           cardAccessNumberEntry = ""
           model.invalidateCardStatus()
@@ -360,7 +364,7 @@ extension CardCredentialsView {
           cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber,
           activation: nil,
           activationNeeds: nil,
-          pinLengths: hasReaderIdentity ? nil : model.pinLengths,
+          pinLengths: managementLengths,
           onActivationSucceeded: nil
         )
         .id(CardSetupStateMachine.Destination.pinManagement)

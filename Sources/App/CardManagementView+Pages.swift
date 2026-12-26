@@ -98,6 +98,7 @@ extension CardManagementView {
     #if os(iOS)
       if !readerCardIsPresent,
         model.transport == .nearField,
+        !model.usesOrganizationPACE,
         !usesProvidedCardAccessNumber
       {
         iosNearFieldConnectionSection(model: model)

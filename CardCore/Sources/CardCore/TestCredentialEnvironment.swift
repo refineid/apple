@@ -30,6 +30,7 @@ public enum TestCredentialEnvironment {
     nonisolated(unsafe) private static var credentials: [String: String] = [:]
     nonisolated(unsafe) private static var primedIdentities: [String: Data] = [:]
 
+    nonisolated(unsafe) private static var organizationPrimes: [String: Data] = [:]
     nonisolated(unsafe) private static var trustedCas: [String: Data] = [:]
   #else
     /// Whether test isolation mode is active: never, without `DEBUG`.
@@ -89,6 +90,28 @@ public enum TestCredentialEnvironment {
 
     internal static func forgetAllPrimes() {
       lock.withLock { primedIdentities.removeAll() }
+    }
+
+    internal static func storeOrganizationPrime(_ payload: Data, account: String) {
+      lock.withLock { organizationPrimes[account] = payload }
+    }
+
+    internal static func organizationRecords() -> [String: Data] {
+      lock.withLock { organizationPrimes }
+    }
+
+    internal static func forgetOrganizationPrimes(serial: ChipSerial?) {
+      lock.withLock {
+        guard let serial else {
+          organizationPrimes.removeAll()
+          return
+        }
+        organizationPrimes = organizationPrimes.filter { _, data in
+          guard let prime = try? JSONDecoder().decode(OrganizationPrime.self, from: data)
+          else { return false }
+          return prime.chipSerial != serial
+        }
+      }
     }
 
     internal static func readTrustedCa(account: String) -> Data? {

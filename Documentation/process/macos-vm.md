@@ -166,8 +166,14 @@ The PR and release gates also clean products from the iOS build step.
 `Scripts/test.py virtual-ui` creates a disposable iOS simulator using the
 named template's device type and runtime, without copying its contents.
 It shuts down and deletes only the simulator it created, including when a
-test fails. Use that entry point for simulator journeys. Direct supervisor
+test fails or receives a handled interrupt. The supervisor runs in the
+same process so cancellation reaches it before simulator disposal.
+Use that entry point for simulator journeys. Direct supervisor
 runs do not delete devices or applications installed inside a simulator.
+
+Use the in-memory test credential environment for synthetic primes,
+including organization cards. A test that prompts for access to a user's
+login Keychain must be stopped and its fixture isolation fixed.
 
 A power loss or a forced process kill can prevent cleanup. After such an
 interruption, verify that the job has stopped, run the supervisor again

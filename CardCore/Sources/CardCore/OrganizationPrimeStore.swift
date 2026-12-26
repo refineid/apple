@@ -70,6 +70,12 @@ public enum OrganizationPrimeStore {
     else {
       return errSecParam
     }
+    #if DEBUG
+      if TestCredentialEnvironment.isTestMode {
+        TestCredentialEnvironment.storeOrganizationPrime(payload, account: account)
+        return errSecSuccess
+      }
+    #endif
     let coordinates = query(account: account)
     let replacement = [kSecValueData as String: payload]
     let updated = SecItemUpdate(coordinates as CFDictionary, replacement as CFDictionary)
@@ -92,6 +98,11 @@ public enum OrganizationPrimeStore {
   /// Every stored prime, each re-validated through the initializer; an
   /// undecodable record is skipped.
   public static func storedPrimes() -> [OrganizationPrime] {
+    #if DEBUG
+      if TestCredentialEnvironment.isTestMode {
+        return TestCredentialEnvironment.organizationRecords().values.compactMap(decode)
+      }
+    #endif
     var search = query(account: nil)
     search[kSecMatchLimit as String] = kSecMatchLimitAll
     search[kSecReturnAttributes as String] = true
@@ -110,15 +121,26 @@ public enum OrganizationPrimeStore {
 
   /// The record under `account`, re-validated, or nil.
   private static func read(account: String) -> OrganizationPrime? {
+    #if DEBUG
+      if TestCredentialEnvironment.isTestMode {
+        return TestCredentialEnvironment.organizationRecords()[account].flatMap(decode)
+      }
+    #endif
     var search = query(account: account)
     search[kSecReturnData as String] = true
     search[kSecMatchLimit as String] = kSecMatchLimitOne
     var item: CFTypeRef?
     guard
       SecItemCopyMatching(search as CFDictionary, &item) == errSecSuccess,
-      let data = item as? Data,
-      let stored = try? JSONDecoder().decode(OrganizationPrime.self, from: data)
+      let data = item as? Data
     else {
+      return nil
+    }
+    return decode(data)
+  }
+
+  private static func decode(_ data: Data) -> OrganizationPrime? {
+    guard let stored = try? JSONDecoder().decode(OrganizationPrime.self, from: data) else {
       return nil
     }
     return OrganizationPrime(
@@ -132,11 +154,23 @@ public enum OrganizationPrimeStore {
 
   /// Removes every record.
   public static func forgetAll() {
+    #if DEBUG
+      if TestCredentialEnvironment.isTestMode {
+        TestCredentialEnvironment.forgetOrganizationPrimes(serial: nil)
+        return
+      }
+    #endif
     SecItemDelete(query(account: nil) as CFDictionary)
   }
 
   /// Removes every record of the card with this chip serial.
   public static func forget(serial: ChipSerial) {
+    #if DEBUG
+      if TestCredentialEnvironment.isTestMode {
+        TestCredentialEnvironment.forgetOrganizationPrimes(serial: serial)
+        return
+      }
+    #endif
     var search = query(account: nil)
     search[kSecMatchLimit as String] = kSecMatchLimitAll
     search[kSecReturnAttributes as String] = true

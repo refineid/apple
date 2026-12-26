@@ -8,10 +8,12 @@ import io
 import json
 from pathlib import Path
 import re
+import signal
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import RunAppleTests
 import test as test_gate
 import VirtualCardJourneys as journeys
 
@@ -44,6 +46,34 @@ class VirtualCardCoverageTests(unittest.TestCase):
                 [call.args[0][-2:] for call in command.call_args_list],
                 [["shutdown", HEALTHY_UDID], ["delete", HEALTHY_UDID]],
             )
+
+    def test_cancellation_during_creation_still_deletes_the_owned_device(self) -> None:
+        template = {
+            "name": journeys.SIMULATORS["iphone"],
+            "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Synthetic",
+        }
+
+        def simulate(command: list[str], **_options: object) -> str:
+            if "create" in command:
+                signal.raise_signal(signal.SIGTERM)
+                return HEALTHY_UDID
+            return json.dumps({"devices": {SYNTHETIC_RUNTIME: [template]}})
+
+        with (
+            patch.object(RunAppleTests, "virtual_mac_guest", return_value=True),
+            patch.object(journeys, "run_group") as run_group,
+            patch("subprocess.check_output", side_effect=simulate),
+            patch("subprocess.run") as command,
+        ):
+            command.return_value.returncode = 0
+            with self.assertRaises(SystemExit) as stopped:
+                journeys.run(["iphone"], Path("unused"))
+            self.assertEqual(
+                stopped.exception.code,
+                RunAppleTests.SIGNAL_EXIT_STATUS_BASE + signal.SIGTERM,
+            )
+            run_group.assert_not_called()
+            self.assertEqual(command.call_args.args[0][-2:], ["delete", HEALTHY_UDID])
 
     def test_device_groups_include_the_current_ui(self) -> None:
         mac = journeys.selectors("macos")

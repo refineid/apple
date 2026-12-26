@@ -23,14 +23,6 @@
     private static let pin1 = "1234"
     private static let pin2 = "123456"
 
-    /// Whether the window shows `text` somewhere in its tree.
-    private func speaks(_ text: String, in window: XCUIElement) -> Bool {
-      window.descendants(matching: .any)
-        .containing(NSPredicate(format: "label CONTAINS %@", text))
-        .firstMatch
-        .waitForExistence(timeout: UITestApp.appearTimeout)
-    }
-
     /// Types `text` into `field`, replacing whatever it holds.
     private func fill(_ field: XCUIElement, with text: String) {
       field.click()
@@ -73,9 +65,11 @@
         sheet.waitForExistence(timeout: UITestApp.appearTimeout),
         "no confirmation for the activation")
       sheet.buttons[UITestIdentifiers.managementConfirm].firstMatch.click()
-      XCTAssertTrue(
-        speaks("DOE JANE", in: window),
-        "the activated card names no holder")
+      let holder = window.staticTexts["loginIdentityStatus"].firstMatch
+      XCTAssertTrue(holder.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertEqual(holder.value as? String, "DOE JANE")
+      XCTAssertFalse(entry.exists)
+      XCTAssertTrue(window.buttons[UITestIdentifiers.pinCodesButton].firstMatch.exists)
     }
   }
 

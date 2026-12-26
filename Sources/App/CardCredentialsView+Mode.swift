@@ -46,6 +46,25 @@ extension CardCredentialsView {
     }
   #endif
 
+  /// A registered organization identity opens management without a CAN.
+  ///
+  /// The selected operation supplies its own PACE credential on the next hold.
+  internal var managesOrganizationOverNFC: Bool {
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      effectiveOrganizationCardEnabled && offersNearField && !hasReaderIdentity && hasIdentity
+    #else
+      false
+    #endif
+  }
+
+  /// The form uses the FINEID bounds until the authenticated session
+  /// reads the card's own directory and validates the operation.
+  internal var managementLengths: CardPinLengths? {
+    if hasReaderIdentity { return nil }
+    if managesOrganizationOverNFC { return .notListed(numbering: .organization) }
+    return model.pinLengths
+  }
+
   /// Select a credential for this operation without populating the editor.
   ///
   /// These routes can establish and verify their own card session, so they

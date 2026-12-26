@@ -9,11 +9,12 @@
   ///
   /// With no card anywhere, Demo Mode puts a factory-fresh virtual card
   /// in a fictional reader and marks the window, the card editor opens
-  /// from its shortcut and switches to an activated card with a pending
+  /// from the View menu and switches to an activated card with a pending
   /// signing request, and turning the mode off takes the window back to
   /// no card.
   @MainActor
   internal final class MacDemoModeJourneyUITests: XCTestCase {
+    private static let signingLabelPosition = CGVector(dx: 0.1, dy: 0.5)
     private static let absentWaitSeconds: TimeInterval = 2
 
     /// One live window must follow insertion and removal without a relaunch.
@@ -67,7 +68,7 @@
 
     /// Demo mode on, a document from the editor, and off again.
     internal func testDemoModeShowsCardAndEditorSuppliesDocument() {
-      let app = UITestApp.launch(arguments: ["--hide-diagnostics"])
+      let app = UITestApp.launch()
       defer { app.terminate() }
       app.activate()
       let window = openStatusWindow(app)
@@ -94,11 +95,15 @@
       let activatedOption = app.descendants(matching: .any)[
         "virtualCardScenarioOption.activated-reader"
       ].firstMatch
-      if activatedOption.waitForExistence(timeout: Self.absentWaitSeconds) {
-        activatedOption.click()
+      XCTAssertTrue(activatedOption.waitForExistence(timeout: UITestApp.appearTimeout))
+      activatedOption.click()
+      let pending = app.buttons[UITestIdentifiers.virtualCardSigningPending].firstMatch
+      XCTAssertTrue(pending.waitForExistence(timeout: UITestApp.appearTimeout))
+      pending.click()
+      if pending.value as? String != "Enabled" {
+        pending.coordinate(withNormalizedOffset: Self.signingLabelPosition).click()
       }
-      app.descendants(matching: .button)[UITestIdentifiers.virtualCardSigningPending].firstMatch
-        .click()
+      XCTAssertEqual(pending.value as? String, "Enabled")
       app.descendants(matching: .button)[UITestIdentifiers.virtualCardApply].firstMatch.click()
       XCTAssertTrue(
         window.staticTexts["Review document.pdf"].firstMatch.waitForExistence(

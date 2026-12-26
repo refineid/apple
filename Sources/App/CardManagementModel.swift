@@ -58,9 +58,24 @@ internal final class CardManagementModel: ObservableObject {
   @Published internal var cardAccessNumber = ""
   internal let availableTransports = CardMaintenance.availableTransports
 
+  /// A PIN or PUK opens this channel only for the selected organization card.
+  internal var usesOrganizationPACE: Bool {
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      transport == .nearField && pinLengths?.numbering == .organization
+        && OrganizationCardStore.kind() == .organization
+    #else
+      false
+    #endif
+  }
+
   internal var canContactCard: Bool {
-    transport == .reader
-      || offeredCardAccessNumber?.count == CardAccessNumber.digitCount
+    if transport == .reader { return true }
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      if OrganizationCardStore.kind() == .organization || pinLengths?.numbering == .organization {
+        return usesOrganizationPACE
+      }
+    #endif
+    return offeredCardAccessNumber?.count == CardAccessNumber.digitCount
   }
 
   internal var unreadableCardMessage: String {
