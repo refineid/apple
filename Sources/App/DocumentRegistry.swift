@@ -23,6 +23,7 @@ internal final class DocumentRegistry {
   private let isCurrent: (LocalDocumentReader, LocalInsertion) -> Bool
   private let activationChanged: ([String: LocalInsertion]) -> Void
 
+  internal private(set) var readerPriority = SmartCardAdapter.ReaderPriority.pending
   internal private(set) var insertions: [String: LocalInsertion] = [:]
   internal private(set) var documents: [DocumentID: IdentityDocument] = [:]
   internal private(set) var prompts: [String: ScopedDriverAsk] = [:]
@@ -77,8 +78,9 @@ internal final class DocumentRegistry {
   }
 
   internal func observe(
-    _ observations: [ReaderSlotObservation], slots: [String: TKSmartCardSlot]
+    _ inventory: SmartCardAdapter.Inventory, slots: [String: TKSmartCardSlot]
   ) {
+    let observations = inventory.observations
     // A watcher snapshot may precede the inventory for a new reader.
     // Only an explicit vacancy ends the wait for an unmatched mint.
     let empty = observations.filter { $0.state == .empty || $0.state == .missing }
@@ -89,11 +91,13 @@ internal final class DocumentRegistry {
         retiredActivations.insert(mint)
       }
     }
-    replace(reader.observe(observations, slots: slots))
+    replace(reader.observe(observations, slots: slots), priority: inventory.priority)
   }
 
   /// Retire the old association before accepting events for a replacement.
-  internal func replace(_ current: [LocalInsertion]) {
+  internal func replace(
+    _ current: [LocalInsertion], priority: SmartCardAdapter.ReaderPriority
+  ) {
     let valid = current.filter { insertion in
       insertion.observation.state == .validCard
         && CardTransport.transport(forSlotNamed: insertion.slotName) == .reader
@@ -101,7 +105,8 @@ internal final class DocumentRegistry {
     let grouped = Dictionary(grouping: valid, by: \.slotName)
     let next = grouped.compactMapValues { $0.count == 1 ? $0.first : nil }
     retireDisplacedEvents(next)
-    guard next != insertions else { return }
+    guard next != insertions || readerPriority != priority else { return }
+    if priority != readerPriority { readerPriority = priority }
     vacantSlots.formUnion(insertions.keys)
     vacantSlots.subtract(next.keys)
     for (name, previous) in insertions where next[name] != previous {

@@ -78,6 +78,22 @@
         })
     }
 
+    @Test
+    internal func organizationChangesRequireReadableIdentityOnTheOpenedChannel() throws {
+      let card = ScriptedCard(application: .success)
+      let selected = try #require(ChipSerial(value: "synthetic-organization"))
+      let plain = CardOperations(channel: card)
+      #expect(!CardMaintenance.matchesOrganization(plain, expected: selected))
+      #expect(card.commands.isEmpty)
+      for role in [CredentialRole.pin1, .pin2, .puk] {
+        let opened = CardOperations(channel: card, openedWith: role)
+        #expect(!CardMaintenance.matchesOrganization(opened, expected: selected))
+      }
+      #expect(!card.commands.isEmpty)
+      #expect(!card.received(instruction: Iso7816Values.insVerify))
+      #expect(!card.received(instruction: Iso7816Values.insResetRetryCounter))
+    }
+
     #if FEATURE_ORGANIZATION_CARD
       @Test
       internal func anOrganizationCardWhoseSelectSucceedsGoesToPaceWithItsPin() {

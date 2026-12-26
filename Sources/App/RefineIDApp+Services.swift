@@ -27,9 +27,7 @@ extension RefineIDApp {
   #endif
 
   #if os(macOS) && REFINEID_REMOTE_CARD
-    /// How long a launch waits for the first look at the card readers
-    /// before it decides remote use as if no card were in one; a card seen
-    /// later suspends remote use as any other.
+    /// Bound launch work while keeping remote use suspended until a complete scan.
     private static let readerScanBound = Duration.seconds(readerScanBoundSeconds)
     private static let readerScanBoundSeconds: Int64 = 3
   #endif
@@ -169,7 +167,7 @@ extension RefineIDApp {
             && RemoteUseForgetting.pending(in: store) == nil
           CardPresence.shared.afterInitialScan(atMost: readerScanBound) {
             RemoteUseSwitch.shared.start(
-              pairingRemains: pairingRemains, suspended: CardPresence.shared.isReaderCardPresent)
+              pairingRemains: pairingRemains, suspended: CardPresence.shared.blocksPhone)
             PersistentTokenRegistry.shared.start()
           }
         }

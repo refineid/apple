@@ -51,7 +51,7 @@
         #endif
         return .failed(.peerNotFound)
       }
-      guard !CardPresence.shared.isReaderCardPresent else {
+      guard !CardPresence.shared.blocksPhone else {
         #if DEBUG
           DevErrorLog.report(
             "handed-over operation refused: a local card overrides the phone", source: .app)
@@ -62,7 +62,7 @@
       let deadline = ContinuousClock.now + .seconds(RappHeldSessionHandoff.establishWaitSeconds)
       let poll = Duration.milliseconds(Self.carryPollMilliseconds)
       while ContinuousClock.now < deadline {
-        guard !Task.isCancelled, Self.followsPhone, !CardPresence.shared.isReaderCardPresent
+        guard !Task.isCancelled, Self.followsPhone, !CardPresence.shared.blocksPhone
         else { return .failed(.peerNotFound) }
         openHolderSession()
         if let selection = DocumentRegistry.shared.remoteSelection {

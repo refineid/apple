@@ -90,7 +90,25 @@
       return status == errSecSuccess || status == errSecDuplicateItem
     }
 
-    internal static func requestConstrainedUserTrust(_ rootCert: SecCertificate, label: String) {
+    internal static func trustsLocalServer(_ chain: ServingChain) -> Bool {
+      var leaf: SecCertificate?
+      guard SecIdentityCopyCertificate(chain.identity, &leaf) == errSecSuccess, let leaf else {
+        return false
+      }
+      let certificates = [leaf, chain.rootCertificate] as CFArray
+      return [ScsLocalhostCertificate.commonName, "localhost"].allSatisfy { host in
+        let policy = SecPolicyCreateSSL(true, host as CFString)
+        var trust: SecTrust?
+        guard SecTrustCreateWithCertificates(certificates, policy, &trust) == errSecSuccess,
+          let trust, SecTrustSetNetworkFetchAllowed(trust, false) == errSecSuccess
+        else { return false }
+        return SecTrustEvaluateWithError(trust, nil)
+      }
+    }
+
+    internal static func requestConstrainedUserTrust(
+      _ rootCert: SecCertificate, label: String
+    ) -> Bool {
       let trustRootResult = Int(SecTrustSettingsResult.trustRoot.rawValue)
       let settings: [[String: Any]] = [
         [
@@ -112,6 +130,7 @@
         ScsLog.error(
           "identity: user trust not granted (\(status)); trust \(label) in Keychain Access")
       }
+      return status == errSecSuccess
     }
 
     internal static func chainRecordQuery(service: String) -> [String: Any] {
@@ -197,32 +216,8 @@
         [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: tag] as CFDictionary)
     }
 
-    internal static func removeRootTrustAndCertificates(commonName: String) {
-      let query: [String: Any] = [
-        kSecClass as String: kSecClassCertificate,
-        kSecMatchLimit as String: kSecMatchLimitAll,
-        kSecReturnRef as String: true,
-      ]
-      var matches: CFTypeRef?
-      guard SecItemCopyMatching(query as CFDictionary, &matches) == errSecSuccess,
-        let certs = matches as? [Any]
-      else {
-        return
-      }
-      for item in certs where CFGetTypeID(item as CFTypeRef) == SecCertificateGetTypeID() {
-        let cert = unsafeDowncast(item as AnyObject, to: SecCertificate.self)
-        if let summary = SecCertificateCopySubjectSummary(cert) as String?, summary == commonName {
-          _ = SecTrustSettingsRemoveTrustSettings(cert, .user)
-          _ = SecItemDelete(
-            [kSecClass as String: kSecClassCertificate, kSecValueRef as String: cert]
-              as CFDictionary)
-        }
-      }
-    }
-
     internal static func removeLegacyV1Identity() {
       deleteCertificatesAndKey(forTag: legacyV1KeyTag, removeTrust: true)
-      removeRootTrustAndCertificates(commonName: ScsLocalhostCertificate.rootCommonName)
     }
   }
 #endif

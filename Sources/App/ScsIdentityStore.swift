@@ -60,10 +60,23 @@
 
     /// Obtains or rotates the chain in `config` at `now`.
     internal static func obtain(config: Config, at now: Date) -> ServingChain? {
-      if let existing = existingChain(config: config, at: now) {
-        return existing
+      guard let chain = existingChain(config: config, at: now) ?? mintChain(config: config, at: now)
+      else { return nil }
+      guard config.applyUserTrust else { return chain }
+      return trustedChain(chain, check: trustsLocalServer) {
+        requestConstrainedUserTrust(chain.rootCertificate, label: config.label)
       }
-      return mintChain(config: config, at: now)
+    }
+
+    /// Keep a denied chain for an explicit retry.
+    ///
+    /// Never serve it without SSL trust.
+    internal static func trustedChain(
+      _ chain: ServingChain, check: (ServingChain) -> Bool, request: () -> Bool
+    ) -> ServingChain? {
+      if check(chain) { return chain }
+      guard request(), check(chain) else { return nil }
+      return chain
     }
 
     /// Deletes key, certificates, chain record, and optional user trust
@@ -77,9 +90,6 @@
         }
         deleteCertificate(der: record.leafDer)
         deleteCertificate(der: record.rootDer)
-      }
-      if config.applyUserTrust {
-        removeRootTrustAndCertificates(commonName: ScsLocalhostCertificate.rootCommonName)
       }
       deleteCertificatesAndKey(forTag: config.serverKeyTag, removeTrust: config.applyUserTrust)
       deleteChainRecord(service: config.chainService)
@@ -128,9 +138,6 @@
         ScsLog.error("identity: localhost chain persistence failed")
         removeChain(config: config)
         return nil
-      }
-      if config.applyUserTrust {
-        requestConstrainedUserTrust(rootCert, label: config.label)
       }
       return ServingChain(identity: identity, rootCertificate: rootCert)
     }

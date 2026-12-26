@@ -22,7 +22,7 @@
       @Test
       internal func disabledRemoteCardCannotRestartAfterReaderRemoval() {
         let registry = PersistentTokenRegistry.shared
-        registry.readerCardPresenceChanged(isReaderCardPresent: false)
+        registry.readerPriorityChanged(blocksPhone: false)
         registry.start()
         registry.startAfterPairing()
         #expect(!PersistentTokenRegistry.dialsPhones)
@@ -161,7 +161,16 @@
         #expect(await registry.carry(handoff) == .failed(.peerNotFound))
 
         CardPresence.shared.setReaderCardPresentForTesting(false)
-        #expect(registry.transportPolicy.nextDial == .bluetooth)
+        // Removing the simulated card cannot clear an actual occupied slot.
+        let policy = registry.transportPolicy
+        if DocumentRegistry.shared.allowsPhone {
+          #expect(policy.nextDial == .bluetooth)
+        } else {
+          #expect(policy.nextDial == nil)
+        }
+        var empty = policy
+        empty.localCardPresent = false
+        #expect(empty.nextDial == .bluetooth)
       }
     #endif
 

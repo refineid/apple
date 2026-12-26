@@ -16,7 +16,7 @@ extension DocumentSigner {
     #if REFINEID_REMOTE_CARD
       !SupportedCardTransports.offersNearField
         && PersistentTokenRegistry.remoteUseOn
-        && !CardPresence.shared.isReaderCardPresent
+        && !CardPresence.shared.blocksPhone
         && (try? RappDeviceVault().selectedPairID()) != nil
     #else
       false

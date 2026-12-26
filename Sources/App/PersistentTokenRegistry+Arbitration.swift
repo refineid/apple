@@ -25,7 +25,7 @@
       if sessionSlot.shouldYield { closeHolderSession() }
     }
 
-    /// Notified when a physical card in a reader is inserted or removed.
+    /// Suspend the requester until all external reader slots are known empty.
     ///
     /// The physical reader has absolute priority over RAPP remote tokens and connections.
     /// A reader card suspends remote use while it is present (hierarchy
@@ -38,20 +38,20 @@
     /// When the reader card leaves, remote use resumes as it was: with a
     /// pairing the phone is followed again without a code, and with none
     /// the code entry is offered again.
-    internal func readerCardPresenceChanged(isReaderCardPresent: Bool) {
+    internal func readerPriorityChanged(blocksPhone: Bool) {
       #if os(macOS) && REFINEID_REMOTE_CARD
-        RemoteUseSwitch.shared.suspend(isReaderCardPresent)
+        RemoteUseSwitch.shared.suspend(blocksPhone)
       #endif
       guard Self.dialsPhones else {
         Self.withdrawPublishedIdentity()
         return
       }
-      if isReaderCardPresent {
+      if blocksPhone {
         withdraw()
         _ = DriverConfiguredCredentials.dropDisplacedRemoteCardConfigurations()
         #if DEBUG
           print(
-            "[persistent-token] reader card present; remote identity withdrawn and wireless passive"
+            "[persistent-token] reader priority; remote identity withdrawn and wireless passive"
           )
           fflush(stdout)
         #endif
@@ -86,7 +86,7 @@
         Self.withdrawPublishedIdentity()
         return
       }
-      if CardPresence.shared.isReaderCardPresent {
+      if CardPresence.shared.blocksPhone {
         Self.withdrawPublishedIdentity()
         return
       }

@@ -24,6 +24,19 @@
 
         let now = Date()
         let minted = try #require(ScsIdentityStore.obtain(config: config, at: now))
+        let denied = ScsIdentityStore.trustedChain(
+          minted, check: { _ in false }, request: { false })
+        #expect(denied == nil)
+        let untrusted = ScsIdentityStore.trustedChain(
+          minted, check: { _ in false }, request: { true })
+        #expect(untrusted == nil)
+        let trusted = ScsIdentityStore.trustedChain(
+          minted, check: { _ in true },
+          request: {
+            Issue.record("An existing trusted root must not prompt again")
+            return false
+          })
+        #expect(trusted != nil)
         var privateKey: SecKey?
         #expect(SecIdentityCopyPrivateKey(minted.identity, &privateKey) == errSecSuccess)
         let unwrappedKey = try #require(privateKey)

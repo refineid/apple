@@ -6,6 +6,78 @@ import CryptoTokenKit
 
 /// Captures observations from a local CryptoTokenKit slot manager.
 internal struct SmartCardAdapter {
+  /// Coalesces retries for missing slots that have no observer yet.
+  @MainActor
+  internal final class LookupRetry {
+    private static let delaySeconds = 2
+    private var scheduled = false
+
+    internal func schedule(_ retry: @escaping @MainActor () -> Void) {
+      guard !scheduled else { return }
+      scheduled = true
+      Task {
+        try? await Task.sleep(for: .seconds(Self.delaySeconds))
+        scheduled = false
+        retry()
+      }
+    }
+  }
+
+  internal enum Attachment {
+    case unknown
+    case connected
+    case disconnected
+  }
+
+  /// Keep physical reader priority separate from usable card handles.
+  internal struct Inventory {
+    internal static let unavailable = Self()
+
+    internal let observations: [ReaderSlotObservation]
+    internal let priority: ReaderPriority
+    internal let attachment: Attachment
+
+    private init() {
+      attachment = .unknown
+      observations = []
+      priority = .uncertain
+    }
+
+    /// A complete scan accounts for each advertised external slot exactly once.
+    internal init(names: [String], observations: [ReaderSlotObservation]) {
+      let reported = observations.filter { slot in
+        CardTransport.transport(forSlotNamed: slot.name) == .reader
+      }
+      let expected = names.filter { CardTransport.transport(forSlotNamed: $0) == .reader }
+      attachment = expected.isEmpty ? .disconnected : .connected
+      let advertised = Self.unique(expected)
+      let observed = Self.unique(reported.map(\.name))
+      self.observations = reported.filter { slot in
+        advertised.contains(slot.name) && observed.contains(slot.name)
+      }
+      if self.observations.count != expected.count || self.observations.count != reported.count
+        || reported.contains(where: { $0.state == .missing })
+      {
+        priority = .uncertain
+      } else {
+        priority = reported.contains(where: \.isCardPresent) ? .occupied : .clear
+      }
+    }
+
+    /// A duplicate must lose its cached handle before the name becomes unique again.
+    internal static func unique(_ names: [String]) -> Set<String> {
+      Set(Dictionary(grouping: names, by: { $0 }).filter { $0.value.count == 1 }.keys)
+    }
+  }
+
+  /// Only a complete, empty external inventory permits a phone offer.
+  internal enum ReaderPriority {
+    case pending
+    case uncertain
+    case occupied
+    case clear
+  }
+
   /// A new session must belong to the same insertion as the original handle.
   internal struct SmartCardAdapterSlot<Handle> {
     internal let insertion: LocalInsertion
