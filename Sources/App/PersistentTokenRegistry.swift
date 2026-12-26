@@ -303,7 +303,7 @@
         Self.withdrawPublishedIdentity()
         return
       }
-      if CardPresence.shared.isReaderCardPresent {
+      if CardPresence.shared.blocksPhone {
         Self.withdrawPublishedIdentity()
         _ = DriverConfiguredCredentials.dropDisplacedRemoteCardConfigurations()
         return
@@ -332,7 +332,7 @@
         return
       }
       Self.withdrawPublishedIdentity()
-      if CardPresence.shared.isReaderCardPresent {
+      if CardPresence.shared.blocksPhone {
         return
       }
       fetchBackoff.reset()

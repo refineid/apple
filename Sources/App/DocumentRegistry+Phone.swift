@@ -7,12 +7,15 @@
   import RappEngine
 
   extension DocumentRegistry {
+    /// An empty list of usable handles can still conceal a busy reader.
+    internal var allowsPhone: Bool { readerPriority == .clear && insertions.isEmpty }
+
     /// Catalog membership alone never authorizes an operation.
     internal var remoteSelection: RemoteDocumentReader.Selection? {
       let registry = PersistentTokenRegistry.shared
-      guard PersistentTokenRegistry.followsPhone, insertions.isEmpty,
+      guard PersistentTokenRegistry.followsPhone, allowsPhone,
         CardPresence.shared.hasCompletedInitialScan,
-        !CardPresence.shared.isReaderCardPresent, let phone,
+        !CardPresence.shared.blocksPhone, let phone,
         let session = registry.holderSession, let binding = session.cardBinding,
         phone.pairing.pairID == session.pairID,
         PersistentTokenRegistry.pairedPhoneID(in: RappDeviceVault()) == session.pairID,
@@ -29,7 +32,7 @@
       session: PersistentTokenPairing,
       fingerprint: RappCertificateFingerprint
     ) {
-      guard insertions.isEmpty else { return }
+      guard allowsPhone else { return }
       if phone?.matches(pairing: published, authentication: authentication) != true {
         phone = RemoteDocumentReader(pairing: published, authentication: authentication)
       }
@@ -53,7 +56,7 @@
 
     /// Losing local priority never restores an old offer without confirmation.
     internal func includePhone(in catalog: inout [DocumentID: IdentityDocument]) {
-      guard insertions.isEmpty else {
+      guard allowsPhone else {
         phone = nil
         return
       }

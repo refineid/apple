@@ -22,7 +22,7 @@
       @Test
       internal func disabledRemoteCardCannotRestartAfterReaderRemoval() {
         let registry = PersistentTokenRegistry.shared
-        registry.readerCardPresenceChanged(isReaderCardPresent: false)
+        registry.readerPriorityChanged(blocksPhone: false)
         registry.start()
         registry.startAfterPairing()
         #expect(!PersistentTokenRegistry.dialsPhones)
