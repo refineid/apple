@@ -146,9 +146,11 @@ leaf only for the uninterrupted signing offer, checks the expected signer and tr
 before dispatch, and verifies the returned signature. Failure ends the
 operation without an automatic retry. The phone owns PIN 2 and its policy.
 
-The macOS requester remains off in shipping builds. With the feature
-enabled for tests, Web eID uses the local insertion flow unless a confirmed
-phone is available. The Mac token extension requires a verified app handoff.
+The macOS requester is built in every configuration. When Remote Access
+is on, a paired phone becomes eligible only after a complete local scan
+finds no card. A busy or unreadable local insertion blocks phone use.
+See the [hardware verification record](rapp.md#hardware-verification-on-2026-12-26).
+The Mac token extension requires a verified app handoff.
 The iOS token extension still has a separate stream client.
 
 On iPad, Safari can stay in front for Web eID authentication with a
