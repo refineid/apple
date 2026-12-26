@@ -68,7 +68,7 @@
       }
     #endif
 
-    internal func testIPadCanOpenAndCancelPhonePairing() throws {
+    internal func testIPadShowsOnlyEmptyBoxesForPairing() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
       let app = UITestApp.launchVirtualCard()
       let pair = app.buttons[UITestIdentifiers.connectRemoteReader]
@@ -81,9 +81,17 @@
       pair.tap()
       let code = app.textFields["pairingCodeEntry"]
       XCTAssertTrue(code.waitForExistence(timeout: UITestApp.appearTimeout))
-      app.buttons["cancelRemotePairing"].tap()
-      XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertFalse(code.exists)
+      XCTAssertFalse(app.buttons["cancelRemotePairing"].exists)
+      XCTAssertFalse(
+        app.staticTexts["Enter the code shown on your other device to connect."].exists)
+      XCTAssertEqual(code.value as? String ?? "", "")
+      XCTAssertTrue(code.placeholderValue?.isEmpty ?? true)
+      let alignmentTolerance: CGFloat = 1
+      XCTAssertEqual(code.frame.midX, app.frame.midX, accuracy: alignmentTolerance)
+      code.tap()
+      code.typeText("2345")
+      XCTAssertEqual(code.value as? String, "2345")
+      XCTAssertEqual(code.frame.midX, app.frame.midX, accuracy: alignmentTolerance)
     }
 
     internal func testCancelVerificationReturnsToSetup() {

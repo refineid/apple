@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if os(macOS)
+#if os(macOS) || os(iOS)
 
   import SwiftUI
 
@@ -49,6 +49,7 @@
     private static let boxCorner: CGFloat = 6
     private static let boxBorder: CGFloat = 1
     private static let disabledOpacity: Double = 0.5
+    private static let minimumCharacterScale: CGFloat = 0.5
 
     /// The heavier border on the box the next character lands in.
     private static let activeBoxBorder: CGFloat = 2
@@ -87,10 +88,17 @@
     @Environment(\.isEnabled)
     private var isEnabled
 
-    @ScaledMetric(relativeTo: .title3)
-    private var boxWidth: CGFloat = 32
-    @ScaledMetric(relativeTo: .title3)
-    private var boxHeight: CGFloat = 40
+    #if os(iOS)
+      @ScaledMetric(relativeTo: .title)
+      private var boxWidth: CGFloat = 52
+      @ScaledMetric(relativeTo: .title)
+      private var boxHeight: CGFloat = 64
+    #else
+      @ScaledMetric(relativeTo: .title3)
+      private var boxWidth: CGFloat = 32
+      @ScaledMetric(relativeTo: .title3)
+      private var boxHeight: CGFloat = 40
+    #endif
 
     @State private var shakes: CGFloat = 0
     @FocusState private var focused: Bool
@@ -108,10 +116,18 @@
             // The field draws nothing: its text, caret and selection
             // highlight would cover the boxes. It keeps focus, input
             // and its accessibility element.
-            TextField(label, text: $text)
+            TextField("", text: $text)
               .textFieldStyle(.plain)
               .labelsHidden()
-              .opacity(0)
+              #if os(iOS)
+                .keyboardType(.asciiCapable)
+                .textInputAutocapitalization(.characters)
+                .foregroundStyle(.clear)
+                .tint(.clear)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+              #else
+                .opacity(0)
+              #endif
               .autocorrectionDisabled()
               .focused($focused)
               .accessibilityLabel(Text(label))
@@ -132,12 +148,14 @@
           withAnimation { shakes += 1 }
         }
       }
-      .task {
-        // Yields for the window to settle and become key so the first box
-        // receives keyboard focus when the field appears.
-        await InitialFieldFocus.settle()
-        focused = true
-      }
+      #if os(macOS)
+        .task {
+          // Yields for the window to settle and become key so the first box
+          // receives keyboard focus when the field appears.
+          await InitialFieldFocus.settle()
+          focused = true
+        }
+      #endif
       .onChange(of: isEnabled) { _, enabled in
         guard enabled else { return }
         focused = true
@@ -200,11 +218,24 @@
     private func box(at index: Int) -> some View {
       ZStack {
         RoundedRectangle(cornerRadius: Self.boxCorner)
-          .strokeBorder(borderStyle(at: index), lineWidth: borderWidth(at: index))
-          .frame(width: boxWidth, height: boxHeight)
+          #if os(iOS)
+            .fill(Color(.secondarySystemGroupedBackground))
+            .strokeBorder(borderStyle(at: index), lineWidth: borderWidth(at: index))
+            .frame(maxWidth: boxWidth)
+            .frame(height: boxHeight)
+          #else
+            .strokeBorder(borderStyle(at: index), lineWidth: borderWidth(at: index))
+            .frame(width: boxWidth, height: boxHeight)
+          #endif
         if let character = character(at: index) {
           Text(verbatim: character)
-            .font(.title3.monospacedDigit())
+            #if os(iOS)
+              .font(.title.monospaced().weight(.medium))
+              .lineLimit(1)
+              .minimumScaleFactor(Self.minimumCharacterScale)
+            #else
+              .font(.title3.monospacedDigit())
+            #endif
             .foregroundStyle(refused ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
         }
       }

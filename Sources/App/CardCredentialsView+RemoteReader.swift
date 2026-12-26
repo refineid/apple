@@ -11,7 +11,6 @@ import SwiftUI
     private enum RemoteReaderLayout {
       static let tapTargetSide: CGFloat = 44
       static let forgetButtonGap: CGFloat = 4
-      static let inset: CGFloat = 16
     }
 
     @ViewBuilder private var remoteActionContent: some View {
@@ -115,21 +114,7 @@ import SwiftUI
     @ViewBuilder internal var remoteSetupAction: some View {
       switch pairingModel.phase {
       case .codeEntry, .connecting, .failed:
-        VStack(spacing: RemoteReaderLayout.inset) {
-          Text("Enter the code shown on your other device to connect.")
-            .multilineTextAlignment(.center)
-          PairingCodeEntryField(model: pairingModel)
-            .disabled(pairingModel.phase == .connecting)
-          Button("Cancel", role: .cancel) {
-            pairingModel.cancel()
-          }
-          .accessibilityIdentifier("cancelRemotePairing")
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, RemoteReaderLayout.inset)
-        .background(
-          Color(.secondarySystemGroupedBackground),
-          in: RoundedRectangle(cornerRadius: RemoteReaderLayout.inset))
+        PairingCodeEntryField(model: pairingModel)
 
       case .idle, .offer, .paired:
         Button {

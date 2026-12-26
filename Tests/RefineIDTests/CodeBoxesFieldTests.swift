@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if os(macOS) && REFINEID_REMOTE_CARD
+#if REFINEID_REMOTE_CARD
 
   import CardCore
   import Testing
@@ -15,7 +15,7 @@
       static let length = RappPairingCode.codeLength
 
       static func filter(_ typed: String) -> String {
-        RemotePairingPromptView.limitedCode(typed)
+        PairingCodeEntryField.limitedCode(typed)
       }
     }
 
@@ -54,18 +54,20 @@
       #expect(edit == CodeBoxesField.Edit(text: "7KX4M9", completes: false))
     }
 
-    @Test
-    internal func accessNumberKeepsDigitsOnly() {
-      let edit = CodeBoxesField.edit(
-        from: "", to: "12a3 456", length: CardAccessNumber.digitCount,
-        filter: LimitedDigits.cardAccessNumber)
-      #expect(edit == CodeBoxesField.Edit(text: "123456", completes: true))
-    }
+    #if os(macOS)
+      @Test
+      internal func accessNumberKeepsDigitsOnly() {
+        let edit = CodeBoxesField.edit(
+          from: "", to: "12a3 456", length: CardAccessNumber.digitCount,
+          filter: LimitedDigits.cardAccessNumber)
+        #expect(edit == CodeBoxesField.Edit(text: "123456", completes: true))
+      }
 
-    @Test
-    internal func initialFieldFocusSettleCompletes() async {
-      await InitialFieldFocus.settle()
-    }
+      @Test
+      internal func initialFieldFocusSettleCompletes() async {
+        await InitialFieldFocus.settle()
+      }
+    #endif
   }
 
 #endif

@@ -4344,28 +4344,6 @@
         }
       }
     },
-    "Enter the code shown on your other device to connect.": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ühendamiseks sisesta teises seadmes kuvatav kood."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Syötä toisessa laitteessa näkyvä koodi yhdistääksesi."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ange koden som visas på din andra enhet för att ansluta."
-          }
-        }
-      }
-    },
     "Enter this code in RefineID on your iPhone to pair.": {
       "localizations": {
         "et": {
