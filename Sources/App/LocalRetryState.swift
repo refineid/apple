@@ -9,6 +9,8 @@ internal final class LocalRetryState {
   internal let publication: PublishedCardSlot?
   internal var opened = false
   internal var certificates: DocumentCertificates?
+  /// Application selection survives a counter refresh on this publication.
+  internal private(set) var numbering: CredentialReferenceSet?
   internal private(set) var report: CredentialProbeReport?
   internal private(set) var requiresChange = false
   private let changed: () -> Void
@@ -19,6 +21,7 @@ internal final class LocalRetryState {
   }
 
   internal func record(_ report: CredentialProbeReport?) {
+    if let report { numbering = report.numbering }
     self.report = report
     if requiresChange, report?.pin2ChangeRecord != .changed {
       requireChange()

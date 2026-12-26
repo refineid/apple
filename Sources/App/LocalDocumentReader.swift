@@ -36,7 +36,7 @@ internal final class LocalDocumentReader {
   internal func kind(for insertion: LocalInsertion) -> DocumentKind {
     let observed = DocumentKind(model: insertion.observation.cardModel)
     guard observed == .unrecognized else { return observed }
-    switch states[insertion.documentID]?.report?.numbering {
+    switch states[insertion.documentID]?.numbering {
     case .estonian2018:
       return .estonianId2018
     case .estonian2025:

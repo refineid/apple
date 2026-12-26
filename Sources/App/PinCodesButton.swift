@@ -84,6 +84,10 @@
               needsReset: cardNeedsReset, needsPin2Change: cardNeedsPin2Change)
           )
           .accessibilityIdentifier("pinCodesButton")
+        } else if readerCardIsPresent, !demoMode.isActive, selection.retries != nil,
+          retryHealth.readerProbeFailed
+        {
+          retryButton
         }
       }
       .onChange(of: opensPinCodesAutomatically, initial: true) { _, opensAutomatically in
@@ -102,6 +106,17 @@
           retryHealth.openedForCard = false
         }
       }
+    }
+
+    private var retryButton: some View {
+      Button {
+        retryHealth.refreshFromReaderIfNeeded()
+      } label: {
+        Label("Try Again", systemImage: "arrow.clockwise")
+          .labelStyle(.iconOnly)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("retryReaderStatus")
     }
 
     internal static func opensAutomatically(

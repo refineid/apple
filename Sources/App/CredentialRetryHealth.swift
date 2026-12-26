@@ -38,6 +38,7 @@ internal final class CredentialRetryHealth: ObservableObject {
 
   // MARK: Properties
 
+  @Published internal private(set) var readerProbeFailed = false
   @Published internal private(set) var level: PinStatus.Severity?
   @Published internal private(set) var recovery: Recovery?
 
@@ -176,7 +177,9 @@ internal final class CredentialRetryHealth: ObservableObject {
       else { return }
       readerRefresh = nil
       #if os(macOS)
+        guard request.isCurrent else { return }
         receive(freshReport, from: owner)
+        readerProbeFailed = freshReport == nil
       #else
         apply(freshReport)
       #endif
@@ -230,6 +233,7 @@ internal final class CredentialRetryHealth: ObservableObject {
   }
 
   private func cancelReaderRefresh() {
+    readerProbeFailed = false
     refreshGeneration &+= 1
     readerRefresh?.cancel()
     readerRefresh = nil
