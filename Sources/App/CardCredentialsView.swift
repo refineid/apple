@@ -45,9 +45,6 @@ internal struct CardCredentialsView: View {
 
   internal static let sectionSpacing: CGFloat = 24
 
-  /// Between a borrowed person and the control that drops them.
-  internal static let holderActionSpacing: CGFloat = 12
-
   // MARK: Static Computed Properties
 
   #if FEATURE_DOCUMENT_VERIFICATION

@@ -43,6 +43,7 @@ internal struct SafariWebEidExtensionStatusTests {
         isDemoMode: isDemoMode,
         hasLocalIdentity: isReady,
         isEstonianCard: isEstonianCard,
+        pairedCard: nil,
         extensionState: extensionState
       )
     #endif
@@ -237,6 +238,7 @@ internal struct SafariWebEidExtensionStatusTests {
         "Enable the RefineID Web eID extension in Safari to log in with an Estonian ID card.": [
           "et": "Luba Safaris laiendus RefineID Web eID, et Eesti ID-kaardiga sisse logida."
         ],
+        "Enable Web eID in Safari…": ["et": "Luba Safaris Web eID…"],
         "Open Safari Settings…": ["et": "Ava Safari seaded…"],
       ]
       for (key, expectedByLanguage) in expected {

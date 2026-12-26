@@ -87,6 +87,30 @@
         #expect(model.row(hasCardRequest: false, phoneJustPaired: nil) == .unnamed)
       }
 
+      @Test(arguments: ["ESTEID2018", "ESTEID2025", "ESTEID2025 test", "Other"])
+      internal func pairedSafariGuideFollowsOnlyTheLiveEstonianOffer(_ issuer: String) throws {
+        let registry = DocumentRegistry()
+        // The synthetic certificate is self-issued, so its CN is also the issuer CN.
+        let offer = try Offer(commonName: issuer)
+        offer.present(to: registry)
+        func showsGuide(
+          _ state: SafariWebEidExtensionStatus.State, demo: Bool = false
+        ) -> Bool {
+          let model = RemoteCardModel(pairID: offer.pair.pairID, reader: registry.phone, at: Date())
+          return SafariWebEidExtensionStatus.shouldShowGuide(
+            isDemoMode: demo, hasLocalIdentity: false, isEstonianCard: false,
+            pairedCard: model, extensionState: state)
+        }
+        #expect(showsGuide(.disabled) == (issuer == "ESTEID2018" || issuer == "ESTEID2025"))
+        #expect(!showsGuide(.disabled, demo: true))
+        #expect(!showsGuide(.enabled))
+        #expect(!showsGuide(.unknown))
+        registry.retainPhone()
+        #expect(!showsGuide(.disabled))
+        registry.withdrawPhone()
+        #expect(!showsGuide(.disabled))
+      }
+
       @Test
       internal func theScreenUsesOnlyTheOfferedPairing() throws {
         let registry = DocumentRegistry()

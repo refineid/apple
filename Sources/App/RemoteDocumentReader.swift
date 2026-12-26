@@ -58,6 +58,8 @@
     internal let pairing: PersistentTokenPairing
     private let inventory: DocumentCertificates
     private let holder: String?
+    /// The issuer name guides setup only and never establishes trust or a card profile.
+    internal let hasEstonianIssuer: Bool
     private var availability = DocumentSource.RemoteAvailability.retained
 
     internal init?(pairing: PersistentTokenPairing, authentication: CertBundle) {
@@ -66,7 +68,14 @@
       }
       self.pairing = pairing
       inventory = leaves
-      holder = DistinguishedName.holderLine(fromCertificate: authentication.leafDER)
+      let facts = CertificateFacts(der: authentication.leafDER)
+      holder = facts.flatMap { DistinguishedName.holderLine(inName: $0.subjectName) }
+      switch facts.flatMap({ DistinguishedName.commonName(inName: $0.issuerName) }) {
+      case "ESTEID2018", "ESTEID2025":
+        hasEstonianIssuer = true
+      default:
+        hasEstonianIssuer = false
+      }
     }
 
     internal func matches(pairing: PersistentTokenPairing, authentication: CertBundle) -> Bool {

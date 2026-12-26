@@ -23,6 +23,7 @@
 
     private let paired: Bool
     internal let identity: IdentityDocument?
+    internal let offersSafariSetup: Bool
     internal let pairing: PersistentTokenPairing?
 
     internal var hasPair: Bool {
@@ -47,9 +48,11 @@
       if let reader, reader.pairing.pairID == pairID, let offered = reader.identity(at: now) {
         pairing = reader.pairing
         identity = offered
+        offersSafariSetup = offered.readiness.canAuthenticate && reader.hasEstonianIssuer
       } else {
         pairing = nil
         identity = nil
+        offersSafariSetup = false
       }
     }
 

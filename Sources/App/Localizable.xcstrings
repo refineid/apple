@@ -4125,6 +4125,28 @@
         }
       }
     },
+    "Enable Web eID in Safari…": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luba Safaris Web eID…"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ota Web eID käyttöön Safarissa…"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivera Web eID i Safari…"
+          }
+        }
+      }
+    },
     "Enable the RefineID Web eID extension in Safari to log in with an Estonian ID card.": {
       "localizations": {
         "et": {

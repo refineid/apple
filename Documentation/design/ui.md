@@ -114,6 +114,13 @@ to an empty iPad would ask for credentials before the person has a use for them.
 
 ## Who needs the result?
 
+When Safari reports that Web eID is off, offer **Enable Web eID in Safari…**
+for a ready Estonian identity. This opens the extension settings. A paired
+phone supplies an authentication certificate. Its
+[issuer name](https://www.id.ee/wp-content/uploads/2025/11/25.10-ubuntu-nginx-web-services-ssl-configuration.pdf#page=18)
+is a hint for this button only. Hide it when the offer expires or the
+phone disconnects, even if the name is still visible.
+
 Follow a website sign-in from Safari to RefineID and back.
 
 1. **Before approval** a paired phone may be waking up. Wait quietly.
