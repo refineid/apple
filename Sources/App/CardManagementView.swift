@@ -20,6 +20,7 @@ internal struct CardManagementView: View {
   private struct ReaderReadKey: Equatable {
     let isPresent: Bool
     let isReady: Bool
+    let isCurrent: Bool
     let transport: CardMaintenance.Transport
   }
 
@@ -86,13 +87,17 @@ internal struct CardManagementView: View {
     #endif
   }
 
-  private var readerReadKey: ReaderReadKey {
-    ReaderReadKey(
-      isPresent: readerCardIsPresent,
-      isReady: readerCardIsReady,
-      transport: model.transport
-    )
-  }
+  #if os(iOS)
+    private var readerReadKey: ReaderReadKey {
+      ReaderReadKey(
+        isPresent: readerCardIsPresent,
+        isReady: readerCardIsReady,
+        isCurrent: model.request.isCurrent,
+        transport: model.transport
+      )
+    }
+
+  #endif
 
   /// The tasks this card can actually be asked to do.
   ///
@@ -172,29 +177,12 @@ internal struct CardManagementView: View {
       #endif
       #if os(iOS)
         .task(id: readerReadKey) {
-          if readerCardIsPresent {
-            guard !model.usesOrganizationPACE, model.organizationSerial == nil else {
-              dismiss()
-              return
-            }
-            model.transport = .reader
-            guard readerCardIsReady else { return }
-            // The token insertion event has already classified this as
-            // an unactivated card. Do not hold the activation form behind
-            // a second full credential probe; activation performs its own
-            // retry-floor checks inside the exclusive card session.
-            if awaitsActivation {
-              #if FEATURE_CARD_ACTIVATION
-                await model.detectActivation()
-              #endif
-              // Gated, the destination is a refusal that asks the card
-              // for nothing, so nothing is probed either.
-            } else {
-              await model.refresh()
-            }
-          } else if model.transport == .reader {
-            model.cardRemoved()
+          guard model.request.isCurrent, readerCardIsPresent == (model.transport == .reader) else {
             dismiss()
+            return
+          }
+          if readerCardIsPresent, readerCardIsReady {
+            await model.refreshReader(activation: awaitsActivation)
           }
         }
       #endif

@@ -6,6 +6,10 @@ import SwiftUI
 
 @MainActor
 internal final class CardManagementModel: ObservableObject {
+  #if os(iOS)
+    internal let request: CardRequest
+  #endif
+
   internal let organizationSerial: ChipSerial?
 
   @Published internal private(set) var report: CredentialProbeReport? {
@@ -60,26 +64,6 @@ internal final class CardManagementModel: ObservableObject {
   @Published internal var cardAccessNumber = ""
   internal let availableTransports = CardMaintenance.availableTransports
 
-  /// A PIN or PUK opens this channel only for the selected organization card.
-  internal var usesOrganizationPACE: Bool {
-    #if os(iOS) && REFINEID_LOCAL_CARD
-      transport == .nearField && pinLengths?.numbering == .organization
-        && OrganizationCardStore.kind() == .organization
-    #else
-      false
-    #endif
-  }
-
-  internal var canContactCard: Bool {
-    if transport == .reader { return true }
-    #if os(iOS) && REFINEID_LOCAL_CARD
-      if OrganizationCardStore.kind() == .organization || pinLengths?.numbering == .organization {
-        return usesOrganizationPACE
-      }
-    #endif
-    return offeredCardAccessNumber?.count == CardAccessNumber.digitCount
-  }
-
   internal var unreadableCardMessage: String {
     transport == .nearField
       ? String(
@@ -100,7 +84,11 @@ internal final class CardManagementModel: ObservableObject {
       pinLengths?.numbering == .organization && transport == .nearField
       ? CardMaintenance.selectedOrganizationSerial : nil
     self.activationRequired = activationRequired
-    self.transport = transport ?? CardMaintenance.preferredTransport
+    let selected = transport ?? CardMaintenance.preferredTransport
+    self.transport = selected
+    #if os(iOS)
+      request = CardRequest(transport: selected)
+    #endif
     self.activation = activation
     self.pinLengths = pinLengths
     if let activationNeeds {
@@ -146,6 +134,7 @@ internal final class CardManagementModel: ObservableObject {
   internal func detectActivation() async {
     guard activationRequired || offersActivation, transport == .reader else { return }
     let detected = await CardMaintenance.readerActivation()
+    guard CardRequest.acceptsResult else { return }
     guard activationRequired || offersActivation, transport == .reader else { return }
     activation = detected?.activation
     pinLengths = detected?.pinLengths
@@ -154,10 +143,8 @@ internal final class CardManagementModel: ObservableObject {
   internal func refresh() async {
     #if os(macOS)
       let request = CardRequest.current ?? CardRequest()
-      await CardRequest.$current.withValue(request) { await readSnapshot(preservingOutcome: false) }
-    #else
-      await readSnapshot(preservingOutcome: false)
     #endif
+    await CardRequest.$current.withValue(request) { await readSnapshot(preservingOutcome: false) }
   }
 
   internal func finishMutation(_ snapshot: CardMaintenance.Snapshot?) async {

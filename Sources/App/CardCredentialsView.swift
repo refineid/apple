@@ -346,6 +346,7 @@ internal struct CardCredentialsView: View {
           activationRequired: true,
           cardAccessNumber: nil
         )
+        .id(demoMode.isActive ? demoMode.sourceID : DocumentRegistry.shared.soleReader?.revision)
       } else {
         credentialsForm
       }

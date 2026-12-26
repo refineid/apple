@@ -66,6 +66,9 @@
             }
         }
       }
+      .onChange(of: DocumentRegistry.shared.soleReader) { _, _ in
+        model.refresh()
+      }
       .onChange(of: travelRoute) { _, route in
         if !route.menuDocuments.contains(where: { $0.documentID == selectedTravelDocument }) {
           selectedTravelDocument = nil

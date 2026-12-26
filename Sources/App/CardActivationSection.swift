@@ -254,7 +254,7 @@ internal struct CardActivationSection: View {
     let pin1Entry = asksPin1 ? newPin1 : nil
     let pin2Entry = asksPin2 ? newPin2 : nil
     clearEntries()
-    request.start {
+    request.start(for: model) {
       let accepted = await model.activate(
         entry: activationEntry,
         newPin1: pin1Entry,
