@@ -17,6 +17,7 @@
       case interrupted
       case open
       case pending
+      case rechecking
       case suspended
     }
 
@@ -32,10 +33,25 @@
         state.withLock { $0 = .interrupted }
       }
 
+      internal func topologyChanged(from old: [String], to new: [String]) {
+        func readers(_ names: [String]) -> [String] {
+          names.filter { CardTransport.transport(forSlotNamed: $0) == .reader }.sorted()
+        }
+        if readers(old) != readers(new) { interrupt() }
+      }
+
+      /// Only the scan that starts after an interruption can clear it.
+      @MainActor
+      internal func beginScan() {
+        state.withLock { current in
+          if current == .interrupted { current = .rechecking }
+        }
+      }
+
       @MainActor
       internal func update(blocked: Bool, publish: (Bool) -> Void) {
         let suspend = state.withLock { current in
-          guard current == .interrupted || (blocked && current != .suspended) else {
+          guard current == .rechecking || (blocked && current != .suspended) else {
             return false
           }
           current = .suspended

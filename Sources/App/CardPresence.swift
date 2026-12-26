@@ -141,8 +141,11 @@ internal final class CardPresence: ObservableObject {
       scheduleLookup()
       return
     }
-    namesObservation = manager.observe(\.slotNames, options: [.initial]) {
-      [weak self] _, _ in
+    namesObservation = manager.observe(\.slotNames, options: [.initial, .old, .new]) {
+      [weak self] _, change in
+      #if REFINEID_REMOTE_CARD
+        self?.phoneGate.topologyChanged(from: change.oldValue ?? [], to: change.newValue ?? [])
+      #endif
       Task { @MainActor [weak self] in self?.watchSlots() }
     }
   }
@@ -254,12 +257,13 @@ internal final class CardPresence: ObservableObject {
   /// A mute card counts: it is physically there, and "insert your
   /// card" would be the wrong thing to tell its holder.
   private func recount() {
+    #if REFINEID_REMOTE_CARD
+      phoneGate.beginScan()
+    #endif
     // Assigned only when it differs. A published property
     // notifies on every write, unchanged or not, and each
     // notification re-renders the window that reads this.
-    let observations = slots.map { name, slot in
-      ReaderSlotObservation(name: name, slot: slot)
-    }
+    let observations = slots.map { ReaderSlotObservation(name: $0.key, slot: $0.value) }
     let inventory = reconcile(observations)
     let occupied = inventory.attachment == .unknown ? [] : observations.filter(\.isCardPresent)
     let occupiedReaderSlots = inventory.observations.filter(\.isCardPresent)

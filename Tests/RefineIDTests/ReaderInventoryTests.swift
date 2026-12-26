@@ -19,13 +19,33 @@
       gate.update(blocked: false) { changes.append($0) }
       gate.interrupt()
       #expect(gate.blocksPhone)
+      gate.beginScan()
       gate.update(blocked: false) { changes.append($0) }
       gate.update(blocked: false) { changes.append($0) }
       #expect(changes == [false, true, false])
       #expect(!gate.blocksPhone)
       gate.interrupt()
+      gate.beginScan()
       gate.update(blocked: false) { _ in gate.interrupt() }
       #expect(gate.blocksPhone)
+    }
+
+    @Test
+    internal func aStaleEmptyScanCannotClearAReaderThatCameAndWent() {
+      let gate = RemoteUseAvailability.ReaderPriorityGate()
+      var changes: [Bool] = []
+      gate.update(blocked: false) { changes.append($0) }
+      gate.topologyChanged(from: [], to: [CardTransport.nearFieldSlotMarker])
+      #expect(!gate.blocksPhone)
+      gate.beginScan()
+      gate.topologyChanged(from: [], to: ["Reader"])
+      gate.topologyChanged(from: ["Reader"], to: [])
+      gate.update(blocked: false) { changes.append($0) }
+      #expect(gate.blocksPhone)
+      #expect(changes == [false])
+      gate.beginScan()
+      gate.update(blocked: false) { changes.append($0) }
+      #expect(changes == [false, true, false])
     }
 
     @Test(arguments: [
