@@ -17,6 +17,9 @@
     private static let activationEntry = "1234567"
 
     /// The PIN 1 and PIN 2 the journeys choose.
+    private static let titleInset: CGFloat = 15
+    private static let centerDivisor: CGFloat = 2
+    private static let dragHold: TimeInterval = 0.2
     private static let pin1 = "1234"
     private static let pin2 = "123456"
 
@@ -41,6 +44,12 @@
         arguments: ["--virtual-card", "factory-fresh-reader", "--hide-diagnostics"])
       defer { app.terminate() }
       let window = openStatusWindow(app)
+      let title = window.coordinate(withNormalizedOffset: .zero)
+        .withOffset(CGVector(dx: window.frame.width / Self.centerDivisor, dy: Self.titleInset))
+      title.click(
+        forDuration: Self.dragHold,
+        thenDragTo: title.withOffset(
+          CGVector(dx: 0, dy: -window.frame.minY)))
       let entry = window.secureTextFields[UITestIdentifiers.managementActivationEntry].firstMatch
       XCTAssertTrue(
         entry.waitForExistence(timeout: UITestApp.appearTimeout),

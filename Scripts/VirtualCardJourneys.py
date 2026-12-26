@@ -3,6 +3,8 @@
 """Run the virtual card through the public UI in an isolated macOS guest."""
 
 import argparse
+from collections.abc import Iterator
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import re
@@ -54,24 +56,38 @@ def selectors(platform: str) -> dict[str, list[str]]:
     return groups
 
 
-def destination(platform: str) -> str:
+@contextmanager
+def destination(platform: str) -> Iterator[str]:
     if platform == "macos":
-        return "platform=macOS"
+        yield "platform=macOS"
+        return
     name = SIMULATORS[platform]
     data = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
     matches = [
-        device
+        (runtime, device["deviceTypeIdentifier"])
         for runtime, devices in json.loads(data)["devices"].items()
         if ".iOS-" in runtime
         for device in devices
         if device["name"] == name
     ]
     family = f"com.apple.CoreSimulator.SimDeviceType.{platform}-"
-    if len(matches) != 1 or not matches[0]["deviceTypeIdentifier"].lower().startswith(
-        family.lower()
-    ):
+    if len(matches) != 1 or not matches[0][1].lower().startswith(family.lower()):
         raise SystemExit(f"Create exactly one dedicated {platform} simulator named {name}")
-    return f"platform=iOS Simulator,id={matches[0]['udid']}"
+    runtime, device_type = matches[0]
+    simulator = ["xcrun", "simctl"]
+    device_id = subprocess.check_output(
+        [*simulator, "create", f"{name}-temporary", device_type, runtime], text=True
+    ).strip()
+    if not device_id:
+        raise SystemExit("Failed to create a disposable simulator")
+    try:
+        yield f"platform=iOS Simulator,id={device_id}"
+    finally:
+        subprocess.run([*simulator, "shutdown", device_id], capture_output=True, check=False)
+        if subprocess.run(
+            [*simulator, "delete", device_id], capture_output=True, check=False
+        ).returncode:
+            raise SystemExit("Could not remove the temporary UI simulator")
 
 
 def run(arguments: list[str], derived_data: Path) -> None:
@@ -84,47 +100,50 @@ def run(arguments: list[str], derived_data: Path) -> None:
         parser.error("Choose groups from " + ", ".join(groups))
     if not RunAppleTests.virtual_mac_guest():
         parser.error("Use a dedicated macOS virtual machine")
-    target = destination(args.platform)
+    with destination(args.platform) as target:
+        for group in args.group or groups:
+            run_group(group, groups[group], target, derived_data)
+
+
+def run_group(group: str, tests: list[str], target: str, derived_data: Path) -> None:
     cache = BuildPaths.user_cache()
     cache.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for group in args.group or groups:
-        tests = groups[group]
-        print(f"Running {group} ({len(tests)} tests)", flush=True)
-        result = Path(tempfile.mkdtemp(prefix="virtual-ui-", dir=cache)) / "tests.xcresult"
-        command = [
-            sys.executable,
-            "-B",
-            "Scripts/RunAppleTests.py",
-            "-scheme",
-            "RefineID",
-            "-testPlan",
-            "RefineIDUITests",
-            "-destination",
-            target,
-            "-derivedDataPath",
-            str(derived_data),
-            "-parallel-testing-enabled",
-            "NO",
-            "-resultBundlePath",
-            str(result),
-            *(f"-only-testing:RefineIDUITests/{test}" for test in tests),
-            "-quiet",
-        ]
-        if args.platform == "macos":
-            command.extend(
-                [
-                    "CODE_SIGN_IDENTITY=-",
-                    "CODE_SIGN_STYLE=Manual",
-                    "CODE_SIGN_ENTITLEMENTS=",
-                    "PROVISIONING_PROFILE_SPECIFIER=",
-                ]
-            )
-        if subprocess.run(command, check=False).returncode:
-            raise SystemExit(f"{group} failed. Inspect the guest test result.")
-        summary = json.loads(
-            subprocess.check_output(
-                ["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(result)]
-            )
+    print(f"Running {group} ({len(tests)} tests)", flush=True)
+    result = Path(tempfile.mkdtemp(prefix="virtual-ui-", dir=cache)) / "tests.xcresult"
+    command = [
+        sys.executable,
+        "-B",
+        "Scripts/RunAppleTests.py",
+        "-scheme",
+        "RefineID",
+        "-testPlan",
+        "RefineIDUITests",
+        "-destination",
+        target,
+        "-derivedDataPath",
+        str(derived_data),
+        "-parallel-testing-enabled",
+        "NO",
+        "-resultBundlePath",
+        str(result),
+        *(f"-only-testing:RefineIDUITests/{test}" for test in tests),
+        "-quiet",
+    ]
+    if target == "platform=macOS":
+        command.extend(
+            [
+                "CODE_SIGN_IDENTITY=-",
+                "CODE_SIGN_STYLE=Manual",
+                "CODE_SIGN_ENTITLEMENTS=",
+                "PROVISIONING_PROFILE_SPECIFIER=",
+            ]
         )
-        if summary["totalTestCount"] != len(tests) or summary["passedTests"] != len(tests):
-            raise SystemExit(f"{group} did not run and pass every selected test")
+    if subprocess.run(command, check=False).returncode:
+        raise SystemExit(f"{group} failed. Inspect the guest test result.")
+    summary = json.loads(
+        subprocess.check_output(
+            ["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(result)]
+        )
+    )
+    if summary["totalTestCount"] != len(tests) or summary["passedTests"] != len(tests):
+        raise SystemExit(f"{group} did not run and pass every selected test")

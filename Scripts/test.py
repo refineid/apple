@@ -22,7 +22,6 @@ from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import threading
@@ -148,40 +147,12 @@ def find_iphone_simulator_destination() -> str:
 
 derived_data = BuildPaths.derived_data_path(REPO_ROOT)
 spm_cache_root = BuildPaths.package_cache(REPO_ROOT)
-lsregister = Path(
-    "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-)
 
 
 def hide_build_from_spotlight() -> None:
     build_dir = derived_data.parent
     build_dir.mkdir(parents=True, exist_ok=True)
     (build_dir / ".metadata_never_index").touch(exist_ok=True)
-
-
-def unregister_gate_builds() -> None:
-    products = derived_data / "Build" / "Products"
-    if not products.is_dir():
-        return
-    for root, dirs, _ in os.walk(products):
-        rel_depth = len(Path(root).relative_to(products).parts)
-        if rel_depth >= 2:
-            dirs.clear()
-            continue
-        for d in list(dirs):
-            if d.endswith(".app"):
-                app_path = Path(root) / d
-                if lsregister.is_file():
-                    subprocess.run(
-                        [str(lsregister), "-u", str(app_path)],
-                        capture_output=True,
-                        check=False,
-                    )
-                shutil.rmtree(app_path, ignore_errors=True)
-                dirs.remove(d)
-
-
-atexit.register(unregister_gate_builds)
 
 
 def run_command(
@@ -332,6 +303,7 @@ def main() -> None:
         checked_tree = tree_res.stdout.strip()
 
         hide_build_from_spotlight()
+        atexit.register(apple_runner.remove_test_apps, derived_data)
         spm_cache_root.mkdir(parents=True, exist_ok=True)
         cardcore_scratch = str(spm_cache_root / "CardCore")
         pkcs11_scratch = str(spm_cache_root / "PKCS11Bridge")

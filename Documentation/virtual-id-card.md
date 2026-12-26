@@ -162,7 +162,9 @@ delay, and tests do not synchronize by sleeping.
 Use an unlocked, disposable macOS VM with Xcode, Python 3.15 and UI testing
 authorized. Create an iPhone simulator named `RefineID-Test-phone` and an
 iPad simulator named `RefineID-Test-pad` on the runtime under test. Each name
-must be unique. Run the commands in the guest desktop session, one at a time.
+must be unique. These are templates. The runner creates a fresh simulator
+with the same type and runtime and deletes it in a cleanup block. Run the
+commands in the guest desktop session, one at a time.
 
 ```sh
 export REFINEID_UI_TEST_GUEST=virtual-mac

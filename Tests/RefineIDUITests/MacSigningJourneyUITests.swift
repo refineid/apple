@@ -87,19 +87,17 @@
       XCTAssertTrue(
         document.waitForExistence(timeout: UITestApp.appearTimeout),
         "the requested document never reached the pile")
-      let field = app.descendants(matching: .secureTextField)[UITestIdentifiers.signPin2]
-        .firstMatch
+      let sign = window.buttons[UITestIdentifiers.signDocument].firstMatch
+      XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(sign.isEnabled)
+      sign.click()
+      let field = app.secureTextFields.firstMatch
       XCTAssertTrue(
         field.waitForExistence(timeout: UITestApp.appearTimeout),
-        "no PIN 2 field beside the waiting document")
+        "Sign did not present a PIN 2 prompt")
       field.click()
       field.typeText(pin2)
-      let sign = app.descendants(matching: .button)[UITestIdentifiers.signDocument].firstMatch
-      XCTAssertTrue(
-        sign.waitForExistence(timeout: UITestApp.appearTimeout),
-        "no Sign button beside the waiting document")
-      XCTAssertTrue(sign.isEnabled, "Sign stayed disabled with a complete PIN 2")
-      sign.click()
+      field.typeKey(.return, modifierFlags: [])
     }
 
     /// Signs with `pin2` and answers the save panel it ends with.
@@ -115,7 +113,27 @@
       XCTAssertTrue(
         save.waitForExistence(timeout: UITestApp.appearTimeout),
         "the save panel has no Save button")
+      let folder = "/tmp/refineid-ui-\(UUID().uuidString)"
+      let files = FileManager.default
+      do {
+        try files.createDirectory(atPath: folder, withIntermediateDirectories: false)
+      } catch {
+        XCTFail("Could not create temporary save destination")
+        return
+      }
+      defer { try? files.removeItem(atPath: folder) }
+      app.typeKey("g", modifierFlags: [.command, .shift])
+      app.typeText(folder)
+      app.typeKey(.return, modifierFlags: [])
+      let ready = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "hittable == true AND enabled == true"), object: save)
+      XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: UITestApp.appearTimeout), .completed)
       save.click()
+      let written = XCTNSPredicateExpectation(
+        predicate: NSPredicate { _, _ in
+          (try? FileManager.default.contentsOfDirectory(atPath: folder).isEmpty) == false
+        }, object: nil)
+      XCTAssertEqual(XCTWaiter.wait(for: [written], timeout: UITestApp.appearTimeout), .completed)
     }
   }
 

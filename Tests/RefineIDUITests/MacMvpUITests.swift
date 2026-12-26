@@ -60,9 +60,12 @@
         window.staticTexts["Connect a card reader."].waitForExistence(
           timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.textFields[UITestIdentifiers.pairingCodeField].exists)
-      let remote = window.buttons[UITestIdentifiers.remoteUseSwitch].firstMatch
-      XCTAssertTrue(remote.exists)
-      XCTAssertFalse(window.toolbars.buttons[UITestIdentifiers.remoteUseSwitch].firstMatch.exists)
+      let remote = window.descendants(matching: .any)[UITestIdentifiers.remoteUseSwitch].firstMatch
+      XCTAssertTrue(remote.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(remote.isHittable)
+      XCTAssertFalse(
+        window.toolbars.descendants(matching: .any)[UITestIdentifiers.remoteUseSwitch]
+          .firstMatch.exists)
       XCTAssertGreaterThanOrEqual(remote.frame.minX, identity.frame.maxX)
       XCTAssertLessThan(remote.frame.minY, identity.frame.maxY)
       XCTAssertGreaterThan(remote.frame.maxY, identity.frame.minY)
@@ -109,7 +112,7 @@
       // A local card suspends remote use.
       XCTAssertFalse(app.textFields[UITestIdentifiers.pairingCodeField].exists)
       XCTAssertFalse(
-        app.descendants(matching: .button)[UITestIdentifiers.remoteUseSwitch].firstMatch.exists)
+        window.descendants(matching: .any)[UITestIdentifiers.remoteUseSwitch].firstMatch.exists)
       XCTAssertFalse(app.descendants(matching: .button)["verifyQueuedDocuments"].firstMatch.exists)
       XCTAssertTrue(
         app.descendants(matching: .any)["documentDropArea"].firstMatch.waitForExistence(

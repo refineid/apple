@@ -12,7 +12,7 @@
 
   /// An organization prime kept under an answer to reset with no
   /// historical bytes, as the phone's own antenna reports one.
-  @Suite(.serialized)
+  @Suite(.serialized, DssGateFixtureScope())
   internal struct OrganizationPrimeStoreTests {
     /// A synthetic answer to reset that carries no historical bytes.
     private static let antennaAnswer = Data("synthetic antenna answer".utf8)
@@ -41,10 +41,9 @@
 
     @Test
     internal func anAnswerWithoutHistoricalBytesKeepsItsPrime() throws {
-      OrganizationPrimeStore.forgetAll()
-      defer { OrganizationPrimeStore.forgetAll() }
       let chain = try CardAuthorityChainFixtures.make()
       let serial = try #require(ChipSerial(value: Self.serialText))
+      defer { OrganizationPrimeStore.forget(serial: serial) }
       let prime = try #require(
         OrganizationPrime(
           certificate: chain.leaf, issuer: nil, signatureCertificate: nil, chipSerial: serial,

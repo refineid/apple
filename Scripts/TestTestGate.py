@@ -5,10 +5,12 @@
 
 from contextlib import redirect_stderr
 import io
+import json
 from pathlib import Path
 import re
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import test as test_gate
 import VirtualCardJourneys as journeys
@@ -21,6 +23,28 @@ EXPECTED_FAILURE_CODE = 1
 
 
 class VirtualCardCoverageTests(unittest.TestCase):
+    def test_disposable_device_is_removed_after_failure(self) -> None:
+        template = {
+            "name": journeys.SIMULATORS["ipad"],
+            "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Synthetic",
+        }
+        listing = json.dumps({"devices": {SYNTHETIC_RUNTIME: [template]}})
+        with (
+            patch("subprocess.check_output", side_effect=[listing, HEALTHY_UDID]),
+            patch("subprocess.run") as command,
+        ):
+            command.return_value.returncode = 0
+            with (
+                self.assertRaisesRegex(RuntimeError, "synthetic"),
+                journeys.destination("ipad") as target,
+            ):
+                self.assertEqual(target, f"platform=iOS Simulator,id={HEALTHY_UDID}")
+                raise RuntimeError("synthetic")
+            self.assertEqual(
+                [call.args[0][-2:] for call in command.call_args_list],
+                [["shutdown", HEALTHY_UDID], ["delete", HEALTHY_UDID]],
+            )
+
     def test_device_groups_include_the_current_ui(self) -> None:
         mac = journeys.selectors("macos")
         pad = journeys.selectors("ipad")

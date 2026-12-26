@@ -25,9 +25,6 @@ internal enum UITestIdentifiers {
   /// The Remote Access switch at the end of the Mac identity row.
   internal static let remoteUseSwitch = "remoteUseSwitch"
 
-  /// The Mac signing PIN 2 field.
-  internal static let signPin2 = "signPin2"
-
   /// The Mac Sign button in the window's button bar.
   internal static let signDocument = "signDocument"
 

@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 import re
 import select
+import shutil
 import signal
 import subprocess
 import sys
@@ -365,6 +366,40 @@ def forward_and_scan(
             source.close()
 
 
+TEST_APPS = frozenset({"RefineID.app", "RefineIDTestHost.app", "RefineIDUITests-Runner.app"})
+LSREGISTER = Path(
+    "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+)
+
+
+def remove_test_apps(derived_data: Path) -> None:
+    """Remove only inactive RefineID test products. Keep results and compiler caches."""
+    products = derived_data.resolve() / "Build" / "Products"
+    if not products.is_dir() or products.resolve() != products:
+        return
+    apps = [
+        path
+        for path in products.glob("*/*.app")
+        if path.name in TEST_APPS and path.is_dir() and path.resolve() == path
+    ]
+    if not apps:
+        return
+    running = process_snapshot()
+    for app in apps:
+        if any(record.executable.is_relative_to(app) for record in running):
+            continue
+        if LSREGISTER.is_file() and (app / "Contents/Info.plist").is_file():
+            for bundle in (*app.glob("Contents/PlugIns/*.appex"), app):
+                if bundle.resolve() == bundle:
+                    subprocess.run(
+                        [str(LSREGISTER), "-u", str(bundle)],
+                        capture_output=True,
+                        timeout=PROCESS_SNAPSHOT_TIMEOUT_SECONDS,
+                        check=False,
+                    )
+        shutil.rmtree(app)
+
+
 def supervise(
     command: Sequence[str],
     derived_data: Path,
@@ -428,7 +463,9 @@ def supervise(
             try:
                 if process is not None:
                     cleaned_up = cleanup(process, products, baseline, grace, completed_normally)
-                    if not cleaned_up:
+                    if cleaned_up:
+                        remove_test_apps(derived_data)
+                    else:
                         print(
                             "Apple test runner failed: owned process cleanup did not finish.",
                             file=sys.stderr,

@@ -153,6 +153,28 @@ defaults write com.apple.dt.Xcode IDECustomDerivedDataLocation \
   -string "${TMPDIR%/}/refineid-apple-cache-$(id -u)/Xcode"
 ```
 
+### Test cleanup
+
+`Scripts/RunAppleTests.py` stops its own processes, unregisters the Mac
+test applications and their extensions from Launch Services, then removes
+the inactive RefineID app, test host and UI runner from the selected
+DerivedData products. It performs this cleanup on success, failure,
+supervised timeout and handled cancellation. Keep one DerivedData directory
+per running job. Compiler and package caches and test reports remain available.
+The PR and release gates also clean products from the iOS build step.
+
+`Scripts/test.py virtual-ui` creates a disposable iOS simulator using the
+named template's device type and runtime, without copying its contents.
+It shuts down and deletes only the simulator it created, including when a
+test fails. Use that entry point for simulator journeys. Direct supervisor
+runs do not delete devices or applications installed inside a simulator.
+
+A power loss or a forced process kill can prevent cleanup. After such an
+interruption, verify that the job has stopped, run the supervisor again
+with the same DerivedData directory and remove only the abandoned job's
+disposable simulator. Never reset a shared simulator, clear Launch Services
+globally or delete a development installation to clean a test run.
+
 Copy any test reports you need to keep out of the temporary directory
 before restarting. On the tested macOS 26 guest a reboot cleared this
 directory. A suspended VM or restored snapshot can retain old builds.
