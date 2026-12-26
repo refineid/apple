@@ -111,6 +111,11 @@ remote-card rows, see [rapp.md](rapp.md)):
 | Card inserted, no usable identity after timeout | `"Remove the card from the reader for a moment."` (orange) |
 | Dual-interface reader sees card only via antenna (contactless off) | `"Push the card fully into the reader's contact slot."` (orange) |
 
+A saved CAN can belong to a different card. Start each reader prompt
+with empty, neutral boxes. After the requested retap, show “Reading
+the card…” until the reader answers. Keep the lift and return instructions
+only while the holder needs to act.
+
 ### Missing system token
 
 If a card stays present without a system token for four seconds, the app

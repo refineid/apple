@@ -10,11 +10,9 @@
 
   /// Who the card says they are, or what to do about it.
   ///
-  /// A card mints in well under a second, and for that moment it is
-  /// present without an identity yet published. That is not a fault and
-  /// must not be shouted as one: the row shows nothing while it settles
-  /// and only warns once the state has lasted long enough to mean
-  /// something. A card in this Mac's reader overrides the paired phone and
+  /// A contactless read can take several seconds. The line describes
+  /// the read until the identity is available or the card needs attention.
+  /// A card in this Mac's reader overrides the paired phone and
   /// carries the control that opens its PIN codes. With remote use off the
   /// row asks for a reader or its card. A paired phone's line says it is
   /// connecting until the phone offers an identity, then names the holder

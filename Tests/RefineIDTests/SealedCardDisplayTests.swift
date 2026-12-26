@@ -3,8 +3,10 @@
 
 #if os(macOS) && FEATURE_CONTACTLESS
 
+  import AppKit
   import CardCore
   import Foundation
+  import SwiftUI
   import Testing
 
   @testable import RefineIDTestHost
@@ -12,6 +14,15 @@
   @Suite
   @MainActor
   internal struct SealedCardDisplayTests {
+    @Test(arguments: [CardDriverAsk.cardAccessNumber, .refusedAccessNumber])
+    internal func readerEntryStartsNeutral(_ ask: CardDriverAsk) {
+      let prompt = ScopedDriverAsk(slotName: "Pad", ask: ask)
+      let section = SealedCardSection(submitted: .constant(nil), prompt: prompt)
+      let field = section.entry(text: .constant(""))
+      #expect(!field.refused)
+      #expect(field.concealed)
+    }
+
     @Test
     internal func retapInstructionsFollowOnlyTheSubmittingAntenna() {
       let pad = "Antenna"
@@ -66,6 +77,19 @@
       registry.receive([ScopedDriverAsk(slotName: "First", ask: .refusedAccessNumber)])
       #expect(registry.answered(first))
       #expect(!registry.accepts(first))
+    }
+  }
+
+  extension MacVoiceOverJourneysTests {
+    @Test("The reader names the operation after the card returns")
+    internal func retapNamesTheRead() async {
+      let prompt = ScopedDriverAsk(slotName: "Pad", ask: .cardAccessNumber)
+      var submission = SealedCardSection.Submission(prompt: prompt, occupied: [])
+      submission.update(occupied: [prompt.slotName], lift: nil)
+      let nodes = await Self.inspect(
+        SealedCardSection(submitted: .constant(submission), prompt: prompt))
+      #expect(nodes.speaks("Reading the card…"))
+      #expect(!nodes.contains { $0.role == .progressIndicator })
     }
   }
 
