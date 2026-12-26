@@ -56,11 +56,17 @@ internal final class CardPresence: ObservableObject {
       if isReaderCardPresent, !oldValue {
         readerCardInsertionGeneration &+= 1
       }
-      #if REFINEID_REMOTE_CARD
-        RemoteUseAvailability.readerCardChanged(present: isReaderCardPresent)
-      #endif
     }
   }
+
+  #if REFINEID_REMOTE_CARD
+    /// Discovery needs a complete inventory even when no card handle could open.
+    internal var blocksPhone: Bool {
+      phoneGate.blocksPhone || isReaderCardPresent || !DocumentRegistry.shared.allowsPhone
+    }
+
+    private let phoneGate = RemoteUseAvailability.readerPriority
+  #endif
 
   /// Whether an external smart card reader hardware is connected.
   @Published internal private(set) var isReaderConnected = false
@@ -119,40 +125,70 @@ internal final class CardPresence: ObservableObject {
   /// What waits for the first live slot inventory.
   private let initialScan = InitialScanGate()
 
+  private let retryLookup = SmartCardAdapter.LookupRetry()
+
   private init() {
+    watchManager()
+  }
+
+  private func watchManager() {
     guard let manager = TKSmartCardSlotManager.default else {
-      hasCompletedInitialScan = true
-      initialScan.complete()
+      // Local holder startup can finish. No inventory has cleared the requester.
+      if !hasCompletedInitialScan {
+        hasCompletedInitialScan = true
+        initialScan.complete()
+      }
+      scheduleLookup()
       return
     }
-    namesObservation = manager.observe(\.slotNames, options: [.initial]) {
-      [weak self] _, _ in
-      Task { @MainActor [weak self] in
-        self?.watchSlots()
+    namesObservation = manager.observe(\.slotNames, options: [.initial, .old, .new]) {
+      [weak self] _, change in
+      #if REFINEID_REMOTE_CARD
+        self?.phoneGate.topologyChanged(from: change.oldValue ?? [], to: change.newValue ?? [])
+      #endif
+      Task { @MainActor [weak self] in self?.watchSlots() }
+    }
+  }
+
+  /// A failed lookup has no state observer to report its recovery.
+  private func scheduleLookup() {
+    retryLookup.schedule { [weak self] in
+      guard let self else { return }
+      if namesObservation == nil {
+        watchManager()
+      } else {
+        watchSlots()
       }
     }
   }
 
-  /// Follows the reader list: watch every slot, forget the gone.
+  /// Reacquire by name after a topology change, including duplicate-name recovery.
   private func watchSlots() {
-    guard let manager = TKSmartCardSlotManager.default else { return }
-    let names = Set(manager.slotNames)
+    guard let manager = TKSmartCardSlotManager.default else {
+      namesObservation = nil
+      slots = [:]
+      stateObservations = [:]
+      scheduleLookup()
+      recount()
+      return
+    }
+    let names = SmartCardAdapter.Inventory.unique(manager.slotNames)
     slots = slots.filter { names.contains($0.key) }
     stateObservations = stateObservations.filter { names.contains($0.key) }
-    for name in names where slots[name] == nil {
-      guard let slot = manager.slotNamed(name) else { continue }
-      watch(slot, named: name)
+    for name in names {
+      guard let slot = manager.slotNamed(name) else {
+        slots[name] = nil
+        stateObservations[name] = nil
+        scheduleLookup()
+        continue
+      }
+      if slots[name] !== slot { watch(slot, named: name) }
     }
     recount()
     if !hasCompletedInitialScan {
       hasCompletedInitialScan = true
       #if os(iOS) && REFINEID_LOCAL_CARD
         HolderCardServing.availabilityChanged()
-      #endif
-      #if os(macOS) && REFINEID_REMOTE_CARD
-        if isReaderCardPresent {
-          PersistentTokenRegistry.shared.readerCardPresenceChanged(isReaderCardPresent: true)
-        }
       #endif
       initialScan.complete()
     }
@@ -176,22 +212,44 @@ internal final class CardPresence: ObservableObject {
         let lift = change.newValue == .empty ? ReaderLift(slotName: name, observed: .now) : nil
         let source = ObjectIdentifier(observed)
       #endif
+      #if REFINEID_REMOTE_CARD
+        // Capture the event even if the slot disappears before the main actor runs.
+        if change.newValue != .empty, CardTransport.transport(forSlotNamed: name) == .reader {
+          self?.phoneGate.interrupt()
+        }
+      #endif
       Task { @MainActor [weak self] in
-        self?.recount()
+        guard let self else { return }
+        recount()
         #if os(macOS) && FEATURE_CONTACTLESS
-          if let lift, let self, let current = slots[name], ObjectIdentifier(current) == source {
+          if let lift, let current = slots[name], ObjectIdentifier(current) == source {
             liftEvents.send(lift)
           }
         #endif
       }
     }
-    recount()
   }
 
   /// A watcher event may reach the main actor before the slot KVO callback.
   internal func reconcileReaderInsertions() {
-    DocumentRegistry.shared.observe(
-      slots.map { ReaderSlotObservation(name: $0.key, slot: $0.value) }, slots: slots)
+    let previous = DocumentRegistry.shared.readerPriority
+    let inventory = reconcile(slots.map { ReaderSlotObservation(name: $0.key, slot: $0.value) })
+    guard inventory.priority != previous else { return }
+    #if REFINEID_REMOTE_CARD
+      if !DocumentRegistry.shared.allowsPhone { phoneGate.interrupt() }
+    #endif
+    // A refresh can call this watcher again. Recount off the caller's stack.
+    Task { @MainActor in recount() }
+  }
+
+  private func reconcile(_ observations: [ReaderSlotObservation]) -> SmartCardAdapter.Inventory {
+    let inventory =
+      TKSmartCardSlotManager.default.map { manager in
+        SmartCardAdapter.Inventory(names: manager.slotNames, observations: observations)
+      } ?? .unavailable
+    if inventory.attachment == .unknown { scheduleLookup() }
+    DocumentRegistry.shared.observe(inventory, slots: slots)
+    return inventory
   }
 
   /// A card is present when any slot says anything but "empty".
@@ -199,17 +257,16 @@ internal final class CardPresence: ObservableObject {
   /// A mute card counts: it is physically there, and "insert your
   /// card" would be the wrong thing to tell its holder.
   private func recount() {
+    #if REFINEID_REMOTE_CARD
+      phoneGate.beginScan()
+    #endif
     // Assigned only when it differs. A published property
     // notifies on every write, unchanged or not, and each
     // notification re-renders the window that reads this.
-    let observations = slots.map { name, slot in
-      ReaderSlotObservation(name: name, slot: slot)
-    }
-    DocumentRegistry.shared.observe(observations, slots: slots)
-    let occupied = observations.filter(\.isCardPresent)
-    let occupiedReaderSlots = occupied.filter { slot in
-      CardTransport.transport(forSlotNamed: slot.name) == .reader
-    }
+    let observations = slots.map { ReaderSlotObservation(name: $0.key, slot: $0.value) }
+    let inventory = reconcile(observations)
+    let occupied = inventory.attachment == .unknown ? [] : observations.filter(\.isCardPresent)
+    let occupiedReaderSlots = inventory.observations.filter(\.isCardPresent)
     let present = !occupied.isEmpty
     let readerPresent = syncOccupiedReaderSlots(from: occupiedReaderSlots)
     let readerReady = occupiedReaderSlots.contains { $0.state == .validCard }
@@ -219,7 +276,7 @@ internal final class CardPresence: ObservableObject {
     // The reader's attachment is settled before a departing card is
     // reported, so a reader unplugged with its card in it reaches the
     // requester as one word: no card, no reader.
-    let readerAttachmentChanged = recountReaderAttachment()
+    let readerAttachmentChanged = recountReaderAttachment(inventory)
     if present != isCardPresent {
       isCardPresent = present
     }
@@ -236,10 +293,10 @@ internal final class CardPresence: ObservableObject {
         }
         HolderCardServing.availabilityChanged()
       #endif
-      #if os(macOS) && REFINEID_REMOTE_CARD
-        PersistentTokenRegistry.shared.readerCardPresenceChanged(isReaderCardPresent: readerPresent)
-      #endif
     }
+    #if REFINEID_REMOTE_CARD
+      phoneGate.synchronize(present: isReaderCardPresent)
+    #endif
     if readerReady != isReaderCardReady {
       isReaderCardReady = readerReady
     }
@@ -288,10 +345,9 @@ internal final class CardPresence: ObservableObject {
 
   /// Follows whether a contact reader is connected; true when that
   /// changed.
-  private func recountReaderAttachment() -> Bool {
-    let connected = slots.keys.contains { name in
-      CardTransport.transport(forSlotNamed: name) == .reader
-    }
+  private func recountReaderAttachment(_ inventory: SmartCardAdapter.Inventory) -> Bool {
+    guard inventory.attachment != .unknown else { return false }
+    let connected = inventory.attachment == .connected
     guard connected != isReaderConnected else { return false }
     isReaderConnected = connected
     return true
@@ -309,8 +365,10 @@ internal final class CardPresence: ObservableObject {
 
   #if DEBUG && REFINEID_REMOTE_CARD
     internal func setReaderCardPresentForTesting(_ present: Bool) {
+      // Each simulated insertion is a new event even on an occupied test host.
+      if present { phoneGate.interrupt() }
       isReaderCardPresent = present
-      PersistentTokenRegistry.shared.readerCardPresenceChanged(isReaderCardPresent: present)
+      phoneGate.synchronize(present: isReaderCardPresent)
     }
   #endif
 }

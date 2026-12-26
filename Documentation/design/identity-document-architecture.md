@@ -385,7 +385,20 @@ sequenceDiagram
 
 ## 6. Swift (`apple`) ↔ Rust (`core` / `unix`) Parity Mapping
 
-Keeping the domain model grounded in **composition + interfaces + rich enums** maps 1-to-1 across both implementations (`Documentation/architecture/two-implementations.md`):
+The two reference implementations share policy. Their types and discovery APIs differ.
+See [Core's source model](https://github.com/refineid/core/blob/main/Documentation/architecture/document-sources.md)
+and [the Apple implementation](document-sources.md).
+
+| Behavior | Apple | Core |
+| --- | --- | --- |
+| Local priority before identification | `SmartCardAdapter.Inventory` checks the advertised external slots against their observations. Only a clear scan permits a phone offer. | `DocumentRegistry::observe` suspends the phone on occupancy or ambiguous reader IDs. A failed inventory also suspends discovery. |
+| Identity and lifetime | Each live insertion has its own document ID. Removing a card invalidates its selection. | Matching profile and authentication evidence can group insertions. Each retains its own readiness and issuer path. |
+| Authentication | `DocumentReadiness` carries eligible leaves. A remote offer confirms authentication only. | `eligible_authentication` and `eligible_bundle` resolve the original insertion. A phone has a separate source. |
+| Travel | The catalog recognizes Finnish CAN passports. Local travel data belongs to the scan workflow. | Core also identifies generic ICAO TD3 passports from a parsed MRZ. |
+| Rapid changes | CryptoTokenKit anchors identify local insertions. Slot notifications can coalesce. | PC/SC event counts can also invalidate a phone scan between two empty readings. |
+
+The following table maps the target roles. A matching role does not imply
+identical implementation or feature coverage.
 
 | UML Concept | Swift (`apple` / `CardCore`) | Rust (`core` / `unix`) |
 | --- | --- | --- |
@@ -403,7 +416,7 @@ Keeping the domain model grounded in **composition + interfaces + rich enums** m
 
 ## 7. Incremental Refactor Plan
 
-1. **Core value types**. [CardCore models one effective source per document](document-sources.md#what-cardcore-implements). The local reader projects `PinStatus` into `DocumentReadiness`. The registry receives no counters. Compare the Apple model on hardware before [mirroring it in Rust](https://github.com/refineid/core/issues/88).
+1. **Core value types**. [CardCore models one effective source per document](document-sources.md#what-cardcore-implements). The local reader projects `PinStatus` into `DocumentReadiness`. The registry receives no counters. Compare [Core’s implementation](https://github.com/refineid/core/issues/88) using the cases above.
 2. **Local readers and registry**. The Swift app uses insertion-scoped driver events, local card selection and travel tabs. Hardware acceptance must cover two active readers, an identical replacement in the same slot, and contactless retap while a different reader publishes a token.
 3. **Per-document PIN status and activation**. The Mac binds activation and retry health to the live insertion. The [local reader](document-sources.md#local-reader-implementation) keeps counter details and projects readiness into the document.
 4. **PR 4 (Unify RAPP & Browser bridges)**. The iPad requester now [registers a paired phone's authentication offer](document-sources.md#paired-phone-implementation) through `RemoteDocumentReader` and uses the authentication leaf's `CertBundle.keyProfile` for token publication. Web eID authentication and both PDF and ASiC-E signing use the confirmed reader. The Mac requester also binds CryptoTokenKit handoffs to that selection in test builds. Remaining work includes physical acceptance, the iOS token extension and independent signing readiness.

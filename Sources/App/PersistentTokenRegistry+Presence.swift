@@ -115,7 +115,7 @@
     /// use it. Nothing browses while remote use is off.
     internal func startWatchingPresence() {
       guard Self.followsPhone else { return }
-      guard !CardPresence.shared.isReaderCardPresent else {
+      guard !CardPresence.shared.blocksPhone else {
         Self.withdrawPublishedIdentity()
         return
       }
@@ -164,7 +164,7 @@
     /// use is on.
     internal func restartWatchingPresence() {
       guard Self.followsPhone else { return }
-      guard !CardPresence.shared.isReaderCardPresent else {
+      guard !CardPresence.shared.blocksPhone else {
         stopWatchingPresence()
         Self.withdrawPublishedIdentity()
         return
@@ -251,7 +251,7 @@
       // changes nothing.
       guard Self.followsPhone else { return }
       holderRecordListed = present
-      if CardPresence.shared.isReaderCardPresent {
+      if CardPresence.shared.blocksPhone {
         stopWatchingPresence()
         Self.withdrawPublishedIdentity()
         return

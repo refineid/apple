@@ -34,7 +34,7 @@
     internal var transportPolicy: RequesterTransportPolicy {
       RequesterTransportPolicy(
         remoteUseOn: Self.remoteUseOn,
-        localCardPresent: CardPresence.shared.isReaderCardPresent,
+        localCardPresent: CardPresence.shared.blocksPhone,
         streamInSight: holderIsAdvertising && holderRecordListed,
         streamFailedInSight: streamFailedInSight,
         bluetoothUsable: bluetoothUsable)
@@ -251,7 +251,7 @@
     private func confirmationRegained() -> Bool {
       offerLapseTask?.cancel()
       offerLapseTask = nil
-      return !CardPresence.shared.isReaderCardPresent
+      return !CardPresence.shared.blocksPhone
     }
 
     /// Reads the certificate over the open session.
@@ -310,7 +310,7 @@
       guard !concluded(by: end, pairID: ended?.pairID) else { return }
       sessionSlot.ended(at: .now)
       confirmationLost()
-      guard !CardPresence.shared.isReaderCardPresent else {
+      guard !CardPresence.shared.blocksPhone else {
         Self.withdrawPublishedIdentity()
         return
       }

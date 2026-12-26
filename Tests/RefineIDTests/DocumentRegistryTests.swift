@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
+import CryptoTokenKit
 import Foundation
 import Testing
 
@@ -259,5 +260,18 @@ extension DocumentRegistry {
       activationChanged: { _ in
         // No live UI in this fixture.
       })
+  }
+
+  internal func replace(_ current: [LocalInsertion]) {
+    let inventory = SmartCardAdapter.Inventory(
+      names: current.map(\.slotName), observations: current.map(\.observation))
+    replace(current, priority: inventory.priority)
+  }
+
+  internal func observe(
+    _ readings: [ReaderSlotObservation], slots: [String: TKSmartCardSlot]
+  ) {
+    let scan = SmartCardAdapter.Inventory(names: readings.map(\.name), observations: readings)
+    observe(scan, slots: slots)
   }
 }
