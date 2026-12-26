@@ -15,7 +15,11 @@
       static let length = RappPairingCode.codeLength
 
       static func filter(_ typed: String) -> String {
-        PairingCodeEntryField.limitedCode(typed)
+        #if os(iOS)
+          PairingCodeEntryField.limitedCode(typed)
+        #else
+          RemotePairingPromptView.limitedCode(typed)
+        #endif
       }
     }
 
@@ -47,14 +51,37 @@
       #expect(!edit.completes)
     }
 
-    @Test
-    internal func overlongInputStopsAtTheLastBox() {
-      let edit = CodeBoxesField.edit(
-        from: "7KX4M9", to: "7KX4M9A", length: Fixture.length, filter: Fixture.filter)
-      #expect(edit == CodeBoxesField.Edit(text: "7KX4M9", completes: false))
-    }
+    #if os(iOS)
+      @Test
+      internal func rejectedEditsKeepThePreviousPairButDeletionClearsIt() {
+        for input in ["23I", "23!", "2345678"] {
+          let edit = CodeBoxesField.edit(
+            from: "23", to: input, length: Fixture.length, filter: Fixture.filter)
+          #expect(edit == CodeBoxesField.Edit(text: "23", completes: false))
+        }
+        let cleared = CodeBoxesField.edit(
+          from: "23", to: "", length: Fixture.length, filter: Fixture.filter)
+        #expect(cleared == CodeBoxesField.Edit(text: "", completes: false))
+      }
 
-    #if os(macOS)
+      @Test
+      internal func unrelatedPasteCannotStartPairing() {
+        let paddingLength = 100
+        let oversized = String(repeating: " ", count: paddingLength) + "234567"
+        for input in ["Code: 234567", "2345678", "23!4567", oversized] {
+          let edit = CodeBoxesField.edit(
+            from: "", to: input, length: Fixture.length, filter: Fixture.filter)
+          #expect(edit == CodeBoxesField.Edit(text: "", completes: false))
+        }
+      }
+    #else
+      @Test
+      internal func overlongInputStopsAtTheLastBox() {
+        let edit = CodeBoxesField.edit(
+          from: "7KX4M9", to: "7KX4M9A", length: Fixture.length, filter: Fixture.filter)
+        #expect(edit == CodeBoxesField.Edit(text: "7KX4M9", completes: false))
+      }
+
       @Test
       internal func accessNumberKeepsDigitsOnly() {
         let edit = CodeBoxesField.edit(

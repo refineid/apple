@@ -88,7 +88,6 @@
       XCTAssertTrue(code.placeholderValue?.isEmpty ?? true)
       let alignmentTolerance: CGFloat = 1
       XCTAssertEqual(code.frame.midX, app.frame.midX, accuracy: alignmentTolerance)
-      code.tap()
       code.typeText("2345")
       XCTAssertEqual(code.value as? String, "2345")
       XCTAssertEqual(code.frame.midX, app.frame.midX, accuracy: alignmentTolerance)

@@ -65,7 +65,7 @@
           groupSize: RappPairingCode.groupSize,
           text: $codeEntry,
           refused: $refused,
-          filter: PairingCodeEntryField.limitedCode,
+          filter: Self.limitedCode,
           onComplete: { code in model.acceptPairingCode(code) },
           onSubmit: { model.acceptPairingCode(codeEntry) }
         )
@@ -94,6 +94,20 @@
         return failure.message
       }
       return nil
+    }
+
+    /// Keeps what was typed to the characters a pairing code can hold.
+    ///
+    /// Typed input is canonicalized the way the code is compared, so a
+    /// lowercase letter becomes the capital the phone shows, and anything
+    /// outside the alphabet, the excluded letters among it, is dropped.
+    /// Each character is canonicalized alone, because one stray character
+    /// empties the canonical form of the whole string.
+    nonisolated internal static func limitedCode(_ typed: String) -> String {
+      String(
+        typed.map { RappPairingCode.normalize(String($0)) }
+          .joined()
+          .prefix(RappPairingCode.codeLength))
     }
   }
 

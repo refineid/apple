@@ -1,29 +1,108 @@
-# UI principles
+# RefineID interface design
 
-The rules every RefineID screen follows, on the Mac, iPhone and iPad.
+A person should be able to look at the screen and know what to do next.
+If a control needs a sentence explaining how to use it, change the control.
+Keep the words that change a decision.
 
-- **Result and errors only.** The happy path shows the result, such as the
-  holder's name or a signed document, and the errors. It shows no transient
-  status on the way.
-- **Decide before drawing.** A view that depends on what the card is (its
-  kind, activation scheme or counters) appears only once that is known. It
-  never draws a default and corrects itself afterwards; until the answer is
-  in, the screen keeps the state it was already showing.
-- **No explainer text.** No caption restates what is already visible: a name
-  stands without a "Person" caption before it. Controls carry no standards
-  acronyms. A control's accessibility label names it for VoiceOver; a line of
-  prose above it does not. That never leaves a state blank: a row value
-  states its state in explicit words ("None", "Unproven"), never a
-  blank or a dash.
-- **No confirmation dialogs (and `.alert` when iOS must confirm).** A chosen
-  action happens immediately without asking `"Are you sure?"`—including
-  cancelling the Mac save panel after signing, which discards unwritten
-  signatures immediately (`SignDocumentModel+Discard.swift`). Whenever iOS
-  genuinely requires an explicit confirmation, use `.alert` rather than
-  `.confirmationDialog`, because `.confirmationDialog` presents as a popover
-  on iOS that drops the Cancel action and mis-anchors.
-- **No recovery buttons.** No "paused" state waits for a "resume". Back-offs
-  stay silent and clear themselves.
+## Pairing on iPad
+
+**Yhdistä puhelin** becomes the field, in the same place. The phone shows
+three pairs of characters. The iPad shows three pairs of empty boxes.
+
+```text
+             □ □   □ □   □ □
+```
+
+The shape tells you what fits. Matching the spacing lets you copy one pair
+at a time. An example looks like a real code. Dots look like an existing
+secret. Leave all six boxes empty and focus the first one.
+
+- Centre the row on the same axis as the button it replaces. Give it room
+  to type at narrow widths and with the keyboard open.
+- Make the row one labelled field for typing, deleting, pasting and VoiceOver.
+  Submit once when the sixth character arrives. Reject an ambiguous paste.
+- Leave **Tarkasta asiakirja** available. There is no separate pairing
+  screen to dismiss. Omit the example, instructions and extra buttons.
+- Show progress in place during discovery. On refusal, return focus
+  to an empty field and put the reason next to it. If access to the local
+  network is denied, offer the route to Settings.
+
+See [the iPad setup actions](../../Sources/App/CardCredentialsView+RemoteReader.swift)
+and [the shared field](../../Sources/App/CodeBoxesField.swift).
+
+## What belongs on the screen
+
+| Situation | What the person needs | Design consequence |
+| --- | --- | --- |
+| iPad without a reader or phone | Pair a phone or verify a document | Offer both directly. Verification works without a card. |
+| iPad with a compatible travel document in a reader | Choose to read travel data | Put **Matkustustiedot** in the card menu. Ask for the CAN only inside that task when needed. |
+| iPhone waiting for the card | Know where to hold it | Give the physical cue at the moment it helps. Remove it when the card responds. |
+| Mac with a usable card | Recognise the identity | Show the holder's name once. A “Person” caption adds nothing. |
+| FINEID awaiting activation | Activate the card | Offer activation alone for the identity. Withhold certificates and PIN operations. Reading a travel document remains independent. |
+| Website asking to sign in | Decide whether this is the expected request | Show the origin and purpose together. Keep a clear way to decline before using a credential. |
+| Document ready for signing | Check what will be signed | Identify the file or batch where approval happens. Keep signing distinct from signing in. |
+
+A shared design follows the same decisions on each device. The
+[iPhone can read a card directly](../../Sources/App/SetupActionsView.swift).
+The [iPad reader menu](../../Sources/App/ReaderIdentityRootView.swift)
+depends on the document actually present. Copying all the iPhone actions
+to an empty iPad would ask for credentials before the person has a use for them.
+
+## Who needs the result?
+
+Follow a website sign-in from Safari to RefineID and back.
+
+1. **Before approval** a paired phone may be waking up. Wait quietly.
+   If no eligible identity is available, return the failure to Safari.
+   Once delivered, the website owns the result. A second warning in
+   RefineID would ask the person to dismiss a problem they cannot fix there.
+2. **At approval** the site initiated the request. The person must recognise
+   it and be able to refuse. Never switch phones or replay a credential
+   operation after approval.
+3. **When RefineID needs a decision** keep the reason beside the relevant
+   control. A PIN warning must say which credential is at risk. If delivery
+   to Safari fails, say so in RefineID. Silence would imply the handoff worked.
+
+## Open design questions
+
+- The [Mac pairing prompt](../../Sources/App/RemotePairingPromptView.swift)
+  explains how to open remote access on the phone. Can a first-time user
+  find that action on the phone unaided? Test this before cutting the hint.
+- The [Web eID status sheet](../../Sources/App/IOSWebEidSheetView.swift)
+  repeats the title in the navigation bar and body. Keep one title and
+  use the remaining space for the result.
+
+## Review a change
+
+Give someone a task without describing the steps. Watch their first tap.
+Can they tell what is editable, what will happen and whose request it is?
+If they hesitate, try changing the order, label, focus or available actions
+before adding help.
+
+Check empty, partial, waiting, refused and completed states. Try a narrow
+window, large text, VoiceOver and a hardware keyboard. Check the longest
+labels in Finnish, Swedish, Estonian and English. Use synthetic data for
+examples and screenshots.
+
+## Shared rules
+
+- **Show the result.** Show the identity or signed document once. Keep
+  routine discovery and retries quiet. A control may indicate that it is
+  busy while a person waits for the action they chose.
+- **Decide before drawing.** Wait for the card kind, activation scheme and
+  counters before offering actions that depend on them. Never show a
+  provisional action that the card might forbid.
+- **Name the control.** Give it a VoiceOver label. Keep protocol acronyms
+  out of controls. Use explicit row values such as “None” or “Unproven”.
+  An empty field invites input. An empty result leaves a question.
+- **Ask once.** A chosen action needs no generic confirmation. Cancelling
+  the Mac save panel after signing discards unwritten signatures immediately
+  (`SignDocumentModel+Discard.swift`). Preserve explicit consent for incoming
+  requests. Where iOS requires confirmation, use `.alert`. The
+  `.confirmationDialog` popover can lose Cancel and anchor incorrectly.
+- **Recover automatically when safe.** Let connection back-offs expire
+  without a Resume button. Never automatically repeat a PIN attempt or
+  signature.
 - **Red and orange mean errors.** Only an error takes red or orange. Normal
   states, off among them, never do: they take the secondary text color, or
   green for a working connection. Color never carries meaning that the
@@ -50,6 +129,9 @@ The rules every RefineID screen follows, on the Mac, iPhone and iPad.
 - **Device names.** See [rapp.md](rapp.md) for `RappLocalName` formatting,
   `Scripts/generate-device-models.py` model fallbacks, and the
   `readsUserAssignedDeviceName` switch.
+
+## Language and credentials
+
 - **Finnish vocabulary.** Pairing is *yhdistäminen*, and its code is the
   *yhdistämiskoodi*. *Paritus*, *pariliitos* and *laitepari* are not used.
   Revocation-list evidence is labelled *sulkulista*; a revoked state is

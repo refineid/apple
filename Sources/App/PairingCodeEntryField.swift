@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if REFINEID_REMOTE_CARD
+#if os(iOS) && REFINEID_REMOTE_CARD
 
   import CardCore
   import SwiftUI
@@ -41,18 +41,13 @@
       }
     }
 
-    /// Keeps what was typed to the characters a pairing code can hold.
-    ///
-    /// Typed input is canonicalized the way the code is compared, so a
-    /// lowercase letter becomes the capital the phone shows, and anything
-    /// outside the alphabet, the excluded letters among it, is dropped.
-    /// Each character is canonicalized alone, because one stray character
-    /// empties the canonical form of the whole string.
+    /// Reject a paste with surrounding prose or extra characters before
+    /// the boxes can submit a prefix.
     nonisolated internal static func limitedCode(_ typed: String) -> String {
-      String(
-        typed.map { RappPairingCode.normalize(String($0)) }
-          .joined()
-          .prefix(RappPairingCode.codeLength))
+      let maximumInputBytes = 64
+      guard typed.utf8.prefix(maximumInputBytes + 1).count <= maximumInputBytes else { return "" }
+      let normalized = RappPairingCode.normalize(typed)
+      return normalized.count <= RappPairingCode.codeLength ? normalized : ""
     }
   }
 #endif

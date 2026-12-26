@@ -193,6 +193,12 @@
       filter: (String) -> String
     ) -> Edit {
       let kept = String(filter(typed).prefix(length))
+      #if os(iOS)
+        // A stray key or rejected paste leaves the pairs already entered intact.
+        if kept.isEmpty, !typed.isEmpty {
+          return Edit(text: previous, completes: false)
+        }
+      #endif
       return Edit(text: kept, completes: kept.count == length && previous.count < length)
     }
 
