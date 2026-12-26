@@ -142,10 +142,14 @@
           scrolling: true)
       }
 
-      let pending = app.buttons["virtualCardSigningPending"]
+      let pending = app.buttons[UITestIdentifiers.virtualCardSigningPending]
       scrollTo(pending, in: app)
       XCTAssertTrue(pending.waitForExistence(timeout: UITestApp.appearTimeout))
+      let initial = pending.value as? String
       pending.tap()
+      XCTAssertNotNil(initial)
+      XCTAssertNotNil(pending.value as? String)
+      XCTAssertNotEqual(pending.value as? String, initial, "The signing switch did not change")
 
       if let fault {
         selectMenu(
