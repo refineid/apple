@@ -14,7 +14,7 @@ import Testing
     // MARK: Static Properties
 
     /// How long the card command holds the custodian: past the silence
-    /// after which a ping goes out (RAPP v26.12.25 §8.3), plus two liveness
+    /// after which a ping goes out (RAPP v26.12.26 §8.3), plus two liveness
     /// polls so the exchange has happened before the answer leaves.
     private static let cardHoldPastPing = Duration.milliseconds(
       LivenessTracker.pingAfterSilenceMilliseconds
@@ -251,10 +251,10 @@ import Testing
       let connection = try await RappIntegrationConnectionSupport.makeConnection(fixture)
       let fingerprint = try #require(RappIntegrationFixtures.cardFingerprint)
       let reported = [
-        RappCardStatus(card: .present(fingerprint), reader: .absent),
-        RappCardStatus(card: .present(fingerprint), reader: .attached),
-        RappCardStatus(card: .absent, reader: .attached),
-        RappCardStatus(card: .absent, reader: .absent),
+        RappCardStatus(card: .present(fingerprint), reader: .absent, signing: .available),
+        RappCardStatus(card: .present(fingerprint), reader: .attached, signing: .available),
+        RappCardStatus(card: .absent, reader: .attached, signing: .unavailable),
+        RappCardStatus(card: .absent, reader: .absent, signing: .unavailable),
       ]
 
       let requesterHeard = Task {

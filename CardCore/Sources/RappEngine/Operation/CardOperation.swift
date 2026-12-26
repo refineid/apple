@@ -26,19 +26,19 @@ internal enum CardOperation: Equatable {
     algorithm: SignatureAlgorithm, digest: Data)
 
   /// Signs one document, or one package with the files it holds (RAPP
-  /// v26.12.25 §9.3).
+  /// v26.12.26 §9.3).
   case signDocument(
     document: DocumentToSign, keyProfile: CardKeyProfile, algorithm: SignatureAlgorithm,
     digest: Data)
 
-  /// Signs one or more documents under one PIN 2 entry (RAPP v26.12.25
+  /// Signs one or more documents under one PIN 2 entry (RAPP v26.12.26
   /// §9.3); names and digests pair up by position.
   case batchSignDocuments(
     documentNames: [String], keyProfile: CardKeyProfile, algorithm: SignatureAlgorithm,
     digests: [Data])
 
   /// Whether this action commands a private key behind a PIN, which the
-  /// custodian takes before the card command (RAPP v26.12.25 §8.2 items 3
+  /// custodian takes before the card command (RAPP v26.12.26 §8.2 items 3
   /// and 6).
   internal var isConsequential: Bool {
     switch self {

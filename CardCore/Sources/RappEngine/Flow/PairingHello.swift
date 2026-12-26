@@ -14,7 +14,7 @@ import Foundation
 internal struct PairingHello: Equatable {
   internal var parameters: NegotiatedParameters
 
-  /// The sender's display name (RAPP v26.12.25 §4.3 item 3).
+  /// The sender's display name (RAPP v26.12.26 §4.3 item 3).
   internal var displayName: RappDisplayName
 
   internal var platform: String

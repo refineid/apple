@@ -4,7 +4,7 @@
 import CryptoKit
 import Foundation
 
-/// The key a pairing's withdrawal hints are made with (RAPP v26.12.25
+/// The key a pairing's withdrawal hints are made with (RAPP v26.12.26
 /// §4.5).
 internal struct WithdrawalKey {
   private let secret: SymmetricKey

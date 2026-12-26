@@ -4,7 +4,7 @@
 import os
 
 /// PIN 1 the holder entered, bound to the card that accepted it while
-/// ``Pin1Retention`` permits holding (RAPP v26.12.25 section 8.4 item 1,
+/// ``Pin1Retention`` permits holding (RAPP v26.12.26 section 8.4 item 1,
 /// section 11 item 2; FINEID S1 v4.2 section 3.5).
 ///
 /// `Card` names the card; the phone binds the value to the card's

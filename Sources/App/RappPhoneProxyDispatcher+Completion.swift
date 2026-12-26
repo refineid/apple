@@ -83,7 +83,7 @@
 
     /// Asks the holder for the PIN again when the card refused the one
     /// entered and the retry floor still allows a verification (RAPP
-    /// v26.12.25 §10.2), telling the holder the attempts left; or, when a
+    /// v26.12.26 §10.2), telling the holder the attempts left; or, when a
     /// held PIN 1 could not be spent, asks as on a first prompt.
     internal func askAgainAfterRefusedPin(
       _ outcome: RappNfcCardExecutor.Outcome,
@@ -130,6 +130,12 @@
       }
     }
 
+    private func withdrawSigning() async {
+      guard let selectedSigningOffer else { return }
+      self.selectedSigningOffer = nil
+      await MainActor.run { PhonePersistentTokenRelay.shared.withdrawSigning(selectedSigningOffer) }
+    }
+
     /// Ends the operation with the result its outcome names (§10.3).
     internal func finishFailure(
       _ outcome: RappNfcCardExecutor.Outcome,
@@ -152,6 +158,7 @@
         // The card refused the PIN and the floor allows no further
         // verification: the remaining attempts are the issuer's. An answer
         // with no tries left, or with no count, is the card's "blocked".
+        if role == .pin2 { await withdrawSigning() }
         applyRejectedCredential(.credential(role, remaining: remaining))
         if let remaining, !remaining.isBlocked {
           await refuseAtRetryFloor(
@@ -181,14 +188,17 @@
         try? await coordinator.cardError(operationID: operationID)
 
       case .credentialBlocked(let role):
+        if role == .pin2 { await withdrawSigning() }
         await inbox.inform(CredentialOutcomeMessage.blocked(role))
         try? await coordinator.retryFloor(operationID: operationID)
 
       case .credentialInvalidated(let role):
+        if role == .pin2 { await withdrawSigning() }
         await refuseAtRetryFloor(role: role, verdict: .refuseUnreadable, remaining: nil)
         try? await coordinator.retryFloor(operationID: operationID)
 
       case .retryFloor(let role, let verdict):
+        if role == .pin2 { await withdrawSigning() }
         await refuseAtRetryFloor(role: role, verdict: verdict, remaining: nil)
         try? await coordinator.retryFloor(operationID: operationID)
 

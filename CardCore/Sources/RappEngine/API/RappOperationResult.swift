@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The answer a completed operation produced (RAPP v26.12.25 §9).
+/// The answer a completed operation produced (RAPP v26.12.26 §9).
 ///
 /// The certificates and signatures travel on to a verifier on the
 /// requester; the engine consults none of their bytes.

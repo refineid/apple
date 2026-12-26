@@ -8,7 +8,7 @@
   import RappEngine
 
   /// Drives both halves of a pairing over `fi.refineid.rapp.ble`
-  /// (RAPP v26.12.25 §4.2, §5) from the command line.
+  /// (RAPP v26.12.26 §4.2, §5) from the command line.
   ///
   /// The custodian prints the code it shows and serves its offer on the
   /// bootstrap characteristic; the requester takes the code from the

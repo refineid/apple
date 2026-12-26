@@ -6,7 +6,7 @@ import Testing
 
 @testable import RappEngine
 
-/// Operations end to end between the two operation bridges (RAPP v26.12.25
+/// Operations end to end between the two operation bridges (RAPP v26.12.26
 /// §8, §9).
 @Suite("RAPP operations between the bridges")
 internal struct BridgeDriveTests {
@@ -202,13 +202,14 @@ internal struct BridgeDriveTests {
       RappCertificateFingerprint(certificate: OperationFixture.certificate))
     for card in [RappCardPresence.present(fingerprint), .absent] {
       for reader in [RappCardReader.attached, .absent] {
-        let status = RappCardStatus(card: card, reader: reader)
+        let status = RappCardStatus(card: card, reader: reader, signing: .available)
         let report = try session.custodian.reportCardStatus(status)
         #expect(try deliver(report, to: session.requester, at: Self.start) == .cardStatus(status))
       }
     }
     #expect(
-      (try? session.requester.reportCardStatus(RappCardStatus(card: .absent, reader: .absent)))
+      (try? session.requester.reportCardStatus(
+        RappCardStatus(card: .absent, reader: .absent, signing: .unavailable)))
         == nil,
       "only the custodian reports the card")
   }

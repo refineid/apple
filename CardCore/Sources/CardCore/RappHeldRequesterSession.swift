@@ -6,7 +6,7 @@
   import os
   import RappEngine
 
-  /// The requester's standing session with the custodian (RAPP v26.12.25
+  /// The requester's standing session with the custodian (RAPP v26.12.26
   /// §8.3, §8.4): dialled over the stream when the custodian is on the
   /// network and over Bluetooth otherwise, held open so the custodian's
   /// `card.status` reaches the requester, and used for the operations the
@@ -43,7 +43,7 @@
       /// The custodian's word on the card it holds and on its card reader.
       case cardStatus(RappCardStatus)
       /// The custodian's current name, from its `session.ready` (RAPP
-      /// v26.12.25 §4.3 item 4); record it in the pair record.
+      /// v26.12.26 §4.3 item 4); record it in the pair record.
       case peerNamed(RappDisplayName)
       /// The Bluetooth link went to this advertiser, which routed the
       /// preamble or refused it.
@@ -80,9 +80,22 @@
       /// Whether an operation holds the session's turn (§8.1 item 1).
       internal var operating = false
       internal var cardBinding: CardBinding?
+      internal var signingBinding: CardBinding?
+
       /// The operations waiting for the turn, first come first served.
       internal var waitingForTurn: [Waiter] = []
       internal var awaitingEstablishment: [UUID: CheckedContinuation<Bool, Never>] = [:]
+      internal func binding(for operation: RappRequesterOperation) -> CardBinding? {
+        operation.requiresSigningAvailability ? signingBinding : cardBinding
+      }
+
+      internal mutating func observe(_ status: RappCardStatus) {
+        cardBinding = CardBinding.observing(status.card, after: cardBinding)
+        signingBinding =
+          status.signing == .available
+          ? CardBinding.observing(status.card, after: signingBinding) : nil
+      }
+
     }
 
     // MARK: Properties
@@ -240,7 +253,7 @@
     }
 
     /// Ends the session with `pairing_revoked`, as the pairing it runs over
-    /// is forgotten (RAPP v26.12.25 §4.6 items 1 and 6).
+    /// is forgotten (RAPP v26.12.26 §4.6 items 1 and 6).
     ///
     /// The close frame is sent before the connection goes; the answer says
     /// whether the custodian echoed it, the only answer that lets the
@@ -253,7 +266,7 @@
     }
 
     /// Ends the session with `service_withdrawn`, as this computer stops
-    /// using remote access (RAPP v26.12.25 §4.5 item 8); the pairing stays.
+    /// using remote access (RAPP v26.12.26 §4.5 item 8); the pairing stays.
     ///
     /// An open session sends the close before the connection goes; one
     /// still being dialled closes without a notice. The answer says whether

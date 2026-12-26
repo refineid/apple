@@ -14,7 +14,7 @@
       digest: Data
     )
     /// A document signature, of a single document or a package (RAPP
-    /// v26.12.25 §9.3).
+    /// v26.12.26 §9.3).
     case documentSigning(
       document: RappSigningDocument,
       keyProfile: RappOperationDriver.KeyProfile,
@@ -29,6 +29,16 @@
       algorithm: RappOperationDriver.SignatureAlgorithm,
       digest: Data
     )
+
+    /// A qualified leaf and a document signature need the same continuous offer.
+    public var requiresSigningAvailability: Bool {
+      switch self {
+      case .documentSigning, .readSignatureCertificate:
+        true
+      case .browserAuthentication, .webEidAuthentication, .readAuthenticationCertificate:
+        false
+      }
+    }
 
     /// The answer `result` carries, when its kind is the one this
     /// operation asked for.
@@ -49,6 +59,7 @@
         nil
       }
     }
+
   }
 
   extension RappConnectionCoordinator {

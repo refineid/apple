@@ -9,7 +9,7 @@ import Testing
 
 /// Proves that session discovery publishes nothing stable, that rotating
 /// hints and withdrawals name only their own pairing, and that a dial is
-/// routed only by routing its pairing's keys produce (RAPP v26.12.25
+/// routed only by routing its pairing's keys produce (RAPP v26.12.26
 /// §2.2.1, §4.3 and §4.5).
 @Suite(.serialized)
 internal final class StreamSessionDiscoveryTests {

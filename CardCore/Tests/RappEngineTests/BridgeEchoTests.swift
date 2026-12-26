@@ -7,7 +7,7 @@ import Testing
 @testable import RappEngine
 
 /// Acknowledged goodbyes and the requester's hello between the bridges
-/// (RAPP v26.12.25 §7.1 items 6 and 7).
+/// (RAPP v26.12.26 §7.1 items 6 and 7).
 @Suite("RAPP close echoes and the requester's hello")
 internal struct BridgeEchoTests {
   private static let start = OperationFixture.startMilliseconds
@@ -18,7 +18,7 @@ internal struct BridgeEchoTests {
     let session = try establishedSession(pairing, nowMilliseconds: Self.start)
     let close = session.requester.closeWithReason(.serviceWithdrawn)
     let status = try session.custodian.reportCardStatus(
-      RappCardStatus(card: .absent, reader: .absent))
+      RappCardStatus(card: .absent, reader: .absent, signing: .unavailable))
     #expect(try deliver(status, to: session.requester, at: Self.start) == .noAction)
     #expect(
       try session.requester.pollLiveness(

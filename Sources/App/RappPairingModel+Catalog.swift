@@ -17,7 +17,7 @@
       "fi.refineid.pairingsDidChange")
 
     /// Ends the session the pairing `pairID` carries with `pairing_revoked`;
-    /// false when none is open or the close did not leave (RAPP v26.12.25
+    /// false when none is open or the close did not leave (RAPP v26.12.26
     /// §4.6 items 1 and 2).
     private static func closeSessionForRevocation(pairID: Data) async -> Bool {
       var closed = false
@@ -86,7 +86,7 @@
       NotificationCenter.default.post(name: Self.pairingsDidChangeNotification, object: nil)
     }
 
-    /// Turns remote access off: this phone withdraws (RAPP v26.12.25 §4.5).
+    /// Turns remote access off: this phone withdraws (RAPP v26.12.26 §4.5).
     ///
     /// Every open session closes with `service_withdrawn` before its
     /// transport goes, the stream listener announces the withdrawal, and the

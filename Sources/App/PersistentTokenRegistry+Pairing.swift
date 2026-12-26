@@ -28,7 +28,7 @@
     /// Follows `phone`, which this computer's user has just paired, over
     /// the Bluetooth advertiser `peripheral` when the pairing ran there,
     /// and shows that it connects to it until its identity is shown, it
-    /// reports no card, or the redial window passes (RAPP v26.12.25 §4.7).
+    /// reports no card, or the redial window passes (RAPP v26.12.26 §4.7).
     internal func followJustPaired(phone: String, peripheral: UUID?) {
       phoneJustPaired = phone
       peripheralJustPaired = peripheral

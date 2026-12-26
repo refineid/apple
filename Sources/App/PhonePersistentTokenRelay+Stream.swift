@@ -28,7 +28,7 @@
   /// waits; a requester dials with a session preamble whose fresh routing
   /// only this holder can resolve to a pairing. Every connection whose
   /// preamble routes opens a session of its own, beside any already open
-  /// (RAPP v26.12.25 §2.2.2). The holder never dials.
+  /// (RAPP v26.12.26 §2.2.2). The holder never dials.
   @MainActor
   extension PhonePersistentTokenRelay {
     /// How long the stream transport pauses before it listens again after
@@ -36,7 +36,7 @@
     internal static let streamRelistenDelayMilliseconds = 100
 
     /// How long a withdrawal waits for each open session's echo of its
-    /// close before it announces itself anyway (RAPP v26.12.25 §4.5 item 3,
+    /// close before it announces itself anyway (RAPP v26.12.26 §4.5 item 3,
     /// §7.1 item 7).
     private static let closeAllowanceMilliseconds = Int64(rappQuitWithdrawalBoundMs())
 
@@ -116,7 +116,7 @@
 
     /// Announces that this holder stopped serving, then stops serving.
     ///
-    /// RAPP v26.12.25 §4.5: every open session closes with
+    /// RAPP v26.12.26 §4.5: every open session closes with
     /// `service_withdrawn` on whichever transport carries it, no
     /// connection is accepted, Bluetooth stops advertising, and the stream
     /// listener publishes the withdrawn record for a few seconds before it
