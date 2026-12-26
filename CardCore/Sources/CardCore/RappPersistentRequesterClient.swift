@@ -40,6 +40,7 @@
     private let frameDelivery = OrderedDelivery(
       capacity: OrderedDelivery.relayFrameCapacity)
     internal var operation: RappRequesterOperation?
+    internal let webLogin: WebEidFreshPinLease?
 
     internal var browser: StreamRelayBrowser?
     internal var dialer: StreamRelaySession?
@@ -60,8 +61,10 @@
     public init(
       policy: RappRequesterPolicy = .interactive,
       pairing: PersistentTokenPairing? = nil,
-      vault: RappDeviceVault = RappDeviceVault()
+      vault: RappDeviceVault = RappDeviceVault(),
+      webLogin: WebEidFreshPinLease? = nil
     ) {
+      self.webLogin = webLogin
       self.policy = policy
       self.explicitPairing = pairing
       self.vault = vault
@@ -93,6 +96,9 @@
       }
       guard accepted else { throw RappRequesterClientError.protocolFailure }
       self.operation = operation
+      guard webLoginIsCurrent() else { throw RappRequesterClientError.protocolFailure }
+      let watcher = observeWebLogin()
+      defer { watcher?.cancel() }
       startTransport()
 
       // Discovery has the policy's own deadline. On a screen a device that
@@ -131,6 +137,7 @@
       }
 
       cancelTransport()
+      guard webLoginIsCurrent() else { throw RappRequesterClientError.terminal(.userCancelled) }
       return try state.withLock { state in
         if let response = state.response { return response }
         throw state.error ?? RappRequesterClientError.transport

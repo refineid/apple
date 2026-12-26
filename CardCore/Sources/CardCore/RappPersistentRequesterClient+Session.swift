@@ -49,26 +49,17 @@
       _ event: RappConnectionCoordinator.Event,
       from coordinator: RappConnectionCoordinator
     ) async {
-      #if DEBUG
-        let eventDesc = String(describing: event)
-      #endif
-      #if DEBUG
-        Self.logger.notice(
-          "[RappRequester] coordinator event: \(eventDesc, privacy: .public)"
-        )
-      #endif
       switch event {
       case .established:
         state.withLock { $0.established = true }
+        if case .webEidAuthentication = operation { return }
         await beginOperation(on: coordinator)
 
       case .progress(_, let progressEvent):
         RappRequesterNotices.post(progress: progressEvent)
 
       case .peerNamed(let name):
-        if let pairID = state.withLock({ $0.pairID }) {
-          RappPeerName.record(name, pairID: pairID, in: vault)
-        }
+        recordPeer(name)
 
       case .completed(_, let result):
         await handleCompleted(result, on: coordinator)
@@ -79,7 +70,10 @@
       case .closed(let reason):
         handleClosed(reason)
 
-      case .cardStatus, .operationEnded, .answered:
+      case .cardStatus(let status):
+        await confirmWebCard(status, on: coordinator)
+
+      case .operationEnded, .answered:
         // A one-shot request offers nothing to a local consumer; the
         // registry's held session acts on the custodian's word. An
         // operation that ends with the session is reported by the close,
@@ -90,12 +84,30 @@
         .executeCardCommand:
         #if DEBUG
           Self.logger.notice(
-            "[RappRequester] coordinator unexpected proxy event on requester: \(eventDesc, privacy: .public)"
+            "[RappRequester] coordinator unexpected proxy event on requester"
           )
         #endif
         await coordinator.close()
         finish(error: .protocolFailure)
       }
+    }
+
+    private func recordPeer(_ name: RappDisplayName) {
+      if let pairID = state.withLock({ $0.pairID }) {
+        RappPeerName.record(name, pairID: pairID, in: vault)
+      }
+    }
+
+    private func confirmWebCard(_ status: RappCardStatus, on coordinator: RappConnectionCoordinator)
+      async
+    {
+      guard case .webEidAuthentication(let binding, _, _, _) = operation else { return }
+      guard status.card == .present(binding.certificate), webLoginIsCurrent() else {
+        finish(error: .protocolFailure)
+        await coordinator.close()
+        return
+      }
+      await beginOperation(on: coordinator)
     }
 
     private func handleCompleted(
@@ -160,7 +172,11 @@
         return true
       }
       guard shouldStart, let operation else { return }
-      let lifetime = policy.maximumOperationLifetimeMilliseconds
+      guard webLoginIsCurrent(), let lifetime = remainingLifetime() else {
+        finish(error: .timedOut)
+        await coordinator.close()
+        return
+      }
       do {
         try await coordinator.begin(operation, lifetime: lifetime)
       } catch let localError as RappOperationDriver.LocalError where localError == .wrongPhase {

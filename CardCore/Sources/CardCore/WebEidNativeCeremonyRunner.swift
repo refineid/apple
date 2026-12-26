@@ -30,6 +30,9 @@ public enum WebEidNativeCeremonyRunner {
     /// lease revocation if Safari delivers `cancel` to a second extension process.
     public let cancellationKeyHash: Data?
 
+    /// A paired key must never be retried through the containing app.
+    public let remote: Bool
+
     /// Creates a native ceremony request.
     public init(
       origin: WebEidOrigin,
@@ -37,7 +40,8 @@ public enum WebEidNativeCeremonyRunner {
       certificateDER: Data,
       profile: CardKeyProfile,
       appVersion: String,
-      cancellationKeyHash: Data? = nil
+      cancellationKeyHash: Data? = nil,
+      remote: Bool = false
     ) {
       self.origin = origin
       self.challengeNonce = challengeNonce
@@ -45,6 +49,7 @@ public enum WebEidNativeCeremonyRunner {
       self.profile = profile
       self.appVersion = appVersion
       self.cancellationKeyHash = cancellationKeyHash
+      self.remote = remote
     }
   }
 
@@ -137,6 +142,7 @@ public enum WebEidNativeCeremonyRunner {
     }
     dependencies.onLeaseInstalled?(lease.leaseID)
     defer {
+      if request.remote { dependencies.leaseStore.removeRemoteLogin(lease.leaseID) }
       dependencies.onLeaseCleared?(lease.leaseID)
       dependencies.leaseStore.terminateLease(leaseID: lease.leaseID)
       dependencies.leaseStore.removeReceipt(leaseID: lease.leaseID)
@@ -199,6 +205,13 @@ public enum WebEidNativeCeremonyRunner {
       )
 
     case .written:
+      if request.remote, !dependencies.leaseStore.stageRemoteLogin(request, lease: lease) {
+        dependencies.leaseStore.terminateLease(leaseID: lease.leaseID)
+        return .failed(
+          Self.adjudicateError(
+            gate: dependencies.gate, code: .nativeFatal,
+            message: "Could not prepare phone login"))
+      }
       return .published(lease)
     }
   }

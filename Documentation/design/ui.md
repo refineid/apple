@@ -121,7 +121,12 @@ phone supplies an authentication certificate. Its
 is a hint for this button only. Hide it when the offer expires or the
 phone disconnects, even if the name is still visible.
 
-Follow a website sign-in from Safari to RefineID and back.
+For a single published phone identity, keep Safari visible on iPad. Show
+the website on the unlocked phone where the person enters PIN 1. Let
+the website show the result.
+
+When the browser needs the app to choose an identity, follow the sign-in
+from Safari to RefineID and back.
 
 1. **Before approval** a paired phone may be waking up. Wait quietly.
    If no eligible identity is available, return the failure to Safari.

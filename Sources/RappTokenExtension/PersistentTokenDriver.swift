@@ -141,6 +141,14 @@ internal final class PersistentTokenDriver: TKTokenDriver,
       else {
         throw TKError(.notImplemented)
       }
+      #if os(iOS)
+        do {
+          let login = SafariPhoneLogin(
+            certificate: persistentToken.certificate, publicKey: persistentToken.publicKey,
+            profile: persistentToken.profile, pairing: persistentToken.pairing)
+          if let signed = try login.webSignature(request, relayAlgorithm) { return signed }
+        } catch { throw mapErrorToTKError(error) }
+      #endif
       let started = Date()
       Self.say("rapp sign asked")
       let raw = try performRelaySign(
@@ -150,12 +158,6 @@ internal final class PersistentTokenDriver: TKTokenDriver,
       )
       guard let signature = request.verifiedRemoteSignature(raw, from: persistentToken.publicKey)
       else {
-        #if DEBUG
-          let elapsed = Self.millisecondsSince(started)
-          Self.logger.notice(
-            "[PersistentTokenDriver] rapp sign rejected (length \(raw.count)) after \(elapsed) ms"
-          )
-        #endif
         Self.say("rapp sign rejected after \(Self.millisecondsSince(started)) ms")
         #if DEBUG
           DevErrorLog.report(

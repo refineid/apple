@@ -102,7 +102,7 @@ public final class WebEidFreshPinLeaseStore: Sendable {
   internal static let maxLeaseFileBytes = 4_096
   internal static let readBufferBytes = 1_024
 
-  private let directoryProvider: @Sendable () -> URL?
+  internal let directoryProvider: @Sendable () -> URL?
 
   /// Creates a store rooted at `directory` for isolated unit testing.
   public init(directory: URL) {

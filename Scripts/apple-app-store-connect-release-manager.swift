@@ -759,7 +759,7 @@ private func inspectReleaseArchive(
           ["keychain-access-groups", "com.apple.security.application-groups"]
         )
       }
-      if bundle == layout.tokenBundle {
+      if bundle == layout.tokenBundle || (layout.hasRapp && bundle == layout.rappBundle) {
         return (
           bundle,
           cardTokenAllowed,

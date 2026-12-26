@@ -45,7 +45,7 @@ public enum WebEidTokenSelector {
     }
   }
 
-  /// Selection outcome: either one unambiguous local-card candidate index or handoff.
+  /// Selection outcome: either one unambiguous candidate index or handoff.
   public enum Selection: Equatable, Sendable {
     case fallbackToApp
     case selected(index: Int)
@@ -68,10 +68,7 @@ public enum WebEidTokenSelector {
 
   /// Whether `tokenID` names a RefineID remote-card (RAPP) persistent token.
   ///
-  /// Remote RAPP tokens never run directly through in-Safari `SecKeyCreateSignature`
-  /// because RAPP displays `"iOS CryptoTokenKit"` instead of the website origin;
-  /// they always hand off to RefineID.app, and their presence alongside a primed
-  /// NFC token makes non-reader selection ambiguous.
+  /// A remote key requires a one-shot origin binding in the shared container.
   public static func isRemoteTokenID(_ tokenID: String) -> Bool {
     tokenID.hasPrefix(PersistentTokenIdentity.tokenPrefix)
   }
@@ -83,7 +80,7 @@ public enum WebEidTokenSelector {
     isLocalCardTokenID(tokenID) || isRemoteTokenID(tokenID)
   }
 
-  /// Selects one unambiguous local RefineID authentication identity, preferring
+  /// Selects one unambiguous RefineID authentication identity, preferring
   /// a uniquely active physical reader card when multiple identities exist and
   /// all local candidates have known transport classifications.
   public static func select(
@@ -103,9 +100,7 @@ public enum WebEidTokenSelector {
       candidate.isAuthenticationIdentity
     }
     if authCandidates.count == 1, let only = authCandidates.first {
-      return isLocalCardTokenID(only.element.tokenID)
-        ? .selected(index: only.offset)
-        : .fallbackToApp
+      return .selected(index: only.offset)
     }
     let localAuth = authCandidates.filter { _, candidate in
       isLocalCardTokenID(candidate.tokenID)

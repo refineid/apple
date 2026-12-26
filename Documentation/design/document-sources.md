@@ -126,14 +126,20 @@ enabled for tests, Web eID uses the local insertion flow unless a confirmed
 phone is available. The Mac token extension requires a verified app handoff.
 The iOS token extension still has a separate stream client.
 
-On iPad the [Safari extension](../../Config/SafariExtension-iOS.entitlements)
-has no pairing keychain access. It hands a remote Web eID request to
-RefineID, which holds the phone session. The
-[system token](../../Sources/RappTokenExtension/PersistentTokenDriver.swift)
-receives a digest and sends a generic CryptoTokenKit label under the mTLS
-policy. Routing Web eID through that path would lose the site origin and
-the requirement for a fresh PIN 1. Keeping Safari in front would require
-a dedicated Web eID path preserving those checks and the card binding.
+On iPad, Safari can stay in front for Web eID authentication with a
+single published phone token. The Safari extension has no access to the
+pairing keys. It uses the [shared container](https://developer.apple.com/documentation/xcode/configuring-app-groups)
+to send a one-use HTTPS origin, nonce hash and authentication leaf
+fingerprint alongside its fresh PIN lease. The RAPP token checks these
+against the digest and its certificate before dialing the selected phone.
+Only a matching card status can start `web_eid_authenticate`. The phone
+shows the site and requires fresh PIN 1. The token verifies the signature
+and writes a receipt for Safari. Cancellation, changed pairing, card
+departure and missing proof end the attempt. A failed phone operation
+cannot start a second attempt through the app or the mTLS cache.
+
+When Safari cannot select a unique key, it may need the app before any
+signature attempt. The following describes that handoff.
 
 Safari may wake a paired iPad before its phone session reconnects. With no
 local card, the iPad waits up to three seconds within the request deadline
