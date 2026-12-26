@@ -269,6 +269,15 @@ unavailable. Activation has its own prerequisites. The document exposes
 `canAuthenticate`, `canSign` and `canActivate`. The reader checks the
 card again before an operation can spend an attempt.
 
+### Unpublished iOS reader cards
+
+The fallback holder lookup uses the same publication check as RAPP.
+Two generations of Thales citizen cards share an ATR. The reader needs
+the authentication certificate date to distinguish their activation
+schemes. It checks the card in that session before extracting a name.
+An incomplete activation, uncertain status or changed reader selection
+leaves the holder line empty.
+
 ## Why the readers have different APIs
 
 Both readers report availability, but the caller supplies different

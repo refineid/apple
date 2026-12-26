@@ -85,6 +85,23 @@ internal struct CertificatePublicationTests {
     #expect(active == .ready)
   }
 
+  @Test("The reader fallback releases the holder certificate only after both PINs are activated")
+  internal func readerHolderRequiresActivation() throws {
+    let leaf = try Self.presetLeaf()
+    let full = try Fixture.remaining(RetryCount.pristineAllowance)
+    for record in [PinChangeRecord.unchanged, .unreadable, .changed] {
+      let channel = TypedScriptedChannel([
+        Self.counter(.pin1, numbering: .citizen, status: full),
+        Self.attributes(.pin1, numbering: .citizen, record: .changed),
+        Self.counter(.pin2, numbering: .citizen, status: full),
+        Self.attributes(.pin2, numbering: .citizen, record: record),
+      ])
+      let operations = CardOperations(channel: channel, numbering: .citizen)
+      #expect(operations.canPublishCertificate(.authentication, leaf: leaf) == (record == .changed))
+      #expect(channel.isExhausted)
+    }
+  }
+
   @Test
   internal func organizationSetupChecksBothPinsEvenAfterOpeningTheChannel() throws {
     for record in [PinChangeRecord.unchanged, .changed] {
