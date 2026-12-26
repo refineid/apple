@@ -21,7 +21,7 @@
       internal init?(reader: RemoteDocumentReader, binding: RappHeldRequesterSession.CardBinding) {
         guard let identity = reader.identity(at: Date()),
           let leaf = identity.readiness.eligibleCertificates?.auth,
-          RappCertificateFingerprint(certificate: leaf.leafDER) == binding.fingerprint
+          binding.confirms(leaf, at: Date())
         else { return nil }
         document = identity.documentID
         authentication = leaf

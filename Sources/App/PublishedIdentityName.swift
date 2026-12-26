@@ -4,9 +4,6 @@
 #if os(macOS) || os(iOS)
 
   import CardCore
-  #if os(macOS)
-    import CryptoTokenKit
-  #endif
   import Foundation
   import os.log
   import Security
@@ -50,52 +47,6 @@
 
     // MARK: Static Functions
 
-    #if os(macOS)
-      /// The holder's name from whichever RefineID token is published,
-      /// or nil when none is.
-      internal static func current() -> String? {
-        current(tokenIDs: [])
-      }
-
-      /// The holder's name from known RefineID tokens, or nil when none is.
-      internal static func current(tokenIDs: [String]) -> String? {
-        for tokenID in tokenIDs {
-          if let name = Self.name(ofTokenIdentifier: tokenID) {
-            return name
-          }
-        }
-        return readFromCardReader()
-      }
-
-      /// Reads the identity certificate directly from a physical card in the reader.
-      private static func readFromCardReader() -> String? {
-        guard let manager = TKSmartCardSlotManager.default else { return nil }
-        for slotName in manager.slotNames {
-          guard
-            CardTransport.transport(forSlotNamed: slotName) == .reader,
-            let slot = manager.slotNamed(slotName),
-            slot.state == .validCard,
-            let smartCard = slot.makeSmartCard()
-          else {
-            continue
-          }
-          do {
-            return try SmartCardChannel(smartCard).withSession { channel in
-              let operations = CardOperations(channel: channel)
-              try operations.selectCardApplication()
-              let certDER = try operations.readCertificate(.authentication)
-              return DistinguishedName.holderLine(fromCertificate: certDER)
-            }
-          } catch {
-            #if DEBUG
-              Self.log.error("readFromCardReader failed: \(error)")
-            #endif
-          }
-        }
-        return nil
-      }
-    #endif
-
     /// The holder's name from one named token, or nil when it
     /// publishes none.
     ///
@@ -107,10 +58,6 @@
     /// field is a card read. A token that is already live has published
     /// its contents and answers from them, so the caller names one it
     /// has proved live rather than asking the keychain at large.
-    internal static func name(ofTokenIdentifier tokenIdentifier: String?) -> String? {
-      identity(ofTokenIdentifier: tokenIdentifier)?.holder
-    }
-
     internal static func identity(ofTokenIdentifier tokenIdentifier: String?) -> Identity? {
       guard let tokenIdentifier, !tokenIdentifier.isEmpty else { return nil }
       for attempt in 1...lookupAttempts {

@@ -367,7 +367,7 @@ extension CardCredentialsView {
           pinLengths: managementLengths,
           onActivationSucceeded: nil
         )
-        .id(CardSetupStateMachine.Destination.pinManagement)
+        .id(DocumentRegistry.shared.readerForm)
 
       case .signDocuments:
         DocumentSigningView(

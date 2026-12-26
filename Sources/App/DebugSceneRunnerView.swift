@@ -105,6 +105,11 @@
         DebugConsole.emit(report.lines)
         DebugConsole.finish(succeeded: report.succeeded)
 
+      case .signDocument:
+        let report = await DebugLaunchModes.documentSignatureReport()
+        DebugConsole.emit(report.lines)
+        DebugConsole.finish(succeeded: report.succeeded)
+
       case .managementProbe:
         DebugConsole.finish(succeeded: await DebugCardManagementProbe.run())
 
@@ -123,7 +128,7 @@
         DebugConsole.finish(succeeded: await Self.prime())
 
       case .bleSpike, .diagnostics, .forgetCan, .localNetworkProbe, .paceCheck,
-        .resetCardState, .selectPair, .signDocument, .signProbe,
+        .resetCardState, .selectPair, .signProbe,
         .tokenPublishProbe, .trace:
         DebugConsole.emit(mode.rawValue + ": runs before the window opens, not here")
         DebugConsole.finish(succeeded: false)

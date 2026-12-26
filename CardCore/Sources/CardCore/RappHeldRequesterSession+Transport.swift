@@ -143,7 +143,7 @@
       }
     }
 
-    private func receive(
+    internal func receive(
       _ event: RappConnectionCoordinator.Event, from coordinator: RappConnectionCoordinator
     ) async {
       switch event {
@@ -173,7 +173,9 @@
         Self.settle(state, .failure(OperationError.terminal(reason)))
 
       case .operationEnded:
-        Self.settle(state, .failure(OperationError.closed))
+        // A revocation echo may still be in flight. Only the definitive
+        // close carries the reason the owner must apply before returning.
+        break
 
       case .answered:
         // Only a custodian answers an operation.

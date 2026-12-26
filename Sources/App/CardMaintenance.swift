@@ -199,71 +199,42 @@ internal enum CardMaintenance {
     opener: CardOpener<Answer>,
     _ operation: @escaping @Sendable (CardOperations) -> Answer
   ) async -> Answer? {
-    guard let manager = TKSmartCardSlotManager.default else { return nil }
-    let cards = await targetReaderCards(in: manager)
-    guard !cards.isEmpty else { return nil }
+    guard let candidate = await targetReaderCard() else { return nil }
     return await withCheckedContinuation { continuation in
       DispatchQueue.global(qos: .userInitiated).async {
-        for candidate in cards {
-          #if os(macOS)
-            let contactlessSlotName: String? =
-              if let atr = candidate.card.slot.atr?.bytes,
-                AnswerToReset.indicatesContactlessInterface(bytes: atr)
-              {
-                candidate.card.slot.name
-              } else {
-                nil
-              }
-          #endif
-          let answer = try? SmartCardChannel(candidate.card).withSession {
-            channel -> Answer? in
-            answer(
-              openedOperations(over: channel, opener: opener), refused: opener.refused, operation)
-          }
-          #if os(macOS)
-            if let contactlessSlotName {
-              _ = SlotCardReset.resetCard(slotNamed: contactlessSlotName)
+        #if os(macOS)
+          let contactlessSlotName: String? =
+            if let atr = candidate.card.slot.atr?.bytes,
+              AnswerToReset.indicatesContactlessInterface(bytes: atr)
+            {
+              candidate.card.slot.name
+            } else {
+              nil
             }
-          #endif
-          if let value = answer.flatMap(\.self) {
-            continuation.resume(returning: value)
-            return
-          }
+        #endif
+        let answer = try? SmartCardChannel(candidate.card).withSession {
+          channel -> Answer? in
+          answer(
+            openedOperations(over: channel, opener: opener), refused: opener.refused, operation)
         }
-        continuation.resume(returning: nil)
+        #if os(macOS)
+          if let contactlessSlotName {
+            _ = SlotCardReset.resetCard(slotNamed: contactlessSlotName)
+          }
+        #endif
+        continuation.resume(returning: answer.flatMap(\.self))
       }
     }
   }
 
-  /// A locally recovered identity is usable only through its original insertion.
-  internal static func targetReaderCards(
-    in manager: TKSmartCardSlotManager
-  ) async -> [UncheckedCard] {
+  /// A request gets one live handle or none, even on a dual-interface reader.
+  @MainActor
+  internal static func targetReaderCard() -> UncheckedCard? {
+    let request = CardRequest.current ?? CardRequest()
     #if os(macOS)
-      let (target, bound) = await MainActor.run { () -> (ReaderTarget, UncheckedCard?) in
-        if let request = CardRequest.current {
-          return (.unchosen, request.candidate(in: .shared))
-        }
-        let selection = CardSelection.shared
-        guard let local = selection.local else { return (selection.target, nil) }
-        guard selection.activationTarget == .noActivation else { return (.unchosen, nil) }
-        return (.unchosen, local.candidate())
-      }
-      if let bound { return [bound] }
-      if target == .unchosen { return [] }
-      let occupied = await CardSlotSearch.allOccupied(in: manager).filter { occupiedSlot in
-        CardTransport.transport(forSlotNamed: occupiedSlot.name) == .reader
-      }
-      return occupied.compactMap { occupiedSlot in
-        guard target.admits(slotNamed: occupiedSlot.name) else { return nil }
-        return occupiedSlot.slot.makeSmartCard().map(UncheckedCard.init)
-      }
+      return request.candidate(in: .shared)
     #else
-      return await MainActor.run {
-        let request = CardRequest.current ?? CardRequest()
-        guard let candidate = request.readerCandidate() else { return [] }
-        return [candidate]
-      }
+      return request.readerCandidate()
     #endif
   }
 

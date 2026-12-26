@@ -25,7 +25,8 @@
       try Task.checkCancellation()
       let response = try await withTaskCancellationHandler {
         try await performOnTurn(
-          operation, lifetime: policy.maximumOperationLifetimeMilliseconds, binding: binding
+          operation, lifetime: policy.maximumOperationLifetimeMilliseconds, binding: binding,
+          isolation: #isolation
         ) { true }
       } onCancel: {
         self.finish(.localRequest)
@@ -34,16 +35,16 @@
       return response
     }
 
-    /// Select and arm in one main-actor turn.
+    /// Select and arm in one turn on the caller's actor.
     ///
     /// Buffer a fast reply until
     /// begin returns, so dispatch stays in the caller's cancellable task.
-    @MainActor
     internal func performOnTurn(
       _ operation: RappRequesterOperation,
       lifetime: UInt64,
       binding: CardBinding?,
-      isSelected: @MainActor () -> Bool
+      isolation _: isolated (any Actor)?,
+      isSelected: () -> Bool
     ) async throws -> RappRequesterResponse {
       let (stream, continuation) = AsyncThrowingStream<RappOperationResult, any Error>.makeStream()
       try Task.checkCancellation()

@@ -15,6 +15,24 @@ extension DocumentRegistry {
     }
   }
 
+  #if os(iOS)
+    /// Recreate credential controls on a retap or a new token mint.
+    internal struct ReaderForm: Hashable {
+      internal let reader: SoleReader
+      internal let publication: UUID
+      internal let activation: String?
+    }
+
+    internal var readerForm: ReaderForm? {
+      guard let choice = soleReader, accepts(choice),
+        let state = reader.retries(for: choice.document)
+      else { return nil }
+      return ReaderForm(
+        reader: choice, publication: state.revision,
+        activation: activations.first { $0.value.documentID == choice.document }?.key)
+    }
+  #endif
+
   internal func candidate(for document: DocumentID) -> CardMaintenance.UncheckedCard? {
     guard let insertion = insertions.values.first(where: { $0.documentID == document }) else {
       return nil

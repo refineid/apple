@@ -414,18 +414,34 @@ identical implementation or feature coverage.
 
 ---
 
-## 7. Incremental Refactor Plan
+## 7. Implementation and acceptance
 
-1. **Core value types**. [CardCore models one effective source per document](document-sources.md#what-cardcore-implements). The local reader projects `PinStatus` into `DocumentReadiness`. The registry receives no counters. Compare [Core’s implementation](https://github.com/refineid/core/issues/88) using the cases above.
-2. **Local readers and registry**. The Swift app uses insertion-scoped driver events, local card selection and travel tabs. Hardware acceptance must cover two active readers, an identical replacement in the same slot, and contactless retap while a different reader publishes a token.
-3. **Per-document PIN status and activation**. The Mac binds activation and retry health to the live insertion. The [local reader](document-sources.md#local-reader-implementation) keeps counter details and projects readiness into the document.
-4. **RAPP and browser bridges**. Mac and iPad requesters use the
-   [paired phone](document-sources.md#paired-phone-implementation) for
-   authentication and signing. RAPP v26.12.26 tracks signing readiness
-   independently. The Mac token extension checks the app handoff. The
-   iOS token extension still has a separate stream client. See the
-   [Mac authentication results](rapp.md#hardware-verification-on-2026-12-26).
-5. **Remote travel reads**. RAPP v26.12.26 does not include this operation. Follow [refineid/core#89](https://github.com/refineid/core/issues/89) for the protocol and conformance work before enabling this operation.
+[Apple #66](https://github.com/refineid/apple/issues/66) covers the four
+implementation areas below. Each reader has a typed API so only the
+local reader accepts credentials. CardCore projects readiness without
+exposing retry counters to the registry.
+
+| Area | Swift implementation | Regression coverage |
+|---|---|---|
+| Value types | [Document sources](document-sources.md#what-cardcore-implements), capabilities and per-leaf key profiles | Document readiness and certificate publication tests |
+| Selection | Slot-scoped driver events, local reader, document choices and travel tabs | DocumentRegistryTests, SoleReaderTests, LocalCardRecoveryTests |
+| Activation and retry status | An activation mint belongs to one insertion. Each publication owns its retry state. | ActivationBindingTests, DocumentRetryTests, ReaderHolderTests |
+| Phone and browser | Both requesters use the same session binding. Web eID requires fresh PIN 1. Signing has its own availability. | RemoteDocumentReaderTests, RappHeldRequesterSessionTests, RappPersistentRequesterPairingTests, IOSWebEidCoordinatorTests |
+
+The Mac token extension hands off to the running app. The iPad token
+extension uses [the same binding in its own process](document-sources.md#paired-phone-implementation).
+The [recorded Mac logins](rapp.md#hardware-verification-on-2026-12-26)
+cover an earlier build. Before release, repeat the physical checks on
+the release candidate. Cover citizen v3.1 and v4.0, EstEID 2018 and
+2025, organization v5.0 and a Finnish passport. Include simultaneous
+contact and NFC, an identical retap while a form is open, a token
+remint, USB on iPad, and Safari login and cancellation on a paired
+phone. Record device classes, outcomes and remaining gaps without
+holder details or credentials.
+
+Remote travel reads require a future wire operation. Follow
+[refineid/core#89](https://github.com/refineid/core/issues/89) for the
+protocol and conformance work. RAPP v26.12.26 keeps travel reads local.
 
 Compare each Swift path with [Core's document operation model](https://github.com/refineid/core/blob/main/Documentation/architecture/document-operations.md).
 On macOS, `DocumentRegistry.resolveLocal` binds the form to an activation

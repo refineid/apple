@@ -37,6 +37,36 @@
         remotePublicKey: remote.publicKey.rawRepresentation)
     }
 
+    @Test("A session-ending operation waits for the definitive revocation after the echo")
+    internal func revocationPrecedesRelease() async throws {
+      let pair = try Self.requester()
+      let revoked = OSAllocatedUnfairLock(initialState: false)
+      let session = RappHeldRequesterSession(pair: pair) { report in
+        if case .closed(let reason) = report {
+          revoked.withLock { $0 = reason.peerRevokedPairing }
+        }
+      }
+      let coordinator = try RappConnectionCoordinator(
+        role: .requester, pair: pair, displayName: RappLocalName.displayName,
+        transport: session.transport,
+        maximumLifetimeMilliseconds: RappRequesterPolicy.interactive
+          .maximumOperationLifetimeMilliseconds)
+      var identifier = UUID().uuid
+      let operation = try #require(
+        RappOperationIdentifier(withUnsafeBytes(of: &identifier) { Data($0) }))
+      let (stream, pending) = AsyncThrowingStream<RappOperationResult, any Error>.makeStream()
+      session.state.withLock { $0.pending = pending }
+      await session.receive(.operationEnded(.dropped(operation)), from: coordinator)
+      #expect(session.state.withLock { $0.pending != nil })
+      #expect(!revoked.withLock { $0 })
+      await session.receive(.closed(.operation(.pairRevoked)), from: coordinator)
+      await #expect(throws: RappHeldRequesterSession.OperationError.closed) {
+        var iterator = stream.makeAsyncIterator()
+        _ = try await iterator.next()
+      }
+      #expect(revoked.withLock { $0 })
+    }
+
     @Test("A queued TLS request loses its turn when a local card takes precedence")
     internal func supersededRequestDoesNotDispatch() async throws {
       let session = RappHeldRequesterSession(pair: try Self.requester()) { _ in

@@ -52,14 +52,11 @@
           && Date() < request.expiresAt
           && !bridgeStore.isCancelled(nonce: request.nonce)
       }
+      let card = CardRequest(transport: transport)
       executionTask = Task { [weak self] in
-        let result = await runExecutor(
-          request.command,
-          pin,
-          transport,
-          canToOffer,
-          shouldContinue
-        )
+        let result = await CardRequest.$current.withValue(card) {
+          await runExecutor(request.command, pin, transport, canToOffer, shouldContinue)
+        }
         let completedAt = Date()
         guard let self else { return }
         executionTask = nil

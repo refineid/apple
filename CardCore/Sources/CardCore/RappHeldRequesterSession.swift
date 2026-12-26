@@ -283,11 +283,11 @@
         return true
       }
       guard first else { return }
+      link.cancel()
+      report(.closed(reason))
       Self.settle(state, .failure(OperationError.closed))
       Self.settleEstablishment(state, false)
       Self.settleWaitingForTurn(state)
-      link.cancel()
-      report(.closed(reason))
     }
 
     deinit {

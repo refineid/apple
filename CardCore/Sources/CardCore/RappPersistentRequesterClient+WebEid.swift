@@ -6,40 +6,47 @@
   import RappEngine
 
   extension RappPersistentRequesterClient {
-    internal func webLoginIsCurrent() -> Bool {
+    internal func isSelected(_ operation: RappRequesterOperation) -> Bool {
+      if let explicitPairing {
+        guard let authentication, authentication.role == .authentication,
+          authentication.isCurrent(at: Date()),
+          (try? vault.selectedPairID()) == explicitPairing.pairID,
+          (try? vault.activePairIDs())?.contains(explicitPairing.pairID) == true
+        else { return false }
+        switch operation {
+        case .browserAuthentication(_, let profile, _, _):
+          return webLogin == nil && profile.cardKeyProfile == authentication.keyProfile
+        case .webEidAuthentication(let binding, let profile, _, _):
+          guard profile.cardKeyProfile == authentication.keyProfile,
+            binding.certificate == RappCertificateFingerprint(certificate: authentication.leafDER)
+          else { return false }
+        case .readAuthenticationCertificate, .readSignatureCertificate, .documentSigning:
+          return false
+        }
+      }
       guard case .webEidAuthentication(_, _, _, let digest) = operation else {
         return webLogin == nil
       }
-      guard let webLogin, let explicitPairing, webLogin.expiresAt > Date(),
-        (try? vault.selectedPairID()) == explicitPairing.pairID
+      guard let webLogin, explicitPairing != nil, webLogin.expiresAt > Date()
       else { return false }
       let snapshot = WebEidFreshPinLeaseStore.shared.inspectLeases(matchingDigest: digest)
       return WebEidTokenSignPolicy.evaluate(snapshot: snapshot) == .matched(webLogin)
     }
 
     /// Safari can cancel from another process while the custodian shows its prompt.
-    internal func observeWebLogin() -> Task<Void, Never>? {
+    internal func observeWebLogin(_ operation: RappRequesterOperation) -> Task<Void, Never>? {
       guard webLogin != nil else { return nil }
       let intervalMilliseconds = 100
-      return Task { [weak self] in
+      return Task.detached { [weak self] in
         while !Task.isCancelled {
           do { try await Task.sleep(for: .milliseconds(intervalMilliseconds)) } catch { return }
-          guard let self, !state.withLock({ $0.completed }) else { return }
-          if !webLoginIsCurrent() {
-            finish(error: .terminal(.userCancelled))
-            await state.withLock { $0.coordinator }?.close()
+          guard let self, state.withLock({ $0.outcome == nil }) else { return }
+          if !isSelected(operation) {
+            settle(.failure(.terminal(.userCancelled)))
             return
           }
         }
       }
-    }
-
-    internal func remainingLifetime() -> UInt64? {
-      let maximum = policy.maximumOperationLifetimeMilliseconds
-      guard let webLogin else { return maximum }
-      let remaining = webLogin.expiresAt.timeIntervalSinceNow * WebEidValues.millisecondsPerSecond
-      guard remaining >= 1 else { return nil }
-      return UInt64(min(Double(maximum), remaining))
     }
   }
 #endif

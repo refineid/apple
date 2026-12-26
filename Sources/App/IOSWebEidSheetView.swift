@@ -17,6 +17,7 @@
 
     @ObservedObject internal var coordinator: IOSWebEidCoordinator
 
+    @State private var readerRequest = CardRequest()
     @State private var enteredPin = ""
     @State private var enteredCan = ""
     @State private var selectedTransport = CardMaintenance.preferredTransport
@@ -32,6 +33,11 @@
       .interactiveDismissDisabled(coordinator.isBusy)
       .onAppear { syncTransportSelection() }
       .onDisappear { clearSecrets() }
+      .onChange(of: selectedTransport) { _, _ in clearSecrets() }
+      .onChange(of: DocumentRegistry.shared.readerForm) { _, _ in
+        clearSecrets()
+        readerRequest = CardRequest()
+      }
       .onValueChange(of: scenePhase) { phase in
         if phase != .active {
           clearSecrets()
@@ -263,6 +269,10 @@
     }
 
     private func submitAction(role: CredentialRole?, needsCan: Bool) {
+      guard selectedTransport != .reader || readerRequest.isCurrent else {
+        clearSecrets()
+        return
+      }
       let submittedPin = role != nil ? enteredPin : nil
       let submittedCan = needsCan ? enteredCan : nil
       clearSecrets()

@@ -3,74 +3,60 @@
 
 #if canImport(RappEngine)
   import Foundation
-  import Network
   import os
   import RappEngine
-  /// Single-use synchronous facade for CryptoTokenKit and registry callbacks.
-  ///
-  /// The blocking boundary contains no protocol logic; an actor-owned RAPP
-  /// coordinator performs the authenticated asynchronous exchange.
-  public final class RappPersistentRequesterClient: @unchecked Sendable {
-    // MARK: Nested Types
 
+  /// Synchronous CryptoTokenKit boundary.
+  ///
+  /// The containing app can be suspended
+  /// on iPad, so the extension owns one stream session for one operation.
+  public final class RappPersistentRequesterClient: Sendable {
     internal struct State: Sendable {
       internal var started = false
-      internal var connected = false
-      internal var operationStarted = false
-      internal var completed = false
-      internal var coordinator: RappConnectionCoordinator?
-      /// The pairing the session runs over, once it is chosen.
-      internal var pairID: Data?
-      /// Whether the session was established (RAPP v26.12.26 §4.6 item 5).
-      internal var established = false
-      internal var response: RappRequesterResponse?
-      internal var error: RappRequesterClientError?
-    }
+      private var confirmed: RappHeldRequesterSession.CardBinding?
+      internal var session: RappHeldRequesterSession?
+      internal var outcome: Result<RappRequesterResponse, RappRequesterClientError>?
 
-    // MARK: Properties
+      /// A cold custodian can report absence while reading its first leaf.
+      internal mutating func observe(_ binding: RappHeldRequesterSession.CardBinding?) -> Bool {
+        if let confirmed { return confirmed == binding }
+        confirmed = binding
+        return true
+      }
+    }
 
     internal let policy: RappRequesterPolicy
     internal let explicitPairing: PersistentTokenPairing?
+    internal let authentication: CertBundle?
     internal let vault: RappDeviceVault
+    internal let webLogin: WebEidFreshPinLease?
     internal let state = OSAllocatedUnfairLock(initialState: State())
     private let completed = DispatchSemaphore(value: 0)
 
-    /// Frames enter the coordinator in arrival order through this
-    /// bounded chain.
-    private let frameDelivery = OrderedDelivery(
-      capacity: OrderedDelivery.relayFrameCapacity)
-    internal var operation: RappRequesterOperation?
-    internal let webLogin: WebEidFreshPinLease?
-
-    internal var browser: StreamRelayBrowser?
-    internal var dialer: StreamRelaySession?
-
-    internal lazy var transport = RappClosureFrameTransport(
-      sender: { [weak self] frame in
-        guard let self else { throw RappRequesterClientError.transport }
-        try await sendOverTransport(frame)
-      },
-      closer: { [weak self] in
-        self?.cancelTransport()
-      }
-    )
-
-    /// Builds a one-shot client that connects over the persistent relay
-    /// and loads its pair from the vault: the one `pairing` names, or the
-    /// selected one.
+    /// Both browser paths must name the leaf and the pairing that published it.
     public init(
-      policy: RappRequesterPolicy = .interactive,
-      pairing: PersistentTokenPairing? = nil,
+      pairing: PersistentTokenPairing,
+      authentication: CertBundle,
       vault: RappDeviceVault = RappDeviceVault(),
       webLogin: WebEidFreshPinLease? = nil
     ) {
       self.webLogin = webLogin
-      self.policy = policy
-      self.explicitPairing = pairing
+      policy = .offeredIdentity
+      explicitPairing = pairing
+      self.authentication = authentication
       self.vault = vault
     }
 
-    // MARK: Static Functions
+    #if DEBUG
+      /// Interactive diagnostic probes have no published token.
+      public init() {
+        webLogin = nil
+        policy = .interactive
+        explicitPairing = nil
+        authentication = nil
+        vault = RappDeviceVault()
+      }
+    #endif
 
     /// The most recently made pairing, which is the one to use when the
     /// holder has not chosen among several.
@@ -81,100 +67,56 @@
         .pairID
     }
 
-    // MARK: Functions
-
-    /// Runs one operation and blocks the caller until it resolves.
-    ///
-    /// The wait is bounded by the policy's synchronous timeout. A client
-    /// performs at most one operation; a second call fails as a protocol
-    /// error.
+    /// Runs once, with one deadline shared by discovery and execution.
     public func perform(_ operation: RappRequesterOperation) throws -> RappRequesterResponse {
       let accepted = state.withLock { state -> Bool in
         guard !state.started else { return false }
         state.started = true
         return true
       }
-      guard accepted else { throw RappRequesterClientError.protocolFailure }
-      self.operation = operation
-      guard webLoginIsCurrent() else { throw RappRequesterClientError.protocolFailure }
-      let watcher = observeWebLogin()
-      defer { watcher?.cancel() }
-      startTransport()
-
-      // Discovery has the policy's own deadline. On a screen a device that
-      // is not on this network is not slow, it is absent, and waiting the
-      // full operation lifetime to say so leaves the holder watching a
-      // spinner; a consumer's request against an offered identity instead
-      // waits for the custodian as long as the request may (RAPP v26.12.26
-      // §8.4 item 3). The first wait consumes the signal, so an answer that
-      // arrives inside the discovery window must not be waited for a second
-      // time: nothing would ever signal again and a settled request would
-      // sit out the whole operation lifetime.
-      var settled = completed.wait(timeout: .now() + policy.discoveryTimeout) == .success
-      if !settled, !state.withLock({ $0.connected }) {
-        state.withLock { state in
-          guard !state.completed else { return }
-          state.completed = true
-          state.error = .peerNotFound
+      guard accepted, isSelected(operation) else { throw RappRequesterClientError.protocolFailure }
+      let expires = Date().addingTimeInterval(policy.synchronousWaitTimeout)
+      let deadline = min(expires, webLogin?.expiresAt ?? expires)
+      let work = Task.detached { [self] in
+        do {
+          settle(.success(try await exchange(operation, until: deadline)))
+        } catch let error as RappRequesterClientError {
+          settle(.failure(error))
+        } catch RappHeldRequesterSession.OperationError.terminal(let reason) {
+          settle(.failure(.terminal(reason)))
+        } catch RappHeldRequesterSession.OperationError.unexpectedResult {
+          settle(.failure(.unexpectedResult))
+        } catch {
+          settle(.failure(.transport))
         }
-        cancelTransport()
-        throw RappRequesterClientError.peerNotFound
       }
-
-      if !settled {
-        settled = completed.wait(timeout: .now() + policy.synchronousWaitTimeout) == .success
+      let watcher = observeWebLogin(operation)
+      defer {
+        watcher?.cancel()
+        work.cancel()
+        state.withLock { $0.session }?.close()
       }
-      guard settled else {
-        let coordinator = state.withLock { state -> RappConnectionCoordinator? in
-          guard !state.completed else { return state.coordinator }
-          state.completed = true
-          state.error = .timedOut
-          return state.coordinator
-        }
-        Task { await coordinator?.close() }
-        cancelTransport()
+      if completed.wait(timeout: .now() + max(0, deadline.timeIntervalSinceNow)) == .timedOut {
+        settle(.failure(.timedOut))
         throw RappRequesterClientError.timedOut
       }
-
-      cancelTransport()
-      guard webLoginIsCurrent() else { throw RappRequesterClientError.terminal(.userCancelled) }
-      return try state.withLock { state in
-        if let response = state.response { return response }
-        throw state.error ?? RappRequesterClientError.transport
+      guard let result = state.withLock({ $0.outcome }) else {
+        throw RappRequesterClientError.transport
       }
+      let response = try result.get()
+      guard Date() < deadline, isSelected(operation) else {
+        throw RappRequesterClientError.terminal(.userCancelled)
+      }
+      return response
     }
 
-    // MARK: Lifecycle
-
-    internal func receive(_ event: PersistentRelayEvent) {
-      switch event {
-      case .connected:
-        state.withLock { $0.connected = true }
-        deliverInOrder { [weak self] in
-          await self?.establish()
-        }
-
-      case .frame(let frame):
-        deliverInOrder { [weak self] in
-          let coordinator = self?.state.withLock { $0.coordinator }
-          await coordinator?.receive(frame)
-        }
-
-      case .closed:
-        deliverInOrder { [weak self] in
-          let coordinator = self?.state.withLock { $0.coordinator }
-          await coordinator?.transportClosed()
-          self?.finish(error: .transport)
-        }
+    internal func settle(_ outcome: Result<RappRequesterResponse, RappRequesterClientError>) {
+      let signal = state.withLock { held -> Bool in
+        guard held.outcome == nil else { return false }
+        held.outcome = outcome
+        return true
       }
-    }
-
-    /// Runs `work` after every delivery enqueued before it; a peer that
-    /// outruns the bounded chain ends the request as a transport failure.
-    private func deliverInOrder(_ work: @escaping @Sendable () async -> Void) {
-      if frameDelivery.deliver(work) { return }
-      cancelTransport()
-      finish(error: .transport)
+      if signal { completed.signal() }
     }
 
     /// The pairing this request runs over, selecting the newest when
@@ -209,31 +151,5 @@
       guard let pairID = try await resolvedPairID() else { return nil }
       return try RappPairRecord.loadFromVault(pairId: pairID, vault: vault)
     }
-
-    /// Settles the request with the answer the holder gave.
-    internal func finish(response: RappRequesterResponse) {
-      settle(response: response, error: nil)
-    }
-
-    /// Settles the request with the reason it produced no answer.
-    internal func finish(error: RappRequesterClientError) {
-      settle(response: nil, error: error)
-    }
-
-    /// Records the outcome and releases the blocking caller, once.
-    private func settle(
-      response: RappRequesterResponse?,
-      error: RappRequesterClientError?
-    ) {
-      let shouldSignal = state.withLock { state -> Bool in
-        guard !state.completed else { return false }
-        state.completed = true
-        state.response = response
-        state.error = error
-        return true
-      }
-      if shouldSignal { completed.signal() }
-    }
-
   }
 #endif

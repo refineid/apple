@@ -20,6 +20,12 @@
         guard case .present(let fingerprint) = status else { return nil }
         return prior?.fingerprint == fingerprint ? prior : Self(fingerprint)
       }
+
+      /// A token publication is usable only for this live authentication leaf.
+      public func confirms(_ authentication: CertBundle, at date: Date) -> Bool {
+        authentication.role == .authentication && authentication.isCurrent(at: date)
+          && RappCertificateFingerprint(certificate: authentication.leafDER) == fingerprint
+      }
     }
 
     /// Absence ends the binding even if the same card returns during grace.
@@ -37,13 +43,12 @@
     }
 
     /// Queue TLS handoffs in arrival order and admit interactive requests only when idle.
-    @preconcurrency
-    @MainActor
     public func performBound(
       _ operation: RappRequesterOperation,
       for binding: CardBinding,
       until deadline: Date,
-      isSelected: @MainActor () -> Bool
+      isolation: isolated (any Actor)? = #isolation,
+      isSelected: () -> Bool
     ) async throws -> RappRequesterResponse {
       try Task.checkCancellation()
       if case .browserAuthentication = operation {
@@ -68,12 +73,13 @@
       let lifetime = remaining < Double(limit) ? UInt64(remaining) : limit
       let response = try await withTaskCancellationHandler {
         try await performOnTurn(
-          operation, lifetime: lifetime, binding: binding, isSelected: isSelected)
+          operation, lifetime: lifetime, binding: binding, isolation: isolation,
+          isSelected: isSelected)
       } onCancel: {
         self.finish(.localRequest)
       }
       try Task.checkCancellation()
-      guard currentBinding(for: operation) == binding, Date() < deadline else {
+      guard currentBinding(for: operation) == binding, isSelected(), Date() < deadline else {
         throw OperationError.closed
       }
       return response

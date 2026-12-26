@@ -39,7 +39,8 @@ internal struct CardRequest {
     }
   #else
     private let usesReader: Bool
-    private let reader: DocumentRegistry.SoleReader?
+    private let form: DocumentRegistry.ReaderForm?
+    internal let retries: LocalRetryState?
   #endif
 
   internal var isCurrent: Bool {
@@ -49,7 +50,8 @@ internal struct CardRequest {
         || (revision == selection.revision && target == selection.target
           && binding == selection.binding)
     #else
-      return virtual || !usesReader || DocumentRegistry.shared.accepts(reader)
+      if virtual || !usesReader { return true }
+      return form != nil && form == DocumentRegistry.shared.readerForm
     #endif
   }
 
@@ -74,7 +76,8 @@ internal struct CardRequest {
 
     internal init(transport: CardMaintenance.Transport) {
       usesReader = transport == .reader
-      reader = usesReader ? DocumentRegistry.shared.soleReader : nil
+      form = usesReader ? DocumentRegistry.shared.readerForm : nil
+      retries = form.flatMap { DocumentRegistry.shared.reader.retries(for: $0.reader.document) }
       demo = .shared
       sourceID = DemoMode.shared.sourceID
       virtual = DemoMode.shared.isActive
@@ -90,44 +93,45 @@ internal struct CardRequest {
   }
 
   internal static func invalidateReading() {
-    #if os(macOS)
-      if let source = current?.retries {
-        CredentialRetryHealth.shared.invalidate(source)
-      }
-    #endif
+    if let source = current?.retries, !DemoMode.shared.isActive {
+      CredentialRetryHealth.shared.invalidate(source)
+    }
   }
 
   /// An absent or stale snapshot cannot confirm the old retry count.
   internal static func acceptsMutation(_ snapshot: CardMaintenance.Snapshot?) -> Bool {
-    #if os(macOS)
-      if let source = current?.retries, snapshot == nil || !acceptsResult {
-        CredentialRetryHealth.shared.invalidate(source)
-      }
-    #endif
+    if snapshot == nil || !acceptsResult { invalidateReading() }
     return acceptsResult
   }
 
   internal static func publish(_ report: CredentialProbeReport?) {
-    #if os(macOS)
-      if let source = current?.retries, !DemoMode.shared.isActive, acceptsResult {
-        CredentialRetryHealth.shared.receive(report, from: source)
+    guard acceptsResult else { return }
+    if let source = current?.retries, !DemoMode.shared.isActive {
+      CredentialRetryHealth.shared.receive(report, from: source)
+      return
+    }
+    #if os(iOS)
+      if current?.usesReader == false || DemoMode.shared.isActive {
+        CredentialRetryHealth.shared.update(report)
       }
-    #else
-      CredentialRetryHealth.shared.update(report)
     #endif
   }
 
   internal static func reportInitialPin2() {
-    #if os(macOS)
-      guard let current, let source = current.retries, !DemoMode.shared.isActive else { return }
-      guard current.isCurrent else {
-        CredentialRetryHealth.shared.invalidate(source)
-        return
-      }
+    guard let current, !DemoMode.shared.isActive else { return }
+    guard current.isCurrent else {
+      invalidateReading()
+      return
+    }
+    if let source = current.retries {
       CredentialRetryHealth.shared.markChange(from: source)
-    #else
-      CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
-    #endif
+    } else {
+      #if os(iOS)
+        if !current.usesReader {
+          CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
+        }
+      #endif
+    }
   }
 
   #if os(macOS)
@@ -145,8 +149,8 @@ internal struct CardRequest {
 
   #if os(iOS)
     internal func readerCandidate() -> CardMaintenance.UncheckedCard? {
-      guard !virtual, let reader, isCurrent else { return nil }
-      return DocumentRegistry.shared.candidate(for: reader.document)
+      guard !virtual, let form, isCurrent else { return nil }
+      return DocumentRegistry.shared.candidate(for: form.reader.document)
     }
   #endif
 

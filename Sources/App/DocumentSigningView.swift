@@ -11,13 +11,6 @@
   /// Multi-document qualified signing over a reader or Core NFC session.
   @MainActor
   internal struct DocumentSigningView: View {
-    internal struct Input {
-      internal let inputID = UUID()
-      internal let name: String
-      internal let data: Data
-      internal let isPDF: Bool
-    }
-
     private struct Output {
       let document: SignedFileDocument
       let name: String
@@ -33,6 +26,7 @@
 
     @State private var inputs: [Input] = []
     @State private var format: SignatureFormat = .pades
+    @State private var readerRequest = CardRequest()
     @State private var pin2 = ""
     @State private var cardAccessNumberEntry = ""
     @State private var loadedInitialDocuments = false
@@ -66,7 +60,10 @@
           needsCardAccessNumber: needsLocalCardAccessNumber,
           message: message,
           messageTone: messageTone,
-          onCommit: { Task { await sign() } }
+          onCommit: {
+            let request = transport == .reader ? readerRequest : CardRequest(transport: transport)
+            request.start { await sign() }
+          }
         )
       }
       .navigationTitle(text("signing.title", "Sign documents"))
@@ -111,6 +108,10 @@
         } else {
           importResult(.success(initialURLs))
         }
+      }
+      .onChange(of: DocumentRegistry.shared.readerForm) { _, _ in
+        clearEntries()
+        readerRequest = CardRequest()
       }
       .onValueChange(of: DemoMode.shared.revision) { _ in
         seedVirtualRequestIfNeeded()
@@ -179,8 +180,16 @@
       }
     }
 
+    private func clearEntries() {
+      pin2 = ""
+      cardAccessNumberEntry = ""
+    }
+
     private func sign() async {
-      guard canSign else { return }
+      guard canSign, !requiresRequesterPIN2 || CardRequest.acceptsResult else {
+        clearEntries()
+        return
+      }
       signingPhase = .preparing
       isSigning = true
       message = nil
@@ -193,11 +202,8 @@
         needsLocalCardAccessNumber ? cardAccessNumberEntry : cardAccessNumber
       // Clear SwiftUI text state before awaiting card/network work so the
       // typed credential never lingers in @State across the signing run.
-      pin2 = ""
-      cardAccessNumberEntry = ""
-      defer {
-        isSigning = false
-      }
+      clearEntries()
+      defer { isSigning = false }
       if DemoMode.shared.isActive {
         await signWithVirtualCard(pin2: rawPIN2 ?? "")
         return
@@ -226,7 +232,7 @@
           usesRappSigning: !requiresRequesterPIN2,
           error: error
         ) {
-          CredentialRetryHealth.shared.markPin2RequiresChangeBeforeSigning()
+          CardRequest.reportInitialPin2()
         }
         showFailure(DocumentSigningMessage.message(for: error))
       }
@@ -282,12 +288,6 @@
       }
     }
 
-    internal func text(
-      _ key: StaticString,
-      _ fallback: String.LocalizationValue
-    ) -> String {
-      String(localized: key, defaultValue: fallback, table: "DocumentSigning")
-    }
   }
 
 #endif

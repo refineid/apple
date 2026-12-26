@@ -19,7 +19,7 @@
       case demo(holderName: String)
       case inactive
       case readerSlot(document: DocumentID, generation: Int)
-      case tokens(identifiers: [String], generation: Int)
+      case tokens(document: DocumentID, identifiers: [String], generation: Int)
 
       /// A token can appear or disappear before the watcher callback reaches the main actor.
       internal func accepts(
@@ -29,33 +29,11 @@
         switch self {
         case .readerSlot:
           return true
-        case .tokens(let identifiers, _):
+        case .tokens(_, let identifiers, _):
           return identifiers == requested
         case .inactive, .demo:
           return false
         }
-      }
-    }
-
-    // MARK: Static Computed Properties
-
-    /// Whether the platform is presenting a contact reader slot at all.
-    ///
-    /// A reader identity cannot exist without a reader. Asking the slot
-    /// manager is a physical fact, where the token arithmetic below is
-    /// an inference -- and an inference with a window in it: `ctkd`
-    /// publishes a freshly minted NFC token before `registerSmartCard`
-    /// has put it in the persistent list, so for a second after every
-    /// setup that token looks exactly like a reader token. That window
-    /// is what flashed a USB-C reader screen at a holder who had no
-    /// reader attached.
-    ///
-    /// The built-in NFC slot exists only while a session is open and
-    /// carries "NFC" in its name; a reader slot carries the reader's.
-    private static var hasReaderSlot: Bool {
-      guard let manager = TKSmartCardSlotManager.default else { return false }
-      return manager.slotNames.contains { name in
-        CardTransport.transport(forSlotNamed: name) == .reader
       }
     }
 
@@ -95,14 +73,6 @@
 
     // MARK: Computed Properties
 
-    /// Number of live reader tokens.
-    internal var liveReaderTokenCount: Int {
-      if DemoMode.shared.isActive {
-        return DemoMode.shared.isReaderCardPresent ? 1 : 0
-      }
-      return liveReaderTokenIdentifiers.count
-    }
-
     /// Whether an inserted reader card published the authoritative empty
     /// token that means its factory credentials still require activation.
     internal var hasActivationRequiredCard: Bool {
@@ -120,7 +90,8 @@
       if DemoMode.shared.isActive {
         return DemoMode.shared.isReaderCardPresent
       }
-      return !liveReaderTokenIdentifiers.isEmpty || readerCardIsReady
+      return DocumentRegistry.shared.accepts(DocumentRegistry.shared.soleReader)
+        && (!liveReaderTokenIdentifiers.isEmpty || readerCardIsReady)
     }
 
     /// Changes whenever the identities rendered by the shared reader view change.
@@ -128,19 +99,22 @@
       if DemoMode.shared.isActive {
         return isActive ? .demo(holderName: DemoMode.shared.holderName) : .inactive
       }
+      let registry = DocumentRegistry.shared
+      guard let reader = registry.soleReader, registry.accepts(reader),
+        !hasActivationRequiredCard
+      else { return .inactive }
       if liveReaderTokenIdentifiers.isEmpty {
-        let registry = DocumentRegistry.shared
-        guard readerCardIsReady, registry.insertions.count == 1,
-          let insertion = registry.insertions.values.first, registry.reader.isCurrent(insertion)
-        else { return .inactive }
-        return .readerSlot(document: insertion.documentID, generation: generation)
+        guard readerCardIsReady else { return .inactive }
+        return .readerSlot(document: reader.document, generation: generation)
       }
-      return .tokens(identifiers: liveReaderTokenIdentifiers, generation: generation)
+      return .tokens(
+        document: reader.document, identifiers: liveReaderTokenIdentifiers, generation: generation)
     }
 
-    /// The app-owned token identifiers currently listed by the watcher.
     private var listedCardTokenIdentifiers: [String] {
-      watcher.tokenIDs.filter(CardTokenNamespace.isLocalCardToken(tokenIdentifier:)).sorted()
+      let registry = DocumentRegistry.shared
+      let visible = registry.publishedIDs.union(registry.activations.keys)
+      return watcher.tokenIDs.filter { visible.contains($0) }.sorted()
     }
 
     // MARK: Lifecycle
@@ -186,15 +160,6 @@
           model?.tokenWasRemoved(removedTokenIdentifier)
         }
       }
-    }
-
-    /// The names the published tokens carry.
-    nonisolated private static func publishedNames(_ identifiers: [String]) async -> [String] {
-      await Task.detached(priority: .utility) {
-        identifiers.compactMap { identifier in
-          PublishedIdentityName.name(ofTokenIdentifier: identifier)
-        }
-      }.value
     }
 
     #if REFINEID_LOCAL_CARD
@@ -253,7 +218,7 @@
           return []
         #endif
 
-      case .tokens(let published, _):
+      case .tokens(_, let published, _):
         guard !Task.isCancelled, listedCardTokenIdentifiers == published else { return [] }
         identifiers = published
       }
@@ -265,7 +230,11 @@
           return []
         #endif
       } else {
-        names = await Self.publishedNames(identifiers)
+        var published: [String] = []
+        await DocumentRegistry.shared.choices { choices in
+          published = choices.filter { identifiers.contains($0.tokenID) }.map(\.holderLine)
+        }
+        names = published
       }
       guard !Task.isCancelled,
         source.accepts(
@@ -281,32 +250,21 @@
         liveReaderTokenIdentifiers = []
         return
       }
-      guard Self.hasReaderSlot else {
-        let hadReaderTokens = !liveReaderTokenIdentifiers.isEmpty
-        if hadReaderTokens {
-          retryHealth.clear()
-        }
-        liveReaderTokenIdentifiers = []
-        return
-      }
-      let refineIDTokenIdentifiers = listedCardTokenIdentifiers
-
-      let reader = DocumentRegistry.shared.soleReader
-      let cardAppearanceChanged =
-        refineIDTokenIdentifiers != liveReaderTokenIdentifiers || retryReader != reader
+      let registry = DocumentRegistry.shared
+      let tokens = PublishedCardSlot.snapshot(watcher.tokenIDs, from: watcher)
+      for token in tokens { observeRemoval(of: token.tokenID) }
+      registry.publish(tokens)
+      let reader = registry.soleReader
+      let listed = registry.accepts(reader) ? listedCardTokenIdentifiers : []
+      let changed = listed != liveReaderTokenIdentifiers || retryReader != reader
       retryReader = reader
-      liveReaderTokenIdentifiers = refineIDTokenIdentifiers
-
-      if cardAppearanceChanged {
-        if reader == nil || liveReaderTokenIdentifiers.isEmpty || hasActivationRequiredCard {
-          retryHealth.clear()
-        } else {
-          retryHealth.refreshFromReader()
-        }
-      }
-
-      for tokenIdentifier in liveReaderTokenIdentifiers {
-        observeRemoval(of: tokenIdentifier)
+      liveReaderTokenIdentifiers = listed
+      let source = reader.flatMap { registry.reader.retries(for: $0.document) }
+      if let source, registry.accepts(reader) {
+        retryHealth.select(source)
+        if changed, source.publication != nil { retryHealth.refreshFromReaderIfNeeded() }
+      } else {
+        retryHealth.select(nil)
       }
     }
 
@@ -322,6 +280,7 @@
     /// Applies one removal only after the callback has reached the main actor.
     private func tokenWasRemoved(_ tokenIdentifier: String) {
       removalHandlers.remove(tokenIdentifier)
+      DocumentRegistry.shared.removed(tokenID: tokenIdentifier)
       refresh()
     }
 
@@ -329,10 +288,7 @@
     private func readerCardReadinessChanged(_ ready: Bool) {
       guard ready != readerCardIsReady else { return }
       readerCardIsReady = ready
-      generation &+= 1
-      if !ready, liveReaderTokenIdentifiers.isEmpty {
-        retryHealth.clear()
-      }
+      refresh()
     }
   }
 

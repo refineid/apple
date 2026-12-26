@@ -4,12 +4,14 @@
 import CardCore
 import CryptoTokenKit
 import Foundation
+import Observation
 
 /// Owns live handles for the local catalog.
+@Observable
 @MainActor
 internal final class LocalDocumentReader {
   private var states: [DocumentID: LocalRetryState] = [:]
-  private var adapter = SmartCardAdapter()
+  @ObservationIgnored private var adapter = SmartCardAdapter()
 
   internal func retries(for document: DocumentID) -> LocalRetryState? {
     states[document]
@@ -29,7 +31,20 @@ internal final class LocalDocumentReader {
         live[document] = LocalRetryState(publication: publication, changed: changed)
       }
     }
-    states = live
+    #if os(iOS)
+      // A phone can use its attached reader before CTK mints a token.
+      // Keep that reading separate from any later publication.
+      for document in bindings.values where live[document] == nil {
+        if let prior = states[document], prior.publication == nil {
+          live[document] = prior
+        } else {
+          live[document] = LocalRetryState(publication: nil, changed: changed)
+        }
+      }
+    #endif
+    if states.count != live.count || live.contains(where: { states[$0.key] !== $0.value }) {
+      states = live
+    }
   }
 
   /// Estonian generations require a resolved eID application on this publication.
@@ -52,7 +67,8 @@ internal final class LocalDocumentReader {
   ) -> DocumentSource? {
     let state = states[insertion.documentID]
     let activation: ActivationReadiness =
-      lifecycle == .awaitingActivation ? .ready : (state == nil ? .undecided : .alreadyActivated)
+      lifecycle == .awaitingActivation
+      ? .ready : (state?.publication == nil ? .undecided : .alreadyActivated)
     return DocumentSource(
       local: insertion.readerID, kind: kind, lifecycle: lifecycle,
       certificates: kind.capabilities.canAuthenticate ? state?.certificates : nil,
