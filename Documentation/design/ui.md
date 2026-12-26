@@ -1,8 +1,20 @@
 # RefineID interface design
 
 A person should be able to look at the screen and know what to do next.
+If the next step happens away from the screen, say what to do.
 If a control needs a sentence explaining how to use it, change the control.
 Keep the words that change a decision.
+
+## One instruction at a time
+
+The [Mac identity line](../../Sources/App/IdentityStateView.swift) is the
+model. With no reader attached, one line is enough.
+
+> Connect a card reader.
+
+When the reader appears, replace that line with “Insert the card into the
+reader.” Once the identity is ready, show the holder’s name. Each action
+changes the same line. Nothing to dismiss.
 
 ## Pairing on iPad
 
@@ -76,8 +88,8 @@ Follow a website sign-in from Safari to RefineID and back.
 
 Give someone a task without describing the steps. Watch their first tap.
 Can they tell what is editable, what will happen and whose request it is?
-If they hesitate, try changing the order, label, focus or available actions
-before adding help.
+If they cannot tell where to type, improve the field. If they need to do
+something on another device, name that action when it becomes possible.
 
 Check empty, partial, waiting, refused and completed states. Try a narrow
 window, large text, VoiceOver and a hardware keyboard. Check the longest

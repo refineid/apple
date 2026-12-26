@@ -70,10 +70,11 @@ The window is sized to its content. In the macOS MVP the title bar has no
 toolbar controls (post-MVP remote use adds the toolbar switch described in
 [rapp.md](rapp.md)). Top to bottom:
 
-1. **Status row:** Shows the identity line (`"Connect a card reader."` when
-   no reader/card is present) and, while a local card is ready, the PIN
-   codes key on the right. During signing it shows the active step with a
-   spinner (`"Signing document…"`, `"Timestamping…"`). Errors replace the
+1. **Status row:** The identity line gives
+   [one instruction at a time](ui.md#one-instruction-at-a-time).
+   While a local card is ready, the PIN codes key appears on the right.
+   During signing the row shows the active step with a spinner
+   (`"Signing document…"`, `"Timestamping…"`). Errors replace the
    step immediately, announce to VoiceOver, and hold `"OK"` as the default
    action (disabling `"Sign…"`) so Return cannot re-sign unread. Completion
    shows `"Signed and saved."` (or count for a pile) briefly before
