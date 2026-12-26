@@ -65,7 +65,7 @@ The main screen's "Identity" section shows the holder as one row: the
 - **Card in an attached reader.** Each card in the reader has the same row
   with no remove button; the name comes directly from the reader card.
 
-The app never reads, stores, or displays the holder's photo.
+The identity row never reads or displays the holder's photo.
 
 ## iPad reader travel data
 
@@ -79,11 +79,14 @@ The [reader view](../../Sources/App/ReaderTravelView.swift) belongs to one
 insertion. Removing or replacing the document or leaving the view clears
 input and results. The same applies when the app becomes inactive. A late
 result cannot populate a new view, even on a retap in the same slot.
+Travel data may include a portrait and signature image. Saving either
+requires an explicit export.
 
 ## Setting a card up
 
-On an iPhone with NFC, a fresh install offers "Sign document", "Verify document", and
-"Log in to website" in that order. Signing and logging in read the card
+On an iPhone with NFC, a fresh install offers "Sign document",
+"Verify document", and "Log in to website" in that order.
+Signing and logging in read the card
 over NFC. Verification needs no card. Sign opens Files for one or more
 documents and then shows the selection for review and explicit signing.
 Verify opens Files for one signed document and starts verification on
