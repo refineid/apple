@@ -9,16 +9,9 @@
   /// The entry a sealed contactless card is waiting for: one box per
   /// printed digit.
   ///
-  /// Shown only when the slot's answer proves the card is on the
-  /// antenna, so it needs no explaining - a personal card's face says
-  /// CAN over six digits, and the row shows CAN beside six boxes. The sixth
-  /// digit submits on its own: the driver tries a number once, and a
-  /// refused number is latched by fingerprint and never re-tried by
-  /// itself, so the automatic try spends exactly one of the card's
-  /// attempts per number entered. A refusal shakes the row and turns
-  /// it red; typing again clears it. The boxes draw what the hidden
-  /// field holds, and nothing can be selected or copied back out of
-  /// them.
+  /// A refused number may have come from another card's saved credential.
+  /// Every reader prompt starts with neutral, empty boxes. The sixth digit
+  /// submits automatically. The driver owns refusal and retry handling.
   internal struct SealedCardSection: View {
     /// The step a submitted number's service is on.
     ///
@@ -76,56 +69,13 @@
     internal let prompt: ScopedDriverAsk
 
     @State private var number = ""
-    @State private var refused = false
 
     internal var body: some View {
-      Group {
-        if submitted?.prompt == prompt {
-          instruction
-        } else {
-          entry
-        }
+      if let submitted, submitted.prompt == prompt {
+        instruction(for: submitted.step)
+      } else {
+        entry(text: $number)
       }
-      .onAppear { refused = prompt.ask == .refusedAccessNumber }
-    }
-
-    /// The step the flow is on, forward only.
-    ///
-    /// The system looks at a card when it arrives, so the entered
-    /// number is served by taking the card off and putting it back.
-    /// Once the card is back the line does not return; the quiet
-    /// indicator stands for the verdict being fetched.
-    @ViewBuilder private var instruction: some View {
-      switch submitted?.step {
-      case .liftCard:
-        Text("Take the card off the reader.")
-          .foregroundStyle(.secondary)
-
-      case .layCard:
-        Text("Put the card back.")
-          .foregroundStyle(.secondary)
-
-      case .verdict, nil:
-        ProgressView()
-          .controlSize(.small)
-      }
-    }
-
-    /// The label and one box per printed digit; the sixth digit
-    /// submits.
-    private var entry: some View {
-      CodeBoxesField(
-        label: String(localized: "Card Access Number (CAN)"),
-        identifier: "sealedCardAccessNumber",
-        caption: "CAN",
-        length: CardAccessNumber.digitCount,
-        groupSize: nil,
-        concealed: true,
-        text: $number,
-        refused: $refused,
-        filter: LimitedDigits.cardAccessNumber,
-        onComplete: submit
-      )
     }
 
     /// Takes back the number an earlier run offered, once per run;
@@ -143,6 +93,40 @@
       withdrewEarlierOffer = true
       Task.detached(priority: .utility) {
         CardCredentialStore.withdrawCardAccessNumberFromDriver()
+      }
+    }
+
+    /// The label and one box per printed digit; the sixth digit
+    /// submits.
+    internal func entry(text: Binding<String>) -> CodeBoxesField {
+      CodeBoxesField(
+        label: String(localized: "Card Access Number (CAN)"),
+        identifier: "sealedCardAccessNumber",
+        caption: "CAN",
+        length: CardAccessNumber.digitCount,
+        groupSize: nil,
+        concealed: true,
+        text: text,
+        refused: .constant(false),
+        filter: LimitedDigits.cardAccessNumber,
+        onComplete: submit
+      )
+    }
+
+    @ViewBuilder
+    private func instruction(for step: Step) -> some View {
+      switch step {
+      case .liftCard:
+        Text("Take the card off the reader.")
+          .foregroundStyle(.secondary)
+
+      case .layCard:
+        Text("Put the card back.")
+          .foregroundStyle(.secondary)
+
+      case .verdict:
+        Text("Reading the card…")
+          .foregroundStyle(.secondary)
       }
     }
 
