@@ -170,7 +170,8 @@ internal struct EstonianDocumentNumberSmFallbackTests {
       nil,
       nil,
       UInt8(DocumentNumber.probeReadCap),
-      0,
+      // The first protected fragment ends at EOF, so there is no second fragment.
+      UInt8(ReadChunkLength.secureMessagingCeiling),
       UInt8(DocumentNumber.characterCount),
       1,
       nil,
