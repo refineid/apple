@@ -136,6 +136,14 @@ live insertion again as it acquires a session. An ambiguous target or an
 invalidated handle stops that request. Replacement also closes the PIN
 window and discards travel data for the departing insertion.
 
+On iPhone and iPad, PIN management and activation have no reader picker.
+The form binds to the sole responsive external card before entry. Every
+advertised slot must be accounted for. A second occupied slot, even one
+still probing or unable to respond, ends that selection. Returning to the
+same card requires a fresh form. The registry checks the original handle
+again before opening a session and before accepting results. The built-in
+NFC antenna is a separate transport and cannot take over a reader request.
+
 A CAN prompt belongs to one empty driver token. Submission requires that
 request to remain current. The holder lifts and returns the card on that
 antenna. No other reader is reset. A refusal arrives as a new setup token,

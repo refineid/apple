@@ -37,6 +37,9 @@ internal struct CardRequest {
       guard case .recovered(let recovery) = binding else { return nil }
       return recovery
     }
+  #else
+    private let usesReader: Bool
+    private let reader: DocumentRegistry.SoleReader?
   #endif
 
   internal var isCurrent: Bool {
@@ -46,7 +49,7 @@ internal struct CardRequest {
         || (revision == selection.revision && target == selection.target
           && binding == selection.binding)
     #else
-      return true
+      return virtual || !usesReader || DocumentRegistry.shared.accepts(reader)
     #endif
   }
 
@@ -66,6 +69,12 @@ internal struct CardRequest {
     }
   #else
     internal init() {
+      self.init(transport: .reader)
+    }
+
+    internal init(transport: CardMaintenance.Transport) {
+      usesReader = transport == .reader
+      reader = usesReader ? DocumentRegistry.shared.soleReader : nil
       demo = .shared
       sourceID = DemoMode.shared.sourceID
       virtual = DemoMode.shared.isActive
@@ -133,6 +142,23 @@ internal struct CardRequest {
       return registry.candidate(for: binding, selection: selection)
     }
   #endif
+
+  #if os(iOS)
+    internal func readerCandidate() -> CardMaintenance.UncheckedCard? {
+      guard !virtual, let reader, isCurrent else { return nil }
+      return DocumentRegistry.shared.candidate(for: reader.document)
+    }
+  #endif
+
+  internal func start(
+    for model: CardManagementModel, _ operation: @escaping @MainActor () async -> Void
+  ) {
+    #if os(macOS)
+      start(operation)
+    #else
+      model.request.start(operation)
+    #endif
+  }
 
   internal func start(_ operation: @escaping @MainActor () async -> Void) {
     Task {

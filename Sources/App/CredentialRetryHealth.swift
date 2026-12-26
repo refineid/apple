@@ -154,30 +154,25 @@ internal final class CredentialRetryHealth: ObservableObject {
   /// A replacement or removal invalidates the generation, so a late answer can
   /// never color the key for a card that is no longer present.
   internal func refreshFromReader() {
+    let request = CardRequest()
     #if os(macOS)
-      let request = CardRequest()
       guard !DemoMode.shared.isActive, let owner, request.retries === owner else { return }
     #endif
     cancelReaderRefresh()
     apply(nil)
     let generation = refreshGeneration
     readerRefresh = Task { [weak self] in
-      #if os(macOS)
-        let freshReport = await CardRequest.$current.withValue(request) {
-          await CardMaintenance.credentialReport(transport: .reader, cardAccessNumber: nil)
-        }
-      #else
-        let freshReport = await CardMaintenance.credentialReport(
-          transport: .reader, cardAccessNumber: nil)
-      #endif
+      let freshReport = await CardRequest.$current.withValue(request) {
+        await CardMaintenance.credentialReport(transport: .reader, cardAccessNumber: nil)
+      }
       guard
         !Task.isCancelled,
         let self,
         refreshGeneration == generation
       else { return }
       readerRefresh = nil
+      guard request.isCurrent else { return }
       #if os(macOS)
-        guard request.isCurrent else { return }
         receive(freshReport, from: owner)
         readerProbeFailed = freshReport == nil
       #else

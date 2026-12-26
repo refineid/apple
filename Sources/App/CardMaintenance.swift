@@ -251,16 +251,20 @@ internal enum CardMaintenance {
       }
       if let bound { return [bound] }
       if target == .unchosen { return [] }
+      let occupied = await CardSlotSearch.allOccupied(in: manager).filter { occupiedSlot in
+        CardTransport.transport(forSlotNamed: occupiedSlot.name) == .reader
+      }
+      return occupied.compactMap { occupiedSlot in
+        guard target.admits(slotNamed: occupiedSlot.name) else { return nil }
+        return occupiedSlot.slot.makeSmartCard().map(UncheckedCard.init)
+      }
     #else
-      let target = ReaderTarget.anyReader
+      return await MainActor.run {
+        let request = CardRequest.current ?? CardRequest()
+        guard let candidate = request.readerCandidate() else { return [] }
+        return [candidate]
+      }
     #endif
-    let occupied = await CardSlotSearch.allOccupied(in: manager).filter { occupiedSlot in
-      CardTransport.transport(forSlotNamed: occupiedSlot.name) == .reader
-    }
-    return occupied.compactMap { occupiedSlot in
-      guard target.admits(slotNamed: occupiedSlot.name) else { return nil }
-      return occupiedSlot.slot.makeSmartCard().map(UncheckedCard.init)
-    }
   }
 
   internal static func selectedOperations(

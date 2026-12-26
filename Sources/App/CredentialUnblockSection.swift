@@ -251,7 +251,7 @@ internal struct CredentialUnblockSection: View {
     let pukEntry = puk
     let newEntry = new
     clearEntries()
-    request.start {
+    request.start(for: model) {
       _ = await model.unblock(target: unblockTarget, puk: pukEntry, new: newEntry)
     }
   }

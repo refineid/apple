@@ -304,7 +304,7 @@ internal struct CredentialChangeSection: View {
     let currentEntry = current
     let newEntry = new
     clearEntries()
-    request.start {
+    request.start(for: model) {
       switch credential {
       case .pin1:
         _ = await model.changePin1(current: currentEntry, new: newEntry)

@@ -265,7 +265,7 @@ extension DocumentRegistry {
   internal func replace(_ current: [LocalInsertion]) {
     let inventory = SmartCardAdapter.Inventory(
       names: current.map(\.slotName), observations: current.map(\.observation))
-    replace(current, priority: inventory.priority)
+    replace(current, inventory: inventory)
   }
 
   internal func observe(

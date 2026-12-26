@@ -78,6 +78,7 @@
 
     /// Whether the reader slot holds a card the system reports ready,
     /// read from the slot itself rather than inferred from a token.
+    private var retryReader: DocumentRegistry.SoleReader?
     @Published private var readerCardIsReady = false
 
     /// The slot observation, alive for the model's lifetime.
@@ -287,12 +288,14 @@
       }
       let refineIDTokenIdentifiers = listedCardTokenIdentifiers
 
+      let reader = DocumentRegistry.shared.soleReader
       let cardAppearanceChanged =
-        refineIDTokenIdentifiers != liveReaderTokenIdentifiers
+        refineIDTokenIdentifiers != liveReaderTokenIdentifiers || retryReader != reader
+      retryReader = reader
       liveReaderTokenIdentifiers = refineIDTokenIdentifiers
 
       if cardAppearanceChanged {
-        if liveReaderTokenIdentifiers.isEmpty || hasActivationRequiredCard {
+        if reader == nil || liveReaderTokenIdentifiers.isEmpty || hasActivationRequiredCard {
           retryHealth.clear()
         } else {
           retryHealth.refreshFromReader()

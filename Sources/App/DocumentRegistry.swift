@@ -20,9 +20,10 @@ internal final class DocumentRegistry {
 
   /// Empty activation tokens keyed by mint, each bound to its live insertion.
   internal private(set) var activations: [String: LocalInsertion] = [:]
-  private let isCurrent: (LocalDocumentReader, LocalInsertion) -> Bool
+  internal let isCurrent: (LocalDocumentReader, LocalInsertion) -> Bool
   private let activationChanged: ([String: LocalInsertion]) -> Void
 
+  internal private(set) var soleReader: SoleReader?
   internal private(set) var readerPriority = SmartCardAdapter.ReaderPriority.pending
   internal private(set) var insertions: [String: LocalInsertion] = [:]
   internal private(set) var documents: [DocumentID: IdentityDocument] = [:]
@@ -91,19 +92,22 @@ internal final class DocumentRegistry {
         retiredActivations.insert(mint)
       }
     }
-    replace(reader.observe(observations, slots: slots), priority: inventory.priority)
+    replace(reader.observe(observations, slots: slots), inventory: inventory)
   }
 
   /// Retire the old association before accepting events for a replacement.
   internal func replace(
-    _ current: [LocalInsertion], priority: SmartCardAdapter.ReaderPriority
+    _ current: [LocalInsertion], inventory: SmartCardAdapter.Inventory
   ) {
+    let priority = inventory.priority
     let valid = current.filter { insertion in
       insertion.observation.state == .validCard
         && CardTransport.transport(forSlotNamed: insertion.slotName) == .reader
     }
     let grouped = Dictionary(grouping: valid, by: \.slotName)
     let next = grouped.compactMapValues { $0.count == 1 ? $0.first : nil }
+    let choice = resolvedSoleReader(next, inventory: inventory)
+    if choice != soleReader { soleReader = choice }
     retireDisplacedEvents(next)
     guard next != insertions || readerPriority != priority else { return }
     if priority != readerPriority { readerPriority = priority }
