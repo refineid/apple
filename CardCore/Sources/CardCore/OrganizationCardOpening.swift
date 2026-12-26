@@ -78,9 +78,14 @@ public enum OrganizationCardOpening {
       throw PaceEstablishment.Failure.malformedResponse
     }
     let secure = SecureMessagingChannel(wrapping: channel, sessionKeys: established.keys)
-    return Opened(
-      operations: CardOperations(
-        channel: secure, openedWith: role, plainChannel: channel, reset: reset),
-      pinState: pinState)
+    let operations = CardOperations(
+      channel: secure, openedWith: role, plainChannel: channel, reset: reset)
+    // Keep both issuance probes for publication on this PIN 1 channel.
+    // VERIFY status is unavailable once the handshake completes.
+    if role == .pin1, let companion = established.companionState {
+      operations.referenceMemo.probedRetryCounters[.pin1] = pinState
+      operations.referenceMemo.probedRetryCounters[.pin2] = companion
+    }
+    return Opened(operations: operations, pinState: pinState)
   }
 }

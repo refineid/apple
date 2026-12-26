@@ -73,7 +73,9 @@ extension CardManagementModel {
     working = true
     failure = nil
     notice = nil
-    let mutation = await operation()
+    let mutation = await CardMaintenance.$organizationSerial.withValue(organizationSerial) {
+      await operation()
+    }
     working = false
     guard CardRequest.acceptsMutation(mutation.snapshot) else { return false }
     if mutation.outcome == .success {

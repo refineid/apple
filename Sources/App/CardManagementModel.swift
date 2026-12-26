@@ -6,6 +6,8 @@ import SwiftUI
 
 @MainActor
 internal final class CardManagementModel: ObservableObject {
+  internal let organizationSerial: ChipSerial?
+
   @Published internal private(set) var report: CredentialProbeReport? {
     didSet { CardRequest.publish(report) }
   }
@@ -94,6 +96,9 @@ internal final class CardManagementModel: ObservableObject {
     activationNeeds: CardActivationNeeds?,
     pinLengths: CardPinLengths?
   ) {
+    organizationSerial =
+      pinLengths?.numbering == .organization && transport == .nearField
+      ? CardMaintenance.selectedOrganizationSerial : nil
     self.activationRequired = activationRequired
     self.transport = transport ?? CardMaintenance.preferredTransport
     self.activation = activation
@@ -255,7 +260,7 @@ internal final class CardManagementModel: ObservableObject {
   ) {
     report = snapshot.report
     activation = snapshot.activation
-    if let lengths = snapshot.pinLengths {
+    if !usesOrganizationPACE, let lengths = snapshot.pinLengths {
       pinLengths = lengths
     }
     if let needs = snapshot.activationNeeds {

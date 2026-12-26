@@ -75,6 +75,7 @@ internal enum CardMaintenance {
   ) async -> Answer? {
     switch transport {
     case .reader:
+      guard organizationSerial == nil else { return nil }
       return await onReader(opener: opener, work)
 
     case .nearField:
@@ -82,10 +83,9 @@ internal enum CardMaintenance {
         guard SupportedCardTransports.offersNearField else { return nil }
         OrganizationCardStore.synchronize()
         let kind = OrganizationCardStore.kind()
-        let held: NearFieldCardSession
-        do {
-          held = try await NearFieldCardSession.open(showing: operation)
-        } catch {
+        let expected = organizationSerial
+        guard permitsHold(kind: kind, operation: operation, expected: expected) else { return nil }
+        guard let held = try? await NearFieldCardSession.open(showing: operation) else {
           return nil
         }
         defer { held.end() }
@@ -98,6 +98,7 @@ internal enum CardMaintenance {
                 refused: opener.refused
               ) {
                 operations in
+                guard matchesOrganization(operations, expected: expected) else { return nil }
                 sheet.advance()
                 return work(operations)
               }

@@ -39,4 +39,44 @@ extension CardMaintenance {
     }
     return hasReader || !availableTransports.contains(.nearField) ? .reader : .nearField
   }
+
+  /// Bound when the management form opens, including both holds of a reset.
+  @TaskLocal internal static var organizationSerial: ChipSerial?
+
+  internal static var selectedOrganizationSerial: ChipSerial? {
+    #if REFINEID_LOCAL_CARD && os(iOS)
+      if case .organization(let prime) = PhoneCardPrime.current { return prime.chipSerial }
+    #endif
+    return nil
+  }
+
+  /// Check the card inside the authenticated channel before a mutation.
+  ///
+  /// PIN 2 and PUK operations expect to start at the main file.
+  internal static func matchesOrganization(
+    _ operations: CardOperations, expected: ChipSerial?
+  ) -> Bool {
+    guard let expected else { return true }
+    guard let role = operations.channelPin else { return false }
+    do {
+      if role != .pin1 { try operations.selectCardApplication() }
+      guard try operations.readChipSerial() == expected else { return false }
+      if role != .pin1 { try operations.selectMainFile() }
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  #if REFINEID_LOCAL_CARD && os(iOS)
+    internal static func permitsHold(
+      kind: ContactlessCardKind, operation: NearFieldOperation, expected: ChipSerial?
+    ) -> Bool {
+      if let expected {
+        return kind == .organization && selectedOrganizationSerial == expected
+      }
+      return kind != .organization
+        || ![.changePin1, .changePin2, .resetPin1, .resetPin2].contains(operation)
+    }
+  #endif
 }

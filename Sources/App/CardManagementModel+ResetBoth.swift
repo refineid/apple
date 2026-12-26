@@ -12,6 +12,14 @@ extension CardManagementModel {
   /// the card works.
   internal func unblockBoth(puk: String, newPin1: String, newPin2: String) async -> Bool {
     guard beginCardOperation() else { return false }
+    return await CardMaintenance.$organizationSerial.withValue(organizationSerial) {
+      await resetPair(puk: puk, newPin1: newPin1, newPin2: newPin2)
+    }
+  }
+
+  private func resetPair(puk: String, newPin1: String, newPin2: String) async -> Bool {
+    let originalTransport = transport
+    let number = offeredCardAccessNumber
     working = true
     failure = nil
     notice = nil
@@ -28,6 +36,12 @@ extension CardManagementModel {
     guard first.outcome == .success else {
       working = false
       failure = message(for: first.outcome, presenting: .puk, spending: .puk)
+      await finishMutation(first.snapshot)
+      return false
+    }
+    guard originalTransport == transport, number == offeredCardAccessNumber, canContactCard else {
+      working = false
+      failure = unreadableCardMessage
       await finishMutation(first.snapshot)
       return false
     }

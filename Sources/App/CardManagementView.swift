@@ -173,6 +173,10 @@ internal struct CardManagementView: View {
       #if os(iOS)
         .task(id: readerReadKey) {
           if readerCardIsPresent {
+            guard !model.usesOrganizationPACE, model.organizationSerial == nil else {
+              dismiss()
+              return
+            }
             model.transport = .reader
             guard readerCardIsReady else { return }
             // The token insertion event has already classified this as
