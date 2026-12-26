@@ -41,7 +41,7 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
 
   /// PIN2 collected by a qualified `beginAuth`, kept in zeroizing storage
   /// and consumed by the next qualified `sign` whatever its outcome
-  /// (RAPP v26.12.25 §11 item 2).
+  /// (RAPP v26.12.26 §11 item 2).
   internal var collectedPin2: Pin2Entry?
 
   /// Ephemeral session identifier for logging correlation.

@@ -47,7 +47,7 @@
     }
 
     /// What the holder is told when the keychain did not store a pairing,
-    /// with the cause the system gives (RAPP v26.12.25 §4.3 item 4).
+    /// with the cause the system gives (RAPP v26.12.26 §4.3 item 4).
     nonisolated internal static func notStoredMessage(status: OSStatus?) -> String {
       guard let status, let cause = SecCopyErrorMessageString(status, nil) as String? else {
         return String(localized: "The pairing could not be stored.")
@@ -144,7 +144,7 @@
 
     /// Selects the new pair.
     ///
-    /// The pair carries the name its peer gave (RAPP v26.12.25 §4.3 item 3).
+    /// The pair carries the name its peer gave (RAPP v26.12.26 §4.3 item 3).
     /// A phone that offered lists the new computer and shows the next code.
     private func handlePaired(_ pair: RappPairingCoordinator.PairSummary) {
       do {

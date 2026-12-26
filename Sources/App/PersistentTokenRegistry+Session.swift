@@ -7,7 +7,7 @@
   import RappEngine
 
   /// The standing session with the phone whose word the offered identity
-  /// rests on (RAPP v26.12.25 §8.3, §8.4), over the stream while Bonjour
+  /// rests on (RAPP v26.12.26 §8.3, §8.4), over the stream while Bonjour
   /// shows the phone and over Bluetooth otherwise (RAPP transport
   /// hierarchy §3).
   extension PersistentTokenRegistry {
@@ -224,7 +224,7 @@
     /// Acts on what the phone's `card.status` did to the offer: the card
     /// offered is published again, another card's identity is withdrawn at
     /// once and the certificate read afresh, and absence leaves the offer
-    /// to its grace (RAPP v26.12.25 §8.4 items 2 and 3).
+    /// to its grace (RAPP v26.12.26 §8.4 items 2 and 3).
     private func respond(to response: RemoteIdentityOffer.Response) {
       switch response {
       case .absent:
@@ -320,7 +320,7 @@
     }
 
     /// Acts on an end that is not a loss and answers true; a loss is left
-    /// to the redial that follows it (RAPP v26.12.25 §4.5 item 6).
+    /// to the redial that follows it (RAPP v26.12.26 §4.5 item 6).
     private func concluded(by end: PhoneSessionEnd, pairID: Data?) -> Bool {
       switch end {
       case .pairingRevoked:
@@ -344,7 +344,7 @@
     ///
     /// The pairing stays and the identity follows its grace; the next dial
     /// waits for the phone to appear again or a consumer to ask (RAPP
-    /// v26.12.25 §4.5 item 6). A version mismatch is the likely cause.
+    /// v26.12.26 §4.5 item 6). A version mismatch is the likely cause.
     private func holderViolated() {
       holderIsAdvertising = false
       confirmationLost()

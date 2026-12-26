@@ -4,8 +4,9 @@
 #if REFINEID_LOCAL_CARD && os(iOS)
   import CardCore
   import Foundation
+  import RappEngine
 
-  /// `batch_sign_documents` at the card (RAPP v26.12.25 §9.3).
+  /// `batch_sign_documents` at the card (RAPP v26.12.26 §9.3).
   extension RappCardExecutor {
     /// How far a batch got: the signatures journaled, and the outcome that
     /// ended it.
@@ -29,6 +30,7 @@
       internal let keyProfile: RappOperationDriver.KeyProfile
       internal let algorithm: RappOperationDriver.SignatureAlgorithm
       internal let digests: [Data]
+      internal let expectedLeaf: RappCertificateFingerprint
     }
 
     /// Signs each digest in order in one card session, verifying the held
@@ -47,7 +49,7 @@
           pin: .pin2(pin2),
           keyProfile: request.keyProfile,
           algorithm: request.algorithm,
-          digest: digest)
+          digest: digest, expectedLeaf: request.expectedLeaf)
       }
       // An organization card's PIN 2 opens one channel for one signature,
       // so each document runs its own PACE with the same entry.

@@ -24,7 +24,7 @@
       case credentialBlocked(CredentialRole)
       case credentialInvalidated(CredentialRole)
       /// The PIN 1 counter shows a refusal since the held PIN 1 was
-      /// accepted, so the held value was not sent (RAPP v26.12.25 §11 item
+      /// accepted, so the held value was not sent (RAPP v26.12.26 §11 item
       /// 2).
       case heldPin1Unconfirmed
       case invalidCredential(CredentialRole)
@@ -149,7 +149,7 @@
       }
     }
 
-    /// The PIN a signature spends (RAPP v26.12.25 section 8.2 item 3, section
+    /// The PIN a signature spends (RAPP v26.12.26 section 8.2 item 3, section
     /// 11 item 2).
     ///
     /// Each case carries the holder's zeroizing entry; every card command
@@ -205,6 +205,12 @@
       /// Whether this is a qualified signature, with PIN 2.
       internal var qualified: Bool { pin.role == .pin2 }
 
+      /// A personal NFC prime can supply only an unbound PIN 1 operation.
+      ///
+      /// A qualified signature needs fresh evidence from the card even when a
+      /// previous read of the signing certificate succeeded.
+      internal var permitsPersonalPrime: Bool { !qualified && expectedLeaf == nil }
+
       /// The certificate whose key signs.
       internal var slot: CertificateSlot { qualified ? .qualifiedSignature : .authentication }
     }
@@ -217,22 +223,18 @@
 
     internal static func readCertificate(
       cardAccessNumber: String?,
-      signatureCertificate: Bool
+      observeSigning: (@Sendable (CardPriming.SigningEvidence) -> Void)?
     ) async -> Outcome {
-      let slot: CertificateSlot =
-        signatureCertificate ? .qualifiedSignature : .authentication
-      let fallbackSlot: CertificateSlot =
-        signatureCertificate ? .secondQualifiedSignature : .secondAuthentication
-      return await withCard(cardAccessNumber: cardAccessNumber, operation: .identity) {
+      await withCard(cardAccessNumber: cardAccessNumber, operation: .identity) {
         operations in
-        let key: CardSigningKey = signatureCertificate ? .qualifiedSignature : .authentication
         guard
-          let cert = (try? operations.readCertificate(slot))
-            ?? (try? operations.readCertificate(fallbackSlot)),
-          operations.canPublishCertificate(key, leaf: cert)
+          let cert = (try? operations.readCertificate(.authentication))
+            ?? (try? operations.readCertificate(.secondAuthentication)),
+          operations.canPublishCertificate(.authentication, leaf: cert)
         else {
           return .refusedBeforeCredentialTransmit(.certificateUnavailable)
         }
+        observeSigning?(CardPriming.SigningEvidence(operations: operations))
         return .result(cert)
       }
     }

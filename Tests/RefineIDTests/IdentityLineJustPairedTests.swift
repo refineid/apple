@@ -8,7 +8,7 @@ import Testing
 
 @testable import RefineIDTestHost
 
-/// The line right after this Mac's user paired a phone (RAPP v26.12.25 §4.7).
+/// The line right after this Mac's user paired a phone (RAPP v26.12.26 §4.7).
 @Suite
 internal struct IdentityLineJustPairedTests {
   private static let phone = "Alpha iPhone"
@@ -30,7 +30,7 @@ internal struct IdentityLineJustPairedTests {
   /// The phone's word: a card in its reader.
   private static let cardInReader = RappCertificateFingerprint(
     certificate: Data("authentication certificate".utf8)
-  ).map { RappCardStatus(card: .present($0), reader: .attached) }
+  ).map { RappCardStatus(card: .present($0), reader: .attached, signing: .available) }
 
   @Test("A phone just paired is being connected to, in place of the code entry")
   internal func connectingInPlaceOfTheCodeEntry() {

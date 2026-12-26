@@ -25,7 +25,7 @@
   ///
   /// Quitting while remote use is on withdraws, keeping the pairing, and
   /// the app exits once the session's `service_withdrawn` close has left or
-  /// ``QuitWithdrawal/bound`` has passed (RAPP v26.12.25 §4.5 item 8). A
+  /// ``QuitWithdrawal/bound`` has passed (RAPP v26.12.26 §4.5 item 8). A
   /// quit during the holder's click off waits for its pairings to be
   /// destroyed first (§4.6 item 6). With the remote card gated off the
   /// app terminates at once.

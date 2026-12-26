@@ -133,7 +133,7 @@
         guard wasDeferred, !isDeferred, availability == .noCard else { return }
         react(to: .noCard)
       }
-      .onChange(of: signingBlockedByInitialPin2) { _, blocked in
+      .onChange(of: signingUnavailable) { _, blocked in
         let canClear =
           blocked && !StatusDocumentControls.defaultOffersVerification
           && !signing.working && !signing.readingStamp
@@ -241,7 +241,7 @@
     /// would otherwise leave PAdES chosen for a set that cannot take
     /// it, and the card would be asked before the spreadsheet refused.
     private func accept(_ urls: [URL]) -> Bool {
-      guard !urls.isEmpty, !signingBlockedByInitialPin2 || documentControls.offersVerification
+      guard !urls.isEmpty, !signingUnavailable || documentControls.offersVerification
       else { return false }
       signing.accept(urls)
       format = Self.sharedFormat(for: signing.queued)

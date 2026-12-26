@@ -8,7 +8,7 @@
 
   extension RappPairingConnection {
     /// Dials the pairing listener a custodian published, sending the
-    /// stream's pairing preamble first (RAPP v26.12.25 §4.2).
+    /// stream's pairing preamble first (RAPP v26.12.26 §4.2).
     public static func stream(to service: NWEndpoint) -> Self {
       stream { onEvent in
         StreamRelaySession(

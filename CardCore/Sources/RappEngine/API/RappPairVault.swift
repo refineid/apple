@@ -12,7 +12,7 @@ public protocol RappPairVault: AnyObject, Sendable {
   func insertDeviceOnly(pairId: Data, record: Data) throws
 
   /// Writes the confirmed pairing over the unconfirmed record stored under
-  /// the same identifier (RAPP v26.12.25 §4.3 item 4), or the same record
+  /// the same identifier (RAPP v26.12.26 §4.3 item 4), or the same record
   /// marked forgotten (§4.6 item 2).
   func replaceDeviceOnly(pairId: Data, record: Data) throws
 

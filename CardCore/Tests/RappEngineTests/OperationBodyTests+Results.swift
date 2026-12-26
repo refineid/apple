@@ -206,7 +206,7 @@ extension OperationBodyTests {
   }
 
   /// A progress event this version does not define is malformed, never
-  /// ignored (RAPP v26.12.25 §10.1 item 4).
+  /// ignored (RAPP v26.12.26 §10.1 item 4).
   @Test("An unknown progress event fails the message")
   internal func unknownProgressEventIsRefused() throws {
     let corpus = try Self.corpus()
@@ -232,14 +232,24 @@ extension OperationBodyTests {
     let cases: [(String, RappCardStatus)] = [
       (
         "card-status-present-reader-attached",
-        RappCardStatus(card: .present(fingerprint), reader: .attached)
+        RappCardStatus(card: .present(fingerprint), reader: .attached, signing: .available)
       ),
       (
         "card-status-present-no-reader",
-        RappCardStatus(card: .present(fingerprint), reader: .absent)
+        RappCardStatus(card: .present(fingerprint), reader: .absent, signing: .unavailable)
       ),
-      ("card-status-absent-reader-attached", RappCardStatus(card: .absent, reader: .attached)),
-      ("card-status-absent-no-reader", RappCardStatus(card: .absent, reader: .absent)),
+      (
+        "card-status-pin2-change-required",
+        RappCardStatus(card: .present(fingerprint), reader: .attached, signing: .pin2ChangeRequired)
+      ),
+      (
+        "card-status-absent-reader-attached",
+        RappCardStatus(card: .absent, reader: .attached, signing: .unavailable)
+      ),
+      (
+        "card-status-absent-no-reader",
+        RappCardStatus(card: .absent, reader: .absent, signing: .unavailable)
+      ),
     ]
     for (name, status) in cases {
       let message = TypedMessage.cardStatus(status)
@@ -258,6 +268,10 @@ extension OperationBodyTests {
       "card-status-present-without-fingerprint",
       "card-status-absent-with-fingerprint",
       "card-status-missing-reader-attached",
+      "card-status-missing-signing",
+      "card-status-unknown-signing",
+      "card-status-absent-can-sign",
+      "card-status-absent-pin2-change",
     ]
     for name in names {
       let vector = try #require(corpus.rejected.first { $0.name == name }, "\(name)")

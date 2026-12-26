@@ -10,7 +10,7 @@ import Testing
 
 /// Which line the identity row shows for a paired phone, and for macOS
 /// denying this app the local network: cases that exist only where the
-/// remote card does (RAPP v26.12.25 §4.7, §8.4).
+/// remote card does (RAPP v26.12.26 §4.7, §8.4).
 @Suite
 internal struct IdentityLinePhoneTests {
   internal struct Case: Sendable, CustomTestStringConvertible {
@@ -36,16 +36,18 @@ internal struct IdentityLinePhoneTests {
   }()
 
   /// The phone's word: no card, a contact reader attached to it.
-  internal static let noCardReaderAttached = RappCardStatus(card: .absent, reader: .attached)
+  internal static let noCardReaderAttached = RappCardStatus(
+    card: .absent, reader: .attached, signing: .unavailable)
 
   /// The phone's word: no card and no reader, as on a phone that reads
   /// cards only over NFC.
-  internal static let noCardNoReader = RappCardStatus(card: .absent, reader: .absent)
+  internal static let noCardNoReader = RappCardStatus(
+    card: .absent, reader: .absent, signing: .unavailable)
 
   /// The phone's word: a card in its reader.
   internal static let cardInReader = RappCertificateFingerprint(
     certificate: Data("authentication certificate".utf8)
-  ).map { RappCardStatus(card: .present($0), reader: .attached) }
+  ).map { RappCardStatus(card: .present($0), reader: .attached, signing: .available) }
 
   internal static let cases: [Case] = [
     // Remote use on, no card here and no phone paired.
@@ -246,14 +248,16 @@ internal struct IdentityLinePhoneTests {
 
   /// The phone's reader is named only for no card beside an attached
   /// reader; no card and no reader asks for the card on the phone, and a
-  /// present card or no word asks for nothing (RAPP v26.12.25 §8.4 item 6).
+  /// present card or no word asks for nothing (RAPP v26.12.26 §8.4 item 6).
   @Test
   internal func phoneCardRequestFollowsCardAndReader() throws {
     let present = try #require(Self.cardInReader)
     #expect(PhoneCardRequest(Self.noCardReaderAttached) == .insertIntoPhoneReader)
     #expect(PhoneCardRequest(Self.noCardNoReader) == .placeOnPhone)
     #expect(PhoneCardRequest(present) == nil)
-    #expect(PhoneCardRequest(RappCardStatus(card: present.card, reader: .absent)) == nil)
+    #expect(
+      PhoneCardRequest(RappCardStatus(card: present.card, reader: .absent, signing: .available))
+        == nil)
     #expect(PhoneCardRequest(nil) == nil)
   }
 }

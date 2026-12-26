@@ -126,7 +126,10 @@
     }
 
     private var canSign: Bool {
-      !isSigning && !inputs.isEmpty && (!requiresRequesterPIN2 || pin2IsValid)
+      #if REFINEID_REMOTE_CARD
+        if !requiresRequesterPIN2, DocumentSigner.selectedPhone == nil { return false }
+      #endif
+      return !isSigning && !inputs.isEmpty && (!requiresRequesterPIN2 || pin2IsValid)
         && (!needsLocalCardAccessNumber || localCardAccessNumberIsValid)
     }
 

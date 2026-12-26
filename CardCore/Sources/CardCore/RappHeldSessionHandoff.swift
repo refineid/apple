@@ -8,7 +8,7 @@
   /// Authenticated local handoff between `RappTokenExtension` and `RefineID.app` on the same Mac.
   ///
   /// Every process on one Mac shares a single Bluetooth link and GATT client to
-  /// the paired phone (RAPP v26.12.25 §5.2). When `RefineID.app` is running, the
+  /// the paired phone (RAPP v26.12.26 §5.2). When `RefineID.app` is running, the
   /// token extension hands CryptoTokenKit client-authentication signing requests
   /// over a peer-verified local stream socket in the shared app-group container.
   /// If the app is unavailable the request fails without a second dial.
@@ -232,7 +232,7 @@
       }
     }
 
-    /// RAPP pair identifiers are 16 bytes (RAPP v26.12.25 §4.3 item 2).
+    /// RAPP pair identifiers are 16 bytes (RAPP v26.12.26 §4.3 item 2).
     public static let pairIdentifierByteCount = 16
 
     /// Upper bound on a raw digest payload handed over by CryptoTokenKit.

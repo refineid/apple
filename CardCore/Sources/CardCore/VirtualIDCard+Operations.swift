@@ -85,7 +85,7 @@ extension VirtualIDCard {
 
   /// Registers the card's token on the device over the connection whose
   /// access number the card proved; no PIN is asked for or stored (RAPP
-  /// v26.12.25 §11 item 2).
+  /// v26.12.26 §11 item 2).
   public func register() -> RegistrationResult {
     if let failure = operationFailure() {
       return .transportFailure(failure)

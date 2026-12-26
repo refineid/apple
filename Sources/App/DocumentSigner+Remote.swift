@@ -23,9 +23,24 @@ extension DocumentSigner {
     #endif
   }
 
+  /// This notice belongs only to a currently confirmed phone identity.
+  @MainActor internal static var remoteRequiresInitialPin2Change: Bool {
+    #if REFINEID_REMOTE_CARD
+      guard usesRappSigning, let phone = DocumentRegistry.shared.remoteSelection,
+        let status = PersistentTokenRegistry.shared.holderCardStatus,
+        case .present(let fingerprint) = status.card,
+        fingerprint == phone.binding.fingerprint
+      else { return false }
+      return status.signing == .pin2ChangeRequired
+    #else
+      false
+    #endif
+  }
+
   #if REFINEID_REMOTE_CARD
     @MainActor internal static var selectedPhone: RemoteDocumentReader.Selection? {
-      guard Self.usesRappSigning, let phone = DocumentRegistry.shared.remoteSelection,
+      guard Self.usesRappSigning,
+        let phone = DocumentRegistry.shared.remoteSelection(for: .readSignatureCertificate),
         (try? RappDeviceVault().selectedPairID()) == phone.pairing.pairID
       else { return nil }
       return phone
@@ -71,7 +86,7 @@ extension DocumentSigner {
     ///
     /// For a package, `documentName` is the package's own name and
     /// `containedFiles` the names of the files it holds, in container order
-    /// (RAPP v26.12.25 §9.3); empty for a single document.
+    /// (RAPP v26.12.26 §9.3); empty for a single document.
     internal static func remoteQualifiedSignature(
       phone: RemoteDocumentReader.Selection,
       documentName: String,

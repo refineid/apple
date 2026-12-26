@@ -40,6 +40,16 @@ public struct PrimedIdentity: Codable, Equatable, Sendable {
     case passed = "publicationReady"
   }
 
+  /// Evidence from the same card read as the authentication leaf.
+  public enum SigningCheck: String, Codable, Sendable {
+    /// The qualified leaf passed the publication checks.
+    case eligible = "eligible"
+    /// The initial PIN 2 needs changing.
+    case initialPin2 = "initialPin2"
+    /// No usable signing leaf was found.
+    case unavailable = "unavailable"
+  }
+
   /// Six digits from the front of the card.
   ///
   /// Never logged, never displayed, never included in an error.
@@ -67,6 +77,9 @@ public struct PrimedIdentity: Codable, Equatable, Sendable {
   /// The DER signature certificate read from the card, when cached.
   public let signatureCertDER: Data?
 
+  /// A prime without evidence can still identify the authentication key.
+  public let signingCheck: SigningCheck?
+
   /// The printed serial to publish this card's CryptoTokenKit token under.
   public var resolvedPrintedSerial: PrintedSerial? {
     if let printedSerial {
@@ -91,6 +104,7 @@ public struct PrimedIdentity: Codable, Equatable, Sendable {
     chipSerial: ChipSerial,
     activationCheck: ActivationCheck,
     signatureCertificate: Data? = nil,
+    signingCheck: SigningCheck? = nil,
     printedSerial: PrintedSerial? = nil,
     cardNumbering: CredentialReferenceSet? = nil
   ) {
@@ -104,5 +118,6 @@ public struct PrimedIdentity: Codable, Equatable, Sendable {
     self.cardNumbering = cardNumbering
     self.activationCheck = activationCheck
     self.signatureCertDER = signatureCertificate
+    self.signingCheck = signingCheck
   }
 }

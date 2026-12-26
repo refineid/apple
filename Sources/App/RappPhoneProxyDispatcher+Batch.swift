@@ -6,7 +6,7 @@
   import Foundation
   import RappEngine
 
-  /// `batch_sign_documents` on the custodian (RAPP v26.12.25 §9.3).
+  /// `batch_sign_documents` on the custodian (RAPP v26.12.26 §9.3).
   extension RappPhoneProxyDispatcher {
     /// Signs every document of an approved batch in one card session with
     /// the one PIN 2 the holder entered, and answers with every signature
@@ -29,7 +29,12 @@
         return
       }
       while true {
-        guard let pin2 = pin2ByOperation.removeValue(forKey: operationID) else {
+        guard let pin2 = pin2ByOperation.removeValue(forKey: operationID),
+          let selectedSigningOffer,
+          await MainActor.run(body: {
+            PhonePersistentTokenRelay.shared.signingOffer == selectedSigningOffer
+          })
+        else {
           await invalid(operationID, coordinator: coordinator)
           return
         }
@@ -37,7 +42,8 @@
           cardAccessNumber: accessNumber,
           pin2: pin2,
           request: RappCardExecutor.BatchRequest(
-            keyProfile: keyProfile, algorithm: algorithm, digests: operation.digests),
+            keyProfile: keyProfile, algorithm: algorithm, digests: operation.digests,
+            expectedLeaf: selectedSigningOffer.signing),
           recorder: recorder)
         if batch.signed == operation.digests.count {
           try? await coordinator.completeBatch(operationID: operationID)

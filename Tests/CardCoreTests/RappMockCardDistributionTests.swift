@@ -27,7 +27,7 @@ import Testing
 
         case .established:
           try await coordinator.reportCardStatus(
-            RappCardStatus(card: .present(fingerprint), reader: .absent))
+            RappCardStatus(card: .present(fingerprint), reader: .absent, signing: .available))
 
         case .inspectPrerequisites(let operationID, _):
           try await coordinator.prerequisitesComplete(operationID: operationID)
@@ -145,7 +145,9 @@ import Testing
       let received = try await requesterOutcome.value
       try await proxyOutcome.value
 
-      #expect(received.status == RappCardStatus(card: .present(fingerprint), reader: .absent))
+      #expect(
+        received.status
+          == RappCardStatus(card: .present(fingerprint), reader: .absent, signing: .available))
       #expect(received.result == .certificate(certDER))
       await connection.requester.close()
       await connection.proxy.close()

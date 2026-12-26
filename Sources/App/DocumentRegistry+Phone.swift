@@ -9,11 +9,20 @@
   extension DocumentRegistry {
     /// Catalog membership alone never authorizes an operation.
     internal var remoteSelection: RemoteDocumentReader.Selection? {
+      remoteSelection(for: .readAuthenticationCertificate)
+    }
+
+    internal func remoteSelection(
+      for operation: RappRequesterOperation
+    ) -> RemoteDocumentReader.Selection? {
       let registry = PersistentTokenRegistry.shared
+      let signing = operation.requiresSigningAvailability
       guard PersistentTokenRegistry.followsPhone, insertions.isEmpty,
         CardPresence.shared.hasCompletedInitialScan,
         !CardPresence.shared.isReaderCardPresent, let phone,
-        let session = registry.holderSession, let binding = session.cardBinding,
+        let session = registry.holderSession,
+        !signing || registry.holderCardStatus?.signing == .available,
+        let binding = signing ? session.signingBinding : session.cardBinding,
         phone.pairing.pairID == session.pairID,
         PersistentTokenRegistry.pairedPhoneID(in: RappDeviceVault()) == session.pairID,
         registry.certificatePairID == session.pairID,

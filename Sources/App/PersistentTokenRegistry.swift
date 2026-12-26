@@ -13,7 +13,7 @@
 
   /// Publishes the paired phone's authentication certificate as a per-user
   /// persistent CryptoTokenKit identity once the phone confirms that card
-  /// (RAPP v26.12.25 §8.4).
+  /// (RAPP v26.12.26 §8.4).
   ///
   /// Private-key operations stay delegated to the phone. The identity is
   /// offered on a certificate whose fingerprint the phone confirmed on a
@@ -103,7 +103,7 @@
 
     /// Whether a session over Bluetooth is up with the phone.
     ///
-    /// Bluetooth advertisements name no pairing (RAPP v26.12.25 §4.1), so
+    /// Bluetooth advertisements name no pairing (RAPP v26.12.26 §4.1), so
     /// over Bluetooth only an established session says the phone is there.
     internal var holderOverBluetooth = false
 
@@ -117,7 +117,7 @@
     ///
     /// It does while the phone is in sight, or while the identity it
     /// confirmed is still offered under the grace after a loss (RAPP
-    /// v26.12.25 §8.4 item 3). Over Bluetooth only a session puts the phone
+    /// v26.12.26 §8.4 item 3). Over Bluetooth only a session puts the phone
     /// in sight, so a dropped session keeps the row
     /// until the redial brings the session back or the grace withdraws the
     /// identity.
@@ -130,7 +130,7 @@
     internal var holderCardStatus: RappCardStatus?
 
     /// How to ask for the phone's card, while the open session's last
-    /// `card.status` says the phone holds none (RAPP v26.12.25 §8.4 item
+    /// `card.status` says the phone holds none (RAPP v26.12.26 §8.4 item
     /// 6).
     internal var holderCardRequest: PhoneCardRequest? {
       PhoneCardRequest(holderCardStatus)
@@ -146,14 +146,14 @@
     /// Detect a replacement and restoration between two discovery checks.
     @ObservationIgnored internal private(set) var phoneSelectionGeneration: UInt64 = 0
 
-    /// The phone that told this computer it forgot it (RAPP v26.12.25 §4.6
+    /// The phone that told this computer it forgot it (RAPP v26.12.26 §4.6
     /// item 4), by name, until a phone is paired again.
     internal var phoneThatForgot: String?
 
     /// The phone this computer's user has just paired, by the name it gave
     /// in `pairing.hello`, while the computer connects to it: until its
     /// identity is shown, it reports no card, or the redial window passes
-    /// (RAPP v26.12.25 §4.7).
+    /// (RAPP v26.12.26 §4.7).
     internal var phoneJustPaired: String?
 
     /// The Bluetooth advertiser the pairing of ``phoneJustPaired`` ran
@@ -183,7 +183,7 @@
     internal var holderSessionToken: UUID?
 
     /// The pairing whose hint the phone on the network carries; a session
-    /// dials it and no other (RAPP v26.12.25 §4.6 item 2).
+    /// dials it and no other (RAPP v26.12.26 §4.6 item 2).
     internal var pairInSight: Data?
 
     /// Dials the phone again once the wait after a session that ended is
@@ -224,7 +224,7 @@
     internal var settleDialTask: Task<Void, Never>?
 
     #if os(macOS) && REFINEID_REMOTE_CARD
-      /// The latest click off forgetting every pairing (RAPP v26.12.25 §4.6
+      /// The latest click off forgetting every pairing (RAPP v26.12.26 §4.6
       /// item 6), or one left unfinished tried again; nil once it finished
       /// and the app followed.
       internal var forgetting: Task<Void, Never>?
@@ -293,7 +293,7 @@
     /// device's reader.
     ///
     /// While a click off is forgetting the pairings, following waits until
-    /// they are gone (RAPP v26.12.25 §4.6 item 6).
+    /// they are gone (RAPP v26.12.26 §4.6 item 6).
     internal func start() {
       #if os(macOS) && REFINEID_REMOTE_CARD
         guard forgetting == nil else { return }
@@ -367,7 +367,7 @@
         return
       }
       // Only the card the phone names on this session is offered (RAPP
-      // v26.12.25 §8.4 item 2). A read across a card change must
+      // v26.12.26 §8.4 item 2). A read across a card change must
       // back off before asking the current session again.
       guard case .present(let named)? = holderCardStatus?.card,
         RappCertificateFingerprint(certificate: fetched) == named

@@ -33,7 +33,7 @@ internal enum RappNoiseAndEnvelopeCorpusSupport {
     internal static let byteCountUInt64 = 8
     internal static let wireMajor: UInt64 = 26
     internal static let wireMinor: UInt64 = 12
-    internal static let wirePatch: UInt64 = 25
+    internal static let wirePatch: UInt64 = 26
     internal static let versionLength = 3
     internal static let patchIndex = 2
     internal static let sessionIDLength = 16
@@ -74,7 +74,7 @@ internal enum RappNoiseAndEnvelopeCorpusSupport {
     case unsupported
   }
 
-  /// The prologue and identifier labels (RAPP v26.12.25 §4.3 items 1, 2
+  /// The prologue and identifier labels (RAPP v26.12.26 §4.3 items 1, 2
   /// and 5).
   internal static let pairingPrologueLabel = "rapp-pairing"
   internal static let sessionPrologueLabel = "rapp-session"
@@ -194,7 +194,7 @@ internal enum RappNoiseAndEnvelopeCorpusSupport {
       repositoryRoot
       .appendingPathComponent("Documentation")
       .appendingPathComponent("rapp-conformance")
-      .appendingPathComponent("rapp-v26.12.25.json")
+      .appendingPathComponent("rapp-v26.12.26.json")
     return try JSONDecoder().decode(Corpus.self, from: Data(contentsOf: url))
   }
 

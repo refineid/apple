@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// What the custodian does next for its live operation (RAPP v26.12.25
+/// What the custodian does next for its live operation (RAPP v26.12.26
 /// §8.2).
 ///
 /// An operation meets them in the order inspect, then the PIN or the read,

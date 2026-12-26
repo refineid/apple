@@ -6,7 +6,7 @@ import Testing
 
 @testable import RappEngine
 
-@Suite("RAPP v26.12.25 lifecycle machines and their scenarios (section 4.7)")
+@Suite("RAPP v26.12.26 lifecycle machines and their scenarios (section 4.7)")
 internal struct LifecycleModelTests {
   private enum Outcome {
     static let transition = "transition"

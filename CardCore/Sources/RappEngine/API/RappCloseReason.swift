@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// `close-reason-val` (RAPP v26.12.25 §7.1).
+/// `close-reason-val` (RAPP v26.12.26 §7.1).
 public enum RappCloseReason: String, CaseIterable, Equatable, Sendable {
   case cardUnavailable = "card_unavailable"
   case complete = "complete"

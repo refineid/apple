@@ -149,6 +149,7 @@ public enum CardCredentialStore {
     chipSerial: ChipSerial,
     activationCheck: PrimedIdentity.ActivationCheck,
     signatureCertificate: Data? = nil,
+    signingCheck: PrimedIdentity.SigningCheck? = nil,
     printedSerial: PrintedSerial? = nil,
     cardNumbering: CredentialReferenceSet? = nil
   ) -> PrimedIdentity? {
@@ -160,6 +161,7 @@ public enum CardCredentialStore {
       chipSerial: chipSerial,
       activationCheck: activationCheck,
       signatureCertificate: signatureCertificate,
+      signingCheck: signingCheck,
       printedSerial: printedSerial,
       cardNumbering: cardNumbering)
   }

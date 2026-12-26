@@ -27,6 +27,15 @@
       state.withLock { $0.established && !$0.finished ? $0.cardBinding : nil }
     }
 
+    /// A withdrawal ends only the signing generation, even for the same card.
+    public var signingBinding: CardBinding? {
+      state.withLock { $0.established && !$0.finished ? $0.signingBinding : nil }
+    }
+
+    private func currentBinding(for operation: RappRequesterOperation) -> CardBinding? {
+      operation.requiresSigningAvailability ? signingBinding : cardBinding
+    }
+
     /// Queue TLS handoffs in arrival order and admit interactive requests only when idle.
     @preconcurrency
     @MainActor
@@ -41,7 +50,7 @@
         try await takeTurn(until: deadline)
       } else {
         let acquired = state.withLock { held in
-          guard !held.finished, held.established, held.cardBinding == binding,
+          guard !held.finished, held.established, held.binding(for: operation) == binding,
             !held.operating
           else { return false }
           held.operating = true
@@ -51,7 +60,7 @@
       }
       defer { releaseTurn() }
       try Task.checkCancellation()
-      guard cardBinding == binding else { throw OperationError.closed }
+      guard currentBinding(for: operation) == binding else { throw OperationError.closed }
       let millisecondsPerSecond = 1_000.0
       let remaining = deadline.timeIntervalSinceNow * millisecondsPerSecond
       guard remaining >= 1 else { throw OperationError.terminal(.operationExpired) }
@@ -64,7 +73,9 @@
         self.finish(.localRequest)
       }
       try Task.checkCancellation()
-      guard cardBinding == binding, Date() < deadline else { throw OperationError.closed }
+      guard currentBinding(for: operation) == binding, Date() < deadline else {
+        throw OperationError.closed
+      }
       return response
     }
   }

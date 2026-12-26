@@ -4,7 +4,7 @@
 import Foundation
 
 /// Why a BLE link was opened, as its plaintext routing preamble says
-/// (RAPP v26.12.25 §5.2).
+/// (RAPP v26.12.26 §5.2).
 public enum RappBleRoutingPurpose: Equatable, Sendable {
   /// Run the pairing ceremony.
   case pairing

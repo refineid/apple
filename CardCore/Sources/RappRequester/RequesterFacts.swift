@@ -39,7 +39,7 @@ public struct RequesterFacts: Equatable, Sendable {
   public var phoneThatForgot: String?
 
   /// The phone this computer's user has just paired, by name, while the
-  /// computer connects to it (RAPP v26.12.25 §4.7).
+  /// computer connects to it (RAPP v26.12.26 §4.7).
   public var phoneJustPaired: String?
 
   /// The platform denies this app the local network: a browse or a dial to a

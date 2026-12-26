@@ -231,6 +231,7 @@ public enum PrimeStore {
       chipSerial: stored.chipSerial,
       activationCheck: stored.activationCheck,
       signatureCertificate: stored.signatureCertDER,
+      signingCheck: stored.signingCheck,
       printedSerial: stored.printedSerial,
       cardNumbering: stored.cardNumbering)
   }

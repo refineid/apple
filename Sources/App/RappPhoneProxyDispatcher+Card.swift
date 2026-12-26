@@ -21,65 +21,30 @@
       case .readIdentity:
         await readIdentity(operationID: operationID, coordinator: coordinator)
 
-      case .readAuthenticationCertificate, .readSignatureCertificate:
-        await fulfillCertificateRead(
-          operationID: operationID,
-          kind: operation.kind,
-          coordinator: coordinator)
+      case .readSignatureCertificate:
+        selectedSigningOffer = await MainActor.run { PhonePersistentTokenRelay.shared.signingOffer }
+        guard let selectedSigningOffer else {
+          try? await coordinator.cardError(operationID: operationID)
+          return
+        }
+        await completeCertificate(
+          operationID: operationID, der: selectedSigningOffer.der, coordinator: coordinator)
+
+      case .readAuthenticationCertificate:
+        await fulfillCertificateRead(operationID: operationID, coordinator: coordinator)
 
       case .browserAuthenticate, .webEidAuthenticate, .signDocument, .batchSignDocuments:
         await invalid(operationID, coordinator: coordinator)
       }
     }
 
-    private func cachedCertificate(
-      for kind: RappOperationDriver.OperationKind
-    ) -> Data? {
-      switch kind {
-      case .readAuthenticationCertificate:
-        return PhoneCardPrime.current?.authenticationCertificate
-
-      case .readSignatureCertificate:
-        return PhoneCardPrime.current?.signatureCertificate
-
-      default:
-        return nil
-      }
-    }
-
-    private func executeCardCertificateRead(
-      accessNumber: String?,
-      isReader: Bool,
-      kind: RappOperationDriver.OperationKind
-    ) async -> RappCardExecutor.Outcome? {
-      switch kind {
-      case .readAuthenticationCertificate:
-        return await RappCardExecutor.readCertificate(
-          cardAccessNumber: accessNumber,
-          signatureCertificate: false)
-
-      case .readSignatureCertificate:
-        let outcome = await RappCardExecutor.readCertificate(
-          cardAccessNumber: accessNumber,
-          signatureCertificate: true)
-        if case .result(let der) = outcome, !isReader, let accessNumber {
-          PrimeStore.updateSignatureCertificate(der, cardAccessNumber: accessNumber)
-        }
-        return outcome
-
-      default:
-        return nil
-      }
-    }
-
     private func fulfillCertificateRead(
       operationID: RappOperationIdentifier,
-      kind: RappOperationDriver.OperationKind,
       coordinator: RappConnectionCoordinator
     ) async {
       let isReader = await MainActor.run { CardPresence.shared.isReaderCardPresent }
 
-      if !isReader, let cachedDER = cachedCertificate(for: kind) {
+      if !isReader, let cachedDER = PhoneCardPrime.current?.authenticationCertificate {
         await completeCertificate(
           operationID: operationID, der: cachedDER, coordinator: coordinator)
         return
@@ -90,15 +55,8 @@
         return
       }
       let accessNumber = resolvedCardAccessNumber(isReader: isReader)
-      guard
-        let outcome = await executeCardCertificateRead(
-          accessNumber: accessNumber,
-          isReader: isReader,
-          kind: kind)
-      else {
-        await invalid(operationID, coordinator: coordinator)
-        return
-      }
+      let outcome = await RappCardExecutor.readCertificate(
+        cardAccessNumber: accessNumber, observeSigning: nil)
 
       #if DEBUG
         HolderTrace.say(session: traceOrdinal, "fulfillCertificateRead outcome: \(outcome)")
@@ -119,7 +77,7 @@
     }
 
     /// Runs the one approved card command; a PIN the card refused is asked
-    /// for again on the phone while the retry floor allows (RAPP v26.12.25
+    /// for again on the phone while the retry floor allows (RAPP v26.12.26
     /// §10.2), and the requester learns only the outcome.
     internal func executeCardCommand(
       operationID: RappOperationIdentifier,
@@ -211,16 +169,19 @@
         return authOutcome.outcome
 
       case .signDocument:
-        guard let pin2 = pin2ByOperation.removeValue(forKey: operationID) else {
+        guard let pin2 = pin2ByOperation.removeValue(forKey: operationID),
+          let selectedSigningOffer,
+          await MainActor.run(body: {
+            PhonePersistentTokenRelay.shared.signingOffer == selectedSigningOffer
+          })
+        else {
           return nil
         }
         return await RappCardExecutor.signDocument(
-          cardAccessNumber: accessNumber,
-          pin2: pin2,
-          keyProfile: keyProfile,
-          algorithm: algorithm,
-          digest: operation.digest
-        )
+          RappCardExecutor.SignParameters(
+            cardAccessNumber: accessNumber, pin: .pin2(pin2),
+            keyProfile: keyProfile, algorithm: algorithm, digest: operation.digest,
+            expectedLeaf: selectedSigningOffer.signing))
 
       case .inspectCard, .readIdentity, .readAuthenticationCertificate,
         .readSignatureCertificate, .batchSignDocuments:
@@ -285,7 +246,7 @@
       let accessNumber = resolvedCardAccessNumber(isReader: isReader)
       let outcome = await RappCardExecutor.readCertificate(
         cardAccessNumber: accessNumber,
-        signatureCertificate: false
+        observeSigning: nil
       )
       guard case .result(let der) = outcome else {
         await finishRead(outcome, operationID: operationID, coordinator: coordinator)

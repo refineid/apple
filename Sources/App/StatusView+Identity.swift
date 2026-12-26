@@ -15,12 +15,21 @@
     private static let boxCornerRadius: CGFloat = 10
     private static let boxBorderWidth: CGFloat = 1
 
-    /// Whether the card in this Mac's reader still requires changing its
+    /// Whether the currently selected card still requires changing its
     /// initial PIN 2 before document signing is possible (EstEID 2025).
     internal var signingBlockedByInitialPin2: Bool {
-      !DocumentSigner.usesRappSigning
-        && availability == .ready
+      if DocumentSigner.usesRappSigning {
+        return availability == .ready && DocumentSigner.remoteRequiresInitialPin2Change
+      }
+      return availability == .ready
         && retryHealth.pin2RequiresChangeBeforeSigning
+    }
+
+    internal var signingUnavailable: Bool {
+      #if REFINEID_REMOTE_CARD
+        if DocumentSigner.usesRappSigning { return DocumentSigner.selectedPhone == nil }
+      #endif
+      return signingBlockedByInitialPin2
     }
 
     internal var safariExtensionStatus: SafariWebEidExtensionStatus {
@@ -60,10 +69,10 @@
 
     /// Ready when a document is waiting and PIN 2 has been entered for
     /// it: PIN 2 is asked for every signature or batch and kept no longer
-    /// (RAPP v26.12.25 §11 item 2).
+    /// (RAPP v26.12.26 §11 item 2).
     internal var canSign: Bool {
       availability == .ready
-        && !signingBlockedByInitialPin2
+        && !signingUnavailable
         && selection.permitsSigning
         && signingModel.pending != nil
         && !signingModel.working
@@ -82,7 +91,7 @@
         readingCard: signingModel.readingStamp,
         failureShown: signingModel.unacknowledgedFailure != nil,
         offersVerification: StatusDocumentControls.defaultOffersVerification,
-        signingAvailable: !signingBlockedByInitialPin2
+        signingAvailable: !signingUnavailable
       )
     }
 

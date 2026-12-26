@@ -16,7 +16,7 @@
 
   /// Owns the phone side of RAPP: every session the paired computers open,
   /// and the one queue their operations take the card through (RAPP
-  /// v26.12.25 §8.2 item 2, §8.3).
+  /// v26.12.26 §8.2 item 2, §8.3).
   ///
   /// Each routed connection is a session of its own, on the stream
   /// listener or the Bluetooth server; an open session is never a reason to refuse, hold or
@@ -45,6 +45,8 @@
     private var unlockObservers: [any NSObjectProtocol] = []
     /// What this phone knows of the reader card it serves.
     internal var readerCard = ReaderCard()
+    internal var signingExpiry: Task<Void, Never>?
+    internal var refusedSigningLeaf: RappCertificateFingerprint?
     /// What each open session was last told in `card.status`.
     internal var cardReports = CardStatusReports<UUID>()
     /// The session listener, while the phone serves the stream.
@@ -87,8 +89,9 @@
     // MARK: Lifecycle
 
     private init() {
-      unlockObservers = ProtectedDataLockState.observeUnlock { [unlockGate] in
-        unlockGate.reassess()
+      unlockObservers = ProtectedDataLockState.observeUnlock { [weak self] in
+        self?.unlockGate.reassess()
+        self?.reportCardStatus()
       }
       pairingsObserver = NotificationCenter.default.addObserver(
         forName: RappPairingModel.pairingsDidChangeNotification,
@@ -121,7 +124,7 @@
       guard !contexts.isEmpty else { return }
       // Serving again ends a withdrawal still being announced, and serves
       // under a fresh instance name in place of the withdrawn one (RAPP
-      // v26.12.25 §4.5).
+      // v26.12.26 §4.5).
       if let withdrawal = sessionListening.withdrawal {
         withdrawal.cancel()
         sessionListening.withdrawal = nil

@@ -13,7 +13,7 @@
 
   /// Every dial whose preamble routes to a pairing served here opens a
   /// session of its own, however many are open, and only what routing
-  /// refuses is refused (RAPP v26.12.25 §2.2.1, §8.3, STPA CC-58).
+  /// refuses is refused (RAPP v26.12.26 §2.2.1, §8.3, STPA CC-58).
   @Suite
   internal struct CustodianSessionAdmissionTests {
     /// Both ends of one pairing.

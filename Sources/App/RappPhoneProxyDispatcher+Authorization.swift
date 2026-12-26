@@ -7,7 +7,7 @@
   import Foundation
   import RappEngine
 
-  /// The PIN an operation needs, taken on the phone (RAPP v26.12.25 §8.2
+  /// The PIN an operation needs, taken on the phone (RAPP v26.12.26 §8.2
   /// item 3): from memory for a browser authentication whose PIN 1 the phone
   /// holds, else from a prompt, which is the holder's consent.
   extension RappPhoneProxyDispatcher {
@@ -28,6 +28,21 @@
       }
     }
 
+    private func offered(_ operation: RappOperationDriver.Operation) async -> Bool {
+      switch operation.kind {
+      case .signDocument, .batchSignDocuments:
+        guard let selectedSigningOffer else { return false }
+        return await MainActor.run {
+          PhonePersistentTokenRelay.shared.signingOffer == selectedSigningOffer
+        }
+      case .readSignatureCertificate:
+        return await MainActor.run { PhonePersistentTokenRelay.shared.signingOffer != nil }
+      case .inspectCard, .readIdentity, .readAuthenticationCertificate, .browserAuthenticate,
+        .webEidAuthenticate:
+        return true
+      }
+    }
+
     internal func inspectPrerequisites(
       operationID: RappOperationIdentifier,
       operation: RappOperationDriver.Operation,
@@ -45,7 +60,7 @@
           return
         }
       }
-      guard prerequisitesExist(for: operation) else {
+      guard prerequisitesExist(for: operation), await offered(operation) else {
         await invalid(operationID, coordinator: coordinator)
         return
       }
@@ -111,6 +126,7 @@
       guard
         await awaitUnlock(operationID: operationID, action: action, coordinator: coordinator)
       else { return .denied }
+      guard await offered(operation) else { return .denied }
       var request = RappAuthorizationRequest(
         requestID: requestID(for: operationID),
         requester: requesterName,

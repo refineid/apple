@@ -115,9 +115,16 @@ leaf and a continuous card presence on one session. A retained entry alone
 cannot authorize a request. The app checks again after waiting for a turn
 and before accepting the response.
 
-PDF and ASiC-E signing share this selection. A batch or a visible PDF stamp
+RAPP v26.12.26 reports signing separately from authentication. Only
+`available` permits a qualified certificate request or a signature.
+`pin2_change_required` and `unavailable` both withdraw signing immediately.
+The phone keeps retry counts private. Login and document verification
+remain available. Reopening signing creates a new selection even if the
+authentication certificate stayed the same.
+
+PDF and ASiC-E signing share this signing selection. A batch or a visible PDF stamp
 cannot silently move to another card. The requester caches the qualified
-leaf only for the same card presence, checks the expected signer and trust
+leaf only for the uninterrupted signing offer, checks the expected signer and trust
 before dispatch, and verifies the returned signature. Failure ends the
 operation without an automatic retry. The phone owns PIN 2 and its policy.
 
@@ -330,8 +337,7 @@ before a platform advertises them.
 | Proposal | Apple behavior to verify with both reference engines |
 |---|---|
 | [Rotating BLE hints](https://github.com/refineid/core/issues/48) | Use a hint to find a candidate. Authenticate the peer before accepting its offer. Test collisions, stale advertisements and multiple paired phones. |
-| [Signing unavailable](https://github.com/refineid/core/issues/49) | Disable signing independently of authentication and document verification. Confirm that a status change or departure cannot leave a stale signing offer. Keep retry counters on the phone. |
 | [Consented travel reads](https://github.com/refineid/core/issues/89) | Offer a scanner only to supporting peers. Test consent, cancellation, wrong sessions and interrupted transfers. Release no partial data and clear an approved result on dismissal or loss of activity. |
 
-RAPP 26.12.25 presence alone cannot assert signing readiness. Retained
+RAPP 26.12.26 presence alone cannot assert signing readiness. Retained
 offers cannot start operations. The separate [Web eID action](rapp.md#security-and-credential-boundaries) authorizes authentication only.

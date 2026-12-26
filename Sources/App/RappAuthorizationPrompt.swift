@@ -21,13 +21,13 @@
     }
 
     /// The lock-screen notice of an authentication waiting for the unlock
-    /// (RAPP v26.12.25 §8.2 item 3).
+    /// (RAPP v26.12.26 §8.2 item 3).
     internal static func unlockAuthenticationMessage(computer: String) -> String {
       String(localized: "\(computer) asks you to authenticate with Basic PIN 1. Unlock your phone.")
     }
 
     /// The lock-screen notice of a signature waiting for the unlock (RAPP
-    /// v26.12.25 §8.2 item 3).
+    /// v26.12.26 §8.2 item 3).
     internal static func unlockSignatureMessage(computer: String) -> String {
       String(localized: "\(computer) asks you to sign with Signature PIN 2. Unlock your phone.")
     }
@@ -35,7 +35,7 @@
     /// The prompt for a package.
     ///
     /// It names the package and every file it holds, in container order
-    /// (RAPP v26.12.25 §9.3, §11 item 1).
+    /// (RAPP v26.12.26 §9.3, §11 item 1).
     internal static func packageMessage(computer: String, package: String, files: [String])
       -> String
     {

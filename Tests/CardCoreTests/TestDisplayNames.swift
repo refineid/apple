@@ -4,7 +4,7 @@
 #if canImport(RappEngine)
   import RappEngine
 
-  /// The display names test endpoints give themselves (RAPP v26.12.25 §4.3
+  /// The display names test endpoints give themselves (RAPP v26.12.26 §4.3
   /// item 3), in the forms the specification's examples use.
   internal enum TestDisplayNames {
     /// A computer: its operating system and host name.

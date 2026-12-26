@@ -6,7 +6,7 @@ import Testing
 
 @testable import RappEngine
 
-/// How a session ends, and that no failure ends the pairing (RAPP v26.12.25
+/// How a session ends, and that no failure ends the pairing (RAPP v26.12.26
 /// §8.1 item 3, §8.3, §10.1).
 @Suite("RAPP session lifetime between the bridges")
 internal struct BridgeSessionTests {
@@ -104,7 +104,7 @@ internal struct BridgeSessionTests {
 
     // The pairing stays: the next session over the same records works.
     let next = try establishedSession(pairing, nowMilliseconds: Self.start)
-    let absent = RappCardStatus(card: .absent, reader: .absent)
+    let absent = RappCardStatus(card: .absent, reader: .absent, signing: .unavailable)
     #expect(
       try deliver(
         try next.custodian.reportCardStatus(absent), to: next.requester, at: Self.start)
@@ -119,7 +119,8 @@ internal struct BridgeSessionTests {
     let custodianOnly = try establishedSession(pairing, nowMilliseconds: Self.start)
     let violation = custodianOnly.custodian.receiveFrame(
       bytes: try injected(
-        .cardStatus, RappCardStatus(card: .present(fingerprint), reader: .absent).wireBody,
+        .cardStatus,
+        RappCardStatus(card: .present(fingerprint), reader: .absent, signing: .available).wireBody,
         from: custodianOnly.requester),
       nowMs: Self.start)
     #expect(
@@ -157,7 +158,7 @@ internal struct BridgeSessionTests {
 
     // The pairing stays: the next session over the same records works.
     let next = try establishedSession(pairing, nowMilliseconds: Self.start)
-    let absent = RappCardStatus(card: .absent, reader: .absent)
+    let absent = RappCardStatus(card: .absent, reader: .absent, signing: .unavailable)
     #expect(
       try deliver(
         try next.custodian.reportCardStatus(absent), to: next.requester, at: Self.start)
@@ -168,7 +169,7 @@ internal struct BridgeSessionTests {
   internal func cardStatusWithoutReaderIsAViolation() throws {
     let session = try establishedSession(
       try PairedBridges.pair(granting: everyProfile), nowMilliseconds: Self.start)
-    var body = RappCardStatus(card: .absent, reader: .attached).wireBody
+    var body = RappCardStatus(card: .absent, reader: .attached, signing: .unavailable).wireBody
     body["reader_attached"] = nil
     let refused = session.requester.receiveFrame(
       bytes: try injected(.cardStatus, body, from: session.custodian), nowMs: Self.start)
@@ -181,7 +182,8 @@ internal struct BridgeSessionTests {
     let pairing = try PairedBridges.pair(granting: everyProfile)
     let session = try establishedSession(pairing, nowMilliseconds: Self.start)
     var tampered = try frame(
-      try session.custodian.reportCardStatus(RappCardStatus(card: .absent, reader: .absent)))
+      try session.custodian.reportCardStatus(
+        RappCardStatus(card: .absent, reader: .absent, signing: .unavailable)))
     tampered[tampered.startIndex] ^= tamperByteMask
     #expect(
       session.requester.receiveFrame(bytes: tampered, nowMs: Self.start)

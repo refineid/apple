@@ -22,12 +22,10 @@
 
       /// A card carrying every certificate setup could read.
       private static func card(
-        _ chain: CardAuthorityChainFixtures.Chain
+        _ chain: CardAuthorityChainFixtures.Chain, signing: Bool = true
       ) -> FileSystemCardChannel {
-        FileSystemCardChannel(files: [
+        var files: [(FileIdentifier, Data)] = [
           (.authCertificate, chain.leaf),
-          (.signatureCertificate, chain.leaf),
-          (.secondSignatureCertificate, chain.leaf),
           (.issuingCertificate, chain.issuing),
           (.rootCertificate, chain.root),
           (
@@ -37,7 +35,12 @@
               DerEncoder.octetString(Data(Self.chipSerial.utf8)),
             ])
           ),
-        ])
+        ]
+        if signing {
+          files.append((.signatureCertificate, chain.leaf))
+          files.append((.secondSignatureCertificate, chain.leaf))
+        }
+        return FileSystemCardChannel(files: files)
       }
 
       /// Runs the secured reads and records the files read before the store.
@@ -55,15 +58,27 @@
       }
 
       @Test
-      internal func setupReadsNoQualifiedCertificate() throws {
+      internal func setupStoresOnlyTheFirstAvailableSigningLeaf() throws {
         ChainMaterialCache.shared.reset()
         defer { ChainMaterialCache.shared.reset() }
         let card = Self.card(try CardAuthorityChainFixtures.make())
 
-        _ = try Self.prime(card)
+        let (payload, _) = try Self.prime(card)
 
-        #expect(!card.filesRead.contains(FileIdentifier.signatureCertificate.value))
+        #expect(payload.identity.signing?.certificate == payload.identity.certificate)
+        #expect(card.filesRead.contains(FileIdentifier.signatureCertificate.value))
         #expect(!card.filesRead.contains(FileIdentifier.secondSignatureCertificate.value))
+      }
+
+      @Test
+      internal func missingSigningCertificateStillStoresAuthentication() throws {
+        ChainMaterialCache.shared.reset()
+        defer { ChainMaterialCache.shared.reset() }
+        let chain = try CardAuthorityChainFixtures.make()
+        let (payload, _) = try Self.prime(Self.card(chain, signing: false))
+        #expect(payload.identity.certificate == chain.leaf)
+        #expect(payload.identity.signing?.certificate == nil)
+        #expect(payload.identity.signing?.check == .unavailable)
       }
 
       @Test
@@ -82,6 +97,7 @@
             FileIdentifier.authCertificate.value,
             FileIdentifier.tokenInfo.value,
             FileIdentifier.issuingCertificate.value,
+            FileIdentifier.signatureCertificate.value,
           ])
         #expect(card.filesRead == readBeforeStore + [FileIdentifier.rootCertificate.value])
       }
@@ -100,6 +116,7 @@
           card.filesRead == [
             FileIdentifier.authCertificate.value,
             FileIdentifier.tokenInfo.value,
+            FileIdentifier.signatureCertificate.value,
           ])
       }
 
