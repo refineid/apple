@@ -77,7 +77,11 @@
     internal var holderLine: String?
 
     /// The certificate last published, so a reader mint can restore it.
-    internal var certificateDER: Data?
+    internal var certificateDER: Data? {
+      didSet {
+        if oldValue != nil, oldValue != certificateDER { phoneSelectionGeneration &+= 1 }
+      }
+    }
     internal var certificatePairID: Data?
 
     /// Whether a certificate read is in flight.
@@ -133,7 +137,14 @@
     }
 
     /// The paired phone's pairing; nil while no usable pairing exists.
-    internal private(set) var pairedPhoneID: Data?
+    internal private(set) var pairedPhoneID: Data? {
+      didSet {
+        if oldValue != pairedPhoneID { phoneSelectionGeneration &+= 1 }
+      }
+    }
+
+    /// Detect a replacement and restoration between two discovery checks.
+    @ObservationIgnored internal private(set) var phoneSelectionGeneration: UInt64 = 0
 
     /// The phone that told this computer it forgot it (RAPP v26.12.25 §4.6
     /// item 4), by name, until a phone is paired again.

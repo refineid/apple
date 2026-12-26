@@ -106,7 +106,7 @@
             clearSecrets()
             coordinator.submit(pin: nil, cardAccessNumber: nil, transport: selectedTransport)
           }
-        } else {
+        } else if !session.waitingForPhone {
           localForm(session)
         }
       #else

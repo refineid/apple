@@ -126,8 +126,16 @@ enabled for tests, Web eID uses the local insertion flow unless a confirmed
 phone is available. The Mac token extension requires a verified app handoff.
 The iOS token extension still has a separate stream client.
 
-For a paired iPad with no local card, Safari authentication takes a snapshot
-of the confirmed reader, pairing, card binding and challenge. The sheet
+Safari may wake a paired iPad before its phone session reconnects. With no
+local card, the iPad waits up to three seconds within the request deadline
+for that phone to confirm its card. Safari can cancel during the wait.
+A changed pairing, different cached leaf or local insertion blocks the
+request. Discovery never initiates authentication or requests credentials.
+If the phone is unavailable, Safari receives the failure without a second
+warning in RefineID. The app shows a notice if delivery itself fails.
+
+Before showing the origin, the iPad snapshots the confirmed reader,
+pairing, card binding and challenge. The sheet
 has no credential fields. After confirmation the remote reader rechecks
 that selection and dispatches a single `web_eid_authenticate` operation
 on the same idle session. Absence ends the binding even if the same

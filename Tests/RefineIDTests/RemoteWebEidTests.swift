@@ -14,6 +14,25 @@
   internal struct RemoteWebEidTests {
     private typealias Binding = RappHeldRequesterSession.CardBinding
 
+    #if os(iOS)
+      private static func login(for request: WebEidBridgeRequest) throws -> RemoteWebEidLogin {
+        let key = P256.Signing.PrivateKey()
+        let der = try MockCardCertificate.makeCertificate(
+          key: key, commonName: "Synthetic Identity", organizationName: nil,
+          serialNumber: MockCardCertificate.defaultSerialNumber)
+        let auth = try #require(
+          CertBundle(leafDER: der, issuerDER: nil, role: .authentication))
+        let pair = try #require(PersistentTokenPairing(pairID: Data("pair-identifier!".utf8)))
+        let fingerprint = try #require(RappCertificateFingerprint(certificate: der))
+        let binding = try #require(Binding.observing(.present(fingerprint), after: nil))
+        var reader = try #require(RemoteDocumentReader(pairing: pair, authentication: auth))
+        let confirmed = reader.confirm(session: pair, fingerprint: fingerprint, at: Date())
+        #expect(confirmed)
+        return try #require(
+          RemoteWebEidLogin(reader: reader, binding: binding, command: request.command))
+      }
+    #endif
+
     @Test
     internal func aRetapEndsTheOriginalBinding() throws {
       let leaf = try #require(RappCertificateFingerprint(certificate: Data("first".utf8)))
@@ -85,6 +104,94 @@
           requestID: prompt.requestID, requester: prompt.requester, action: prompt.action)
         #expect(prompt.message.contains(origin.value))
         #expect(!locked.message.contains(origin.value))
+      }
+    #endif
+
+    #if os(iOS)
+      @Test("An iPad waking for Safari waits for the phone and never starts a local operation")
+      internal func waitForConfirmation() async throws {
+        let (dir, store) = try IOSWebEidCoordinatorTests.makeTempBridgeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let request = try IOSWebEidCoordinatorTests.makeAuthRequest()
+        let login = try Self.login(for: request)
+        let coordinator = IOSWebEidCoordinatorTests.makeCoordinator(
+          store: store, notifyResponse: { _ = () },
+          executor: { _, _, _, _, _ in
+            Issue.record("A pending phone request reached the local card")
+            return .failure(.cardError)
+          })
+        let session = IOSWebEidCoordinator.ActiveSession(
+          request: request, numbering: .estonian2025,
+          pinLengths: .notListed(numbering: .estonian2025),
+          hasStoredCardAccessNumber: false, requiresCardAccessNumberEntry: true, isBusy: false)
+        var waiting = true
+        coordinator.resolvePhone(for: session) {
+          defer { waiting = false }
+          return waiting ? .waiting : .ready(login)
+        }
+        guard case .prompting(let pending) = coordinator.phase else {
+          Issue.record("Expected a pending phone")
+          return
+        }
+        #expect(pending.waitingForPhone)
+        #expect(!coordinator.isPresented)
+        coordinator.submit(pin: nil, cardAccessNumber: nil, transport: .reader)
+        await coordinator.executionTask?.value
+        guard case .prompting(let confirmed) = coordinator.phase else {
+          Issue.record("Expected a website confirmation")
+          return
+        }
+        #expect(!confirmed.waitingForPhone)
+        #expect(confirmed.phone == login)
+        #expect(coordinator.isPresented)
+        #expect(store.takeResponse(nonce: request.nonce) == nil)
+        coordinator.cancel()
+        #expect(store.takeResponse(nonce: request.nonce)?.error?.code == .userCancelled)
+      }
+
+      @Test("A missing phone fails the website request without a second warning")
+      internal func websiteReceivesFailureWithoutSheet() async throws {
+        let (dir, store) = try IOSWebEidCoordinatorTests.makeTempBridgeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let request = try IOSWebEidCoordinatorTests.makeAuthRequest()
+        let coordinator = IOSWebEidCoordinatorTests.makeCoordinator(
+          store: store, notifyResponse: { _ = () },
+          executor: { _, _, _, _, _ in .failure(.cardError) })
+        let session = IOSWebEidCoordinator.ActiveSession(
+          request: request, numbering: .estonian2025,
+          pinLengths: .notListed(numbering: .estonian2025),
+          hasStoredCardAccessNumber: false, requiresCardAccessNumberEntry: true, isBusy: false)
+        var first = true
+        coordinator.resolvePhone(for: session) {
+          defer { first = false }
+          return first ? .waiting : .unavailable
+        }
+        #expect(!coordinator.isPresented)
+        await coordinator.executionTask?.value
+        #expect(coordinator.phase == .idle)
+        #expect(store.takeResponse(nonce: request.nonce)?.error?.code == .nativeFatal)
+        #expect(store.takeResponse(nonce: request.nonce) == nil)
+      }
+
+      @Test("Cancelling discovery never opens a later prompt")
+      internal func cancelPhoneDiscovery() async throws {
+        let (dir, store) = try IOSWebEidCoordinatorTests.makeTempBridgeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let request = try IOSWebEidCoordinatorTests.makeAuthRequest()
+        let coordinator = IOSWebEidCoordinatorTests.makeCoordinator(
+          store: store, notifyResponse: { _ = () },
+          executor: { _, _, _, _, _ in .failure(.cardError) })
+        let session = IOSWebEidCoordinator.ActiveSession(
+          request: request, numbering: .estonian2025,
+          pinLengths: .notListed(numbering: .estonian2025),
+          hasStoredCardAccessNumber: false, requiresCardAccessNumberEntry: true, isBusy: false)
+        coordinator.resolvePhone(for: session) { .waiting }
+        await Task.yield()
+        coordinator.cancel()
+        await coordinator.executionTask?.value
+        #expect(coordinator.phase == .idle)
+        #expect(store.takeResponse(nonce: request.nonce)?.error?.code == .userCancelled)
+        #expect(store.takeResponse(nonce: request.nonce) == nil)
       }
     #endif
   }

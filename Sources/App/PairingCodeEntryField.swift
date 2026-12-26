@@ -77,7 +77,9 @@
               && digits.count < RappPairingCode.codeLength)
         }
       }
-      .font(.body.monospacedDigit().weight(.semibold))
+      // The code alphabet contains letters as well as digits. Reserve equal
+      // advances for both, including the widest placeholder and a partial pair.
+      .font(.body.monospaced().weight(.semibold))
       .fixedSize(horizontal: true, vertical: false)
       .accessibilityHidden(true)
     }
