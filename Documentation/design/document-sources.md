@@ -247,12 +247,20 @@ certificate at the same time. These facts answer different questions.
 | `DocumentLifecycle` | Which setup step remains? | Awaiting activation |
 | `DocumentReadiness` | What can the selected source do now? | Activation may be available while signing is unavailable |
 
-The registry exposes readiness for the effective source. Combining one
-reader's certificate with another reader's readiness could advertise an
-operation that neither can perform. OS publication requires an eligible
-authentication certificate and `canAuthenticate`. Web eID checks the flag
-and certificate for the requested operation. An unactivated card stays
-visible for setup without offering its certificates for use.
+Each source reports its certificate inventory separately from the leaves
+eligible now. A source can offer no operations, activation alone, or a
+nonempty set of eligible certificates.
+CardCore filters each leaf by role, validity and the corresponding
+credential check. Activation and key use cannot coexist in that result.
+
+An unactivated card exposes no certificates for use. A retained phone
+identity has no eligible leaves. RAPP presence can
+confirm only its authentication certificate. Remote document signing
+fetches the signing certificate separately from the bound phone.
+Web eID takes the authentication leaf from the live selection and uses
+that same leaf for the request and response. The reader still checks
+the selection at dispatch and completion. A snapshot grants no authority
+after the card leaves or the session changes.
 
 CardCore interprets the card profile and [retry limits](pin-and-credentials.md#retry-floors-and-puk-handling).
 PIN 1 protects authentication. PIN 2 protects document signing. A final

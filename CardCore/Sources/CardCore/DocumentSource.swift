@@ -15,8 +15,8 @@ public struct DocumentSource: Equatable, Sendable {
 
   /// Operations the custodian currently offers under the negotiated profiles.
   public enum RemoteAvailability: Equatable, Sendable {
-    /// The phone confirmed this document and these operations.
-    case confirmed(authentication: Bool, signing: Bool)
+    /// The phone confirmed the authentication leaf for this document.
+    case confirmedAuthentication
     /// An existing offer remains visible during RAPP departure grace.
     case retained
   }
@@ -71,14 +71,12 @@ public struct DocumentSource: Equatable, Sendable {
     let activated = kind.references?.isEstonian == true || activation == .alreadyActivated
     let ready = lifecycle == .ready && activated
     self.certificates = ready ? certificates : nil
-    readiness = DocumentReadiness(
-      certificates: self.certificates,
-      at: date,
-      authentication: ready && capabilities.canAuthenticate
-        && pinStatus?.permits(.authentication, on: kind) == true,
-      signing: ready && capabilities.canSignDocuments
-        && pinStatus?.permits(.qualifiedSignature, on: kind) == true,
-      activation: lifecycle == .awaitingActivation && activation == .ready)
+    if lifecycle == .awaitingActivation, activation == .ready {
+      readiness = .activation
+    } else {
+      readiness = DocumentReadiness(
+        local: self.certificates, kind: kind, status: pinStatus, at: date)
+    }
   }
 
   /// Projects an existing RAPP identity offer without local credential inputs.
@@ -96,22 +94,12 @@ public struct DocumentSource: Equatable, Sendable {
     self.kind = kind
     lifecycle = .ready
     self.certificates = certificates
-    let authenticate: Bool
-    let sign: Bool
     switch availability {
-    case .confirmed(let authentication, let signing):
-      authenticate = authentication
-      sign = signing
+    case .confirmedAuthentication:
+      readiness = DocumentReadiness(confirmedAuthentication: certificates, at: date)
 
     case .retained:
-      authenticate = false
-      sign = false
+      readiness = .unavailable
     }
-    readiness = DocumentReadiness(
-      certificates: certificates,
-      at: date,
-      authentication: kind.capabilities.canAuthenticate && authenticate,
-      signing: kind.capabilities.canSignDocuments && sign,
-      activation: false)
   }
 }

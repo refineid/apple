@@ -10,29 +10,21 @@
   /// The confirmed offer and challenge selected when Safari opens the sheet.
   internal struct RemoteWebEidLogin: Equatable, Sendable {
     internal let selection: RemoteDocumentReader.Selection
-    private let leaf: CertBundle
     internal let operation: RappRequesterOperation
 
-    internal init?(
-      reader: RemoteDocumentReader,
-      binding: RappHeldRequesterSession.CardBinding,
-      command: WebEidCommand
-    ) {
-      guard case .authenticate(let origin, let nonce, _) = command,
-        let selected = RemoteDocumentReader.Selection(reader: reader, binding: binding),
-        let auth = reader.identity(at: Date())?.certificates?.auth
-      else { return nil }
+    internal init?(selection: RemoteDocumentReader.Selection, command: WebEidCommand) {
+      guard case .authenticate(let origin, let nonce, _) = command else { return nil }
+      let auth = selection.authentication
       let parameters = WebEidCrypto.authParameters(for: auth.keyProfile)
       guard let algorithm = RappOperationDriver.SignatureAlgorithm(parameters.cardAlgorithm),
         let nonceHash = parameters.hashFunction.digest(Data(nonce.utf8)),
         let digest = WebEidCrypto.authenticationDigest(
           origin: origin, challengeNonce: nonce, hashFunction: parameters.hashFunction)
       else { return nil }
-      selection = selected
-      leaf = auth
+      self.selection = selection
       operation = .webEidAuthentication(
         binding: RappWebEidBinding(
-          origin: origin.value, certificate: binding.fingerprint, nonceHash: nonceHash),
+          origin: origin.value, certificate: selection.binding.fingerprint, nonceHash: nonceHash),
         keyProfile: RappOperationDriver.KeyProfile(auth.keyProfile),
         algorithm: algorithm, digest: digest)
     }
@@ -40,15 +32,13 @@
     /// The caller cannot supply a PIN or substitute a different card.
     @MainActor
     internal static func current(for command: WebEidCommand) -> Self? {
-      let registry = DocumentRegistry.shared
-      guard let reader = registry.phone, let selected = registry.remoteSelection else {
-        return nil
-      }
-      return Self(reader: reader, binding: selected.binding, command: command)
+      guard let selected = DocumentRegistry.shared.remoteSelection else { return nil }
+      return Self(selection: selected, command: command)
     }
 
     /// Only a response verified with the original authentication leaf reaches Safari.
     internal func verifiedResponse(_ raw: Data) -> WebEidResponsePayload? {
+      let leaf = selection.authentication
       let parameters = WebEidCrypto.authParameters(for: leaf.keyProfile)
       guard case .webEidAuthentication(_, _, _, let digest) = operation,
         let certificate = SecCertificateCreateWithData(nil, leaf.leafDER as CFData),

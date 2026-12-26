@@ -36,6 +36,25 @@ internal struct DocumentReadinessTests {
   }
 
   @Test
+  internal func onlyEligibleLeavesSurviveEveryCombinationOfRetryCounters() throws {
+    let inventory = try DocumentFixture.certificates()
+    let counters = UInt8.zero...RetryCount.maximumPlausible
+    let allowed = RetryFloor.minimumAttemptsToProceed...RetryCount.pristineAllowance
+    for first in counters {
+      for second in counters {
+        let status = try DocumentFixture.status(
+          pin1: DocumentFixture.remaining(first), pin2: DocumentFixture.remaining(second))
+        let source = try #require(DocumentFixture(certificates: inventory, status: status).source)
+        let eligible = source.readiness.eligibleCertificates
+        #expect(source.certificates == inventory)
+        #expect(eligible?.auth == (allowed.contains(first) ? inventory.auth : nil))
+        #expect((eligible?.signing ?? []) == (allowed.contains(second) ? inventory.signing : []))
+        #expect(!source.readiness.canActivate)
+      }
+    }
+  }
+
+  @Test
   internal func incompleteProbesDoNotInventHealthOrBlockAnIndependentKey() throws {
     let usable = try DocumentFixture.remaining(RetryCount.pristineAllowance)
     let partial = DocumentFixture.status(pin1: .verified, pin2: usable)
@@ -131,6 +150,7 @@ internal struct DocumentReadinessTests {
         ).source)
       #expect(source.readiness.canActivate == (activation == .ready))
       #expect(source.certificates == nil)
+      #expect(source.readiness.eligibleCertificates == nil)
       #expect(!source.readiness.canAuthenticate)
       #expect(!source.readiness.canSign)
     }
@@ -155,6 +175,7 @@ internal struct DocumentReadinessTests {
     let status = DocumentFixture.status(pin1: .verified, pin2: .verified)
     let expired = try #require(
       DocumentFixture(certificates: inventory, status: status, date: .distantFuture).source)
+    #expect(expired.readiness.eligibleCertificates == nil)
     #expect(!expired.readiness.canAuthenticate)
     #expect(!expired.readiness.canSign)
     let signOnly = try #require(
