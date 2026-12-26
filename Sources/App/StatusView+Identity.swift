@@ -26,6 +26,12 @@
     }
 
     internal var signingUnavailable: Bool {
+      if DemoMode.shared.isActive || DocumentSigner.usesRappSigning { return signingRouteBlocked }
+      return !selection.permitsSigning
+    }
+
+    /// Keep a queued document while a local retry reading is refreshed.
+    internal var signingRouteBlocked: Bool {
       #if REFINEID_REMOTE_CARD
         if DocumentSigner.usesRappSigning { return DocumentSigner.selectedPhone == nil }
       #endif
@@ -64,7 +70,6 @@
     internal var canSign: Bool {
       availability == .ready
         && !signingUnavailable
-        && selection.permitsSigning
         && signingModel.pending != nil
         && !signingModel.working
         // Not while the card is being read for the stamp: it is one

@@ -119,6 +119,19 @@ extension DocumentRegistry {
       }
     }
 
+    internal func permitsSigning(for selection: CardSelection) -> Bool {
+      switch resolveLocal(selection) {
+      case .published(let document, let state):
+        return !state.requiresChange && documents[document]?.source.canRequestLocalSignature == true
+
+      case .recovered(let recovery):
+        return !recovery.retries.requiresChange && recovery.source?.canRequestLocalSignature == true
+
+      case .activation, nil:
+        return false
+      }
+    }
+
     internal func candidate(
       for binding: LocalBinding, selection: CardSelection
     ) -> CardMaintenance.UncheckedCard? {

@@ -46,6 +46,7 @@ internal struct DocumentReadinessTests {
         let status = try DocumentFixture.status(
           pin1: DocumentFixture.remaining(first), pin2: DocumentFixture.remaining(second))
         let source = try #require(DocumentFixture(certificates: inventory, status: status).source)
+        #expect(source.canRequestLocalSignature == allowed.contains(second))
         let eligible = source.readiness.eligibleCertificates
         #expect(source.certificates == inventory)
         #expect(eligible?.auth == (allowed.contains(first) ? inventory.auth : nil))
@@ -119,6 +120,7 @@ internal struct DocumentReadinessTests {
         DocumentFixture(certificates: inventory, status: status, kind: .estonianId2025).source)
       #expect(source.readiness.canAuthenticate)
       #expect(source.readiness.canSign == (record == .changed))
+      #expect(source.canRequestLocalSignature == (record == .changed))
       #expect(status.pin2RequiresChange == (record == .unchanged))
       let other = try #require(
         DocumentFixture(certificates: inventory, status: status, kind: .estonianId2018).source)
@@ -149,6 +151,7 @@ internal struct DocumentReadinessTests {
           certificates: inventory, status: status, lifecycle: .awaitingActivation,
           activation: activation
         ).source)
+      #expect(!source.canRequestLocalSignature)
       #expect(source.maintenance == (activation == .ready ? .activate : nil))
       #expect(source.readiness.canActivate == (activation == .ready))
       #expect(source.certificates == nil)
@@ -181,6 +184,7 @@ internal struct DocumentReadinessTests {
     #expect(expired.readiness.eligibleCertificates == nil)
     #expect(!expired.readiness.canAuthenticate)
     #expect(!expired.readiness.canSign)
+    #expect(!expired.canRequestLocalSignature)
     let signOnly = try #require(
       DocumentFixture(
         certificates: DocumentCertificates(auth: nil, signing: inventory.signing), status: status
@@ -193,5 +197,6 @@ internal struct DocumentReadinessTests {
       ).source)
     #expect(authOnly.readiness.canAuthenticate)
     #expect(!authOnly.readiness.canSign)
+    #expect(authOnly.canRequestLocalSignature)
   }
 }
