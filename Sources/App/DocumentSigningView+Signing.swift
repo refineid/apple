@@ -6,6 +6,18 @@
   import Foundation
 
   extension DocumentSigningView {
+    internal static func shouldMarkLocalInitialPin2(
+      usesRappSigning: Bool,
+      error: Error
+    ) -> Bool {
+      guard !usesRappSigning,
+        case DocumentSigner.Failure.card(.pin2ChangeRequired) = error
+      else {
+        return false
+      }
+      return true
+    }
+
     internal static func makeSignedDocument(
       inputs: [Input],
       format: SignatureFormat,

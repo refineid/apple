@@ -39,6 +39,10 @@
             }
           #endif
         }
+        .task {
+          guard !DemoMode.shared.isActive else { return }
+          await TrustedListStore.shared.refreshIfNeeded()
+        }
         .onChange(of: DocumentRegistry.shared.binding(for: target)) { previous, current in
           if previous != nil, previous != current, !signing.working {
             signing.cardRemoved()
