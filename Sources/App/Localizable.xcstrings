@@ -6146,28 +6146,6 @@
         }
       }
     },
-    "Open RefineID remote access on your phone and enter the pairing code:": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ava telefonis RefineID kaugkasutus ja sisesta sidumiskood:"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Avaa puhelimesta RefineID etäkäyttö ja syötä yhdistämiskoodi:"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Öppna RefineID fjärråtkomst på telefonen och ange kopplingskoden:"
-          }
-        }
-      }
-    },
     "Open Safari Settings…": {
       "localizations": {
         "et": {
@@ -11167,34 +11145,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Provar CAN-numret i minnet."
-          }
-        }
-      }
-    },
-    "Turn on remote use from the top right corner.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turn on remote use from the top right corner."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lülita kaugkasutus sisse paremast ülanurgast."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Laita etäkäyttö päälle oikeasta yläreunasta."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Slå på fjärråtkomst uppe till höger."
           }
         }
       }

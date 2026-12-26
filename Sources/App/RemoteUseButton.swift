@@ -8,13 +8,7 @@
 
   /// The button at the right end of the window's toolbar, in the title bar.
   ///
-  /// While a card is in this Mac's reader it is the PIN codes key: the
-  /// local card suspends remote use then (STPA CC-86, CC-102), and the
-  /// switch keeps its state until the card leaves. Otherwise it is the
-  /// remote-use switch: a click turns remote use on or off, and the
-  /// symbol is the state (STPA CC-95). The help and the accessibility
-  /// value name the state in words, the blocked state's cause included, so
-  /// no state rests on colour alone.
+  /// A local card suspends remote use and hides the switch until removal.
   internal struct RemoteUseButton: View {
     private let remoteUse = RemoteUseSwitch.shared
     private let registry = PersistentTokenRegistry.shared
@@ -42,9 +36,7 @@
     }
 
     internal var body: some View {
-      if readerCardIsPresent {
-        PinCodesButton()
-      } else {
+      if !readerCardIsPresent {
         Button {
           remoteUse.toggle()
         } label: {

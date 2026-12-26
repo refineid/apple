@@ -236,16 +236,8 @@
           .frame(maxWidth: .infinity, alignment: .leading)
 
       case .connectReader:
-        #if REFINEID_REMOTE_CARD
-          Text("Turn on remote use from the top right corner.")
-            .foregroundStyle(.secondary)
-        #else
-          // The remote card is gated off, so no switch offers itself
-          // from the top right corner: the row asks for a reader, in the
-          // same primary color as asking for the card in it.
-          Text("Connect a card reader.")
-            .foregroundStyle(.primary)
-        #endif
+        Text("Connect a card reader.")
+          .foregroundStyle(.primary)
 
       case .insertCard:
         Text("Insert the card into the reader.")

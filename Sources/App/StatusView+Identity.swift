@@ -10,10 +10,9 @@
   /// holder about signing, and otherwise whose identity is offered.
   extension StatusView {
     private static let identityBoxPaddingHorizontal: CGFloat = 10
-    private static let pinCodesBoxPaddingHorizontal: CGFloat = 12
     private static let identityToKeySpacing: CGFloat = 4
-    private static let boxCornerRadius: CGFloat = 10
-    private static let boxBorderWidth: CGFloat = 1
+    internal static let boxCornerRadius: CGFloat = 10
+    internal static let boxBorderWidth: CGFloat = 1
 
     /// Whether the currently selected card still requires changing its
     /// initial PIN 2 before document signing is possible (EstEID 2025).
@@ -97,30 +96,11 @@
 
     /// Whose identity the card or phone offers, or what to attach.
     internal var identityRow: some View {
-      #if REFINEID_REMOTE_CARD
-        IdentityStateView(
-          availability: availability,
-          warnsUnavailableCard: activation.warnsUnavailableCard
-        )
-        .frame(minHeight: statusRowHeight)
-        // The card stays the one chosen while it is being used.
-        .disabled(signingModel.working || signingModel.readingStamp)
-        .accessibilityIdentifier("loginIdentityStatus")
-      #else
-        HStack(spacing: Self.identityToKeySpacing) {
-          identityBox(for: availability)
-
-          PinCodesButton()
-            .padding(.horizontal, Self.pinCodesBoxPaddingHorizontal)
-            .frame(minHeight: statusRowHeight)
-            .clipShape(RoundedRectangle(cornerRadius: Self.boxCornerRadius))
-            .overlay(
-              RoundedRectangle(cornerRadius: Self.boxCornerRadius).strokeBorder(
-                Color.secondary, lineWidth: Self.boxBorderWidth))
-        }
-        // The card stays the one chosen while it is being used.
-        .disabled(signingModel.working || signingModel.readingStamp)
-      #endif
+      HStack(spacing: Self.identityToKeySpacing) {
+        identityBox(for: availability)
+        PinCodesButton(minimumHeight: statusRowHeight)
+      }
+      .disabled(signingModel.working || signingModel.readingStamp)
     }
 
     internal func identityBox(for state: IdentityAvailability) -> some View {

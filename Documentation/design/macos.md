@@ -4,45 +4,32 @@ UI text is quoted in its English source form; translations live in
 `Sources/App/Localizable.xcstrings`. Shared UI rules are in [ui.md](ui.md),
 credential custody in [pin-and-credentials.md](pin-and-credentials.md),
 electronic signing and verification in
-[electronic-signatures.md](electronic-signatures.md), and post-MVP Remote
+[electronic-signatures.md](electronic-signatures.md), and Remote
 Access (RAPP) in [rapp.md](rapp.md).
 
-The Mac app is one window (`StatusView`). It shows whose card can log in and
-signs documents with it. There is no Help menu; the app menu holds About and
-Settings (when at least one pane is compiled in), and the View menu holds
-Demo Mode.
+The main window shows the identity available for login and the document
+actions the selected card supports.
 
-## Scope and macOS MVP architecture
+## Mac features
 
-The macOS App Store MVP delivers local contact smart-card reader support
-only:
-
-- **Contact card reader only:** Communicates with smart cards in connected
-  USB/CCID contact readers via CryptoTokenKit (`RefineIDTokenExtension.appex`).
-  Contactless readers (`FEATURE_CONTACTLESS`) are compiled out across all
-  macOS configurations (design in
-  [contactless-macos.md](../contactless-macos.md)).
+- **Local card readers** support both contact and [contactless](../contactless-macos.md)
+  cards through CryptoTokenKit.
 - **Browser Web eID:** Embeds `RefineIDSafariExtension.appex` for Safari Web
   eID authentication. Development installs (`install-macos`) also register
   native messaging (`eu.webeid`) for Firefox and Google Chrome.
-- **Remote Access (RAPP) compiled out:** `REFINEID_REMOTE_CARD` is off
-  across all macOS configurations (`Config/Features.xcconfig`). The Mac
-  embeds no RAPP token extension and declares no Bluetooth or Bonjour
-  permissions. Post-MVP Mac requester design lives in [rapp.md](rapp.md),
-  and platform-neutral decisions live in `RappRequester` (built and tested
-  on both platforms).
-- **Signature Creation Service (SCS) compiled out:** `FEATURE_SCS` is off
-  (no loopback server or `com.apple.security.network.server`; see
-  [feature-gates.md](../feature-gates.md)).
+- **Remote Access** connects to a paired phone using [RAPP](rapp.md).
+  The app embeds a separate persistent token driver for the phone.
+- **Signature Creation Service** is off by default. Choose RefineID → Settings
+  and turn on Signature Creation Service to accept local signing requests.
+  This choice is independent of Remote Access.
 - **Document verification UI compiled out:** `FEATURE_DOCUMENT_VERIFICATION`
-  is off on macOS MVP; the verifier and `TrustedListStore` remain built and
+  is off on macOS; the verifier and `TrustedListStore` remain built and
   tested on macOS because archival signing uses EU Trusted Lists to validate
   timestamp tokens. `Config/RefineID-Store-Info.plist` omits
   `CFBundleDocumentTypes` and `ee.ria.bdoc`, retaining `org.etsi.asic-e` in
   `UTImportedTypeDeclarations` for saving `.asice` containers.
-- **Outbound network contract:** Zero listeners; outbound traffic goes only
-  through `SigningNetwork` to public IPs for RFC 3161 TSA, OCSP/CRL/AIA, and
-  EU Trusted Lists ([network-contract.md](network-contract.md)).
+- The [network contract](network-contract.md) covers outbound signing
+  traffic, phone discovery and the local SCS listener.
 - **Single Info.plist:** `Config/RefineID-Store-Info.plist` across all macOS
   configurations (`CFBundleLocalizations`: `en`, `et`, `fi`, `sv`).
 
@@ -66,9 +53,9 @@ only:
 
 ## The window (`StatusView`)
 
-The window is sized to its content. In the macOS MVP the title bar has no
-toolbar controls (post-MVP remote use adds the toolbar switch described in
-[rapp.md](rapp.md)). Top to bottom:
+With no local card present, the toolbar offers Remote Access. Turning it
+on with no pairing shows a single code field. Inserting a local card
+suspends phone use and hides the switch until removal.
 
 1. **Status row:** The identity line gives
    [one instruction at a time](ui.md#one-instruction-at-a-time).
@@ -168,6 +155,5 @@ terminates the token.
   [electronic-signatures.md](electronic-signatures.md).
 - **Running without the window:** A local card needs no running app—CTK
   serves it directly and registers no login item. Dock/login-item lifecycle
-  belongs strictly to post-MVP remote use ([rapp.md](rapp.md)).
-- **Settings:** The Settings window exists only while at least one pane is
-  compiled in (omitted in the macOS MVP).
+  belongs strictly to remote use ([rapp.md](rapp.md)).
+- **Settings:** Command-comma opens the signing service switch.
