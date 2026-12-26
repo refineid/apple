@@ -13,6 +13,36 @@
   @MainActor
   internal struct SealedCardDisplayTests {
     @Test
+    internal func retapInstructionsFollowOnlyTheSubmittingAntenna() {
+      let pad = "Antenna"
+      let contact = "Contact"
+      let prompt = ScopedDriverAsk(slotName: pad, ask: .cardAccessNumber)
+      var submission = SealedCardSection.Submission(prompt: prompt, occupied: [pad, contact])
+      submission.update(occupied: [pad], lift: .init(slotName: contact, observed: .now))
+      #expect(submission.step == .liftCard)
+      submission.update(occupied: [contact], lift: nil)
+      #expect(submission.step == .layCard)
+      submission.update(occupied: [], lift: nil)
+      #expect(submission.step == .layCard)
+      submission.update(occupied: [pad], lift: nil)
+      #expect(submission.step == .verdict)
+      submission.update(occupied: [], lift: nil)
+      #expect(submission.step == .verdict)
+    }
+
+    @Test
+    internal func retapBeforeRecountDoesNotRepeatTheLiftInstruction() {
+      let prompt = ScopedDriverAsk(slotName: "Pad", ask: .cardAccessNumber)
+      let previous = CardPresence.ReaderLift(slotName: "Pad", observed: .now)
+      var submission = SealedCardSection.Submission(prompt: prompt, occupied: ["Pad"])
+      submission.update(occupied: ["Pad"], lift: previous)
+      #expect(submission.step == .liftCard)
+      let next = ContinuousClock.now.advanced(by: .seconds(1))
+      submission.update(occupied: ["Pad"], lift: .init(slotName: "Pad", observed: next))
+      #expect(submission.step == .verdict)
+    }
+
+    @Test
     internal func onlyTheSubmittingReaderCanEndTheRetap() {
       let registry = DocumentRegistry()
       let pair = ["First", "Second"].map { name in
