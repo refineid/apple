@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CardCore
 import Foundation
 import Testing
 
@@ -13,6 +14,7 @@ internal struct StateConformanceTests {
 
   /// The model constants the engine holds as numbers, by name.
   private static let engineConstants: [String: UInt64] = [
+    "minimum_remaining_attempts": UInt64(RetryFloor.minimumAttemptsToProceed),
     "pairing_candidates_max": UInt64(PairingCandidateLimit.connections),
     "offer_ttl_ms": OfferLimit.offerLifetimeMilliseconds,
     "liveness_ping_after_silence_ms": LivenessTracker.pingAfterSilenceMilliseconds,
@@ -24,10 +26,9 @@ internal struct StateConformanceTests {
   ]
 
   /// Model constants the engine holds by its shape rather than as a number
-  /// (one live operation, one card command per operation), and the retry
-  /// floor the custodian's card layer applies.
+  /// (one live operation, one card command per operation).
   private static let constantsHeldElsewhere: Set<String> = [
-    "live_operations_per_session", "card_commands_per_operation", "minimum_remaining_attempts",
+    "live_operations_per_session", "card_commands_per_operation",
   ]
 
   /// Conditions every requester guard that reaches a phone carries
