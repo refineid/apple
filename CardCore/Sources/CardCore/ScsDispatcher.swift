@@ -192,13 +192,28 @@ public enum ScsDispatcher {
         origin: origin
       )
     }
+    return signedResponse(backend: backend, purpose: purpose, raw: raw, origin: origin)
+  }
+
+  private static func signedResponse(
+    backend: any ScsSigningBackend, purpose: ScsSignPurpose, raw: Data, origin: String?
+  ) -> Data {
     do {
+      guard let binding = backend.documentBinding else {
+        throw ScsBackendFailure.signingUnavailable("no selected document")
+      }
       let signature = try backend.sign(
         ScsSignRequest(purpose: purpose, hash: .sha256, data: raw, origin: origin))
+      let chain = backend.certificateChain(for: purpose)
+      guard !chain.isEmpty, let algorithm = backend.keyAlgorithm(for: purpose),
+        binding == backend.documentBinding
+      else {
+        throw ScsBackendFailure.signingUnavailable("selected document unavailable")
+      }
       let response = ScsSignResponseDocument.ok(
         signature: signature.base64EncodedString(),
-        signatureAlgorithm: backend.keyAlgorithm(for: purpose).scsName(hash: .sha256),
-        chain: backend.certificateChain(for: purpose).map { certificate in
+        signatureAlgorithm: algorithm.scsName(hash: .sha256),
+        chain: chain.map { certificate in
           certificate.base64EncodedString()
         }
       )

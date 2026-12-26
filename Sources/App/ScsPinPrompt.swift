@@ -34,16 +34,17 @@
     private static let fieldHeight: CGFloat = 24
     @MainActor private static var modalActive = false
 
-    /// Requests the credential for `context`, tied to `cancellation`.
+    /// Recheck the selection on the main actor before showing a credential prompt.
     internal static func request(
       context: Context,
-      cancellation: ScsPromptCancellationToken
+      exchange: ScsCardExchange
     ) -> ScsEnteredPin {
-      guard !cancellation.isCancelled else { return .cancelled }
+      guard !exchange.cancellation.isCancelled else { return .cancelled }
       let box = Box<ScsEnteredPin>(.cancelled)
       DispatchQueue.main.sync {
         MainActor.assumeIsolated {
-          box.value = Self.presentPrompt(context: context, cancellation: cancellation)
+          guard exchange.binding != nil else { return }
+          box.value = Self.presentPrompt(context: context, cancellation: exchange.cancellation)
         }
       }
       var taken: ScsEnteredPin = .cancelled

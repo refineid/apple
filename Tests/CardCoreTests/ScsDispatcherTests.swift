@@ -234,25 +234,21 @@ internal struct ScsDispatcherTests {
   @Test
   internal func refusalsNeverLeakInternalErrorStrings() {
     final class ThrowingBackend: ScsSigningBackend {
+      let documentBinding: ScsDocumentBinding? = ScsDocumentBinding(
+        selection: UUID(), source: UUID())
+
       func certificateChain(for _: ScsSignPurpose) -> [Data] { [Data([0x30, 0x00])] }
-      func keyAlgorithm(for _: ScsSignPurpose) -> ScsKeyAlgorithm { .rsa }
+      func keyAlgorithm(for _: ScsSignPurpose) -> ScsKeyAlgorithm? { .rsa }
       func sign(_: ScsSignRequest) throws -> Data { throw SecretInternalError() }
     }
 
     let request = head(
-      method: "POST",
-      path: "/sign",
-      origin: Self.origin,
-      contentType: "application/json",
-      bodyLength: 0
-    )
+      method: "POST", path: "/sign", origin: Self.origin,
+      contentType: "application/json", bodyLength: 0)
     let response = ScsDispatcher.dispatch(
       request: request,
       body: signBody(
-        content: Data("doc".utf8),
-        contentType: "data",
-        keyusages: ["nonRepudiation"]
-      ),
+        content: Data("doc".utf8), contentType: "data", keyusages: ["nonRepudiation"]),
       backend: ThrowingBackend(),
       transactions: ScsTransactionManager()
     )
@@ -260,5 +256,23 @@ internal struct ScsDispatcherTests {
     #expect(!text.contains("secret-reader-path"))
     #expect(text.contains("\"reasonCode\":500"))
     #expect(text.contains("internal signing error"))
+  }
+
+  @Test
+  internal func aLateSignatureCannotEscapeAfterWithdrawal() {
+    let scripted = backend()
+    scripted.withdrawDuringSign = true
+    let body = signBody(
+      content: Data("document".utf8), contentType: "data", keyusages: ["nonRepudiation"])
+    let request = head(
+      method: "POST", path: "/sign", origin: Self.origin, contentType: "application/json",
+      bodyLength: body.count)
+    let (_, json) = dispatch(request: request, body: body, backend: scripted)
+    #expect(scripted.signedData.count == 1)
+    #expect(json["reasonCode"] as? Int == 500)
+    #expect(json["signature"] == nil)
+    #expect(json["chain"] == nil)
+    _ = dispatch(request: request, body: body, backend: scripted)
+    #expect(scripted.signedData.count == 1)
   }
 }

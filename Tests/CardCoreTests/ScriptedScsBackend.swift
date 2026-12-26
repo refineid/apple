@@ -8,6 +8,10 @@ import Foundation
 /// scripted refusal, and a record of what was asked, so protocol
 /// tests run without hardware.
 internal final class ScriptedScsBackend: ScsSigningBackend {
+  internal var documentBinding: ScsDocumentBinding? = ScsDocumentBinding(
+    selection: UUID(), source: UUID())
+
+  internal var withdrawDuringSign = false
   internal var chain: [Data]
   internal var algorithm: ScsKeyAlgorithm
   internal var signature: Data
@@ -31,7 +35,7 @@ internal final class ScriptedScsBackend: ScsSigningBackend {
     chain
   }
 
-  internal func keyAlgorithm(for _: ScsSignPurpose) -> ScsKeyAlgorithm {
+  internal func keyAlgorithm(for _: ScsSignPurpose) -> ScsKeyAlgorithm? {
     algorithm
   }
 
@@ -39,6 +43,7 @@ internal final class ScriptedScsBackend: ScsSigningBackend {
     if let refusal {
       throw refusal
     }
+    if withdrawDuringSign { documentBinding = nil }
     signedData.append(request.data)
     signedHashes.append(request.hash)
     signedPurposes.append(request.purpose)

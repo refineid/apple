@@ -13,6 +13,9 @@ internal struct ScsAgreedTransaction: Sendable {
   /// The Origin that began the transaction; `execute` must match.
   internal let origin: String
 
+  /// The local document selected when the agreement began.
+  internal let binding: ScsDocumentBinding
+
   /// The card key the selector chose at `begin`.
   internal let purpose: ScsSignPurpose
 

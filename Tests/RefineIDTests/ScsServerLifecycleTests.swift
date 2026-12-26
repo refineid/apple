@@ -15,6 +15,9 @@
   internal final class ScsServerLifecycleTests {
     #if FEATURE_SCS
       private final class BlockingSignBackend: ScsSigningBackend, @unchecked Sendable {
+        let documentBinding: ScsDocumentBinding? = ScsDocumentBinding(
+          selection: UUID(), source: UUID())
+
         let signEntered = TestEvent(description: "Sign entered")
         let releaseSign = DispatchSemaphore(value: 0)
 
@@ -22,7 +25,7 @@
           [Data([0x30, 0x03, 0x02, 0x01, 0x01])]
         }
 
-        func keyAlgorithm(for _: ScsSignPurpose) -> ScsKeyAlgorithm { .rsa }
+        func keyAlgorithm(for _: ScsSignPurpose) -> ScsKeyAlgorithm? { .rsa }
 
         func sign(_: ScsSignRequest) -> Data {
           signEntered.signal()

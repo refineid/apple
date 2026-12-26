@@ -48,7 +48,7 @@
       _ operations: CardOperations,
       request: ScsSignRequest,
       digest: Data,
-      cancellation: ScsPromptCancellationToken
+      exchange: ScsCardExchange
     ) -> Result<Data, ScsBackendFailure> {
       let purpose = request.purpose
       guard
@@ -90,7 +90,7 @@
         algorithm: SigningAlgorithm(hash: request.hash, scheme: scheme),
         expectedSignatureLength: profile.expectedSignatureLength
       )
-      return verifyAndSign(operations, ceremony: ceremony, cancellation: cancellation)
+      return verifyAndSign(operations, ceremony: ceremony, exchange: exchange)
     }
 
     internal func currentLeaf(for purpose: ScsSignPurpose) -> Data? {
@@ -130,7 +130,7 @@
     private func verifyAndSign(
       _ operations: CardOperations,
       ceremony: PreparedCeremony,
-      cancellation: ScsPromptCancellationToken
+      exchange: ScsCardExchange
     ) -> Result<Data, ScsBackendFailure> {
       let context = ScsPinPrompt.Context(
         role: ceremony.role,
@@ -139,8 +139,9 @@
         signerName: ceremony.signerName,
         sha256Hex: ceremony.request.sha256Hex
       )
-      let entered = ScsPinPrompt.request(context: context, cancellation: cancellation)
+      let entered = ScsPinPrompt.request(context: context, exchange: exchange)
       guard
+        exchange.liveBinding != nil,
         let currentSerial = try? operations.readChipSerial(),
         currentSerial == ceremony.serial
       else {
@@ -148,11 +149,26 @@
         leafCache.withLock { $0.invalidate() }
         return .failure(.credentialRefused("card was changed or removed during prompt"))
       }
+      return authorize(entered, operations: operations, ceremony: ceremony, exchange: exchange)
+    }
+
+    private func authorize(
+      _ entered: consuming ScsEnteredPin,
+      operations: CardOperations,
+      ceremony: PreparedCeremony,
+      exchange: ScsCardExchange
+    ) -> Result<Data, ScsBackendFailure> {
       do {
         switch consume entered {
         case .pin1(let pin):
+          guard exchange.beginVerification() else {
+            return .failure(.credentialRefused("card selection expired"))
+          }
           try operations.verifyPin1(pin.consumeForSingleTransmission())
-          publishHolderNotice(nil)
+          guard exchange.liveBinding != nil else {
+            return .failure(.credentialRefused("card selection expired"))
+          }
+          publishHolderNotice(nil, exchange: exchange)
           return .success(
             try operations.computeAuthenticationSignature(
               overDigest: ceremony.digest,
@@ -162,8 +178,14 @@
           )
 
         case .pin2(let pin):
+          guard exchange.beginVerification() else {
+            return .failure(.credentialRefused("card selection expired"))
+          }
           try operations.verifyPin2(pin.consumeForSingleTransmission())
-          publishHolderNotice(nil)
+          guard exchange.liveBinding != nil else {
+            return .failure(.credentialRefused("card selection expired"))
+          }
+          publishHolderNotice(nil, exchange: exchange)
           return .success(
             try operations.computeQualifiedSignature(
               overDigest: ceremony.digest,
@@ -184,11 +206,13 @@
           return .failure(.policyRefused("another signature prompt is already active"))
         }
       } catch {
-        return .failure(mapCardError(error, origin: ceremony.request.origin))
+        return .failure(mapCardError(error, origin: ceremony.request.origin, exchange: exchange))
       }
     }
 
-    private func mapCardError(_ error: any Error, origin: String?) -> ScsBackendFailure {
+    private func mapCardError(
+      _ error: any Error, origin: String?, exchange: ScsCardExchange
+    ) -> ScsBackendFailure {
       switch error {
       case CardOperationError.pinRejected(let remaining):
         rateLimiter.recordRefusal(origin: origin, at: Date())
@@ -199,11 +223,11 @@
             String(
               localized: "PIN rejected (\(Int64(remaining.attemptsRemaining)) attempts remaining)")
           }
-        publishHolderNotice(notice)
+        publishHolderNotice(notice, exchange: exchange)
         return .credentialRefused("PIN rejected")
 
       case CardOperationError.pinBlocked:
-        publishHolderNotice(String(localized: "PIN is blocked on the card"))
+        publishHolderNotice(String(localized: "PIN is blocked on the card"), exchange: exchange)
         return .credentialRefused("credential blocked")
 
       case CardOperationError.credentialInvalidated:
@@ -215,8 +239,9 @@
       }
     }
 
-    private func publishHolderNotice(_ message: String?) {
+    private func publishHolderNotice(_ message: String?, exchange: ScsCardExchange) {
       Task { @MainActor in
+        guard exchange.binding != nil else { return }
         ScsService.shared.setHolderNotice(message)
       }
     }

@@ -42,12 +42,16 @@ internal enum ScsTransactionExecution {
     case .failure(let error):
       return .failure(error)
     }
+    let chain = backend.certificateChain(for: state.purpose)
+    guard !chain.isEmpty else {
+      return .failure(.internalError("signing backend returned no end-user certificate"))
+    }
     let response = ScsExecuteResponseDocument(
       version: ScsValues.version,
       signatureAlgorithm: payload.hashAlgorithm + "with" + payload.signatureAlgorithm,
       signatureType: payload.signatureType,
       signature: produced.base64EncodedString(),
-      chain: backend.certificateChain(for: state.purpose).map { certificate in
+      chain: chain.map { certificate in
         certificate.base64EncodedString()
       },
       status: "ok",
