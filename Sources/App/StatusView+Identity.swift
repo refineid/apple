@@ -10,7 +10,7 @@
   /// holder about signing, and otherwise whose identity is offered.
   extension StatusView {
     private static let identityBoxPaddingHorizontal: CGFloat = 10
-    private static let pinCodesBoxPaddingHorizontal: CGFloat = 12
+    private static let keyBoxPaddingHorizontal: CGFloat = 12
     private static let identityToKeySpacing: CGFloat = 4
     private static let boxCornerRadius: CGFloat = 10
     private static let boxBorderWidth: CGFloat = 1
@@ -34,15 +34,6 @@
 
     internal var safariExtensionStatus: SafariWebEidExtensionStatus {
       SafariWebEidExtensionStatus.shared
-    }
-
-    /// Whether the RAPP toolbar toggle belongs in the status window right now.
-    internal var showsRemoteUseToolbarButton: Bool {
-      #if FEATURE_CONTACTLESS
-        !activation.awaitsActivation && !awaitsPassportAccess
-      #else
-        !activation.awaitsActivation
-      #endif
     }
 
     /// Whether the window should show the Safari Web eID extension enablement
@@ -97,29 +88,28 @@
 
     /// Whose identity the card or phone offers, or what to attach.
     internal var identityRow: some View {
-      #if REFINEID_REMOTE_CARD
-        IdentityStateView(
-          availability: availability,
-          warnsUnavailableCard: activation.warnsUnavailableCard
-        )
-        .frame(minHeight: statusRowHeight)
-        // The card stays the one chosen while it is being used.
-        .disabled(signingModel.working || signingModel.readingStamp)
-        .accessibilityIdentifier("loginIdentityStatus")
-      #else
-        HStack(spacing: Self.identityToKeySpacing) {
-          identityBox(for: availability)
+      HStack(spacing: Self.identityToKeySpacing) {
+        identityBox(for: availability)
 
-          PinCodesButton()
-            .padding(.horizontal, Self.pinCodesBoxPaddingHorizontal)
-            .frame(minHeight: statusRowHeight)
-            .clipShape(RoundedRectangle(cornerRadius: Self.boxCornerRadius))
-            .overlay(
-              RoundedRectangle(cornerRadius: Self.boxCornerRadius).strokeBorder(
-                Color.secondary, lineWidth: Self.boxBorderWidth))
-        }
-        // The card stays the one chosen while it is being used.
-        .disabled(signingModel.working || signingModel.readingStamp)
+        statusKey
+          .padding(.horizontal, Self.keyBoxPaddingHorizontal)
+          .frame(minHeight: statusRowHeight)
+          .clipShape(RoundedRectangle(cornerRadius: Self.boxCornerRadius))
+          .overlay(
+            RoundedRectangle(cornerRadius: Self.boxCornerRadius).strokeBorder(
+              Color.secondary, lineWidth: Self.boxBorderWidth
+            )
+            .allowsHitTesting(false))
+      }
+      // The card stays the one chosen while it is being used.
+      .disabled(signingModel.working || signingModel.readingStamp)
+    }
+
+    @ViewBuilder private var statusKey: some View {
+      #if REFINEID_REMOTE_CARD
+        RemoteUseButton()
+      #else
+        PinCodesButton()
       #endif
     }
 

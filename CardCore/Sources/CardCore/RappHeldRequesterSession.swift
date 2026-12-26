@@ -197,12 +197,7 @@
         startStream()
 
       case .bluetooth(let peers):
-        #if (!os(macOS) || DEBUG)
-          startBluetooth(peers)
-        #else
-          _ = peers
-          finish(.transportFailure)
-        #endif
+        startBluetooth(peers)
       }
       let discoveryTimeout = policy.discoveryTimeout
       Task { [weak self] in

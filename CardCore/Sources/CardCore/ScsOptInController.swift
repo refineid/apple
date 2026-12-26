@@ -47,6 +47,13 @@ public final class ScsOptInController {
     start()
   }
 
+  /// A failed start can be retried without discarding the holder's choice.
+  public func listenerFailed() {
+    guard isRunning else { return }
+    isRunning = false
+    stop()
+  }
+
   /// Updates the persisted opt-in, starting on opt-in and stopping plus
   /// removing the localhost identity and trust on opt-out.
   public func setEnabled(_ enabled: Bool) {

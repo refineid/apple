@@ -59,25 +59,6 @@
       #endif
     }
 
-    /// Whether the window asks for a phone's pairing code: remote use is
-    /// on, no phone is paired, no card is serving, and nothing is waiting to
-    /// be signed.
-    ///
-    /// An attached reader still works beside the prompt.
-    internal var shouldShowPairingPrompt: Bool {
-      #if REFINEID_REMOTE_CARD
-        !DemoMode.shared.isActive
-          && RemoteUseSwitch.shared.isOn
-          && remoteRegistry.pairedPhoneID == nil
-          && availability == .noCard
-          && signingModel.pending == nil
-          && signingModel.queued.isEmpty
-          && !signingModel.working
-      #else
-        false
-      #endif
-    }
-
     /// Whether a paired phone has already answered with a certificate.
     private var hasBorrowedIdentity: Bool {
       #if REFINEID_REMOTE_CARD
@@ -126,23 +107,6 @@
       )
       .frame(minHeight: statusRowHeight - Self.groupedRowVerticalInsets)
       .accessibilityIdentifier("loginIdentityStatus")
-    }
-
-    /// The phone that forgot this computer, when one did, and the way to
-    /// pair a phone.
-    @ViewBuilder internal var pairingPromptSection: some View {
-      #if REFINEID_REMOTE_CARD
-        Section {
-          if remoteRegistry.phoneThatForgot != nil {
-            IdentityStateView(
-              availability: availability,
-              warnsUnavailableCard: ActivationWatch.shared.warnsUnavailableCard
-            )
-            .accessibilityIdentifier("loginIdentityStatus")
-          }
-          RemotePairingPromptView()
-        }
-      #endif
     }
 
     /// The signature style every dropped document can take.

@@ -31,9 +31,7 @@
 //
 //   FEATURE_SCS
 //       The loopback HTTPS signing service on macOS and its Settings
-//       pane, started only after the holder opts in. Set by no
-//       configuration until SCS ships; a local build that sets it also
-//       needs a network-server entitlement.
+//       pane. The app listens only after the holder opts in.
 //
 //   FEATURE_TIMESTAMP_CONFIG
 //       The Time Stamp Settings pane on macOS: the holder reads and
@@ -44,40 +42,18 @@
 //       Off on macOS in every configuration for the MVP; the iPhone
 //       and iPad keep the Settings-app address.
 //
-// macOS ships contact-card authentication, management and document
-// signing only: no remote card over RAPP, no contactless reader, no
-// signed document verification, and no Settings panes. Every macOS
-// signature is time-stamped by the qualified Sectigo server
-// (http://timestamp.sectigo.com/qualified) and carries no visible stamp.
-// The iPhone and iPad keep built-in NFC, remote access, verification,
-// their configurable authority, and the stamp. To ship any of the gated
-// features on macOS again, set its flag for macosx* below.
-
 REFINEID_FEATURES = FEATURE_CONTACTLESS FEATURE_TIMESTAMP_CONFIG FEATURE_PDF_STAMP FEATURE_DOCUMENT_VERIFICATION
 
-// macOS enables contactless reading (personal CAN and organization
-// cards) while keeping document verification and Settings panes off.
-REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS
+// Only the Mac offers the optional localhost signing service.
+REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_SCS
 
 // The local card: this build talks to a card the device itself holds,
 // over its own antenna. On by default, because every shipping iPhone
 // and Mac has that hardware.
 REFINEID_LOCAL_CARD_FEATURE = REFINEID_LOCAL_CARD
 
-// REFINEID_REMOTE_CARD
-//     The remote card: pairing this device with another over RAPP, and
-//     everything a pairing makes possible. Empty on macOS in every
-//     configuration; the iPhone and the iPad set it. The combined
-//     conditions below outrank the config-only ones above wherever both
-//     match, so no ordering between the stanzas can re-enable it. To
-//     ship the remote card on macOS, delete the macosx* stanzas and
-//     restore the embed, the declarations, and the archive policy.
+// The Mac and iPad request a card from the paired phone.
 REFINEID_REMOTE_CARD_FEATURE = REFINEID_REMOTE_CARD
-REFINEID_REMOTE_CARD_FEATURE[config=TestFlight] = REFINEID_REMOTE_CARD
-REFINEID_REMOTE_CARD_FEATURE[config=Release] = REFINEID_REMOTE_CARD
-REFINEID_REMOTE_CARD_FEATURE[sdk=macosx*] =
-REFINEID_REMOTE_CARD_FEATURE[sdk=macosx*,config=TestFlight] =
-REFINEID_REMOTE_CARD_FEATURE[sdk=macosx*,config=Release] =
 
 // FEATURE_CARD_ACTIVATION
 //     Taking a factory-fresh card into use: the activation form.

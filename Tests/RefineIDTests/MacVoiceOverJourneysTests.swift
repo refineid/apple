@@ -198,20 +198,6 @@
       #expect(successNodes.speaks("Basic PIN 1 changed."))
     }
 
-    @Test("No-card status window speaks reader guidance and hides card controls")
-    internal func noCardJourneySpeaksReaderGuidance() async {
-      let demo = DemoMode.shared
-      demo.activate(scenario: .absent)
-      defer { demo.deactivate() }
-
-      let nodes = await Self.inspect(StatusView())
-      #expect(nodes.speaks("Connect a card reader."))
-      #expect(!nodes.hasIdentifier("pinCodesButton"))
-      #expect(!nodes.hasIdentifier("documentDropArea"))
-      #expect(!nodes.hasIdentifier("remoteUseSwitch"))
-      #expect(!nodes.hasIdentifier("pairingCodeField"))
-    }
-
     @Test("Ready local card window exposes holder, PIN Codes key, and document chooser")
     internal func readyLocalCardJourneyExposesHolderAndDropInvitation() async {
       let demo = DemoMode.shared
@@ -219,6 +205,7 @@
       defer { demo.deactivate() }
 
       let statusNodes = await Self.inspect(StatusView())
+      #expect(!statusNodes.hasIdentifier("remoteUseSwitch"))
       let holderIndex = statusNodes.firstIndex { node in
         node.spokenText.contains(demo.holderName)
       }

@@ -100,14 +100,14 @@ internal struct NetworkContractTests {
     )
   }
 
-  /// A Mac never listens (Documentation/design/network-contract.md).
-  ///
-  /// The MVP carries no remote card; when the remote card returns, the
-  /// Mac is always its requester and dials the paired phone. Every
-  /// place that can accept a connection is pinned here, and each one
-  /// compiles away on macOS.
+  /// Only opt-in SCS may listen on a Mac.
   @Test
-  internal func macOSNeverListens() throws {
+  internal func macOSRestrictsListenersToLocalSigning() throws {
+    let tls = try String(
+      contentsOf: Self.root.appending(path: "Sources/App/ScsTlsConfiguration.swift"),
+      encoding: .utf8)
+    #expect(tls.contains("parameters.requiredLocalEndpoint = NWEndpoint.hostPort("))
+    #expect(tls.contains(#"host: NWEndpoint.Host("127.0.0.1"), port: port"#))
     let actual = try Self.files(
       containingAny: [
         "StreamRelayListener {", "StreamRelayListener(", "StreamSessionListener {",
@@ -133,8 +133,7 @@ internal struct NetworkContractTests {
       "Sources/App/PhonePersistentTokenRelay+Stream.swift": "#if os(iOS)",
       // Debug probes.
       "Sources/App/DebugListenProbe.swift": "#if DEBUG",
-      // The signing service starts only with FEATURE_SCS, which macOS
-      // never sets, and the store sandbox grants no server side.
+      // Only a holder opt-in starts the Mac loopback service.
       "Sources/App/ScsServer.swift": "#if FEATURE_SCS",
       // The card holder's half of a pairing, compiled only with the
       // remote card.
@@ -174,10 +173,9 @@ internal struct NetworkContractTests {
     }
   }
 
-  /// Bluetooth radio code ships unwired: these files and no others
-  /// may name it.
+  /// Only the listed files may name the unused legacy Bluetooth relay.
   @Test
-  internal func bluetoothRadioStaysUnwired() throws {
+  internal func legacyBluetoothRelayStaysUnwired() throws {
     let actual = try Self.files(containingAny: ["BleRelay", "BleL2CAP"])
     let expected: Set<String> = [
       "CardCore/Sources/CardCore/BleL2CAPChannelHandler.swift",
@@ -238,7 +236,7 @@ internal struct NetworkContractTests {
   /// The RAPP token extension hands CryptoTokenKit operations to the app's
   /// held phone session through it (decisions 2026-10-22). Unauthenticated
   /// `CFMessagePort` APIs are absent across the repository, and the listener
-  /// compiles in only with the remote card so the MVP Mac opens nothing.
+  /// compiles in only with the remote card.
   @Test
   internal func localHandoffPortIsTheOnlyOne() throws {
     let messagePorts = try Self.files(
@@ -258,11 +256,9 @@ internal struct NetworkContractTests {
     #expect(port.contains("REFINEID_REMOTE_CARD"))
   }
 
-  /// Every configuration signs macOS with the store entitlements
-  /// (decisions 2026-11-08), which grant no Bluetooth without the
-  /// remote card.
+  /// All Mac configurations allow the requester to use Bluetooth.
   @Test
-  internal func noBluetoothEntitlementWithoutTheRemoteCard() throws {
+  internal func macOSBluetoothEntitlement() throws {
     let project = try String(
       contentsOf: Self.root.appending(path: "RefineID.xcodeproj/project.pbxproj"),
       encoding: .utf8)
@@ -270,12 +266,10 @@ internal struct NetworkContractTests {
     let store = try String(
       contentsOf: Self.root.appending(path: "Config/RefineID-Store.entitlements"),
       encoding: .utf8)
-    #expect(!store.contains("com.apple.security.device.bluetooth"))
+    #expect(store.contains("com.apple.security.device.bluetooth"))
   }
 
-  /// ATS stays open, and Bluetooth carries exactly its one purpose
-  /// string in the iPhone plist; the macOS plist declares no
-  /// Bluetooth.
+  /// Only iOS serves in the background, and both apps declare a Bluetooth purpose.
   @Test
   internal func applicationPlistsMatchTheContract() throws {
     for path in [
@@ -293,13 +287,9 @@ internal struct NetworkContractTests {
       let sectigo = try #require(exceptions["timestamp.sectigo.com"] as? [String: Any])
       #expect(sectigo["NSExceptionAllowsInsecureHTTPLoads"] as? Bool == true)
       let bluetoothKeys = plist.keys.filter { $0.hasPrefix("NSBluetooth") }
-      if path.contains("-iOS") {
-        #expect(bluetoothKeys == ["NSBluetoothAlwaysUsageDescription"])
-        let purpose = try #require(plist["NSBluetoothAlwaysUsageDescription"] as? String)
-        #expect(!purpose.isEmpty)
-      } else {
-        #expect(bluetoothKeys.isEmpty, "\(path) declares Bluetooth")
-      }
+      #expect(bluetoothKeys == ["NSBluetoothAlwaysUsageDescription"])
+      let purpose = try #require(plist["NSBluetoothAlwaysUsageDescription"] as? String)
+      #expect(!purpose.isEmpty)
       // Only the iPhone shape that carries the remote card serves from the
       // background, and only over Bluetooth (decisions 2026-10-22).
       let modes = plist["UIBackgroundModes"] as? [String]

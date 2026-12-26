@@ -314,10 +314,7 @@ private func releaseArchiveLayout(at archive: URL) -> ReleaseArchiveLayout {
       discoveryPlist: discoveryBundle.appendingPathComponent("Contents/Info.plist"),
       safariPlist: safariBundle.appendingPathComponent("Contents/Info.plist"),
       expectedArchitectures: ["arm64", "x86_64"],
-      // macOS ships the local card only: the RAPP extension stays out
-      // of the archive with the remote card gated off, and nothing
-      // listens.
-      hasRapp: false,
+      hasRapp: true,
       hasDiscovery: false,
       hasSafari: true
     )
@@ -656,15 +653,13 @@ private func inspectReleaseArchive(
       "com.apple.developer.team-identifier",
       "com.apple.security.get-task-allow",
     ]
-    // The client side carries timestamps, revocation fetches and, with
-    // the remote card, the dial to the paired phone; Bluetooth carries
-    // the pairing and the session where no network is shared. A Mac
-    // never listens, so no macOS bundle carries the server side.
+    // The Mac requests a remote card. Only the app can listen for SCS.
     var appEntitlements: Set<String> = [
       "com.apple.security.app-sandbox",
       "com.apple.security.application-groups",
       "com.apple.security.files.user-selected.read-write",
       "com.apple.security.network.client",
+      "com.apple.security.network.server",
       "com.apple.security.smartcard",
       "keychain-access-groups",
     ]
@@ -675,7 +670,7 @@ private func inspectReleaseArchive(
       (
         layout.app,
         signingEntitlements.union(appEntitlements),
-        appEntitlements.subtracting(["keychain-access-groups"])
+        appEntitlements
       ),
       (
         layout.tokenBundle,
@@ -706,6 +701,7 @@ private func inspectReleaseArchive(
             "com.apple.security.app-sandbox",
             "com.apple.security.application-groups",
             "com.apple.security.network.client",
+            "keychain-access-groups",
           ]
         )
       )
@@ -839,18 +835,25 @@ private func inspectReleaseArchive(
           "\(layout.rappBundle.path): missing RAPP entitlement com.apple.security.network.client"
         )
       }
-      // The Mac is always the requester: it dials the paired phone and
-      // accepts nothing, so a server entitlement is a defect.
-      for bundle in [layout.app, layout.rappBundle] {
-        guard releaseEntitlements(of: bundle)["com.apple.security.network.server"] == nil else {
-          releaseFail("\(bundle.path): network.server entitlement; a Mac never listens")
-        }
+      guard appEntitlements["com.apple.security.device.bluetooth"] as? Bool == true,
+        appEntitlements["com.apple.security.network.server"] as? Bool == true
+      else {
+        releaseFail("Mac app requires Bluetooth for RAPP and network.server for SCS")
+      }
+      guard rappEntitlements["com.apple.security.network.server"] == nil else {
+        releaseFail("RAPP requester must not listen")
+      }
+      guard let groups = appEntitlements["keychain-access-groups"] as? [String],
+        groups.count == 1, groups.first?.hasSuffix(".fi.refineid.ReFineID") == true,
+        rappEntitlements["keychain-access-groups"] as? [String] == groups
+      else {
+        releaseFail("RAPP requester must share the Mac app's pairing keychain group")
       }
       guard rappEntitlements["com.apple.security.smartcard"] == nil else {
         releaseFail("\(layout.rappBundle.path): RAPP requester carries direct-card access")
       }
       releaseNote("RAPP and direct-reader entitlements are separated")
-      releaseNote("no server entitlement; the Mac only dials the paired phone")
+      releaseNote("Only the Mac app carries the SCS listener entitlement")
     } else {
       // A candidate without the remote card keeps outbound network
       // access for timestamps and revocation checks, and nothing
@@ -928,6 +931,11 @@ private func inspectReleaseArchive(
   releaseNote("app and embedded extensions are version \(appVersion) (\(appBuild))")
 
   if layout.hasRapp {
+    guard let bluetoothUsage = appPlist["NSBluetoothAlwaysUsageDescription"] as? String,
+      !bluetoothUsage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    else {
+      releaseFail("NSBluetoothAlwaysUsageDescription missing from the containing app")
+    }
     guard let localNetworkUsage = appPlist["NSLocalNetworkUsageDescription"] as? String,
       !localNetworkUsage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     else {

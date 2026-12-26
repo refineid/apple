@@ -6,17 +6,8 @@ import Testing
 
 /// The remote-card gate, pinned.
 ///
-/// The macOS app is the local card and reader; the remote card (RAPP:
-/// pairing, the phone's card, the pairing vault) comes into a build only
-/// through `REFINEID_REMOTE_CARD`, which `Config/Features.xcconfig` sets
-/// for every iOS configuration and leaves empty for macOS. A source that
-/// names one of those types on a line the macOS build compiles, without
-/// the flag over it, fails here: wrap it in the flag, or add the file to
-/// the reviewed list below with the reason it is shared.
-///
-/// The list is empty now that the identity row's phone cases follow the
-/// flag; it stays so a shared file can be named with its reason rather
-/// than loosening the rule.
+/// The app enables RAPP for both platforms. Keep remote-card references
+/// under the feature flag so local-only configurations remain possible.
 @Suite
 internal struct RappGatingContractTests {
   /// One conditional-compilation branch a line sits under.

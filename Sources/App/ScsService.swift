@@ -11,6 +11,32 @@
   /// PIN notices.
   @MainActor
   internal final class ScsService: ObservableObject {
+    /// One server per attempt so a delayed callback cannot cross an opt-out or retry.
+    @MainActor
+    private final class Listener {
+      private var server: ScsServer?
+      private var active: UUID?
+
+      fileprivate func start() {
+        let run = UUID()
+        active = run
+        let listener = ScsServer { [weak self] error in
+          Task { @MainActor in
+            guard self?.active == run else { return }
+            ScsService.shared.setStatusError(error)
+          }
+        }
+        server = listener
+        listener.start()
+      }
+
+      fileprivate func stop() {
+        active = nil
+        server?.stop()
+        server = nil
+      }
+    }
+
     internal static let shared = ScsService()
 
     @Published internal private(set) var isEnabled: Bool
@@ -21,15 +47,11 @@
     private let controller: ScsOptInController
 
     private convenience init() {
-      let server = ScsServer { failure in
-        Task { @MainActor in
-          Self.shared.setStatusError(failure)
-        }
-      }
+      let listener = Listener()
       self.init(
         defaults: .standard,
-        start: { server.start() },
-        stop: { server.stop() },
+        start: { listener.start() },
+        stop: { listener.stop() },
         removeIdentity: { ScsIdentityStore.removeAll() }
       )
     }
@@ -53,21 +75,24 @@
     /// Restores an explicit opt-in without creating an identity when
     /// disabled.
     internal func restore() {
+      statusError = nil
       controller.restore()
       isEnabled = controller.isEnabled
     }
 
     internal func setEnabled(_ enabled: Bool) {
+      statusError = nil
       controller.setEnabled(enabled)
       isEnabled = controller.isEnabled
       if !enabled {
-        statusError = nil
         pendingRequestOrigin = nil
         holderNotice = nil
       }
     }
 
     internal func setStatusError(_ error: String?) {
+      guard isEnabled else { return }
+      if error != nil { controller.listenerFailed() }
       statusError = error
     }
 

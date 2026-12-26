@@ -122,16 +122,15 @@ Both `Config/RefineID-Store-Info.plist` (macOS) and
 
 ### macOS
 
-- **Zero listeners.** The macOS MVP ships with local smart card reader support
-  only. It carries no Bonjour advertisements (`NSBonjourServices` is omitted),
-  no local-network listening socket, and no local web daemon (the loopback
-  Signature Creation Service / SCS is compiled out).
-- **No Bluetooth.** CoreBluetooth is not declared or used on macOS; no
-  Bluetooth permissions are declared or requested.
-- **Entitlements.** `Config/RefineID-Store.entitlements` carries
-  `com.apple.security.network.client = true` for outbound timestamping and
-  revocation checks, and carries no `com.apple.security.network.server`
-  entitlement and no `com.apple.security.device.bluetooth` entitlement.
+- **Remote Access** uses Bonjour to find the phone over the local network
+  and can dial over Bluetooth. The Mac acts as a requester. The token driver
+  hands off to the app through a local socket with peer checks on both ends.
+- **SCS** starts only after opt-in. The app binds TLS to
+  `127.0.0.1:53952`. Turning the service off cancels pending requests,
+  stops listening and removes the local TLS identity and trust settings.
+- **Sandbox** grants the app Bluetooth and network client and server access.
+  The RAPP extension has outbound access only. The reader extension has
+  no network entitlement. No extension receives the SCS listener entitlement.
 
 ### iOS
 
