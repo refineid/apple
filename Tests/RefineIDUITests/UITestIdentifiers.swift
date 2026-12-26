@@ -164,20 +164,14 @@ internal enum UITestIdentifiers {
   /// absent where no card can be reached.
   internal static let remoteAccessToggle = "remoteAccessToggle"
 
-  /// The code a requesting device shows for a phone to scan.
+  /// The code the serving phone shows for the requester.
   internal static let pairingCode = "pairingCode"
 
   /// Where a Mac takes the code its phone shows.
   internal static let pairingCodeField = "pairingCodeField"
 
-  /// The step that starts a pairing.
-  ///
-  /// Offered only where a device can also serve a card; a borrowing device
-  /// shows the code instead.
-  internal static let pairPhone = "pairPhone"
-
-  /// Leaves the pairing sheet without having paired.
-  internal static let closePairing = "closePairing"
+  /// Where iPad takes the code its phone shows.
+  internal static let pairingCodeEntry = "pairingCodeEntry"
 
   /// Document-signing controls shared by reader and NFC routes.
   internal static let signingCardAccessNumber = "signingCardAccessNumber"

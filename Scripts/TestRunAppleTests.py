@@ -416,6 +416,18 @@ class RunnerTests(unittest.TestCase):
             command, _ = runner.command_for_arguments(["-testPlan", "RefineIDUITests"], self.root)
             self.assertIn("RefineIDUITests", command)
 
+    def test_virtual_mac_ui_requires_a_real_guest(self) -> None:
+        options = ["-only-testing:RefineIDUITests/MacMvpUITests"]
+        with patch.dict(os.environ, {"REFINEID_UI_TEST_GUEST": "virtual-mac"}):
+            for facts in ("MacBookPro18,1\n0", "VirtualMac2,1\n0", "Mac14,2\n1"):
+                with patch("subprocess.run") as run, self.assertRaises(ValueError):
+                    run.return_value.stdout = facts
+                    runner.command_for_arguments(options, self.root)
+            with patch("subprocess.run") as run:
+                run.return_value.stdout = "VirtualMac2,1\n1\n"
+                command, _ = runner.command_for_arguments(options, self.root)
+                self.assertIn(options[0], command)
+
     def test_rejects_products_symlink_outside_derived_data(self) -> None:
         derived = self.root / "build" / "DerivedData"
         derived.mkdir(parents=True)

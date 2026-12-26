@@ -1,21 +1,60 @@
 #!/usr/bin/env python3
 # Copyright 2026 Petri Koistinen
 # SPDX-License-Identifier: Apache-2.0
-"""Usage: python3 -B Scripts/TestTestGate.py. Uses synthetic simulator records only."""
+"""Usage: python3 -B Scripts/TestTestGate.py. No attached devices required."""
 
 from contextlib import redirect_stderr
 import io
 from pathlib import Path
+import re
 import tempfile
 import unittest
 
 import test as test_gate
+import VirtualCardJourneys as journeys
 
 SYNTHETIC_RUNTIME = "com.apple.CoreSimulator.SimRuntime.iOS-99-0"
 STALE_UDID = "00000000-0000-0000-0000-000000000001"
 HEALTHY_UDID = "00000000-0000-0000-0000-000000000002"
 SECOND_STALE_UDID = "00000000-0000-0000-0000-000000000003"
 EXPECTED_FAILURE_CODE = 1
+
+
+class VirtualCardCoverageTests(unittest.TestCase):
+    def test_device_groups_include_the_current_ui(self) -> None:
+        mac = journeys.selectors("macos")
+        pad = journeys.selectors("ipad")
+        phone = journeys.selectors("iphone")
+        self.assertIn(
+            "MacMvpUITests/testNoCardShowsReaderInstructionAndRemoteSwitch", mac["MacMvp"]
+        )
+        self.assertIn(
+            "RequesterScreenUITests/testIPadShowsOnlyEmptyBoxesForPairing", pad["RequesterScreen"]
+        )
+        self.assertNotIn("RequesterScreen", phone)
+        self.assertNotIn("VirtualIDCardActivation", pad)
+        for group in ("scenarios", "faults"):
+            self.assertTrue(pad[group])
+            self.assertLess(set(pad[group]), set(phone[group]))
+            self.assertFalse(any("NFC" in name for name in pad[group]))
+
+    def test_every_editor_preset_has_a_gui_journey(self) -> None:
+        root = test_gate.REPO_ROOT
+        model = (root / "CardCore/Sources/CardCore/VirtualIDCard+Scenarios.swift").read_text()
+        gui = (root / "Tests/RefineIDUITests/VirtualIDCardUITests.swift").read_text()
+        for enum, helper in (("Scenario", "assertScenario"), ("FaultPreset", "assertFaultPreset")):
+            with self.subTest(enum=enum):
+                body = model.split(f"public enum {enum}:", 1)[1].split("\n  }", 1)[0]
+                cases = re.findall(r"^    case (.+)$", body, re.MULTILINE)
+                self.assertTrue(cases)
+                expected = []
+                for case in cases:
+                    parsed = re.fullmatch(r'(\w+)(?: = "([^"]+)")?', case)
+                    if parsed is None:
+                        self.fail(f"Update virtual-card coverage check for {enum}.{case}")
+                    expected.append(parsed[2] or parsed[1])
+                exercised = re.findall(rf'^ +{helper}\(\s*"([^"]+)"', gui, re.MULTILINE)
+                self.assertCountEqual(expected, exercised)
 
 
 class SimulatorSelectionTests(unittest.TestCase):

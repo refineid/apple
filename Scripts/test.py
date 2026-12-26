@@ -10,6 +10,7 @@
 #   Scripts/test.py pr        # fast per-push tier (lint, SPM, iOS build, macOS unit tests)
 #   Scripts/test.py release   # full release matrix (pr + iOS simulator, DSS, DMG/ASC CLI)
 #   Scripts/test.py nfc-signing # retained-field lifecycle and PACE regression tests
+#   Scripts/test.py virtual-ui <macos|iphone|ipad> [group] # dedicated guest only
 #   Scripts/test.py macos-mvp # localized local-card UI checks
 #   Scripts/test.py repeat <suite> [filter] [max_repetitions] # RappEngine, PKCS11Bridge, or Xcode
 
@@ -29,6 +30,7 @@ from typing import NoReturn
 
 import BuildPaths
 import RunAppleTests as apple_runner
+import VirtualCardJourneys
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -451,7 +453,7 @@ def main() -> None:
         )
 
         collector.run(
-            "6. Running unit test suite (RefineIDTests on macOS)",
+            "6. Running RefineIDTests and virtual CardCore tests on macOS",
             lambda: run_command(
                 [
                     sys.executable,
@@ -463,6 +465,8 @@ def main() -> None:
                     "-destination",
                     "platform=macOS",
                     "-only-testing:RefineIDTests",
+                    "-only-testing:CardCoreTests/VirtualIDCardTests",
+                    "-only-testing:CardCoreTests/VirtualIDCardSigningTests",
                     "-quiet",
                 ],
                 "Unit tests failed.",
@@ -617,7 +621,7 @@ def main() -> None:
         else:
             print(
                 "\nPR gate passed: gate tests, lint, CardCore and PKCS11Bridge package tests, "
-                "iOS build, and macOS RefineIDTests "
+                "iOS build, macOS RefineIDTests and virtual CardCore tests "
                 "(run `Scripts/test.py release` before App Store / DMG release cuts)."
             )
 
@@ -647,6 +651,9 @@ def main() -> None:
             ],
             "NFC signing regression tests failed.",
         )
+
+    elif mode == "virtual-ui":
+        VirtualCardJourneys.run(sys.argv[2:], derived_data)
 
     elif mode == "macos-mvp":
         if os.environ.get("REFINEID_UI_TEST_GUEST") != "tart":
@@ -749,7 +756,7 @@ def main() -> None:
 
     else:
         print(
-            f"Usage: {sys.argv[0]} [commit|pr|release|nfc-signing|macos-mvp|repeat]",
+            f"Usage: {sys.argv[0]} [commit|pr|release|nfc-signing|virtual-ui|macos-mvp|repeat]",
             file=sys.stderr,
         )
         sys.exit(2)

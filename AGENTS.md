@@ -39,6 +39,9 @@ reference implementation of the card stack and RAPP.
 - **Tests:** `Scripts/test.py` uses [temporary per-worktree build paths](Documentation/process/macos-vm.md#keep-build-products-temporary)
   and `RefineIDTestHost` (isolated bundle ID). UI tests live in
   `RefineIDUITests.xctestplan` only ([testing-strategy.md](Documentation/testing-strategy.md)).
+  Keep virtual-card journeys current with model, feature and UI changes.
+  Run the [affected guest groups](Documentation/virtual-id-card.md#running-the-guest-matrix)
+  and record device classes, runtimes and gaps in the PR.
 - **Two implementations, types, STPA & no backwards compat:** Swift
   `CardCore`/`RappEngine` is a deliberate second reference implementation
   sharing conformance vectors with `refineid/core`. Keep the Apple

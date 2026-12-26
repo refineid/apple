@@ -58,7 +58,10 @@
       let element: XCUIElement
       switch destination {
       case .setupActions:
-        element = app.buttons[UITestIdentifiers.setupAuthenticate]
+        let action =
+          UIDevice.current.userInterfaceIdiom == .pad
+          ? UITestIdentifiers.connectRemoteReader : UITestIdentifiers.setupAuthenticate
+        element = app.buttons[action]
 
       case .activation:
         element = app.buttons[UITestIdentifiers.managementActivate]

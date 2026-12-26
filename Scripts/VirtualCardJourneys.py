@@ -1,0 +1,130 @@
+# Copyright 2026 Petri Koistinen
+# SPDX-License-Identifier: Apache-2.0
+"""Run the virtual card through the public UI in an isolated macOS guest."""
+
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+import BuildPaths
+import RunAppleTests
+
+UI = Path(__file__).resolve().parent.parent / "Tests/RefineIDUITests"
+MAC = (
+    "MacMvp",
+    "MacDemoModeJourney",
+    "MacActivationJourney",
+    "MacPinManagementJourney",
+    "MacSigningJourney",
+)
+COMMON = (
+    "VirtualIDCardDeviceClass",
+    "VirtualIDCardEditor",
+    "VirtualIDCardPIN",
+    "VirtualIDCardSigning",
+)
+MOBILE = {
+    "iphone": (*COMMON, "VirtualIDCardActivation", "SetupActionsJourney"),
+    "ipad": (*COMMON, "RequesterScreen"),
+}
+SIMULATORS = {"iphone": "RefineID-Test-phone", "ipad": "RefineID-Test-pad"}
+
+
+def selectors(platform: str) -> dict[str, list[str]]:
+    """Keep groups within the supervisor deadline and exclude unsupported NFC routes."""
+    groups: dict[str, list[str]] = {}
+    suites = MAC if platform == "macos" else (*MOBILE[platform], "VirtualIDCard")
+    for suite in suites:
+        name = f"{suite}UITests"
+        source = (UI / f"{name}.swift").read_text()
+        methods = re.findall(r"^ +internal func (test\w+)\(", source, re.MULTILINE)
+        if not methods:
+            raise SystemExit(f"No UI tests found for {name}")
+        for method in methods:
+            group = suite
+            if suite == "VirtualIDCard":
+                if platform == "ipad" and "NFC" in method:
+                    continue
+                group = "faults" if method.startswith("testFaultPreset") else "scenarios"
+            groups.setdefault(group, []).append(f"{name}/{method}")
+    return groups
+
+
+def destination(platform: str) -> str:
+    if platform == "macos":
+        return "platform=macOS"
+    name = SIMULATORS[platform]
+    data = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
+    matches = [
+        device
+        for runtime, devices in json.loads(data)["devices"].items()
+        if ".iOS-" in runtime
+        for device in devices
+        if device["name"] == name
+    ]
+    family = f"com.apple.CoreSimulator.SimDeviceType.{platform}-"
+    if len(matches) != 1 or not matches[0]["deviceTypeIdentifier"].lower().startswith(
+        family.lower()
+    ):
+        raise SystemExit(f"Create exactly one dedicated {platform} simulator named {name}")
+    return f"platform=iOS Simulator,id={matches[0]['udid']}"
+
+
+def run(arguments: list[str], derived_data: Path) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("platform", choices=("macos", *MOBILE))
+    parser.add_argument("group", nargs="*")
+    args = parser.parse_args(arguments)
+    groups = selectors(args.platform)
+    if set(args.group) - groups.keys():
+        parser.error("Choose groups from " + ", ".join(groups))
+    if not RunAppleTests.virtual_mac_guest():
+        parser.error("Use a dedicated macOS virtual machine")
+    target = destination(args.platform)
+    cache = BuildPaths.user_cache()
+    cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for group in args.group or groups:
+        tests = groups[group]
+        print(f"Running {group} ({len(tests)} tests)", flush=True)
+        result = Path(tempfile.mkdtemp(prefix="virtual-ui-", dir=cache)) / "tests.xcresult"
+        command = [
+            sys.executable,
+            "-B",
+            "Scripts/RunAppleTests.py",
+            "-scheme",
+            "RefineID",
+            "-testPlan",
+            "RefineIDUITests",
+            "-destination",
+            target,
+            "-derivedDataPath",
+            str(derived_data),
+            "-parallel-testing-enabled",
+            "NO",
+            "-resultBundlePath",
+            str(result),
+            *(f"-only-testing:RefineIDUITests/{test}" for test in tests),
+            "-quiet",
+        ]
+        if args.platform == "macos":
+            command.extend(
+                [
+                    "CODE_SIGN_IDENTITY=-",
+                    "CODE_SIGN_STYLE=Manual",
+                    "CODE_SIGN_ENTITLEMENTS=",
+                    "PROVISIONING_PROFILE_SPECIFIER=",
+                ]
+            )
+        if subprocess.run(command, check=False).returncode:
+            raise SystemExit(f"{group} failed. Inspect the guest test result.")
+        summary = json.loads(
+            subprocess.check_output(
+                ["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(result)]
+            )
+        )
+        if summary["totalTestCount"] != len(tests) or summary["passedTests"] != len(tests):
+            raise SystemExit(f"{group} did not run and pass every selected test")

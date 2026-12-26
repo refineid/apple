@@ -142,24 +142,51 @@ NFC, Keychain, or credential dependency.
 
 ### XCUITest
 
-Tests/RefineIDUITests/VirtualIDCardUITests.swift enters an empty virtual mode,
-opens the floating card, and configures scenarios, faults, credentials, and
-retry counters through the visible editor. It then drives the production UI
-through activation, authentication, every PIN change/reset operation, reader
-identity, qualified document signing, and recovery routing. The signing matrix
-covers success, malformed PIN 2 input, wrong PIN 2 with one-attempt
-consumption, the retry floor, every unavailable signature-certificate state,
-card removal before authorization, and a lost reply after authorization.
-Launch arguments enter virtual mode only; they do not inject the finished state
-used by these journeys.
+The mobile journeys start in virtual mode and use the visible editor to
+apply a scenario or fault. They exercise setup, identity, PIN management,
+signing and recovery. The Mac journeys also use direct virtual scenarios
+to exercise the status window, settings, activation, signing and demo mode.
 
-Every named scenario and fault preset is selected through the GUI. Exhaustive
-counter and fault-phase combinations remain in CardCore because repeating the
-same screen journey for every equivalent model permutation would make the UI
-suite slower without adding UI evidence.
+The commit, PR and release gates compare the raw values of `Scenario` and
+`FaultPreset` in CardCore with the calls to `assertScenario` and
+`assertFaultPreset` in `VirtualIDCardUITests.swift`. Add one such test for
+each new value. The comparison checks the source inventory only. Selecting
+a preset tests its availability. To verify a fault's effect, drive the
+affected operation and assert the resulting state as well.
 
 Automation waits for accessibility state. Production code contains no test
 delay, and tests do not synchronize by sleeping.
+
+### Running the guest matrix
+
+Use an unlocked, disposable macOS VM with Xcode, Python 3.15 and UI testing
+authorized. Create an iPhone simulator named `RefineID-Test-phone` and an
+iPad simulator named `RefineID-Test-pad` on the runtime under test. Each name
+must be unique. Run the commands in the guest desktop session, one at a time.
+
+```sh
+export REFINEID_UI_TEST_GUEST=virtual-mac
+python3 -B Scripts/test.py virtual-ui macos
+python3 -B Scripts/test.py virtual-ui iphone
+python3 -B Scripts/test.py virtual-ui ipad
+```
+
+Append group names to focus a run, for example
+`Scripts/test.py virtual-ui ipad RequesterScreen scenarios`. The two mobile
+targets share `scenarios`, `faults`, `VirtualIDCardDeviceClass`,
+`VirtualIDCardEditor`, `VirtualIDCardPIN` and `VirtualIDCardSigning`.
+The iPhone adds `SetupActionsJourney` and `VirtualIDCardActivation` and
+selects NFC cases. The iPad adds `RequesterScreen`. Mac groups are
+`MacMvp`, `MacDemoModeJourney`, `MacActivationJourney`,
+`MacPinManagementJourney` and `MacSigningJourney`.
+
+Each group runs under the test supervisor. A missing, skipped or failing
+test fails the group. Result bundles stay in the guest's temporary build
+cache. Keep a test in its device group when changing a feature flag.
+Report the tested runtime and feature configuration with the results.
+Repeat on other supported runtimes as needed. These runs use the current
+checkout and its Debug features. They do not prove physical NFC, live RAPP,
+Safari login or release signing.
 
 ### Localization and accessibility
 

@@ -455,6 +455,21 @@ def supervise(
     return status
 
 
+def virtual_mac_guest() -> bool:
+    """Require a macOS VM before taking control of the guest desktop."""
+    try:
+        result = subprocess.run(
+            ["/usr/sbin/sysctl", "-n", "hw.model", "kern.hv_vmm_present"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=PROCESS_SNAPSHOT_TIMEOUT_SECONDS,
+        )
+    except OSError, subprocess.SubprocessError:
+        return False
+    return re.fullmatch(r"VirtualMac[0-9]+,[0-9]+\n1", result.stdout.strip()) is not None
+
+
 def command_for_arguments(arguments: Sequence[str], root: Path) -> tuple[list[str], Path]:
     if not arguments or any(argument in OTHER_ACTIONS for argument in arguments):
         raise ValueError("provide xcodebuild test options only")
@@ -466,8 +481,10 @@ def command_for_arguments(arguments: Sequence[str], root: Path) -> tuple[list[st
         argument == "-testPlan" and next(option_values, "") == "RefineIDUITests"
         for argument in option_values
     )
-    if ui_selected and os.environ.get("REFINEID_UI_TEST_GUEST") != "tart":
-        raise ValueError("UI tests require the headless guest workflow")
+    if ui_selected:
+        guest = os.environ.get("REFINEID_UI_TEST_GUEST")
+        if guest != "tart" and not (guest == "virtual-mac" and virtual_mac_guest()):
+            raise ValueError("UI tests require the headless guest workflow or a dedicated macOS VM")
     if any(argument.startswith(f"{DERIVED_DATA_OPTION}=") for argument in arguments):
         raise ValueError("provide the derived-data directory as a separate argument")
     options = iter(arguments)

@@ -21,7 +21,8 @@
       super.tearDown()
     }
 
-    internal func testFactoryFreshNFCCardActivatesThroughGUI() {
+    internal func testFactoryFreshNFCCardActivatesThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("factory-fresh-nfc", in: app)
       connect(accessNumber: "123456", in: app)
@@ -54,7 +55,8 @@
       }
     }
 
-    internal func testCardAccessNumberAcceptsDirectGUIInput() {
+    internal func testCardAccessNumberAcceptsDirectGUIInput() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
@@ -67,7 +69,8 @@
         "12345")
     }
 
-    internal func testWirelessSetupOffersItsThreeActionsUpFront() {
+    internal func testWirelessSetupOffersItsThreeActionsUpFront() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
 
@@ -115,7 +118,8 @@
         "a complete entry did not start the hold by itself")
     }
 
-    internal func testActivatedNFCCardRevealsAuthenticationThroughGUI() {
+    internal func testActivatedNFCCardRevealsAuthenticationThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
 
@@ -135,7 +139,8 @@
         "validated NFC card did not reveal document signing")
     }
 
-    internal func testCompleteEntryStartsTheHoldWithoutATapThroughGUI() {
+    internal func testCompleteEntryStartsTheHoldWithoutATapThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
 
@@ -159,7 +164,8 @@
         "the automatically started hold registered no identity")
     }
 
-    internal func testWrongCardAccessNumberReturnsToSetupThroughGUI() {
+    internal func testWrongCardAccessNumberReturnsToSetupThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
       connect(accessNumber: "654321", in: app)
@@ -180,7 +186,8 @@
         "the incorrect entry was kept for the retry")
     }
 
-    internal func testConnectionFailureOpensAFreshRetryThroughGUI() {
+    internal func testConnectionFailureOpensAFreshRetryThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       openEditor(in: app)
       selectMenu(
@@ -213,7 +220,8 @@
         "the failed entry was kept instead of opening empty")
     }
 
-    internal func testPartialActivationRequestsOnlyPIN2ThroughGUI() {
+    internal func testPartialActivationRequestsOnlyPIN2ThroughGUI() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("partial-activation-nfc", in: app)
 
