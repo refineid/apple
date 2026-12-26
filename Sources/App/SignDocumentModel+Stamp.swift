@@ -36,6 +36,8 @@
       // number that unlocks it.
       #if FEATURE_PDF_STAMP
         let visibleStamp: DocumentSigner.VisibleStamp?
+        // The phone never reads a local stamp. DocumentSigner.resolveStampMark
+        // places the standard verification mark when no local identity is supplied.
         if access.pin2 != nil, StampStore.isEnabled() {
           await readStamp(accessNumber: accessNumber)
           let document = try Data(contentsOf: source)

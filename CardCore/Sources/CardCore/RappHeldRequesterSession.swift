@@ -65,6 +65,11 @@
       case unexpectedResult
     }
 
+    internal struct Waiter: Sendable {
+      internal let waiterID: UUID
+      internal let turn: CheckedContinuation<Void, any Error>
+    }
+
     internal struct State: Sendable {
       internal var coordinator: RappConnectionCoordinator?
       internal var connected = false
@@ -76,7 +81,7 @@
       internal var operating = false
       internal var cardBinding: CardBinding?
       /// The operations waiting for the turn, first come first served.
-      internal var waitingForTurn: [CheckedContinuation<Void, Never>] = []
+      internal var waitingForTurn: [Waiter] = []
       internal var awaitingEstablishment: [UUID: CheckedContinuation<Bool, Never>] = [:]
     }
 
@@ -159,13 +164,13 @@
     /// Lets every operation waiting for the turn go on, to find the session
     /// closed.
     internal static func settleWaitingForTurn(_ state: OSAllocatedUnfairLock<State>) {
-      let waiting = state.withLock { held -> [CheckedContinuation<Void, Never>] in
+      let waiting = state.withLock { held -> [Waiter] in
         let waiting = held.waitingForTurn
         held.waitingForTurn.removeAll()
         return waiting
       }
-      for continuation in waiting {
-        continuation.resume()
+      for waiter in waiting {
+        waiter.turn.resume()
       }
     }
 

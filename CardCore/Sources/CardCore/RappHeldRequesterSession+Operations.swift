@@ -16,7 +16,7 @@
     public func perform(_ operation: RappRequesterOperation) async throws
       -> RappRequesterResponse
     {
-      await takeTurn()
+      try await takeTurn(until: .distantFuture)
       defer { releaseTurn() }
       try Task.checkCancellation()
       return try await withTaskCancellationHandler {
@@ -65,34 +65,60 @@
       return response
     }
 
-    /// Waits until no other operation runs over the session, and returns at
-    /// once when the session has ended, so the caller finds it closed.
-    internal func takeTurn() async {
-      let shared = state
-      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-        let proceeds = shared.withLock { held -> Bool in
-          if held.finished { return true }
-          if !held.operating {
-            held.operating = true
-            return true
+    /// A turn belongs either to the next waiter or to its cancellation.
+    ///
+    /// Only the one that removes the waiter can resume it.
+    private func abandon(_ waiterID: UUID, error: any Error) {
+      let waiter = state.withLock { held -> Waiter? in
+        guard let index = held.waitingForTurn.firstIndex(where: { $0.waiterID == waiterID })
+        else { return nil }
+        return held.waitingForTurn.remove(at: index)
+      }
+      waiter?.turn.resume(throwing: error)
+    }
+
+    internal func takeTurn(until deadline: Date) async throws {
+      let waiterID = UUID()
+      let timeout = Task {
+        guard deadline != .distantFuture else { return }
+        try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
+        abandon(waiterID, error: OperationError.terminal(.operationExpired))
+      }
+      defer { timeout.cancel() }
+      try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { (turn: CheckedContinuation<Void, any Error>) in
+          let proceeds = state.withLock { held -> Bool in
+            if held.finished { return true }
+            if !held.operating {
+              held.operating = true
+              return true
+            }
+            held.waitingForTurn.append(Waiter(waiterID: waiterID, turn: turn))
+            return false
           }
-          held.waitingForTurn.append(continuation)
-          return false
+          if proceeds {
+            turn.resume()
+          } else if Task.isCancelled {
+            abandon(waiterID, error: CancellationError())
+          } else if Date() >= deadline {
+            abandon(waiterID, error: OperationError.terminal(.operationExpired))
+          }
         }
-        if proceeds { continuation.resume() }
+      } onCancel: {
+        self.abandon(waiterID, error: CancellationError())
       }
     }
 
     /// Hands the turn to the operation that waited longest.
     internal func releaseTurn() {
-      let next = state.withLock { held -> CheckedContinuation<Void, Never>? in
+      let next = state.withLock { held -> Waiter? in
         guard !held.waitingForTurn.isEmpty else {
           held.operating = false
           return nil
         }
         return held.waitingForTurn.removeFirst()
       }
-      next?.resume()
+      next?.turn.resume()
     }
   }
 #endif

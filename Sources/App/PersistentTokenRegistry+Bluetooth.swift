@@ -58,6 +58,7 @@
         #endif
         return .failed(.peerNotFound)
       }
+      let answerBy = Date().addingTimeInterval(RappHeldSessionHandoff.answerWaitSeconds)
       let deadline = ContinuousClock.now + .seconds(RappHeldSessionHandoff.establishWaitSeconds)
       let poll = Duration.milliseconds(Self.carryPollMilliseconds)
       while ContinuousClock.now < deadline {
@@ -67,7 +68,7 @@
         if let selection = DocumentRegistry.shared.remoteSelection {
           guard selection.accepts(request) else { return .failed(.noActivePair) }
           do {
-            return .response(try await selection.perform(request.operation, until: .distantFuture))
+            return .response(try await selection.perform(request.operation, until: answerBy))
           } catch {
             return .failed(Self.clientError(error))
           }

@@ -38,7 +38,7 @@
     ) async throws -> RappRequesterResponse {
       try Task.checkCancellation()
       if case .browserAuthentication = operation {
-        await takeTurn()
+        try await takeTurn(until: deadline)
       } else {
         let acquired = state.withLock { held in
           guard !held.finished, held.established, held.cardBinding == binding,

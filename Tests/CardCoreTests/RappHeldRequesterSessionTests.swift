@@ -100,6 +100,31 @@
       #expect(session.state.withLock { $0.finished && $0.pending == nil && !$0.operating })
     }
 
+    @Test("Cancelled and expired waiters leave the active operation alone")
+    internal func abandonedWaitersCannotTakeTheTurn() async throws {
+      let session = RappHeldRequesterSession(pair: try Self.requester()) { _ in
+        // No live peer.
+      }
+      defer { session.close() }
+      try await session.takeTurn(until: .distantFuture)
+      defer { session.releaseTurn() }
+      let request = Task { try await session.takeTurn(until: .distantFuture) }
+      for _ in 0..<Self.closeChecks {
+        if session.state.withLock({ !$0.waitingForTurn.isEmpty }) { break }
+        try await Task.sleep(for: Self.closeCheckInterval)
+      }
+      #expect(session.state.withLock { !$0.waitingForTurn.isEmpty })
+      request.cancel()
+      await #expect(throws: CancellationError.self) {
+        try await request.value
+      }
+      let shortWait: TimeInterval = 0.05
+      await #expect(throws: RappHeldRequesterSession.OperationError.terminal(.operationExpired)) {
+        try await session.takeTurn(until: Date().addingTimeInterval(shortWait))
+      }
+      #expect(session.state.withLock { $0.waitingForTurn.isEmpty && $0.operating && !$0.finished })
+    }
+
     @Test("A read before the session is up is refused, and after it ended too")
     internal func readsOutsideTheSessionAreRefused() async throws {
       let reports = Reports()
