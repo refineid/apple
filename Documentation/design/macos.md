@@ -72,7 +72,8 @@ toolbar controls (post-MVP remote use adds the toolbar switch described in
 
 1. **Status row:** The identity line gives
    [one instruction at a time](ui.md#one-instruction-at-a-time).
-   While a local card is ready, the PIN codes key appears on the right.
+   The [PIN Codes key](ui.md#show-actions-only-when-they-apply) appears
+   on the right for a local card. It disappears when the card is removed.
    During signing the row shows the active step with a spinner
    (`"Signing document…"`, `"Timestamping…"`). Errors replace the
    step immediately, announce to VoiceOver, and hold `"OK"` as the default
