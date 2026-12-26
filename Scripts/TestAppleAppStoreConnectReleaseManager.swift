@@ -344,6 +344,20 @@ private let lifecycleDriver = #"""
   """
   private let lifecycleMode = CommandLine.arguments.dropFirst().first ?? ""
   switch lifecycleMode {
+  case "show-simulator":
+    let target = "synthetic-device"
+    let hub = ["-b", "com.apple.dt.Devices", "devices://device/open?id=" + target]
+    let legacy = ["-a", "Simulator", "--args", "-CurrentDeviceUDID", target]
+    var launched: [[String]] = []
+    let modern = installShowSimulator(target) { launched.append($0); return true }
+    guard modern, launched == [hub] else { releaseFail("unexpected Device Hub target") }
+    launched.removeAll()
+    let fallback = installShowSimulator(target) { launched.append($0); return $0 == legacy }
+    guard fallback, launched == [hub, legacy] else { releaseFail("missing Simulator fallback") }
+    guard !installShowSimulator(target, open: { _ in false }) else {
+      releaseFail("missing simulator UI was reported as available")
+    }
+    print("synthetic-simulator-ok")
   case "install-local":
     guard installMacDerivedData.path == releaseRepositoryRoot.path + "/build/install-macos"
     else { releaseFail("unexpected local install path") }
@@ -453,6 +467,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     fail("could not compile lifecycle fixture:\n\(compiled.output)")
   }
   let cases: [(String, Int32, String, Int32?)] = [
+    ("show-simulator", successExitStatus, "synthetic-simulator-ok", nil),
     ("install-local", successExitStatus, "synthetic-local-ok", nil),
     ("install-temporary", successExitStatus, "synthetic-temporary-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
