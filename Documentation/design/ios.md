@@ -59,7 +59,7 @@ The main screen's "Identity" section shows the holder as one row: the
   confirmation, and setup returns. Removing the identity unregisters the
   card's token, deletes stored certificates (`PrimeStore`), and revokes the
   phone's RAPP pairings (`CardIdentityRemoval` → `CardStateReset`). The
-  stored CAN remains so setting the card up again needs only a tap. The
+  stored CAN is removed too. Setup starts with an empty entry. The
   token extension may keep PIN 1 in volatile memory until iOS terminates
   it; with no token registered that memory serves nothing.
 - **Card in an attached reader.** Each card in the reader has the same row
@@ -104,16 +104,15 @@ identity exists, the regular sections take over.
   [pin-and-credentials.md](pin-and-credentials.md)). On iOS, Settings
   exposes the Organization Card toggle so NFC setup and signing prompt for
   PIN 1 / PIN 2 directly rather than a CAN.
-- **Card access number (CAN).** Six digits run PACE and are stored in
-  Keychain under service `fi.refineid.credentials` (account `can`) once PACE
-  proves them against the card.
+- **Card access number (CAN).** Personal setup binds the number to the
+  chip identified on the secure channel. After upgrading from an unbound
+  credential, repeat setup once. See [CAN custody](pin-and-credentials.md#card-access-number-can-and-card-families).
 - **Interrupted setup.** A missed card, busy reader, lost connection, or
   timed-out exchange keeps setup running with the entered CAN in memory
   (ending each field before starting the next) until registration succeeds
   or the holder cancels. Personal setup uses the extended response budget
   from the first attempt. A card rejecting the CAN clears it and reopens CAN
-  entry. Reopening entry after cancellation preserves the typed digits and
-  offers `"Read Identity Card"`.
+  entry. Reopening after cancellation starts with an empty field.
 
 ## The NFC sheet
 
