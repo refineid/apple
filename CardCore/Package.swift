@@ -72,7 +72,7 @@ private let package = Package(
     // project's test bundle, so they also run from the command line.
     .testTarget(
       name: "RappEngineTests",
-      dependencies: ["RappEngine"],
+      dependencies: ["RappEngine", "CardCore"],
       path: "Tests/RappEngineTests",
       swiftSettings: warningsAsErrors),
     // Objective-C, because catching an Objective-C exception is a
