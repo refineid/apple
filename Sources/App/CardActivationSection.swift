@@ -62,13 +62,13 @@ internal struct CardActivationSection: View {
       focus = .entry
     }
     #if os(macOS)
-      .onChange(of: CardSelection.shared.binding, initial: true) { previous, current in
+      .onChange(of: CardSelection.shared.revision, initial: true) { previous, current in
         request = CardRequest()
         guard previous != current else { return }
         pending = nil
         clearEntries()
         model.cardRemoved()
-        if current != nil { Task { await model.refresh() } }
+        if CardSelection.shared.binding != nil { Task { await model.refresh() } }
       }
     #endif
     .confirmCredentialOperation(

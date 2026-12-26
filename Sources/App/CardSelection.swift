@@ -40,6 +40,8 @@
 
     /// The insertion of the card the holder chose; nil while none is.
     private var chosenDocumentID: DocumentID?
+    private var lastBinding: DocumentRegistry.LocalBinding?
+    internal private(set) var revision = UUID()
 
     /// The target identified by the current activation tokens.
     internal var activationTarget: ActivationTarget {
@@ -125,6 +127,11 @@
     }
 
     internal func synchronizeHealth() {
+      let current = binding
+      if lastBinding != current {
+        lastBinding = current
+        revision = UUID()
+      }
       if health === CredentialRetryHealth.shared, DemoMode.shared.isActive { return }
       health.select(retries)
     }

@@ -81,6 +81,14 @@ can recover the binding. A different handle requires a fresh mint. The
 Mac replaces the activation form when bindings change and waits for a
 unique target before reading its setup state.
 
+The Mac captures the local registry binding when a PIN form opens.
+Activation requires a unique activation event. Changes and recovery
+require a published card or a recovered local handle. A new publication
+or a changed selection retires the request before another step can
+begin. A bound request never searches another slot if acquisition fails.
+Demo requests belong to one virtual card and cannot acquire a reader.
+The PIN and PUK stay outside the registry.
+
 Card choice, the PIN window and travel tabs use the insertion ID.
 Travel data stays in the travel workflow. Dismissal invalidates pending
 results even when no reader was attached at the start of an NFC scan.

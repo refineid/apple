@@ -240,16 +240,17 @@ internal enum CardMaintenance {
     in manager: TKSmartCardSlotManager
   ) async -> [UncheckedCard] {
     #if os(macOS)
-      if let request = CardRequest.current {
-        return await request.candidate(in: .shared).map { [$0] } ?? []
-      }
       let (target, bound) = await MainActor.run { () -> (ReaderTarget, UncheckedCard?) in
+        if let request = CardRequest.current {
+          return (.unchosen, request.candidate(in: .shared))
+        }
         let selection = CardSelection.shared
         guard let local = selection.local else { return (selection.target, nil) }
         guard selection.activationTarget == .noActivation else { return (.unchosen, nil) }
         return (.unchosen, local.candidate())
       }
       if let bound { return [bound] }
+      if target == .unchosen { return [] }
     #else
       let target = ReaderTarget.anyReader
     #endif

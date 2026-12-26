@@ -206,7 +206,7 @@
     /// identity replaces the activation token without the holder
     /// reinserting the card.
     internal func cardActivated(using model: CardManagementModel) {
-      guard model === management, activations.count == 1,
+      guard !DemoMode.shared.isActive, model === management, activations.count == 1,
         let (token, insertion) = activations.first
       else { return }
       Task.detached(priority: .utility) {

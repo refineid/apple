@@ -90,13 +90,15 @@ extension CardMaintenance {
     }
   }
 
+  @MainActor
   internal static func changePin1(
     current: String,
     new: String,
     transport: Transport,
     cardAccessNumber: String?
   ) async -> MutationReport {
-    if await DemoMode.shared.isActive {
+    guard CardRequest.acceptsResult else { return MutationReport(outcome: .noCard, snapshot: nil) }
+    if DemoMode.shared.isActive {
       return await DemoMode.shared.changePIN1(current: current, new: new)
     }
     return await withFloor(
@@ -124,13 +126,15 @@ extension CardMaintenance {
     }
   }
 
+  @MainActor
   internal static func changePin2(
     current: String,
     new: String,
     transport: Transport,
     cardAccessNumber: String?
   ) async -> MutationReport {
-    if await DemoMode.shared.isActive {
+    guard CardRequest.acceptsResult else { return MutationReport(outcome: .noCard, snapshot: nil) }
+    if DemoMode.shared.isActive {
       return await DemoMode.shared.changePIN2(current: current, new: new)
     }
     return await withFloor(
@@ -158,13 +162,15 @@ extension CardMaintenance {
     }
   }
 
+  @MainActor
   internal static func unblockPin1(
     puk: String,
     new: String,
     transport: Transport,
     cardAccessNumber: String?
   ) async -> MutationReport {
-    if await DemoMode.shared.isActive {
+    guard CardRequest.acceptsResult else { return MutationReport(outcome: .noCard, snapshot: nil) }
+    if DemoMode.shared.isActive {
       return await DemoMode.shared.resetPIN1(puk: puk, new: new)
     }
     return await withFloor(
@@ -194,13 +200,15 @@ extension CardMaintenance {
     }
   }
 
+  @MainActor
   internal static func unblockPin2(
     puk: String,
     new: String,
     transport: Transport,
     cardAccessNumber: String?
   ) async -> MutationReport {
-    if await DemoMode.shared.isActive {
+    guard CardRequest.acceptsResult else { return MutationReport(outcome: .noCard, snapshot: nil) }
+    if DemoMode.shared.isActive {
       return await DemoMode.shared.resetPIN2(puk: puk, new: new)
     }
     return await withFloor(

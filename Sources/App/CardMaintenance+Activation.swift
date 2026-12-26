@@ -32,12 +32,14 @@ extension CardMaintenance {
     internal let needs: ActivationNeeds
   }
 
+  @MainActor
   internal static func activate(
     request: ActivationRequest,
     transport: Transport,
     cardAccessNumber: String?
   ) async -> ActivationExecution? {
-    if await DemoMode.shared.isActive {
+    guard CardRequest.acceptsResult else { return nil }
+    if DemoMode.shared.isActive {
       return await DemoMode.shared.activateCard(request: request)
     }
     return await onCard(
