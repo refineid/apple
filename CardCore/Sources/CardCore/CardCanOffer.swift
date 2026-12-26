@@ -16,7 +16,12 @@ import Security
 /// number, and a card that refuses it wipes the offer and the library.
 public enum CardCanOffer {
   /// One validated candidate: the digits to spend and their parsed form.
-  public struct Candidate {
+  public struct Candidate: CustomReflectable {
+    /// Correlates a manual submission with its activation result.
+    public let submission: UUID
+    /// Keeps the input and session identifier out of diagnostics.
+    public var customMirror: Mirror { Mirror(self, children: []) }
+
     /// The six digits, for spending and for remembering on success.
     public let digits: String
 
@@ -24,14 +29,14 @@ public enum CardCanOffer {
     public let number: CardAccessNumber
 
     /// Groups validated digits with their parsed form.
-    public init(digits: String, number: CardAccessNumber) {
+    public init(digits: String, number: CardAccessNumber, submission: UUID = UUID()) {
+      self.submission = submission
       self.digits = digits
       self.number = number
     }
   }
 
-  /// The active offer the driver reads: what the holder just typed, or
-  /// the stored number the app selected for the card on the reader.
+  /// Legacy unbound offer for cleanup only.
   internal static let offerAccount = "refineid-offer-can"
 
   /// The library uses the full chip identity, separate from legacy printed serial keys.

@@ -155,7 +155,10 @@
           for _ in 0..<Self.verdictPolls {
             try? await Task.sleep(for: .milliseconds(Self.refusalPollMilliseconds))
             guard submitted == target else { break }
-            if let document = DocumentRegistry.shared.activationDocument(in: target.slotName) {
+            let registry = DocumentRegistry.shared
+            if let document = registry.activationDocument(in: target.slotName),
+              registry.activations[offer.activationTokenID]?.documentID == document
+            {
               ActivationWatch.shared.management.activationNumber = (document, digits)
               break
             }

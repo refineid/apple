@@ -6,10 +6,10 @@ import Foundation
 
 /// Typed failures inside the token extension, each mapped to the
 /// CryptoTokenKit error the system expects.
-internal enum TokenError: Error {
+internal enum TokenError: Error, Equatable {
   /// No usable PIN yet (none entered, no valid cache): the system must
   /// present the PIN sheet and retry.
-  case activationRequired
+  case activationRequired(UUID)
   case authenticationRequired
 
   /// A PIN-bearing or signing APDU was dispatched and its response was lost,

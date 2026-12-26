@@ -17,7 +17,12 @@ public enum ActivationTokenIdentity {
   ///
   /// CryptoTokenKit supplies the slot.
   public static func instanceID() -> String {
-    instancePrefix + UUID().uuidString
+    instanceID(for: UUID())
+  }
+
+  /// A manual retap already has a unique, single-use submission identifier.
+  public static func instanceID(for submission: UUID) -> String {
+    instancePrefix + submission.uuidString
   }
 
   /// Keep the entire activation namespace out of login identity discovery.

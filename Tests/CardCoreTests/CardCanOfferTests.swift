@@ -27,7 +27,7 @@ internal struct CardCanOfferTests {
   #if !os(macOS)
     private static func selectFixture() throws {
       let chip = try #require(ChipSerial(value: "fixture"))
-      let account = CardCredentialStore.personalPrefix + PersonalCardAccessNumber.account(for: chip)
+      let account = CardCredentialStore.freshAccount(for: chip)
       #expect(CardCredentialStore.write("111111", account: account) == errSecSuccess)
       let selected = CardCredentialStore.write(
         account, account: CardCredentialStore.selectionAccount)
@@ -50,10 +50,56 @@ internal struct CardCanOfferTests {
     let old = try Self.fixtureIdentity("old")
     let replacement = try Self.fixtureIdentity("replacement")
     #expect(PrimeStore.store(old, forLookup: lookup) == errSecSuccess)
-    let status = PrimeStore.storeSelecting(replacement, forLookup: lookup) { errSecNotAvailable }
+    let status = PrimeStore.storeSelecting(replacement, forLookup: lookup) { _ in
+      let unchanged = PrimeStore.read(lookupID: lookup)?.chipSerial == old.chipSerial
+      #expect(unchanged)
+      return errSecNotAvailable
+    }
     #expect(status == errSecNotAvailable)
     let preserved = PrimeStore.read(lookupID: lookup)?.chipSerial == old.chipSerial
     #expect(preserved)
+  }
+
+  @Test
+  internal func interruptedReplacementKeepsTheSelectedGeneration() throws {
+    Self.cleanup()
+    let lookup = try #require(PrimeLookupIdentifier(answerToReset: Data("generation".utf8)))
+    let identity = try Self.fixtureIdentity("same-chip")
+    defer {
+      PrimeStore.forget(serial: identity.chipSerial)
+      Self.cleanup()
+    }
+    let status = PrimeStore.storeSelecting(identity, forLookup: lookup) { account in
+      let written = CardCredentialStore.write(identity.can, account: account)
+      guard written == errSecSuccess else { return written }
+      return CardCredentialStore.write(account, account: CardCredentialStore.selectionAccount)
+    }
+    #expect(status == errSecSuccess)
+    let original = CardCredentialStore.selectedAccount
+    let replacement = PrimeStore.storeSelecting(identity, forLookup: lookup) { account in
+      #expect(account != original)
+      #expect(PrimeStore.selectedContactless(lookupID: lookup) != nil)
+      return errSecNotAvailable
+    }
+    #expect(replacement == errSecNotAvailable)
+    #expect(PrimeStore.selectedContactless(lookupID: lookup) != nil)
+    #expect(CardCredentialStore.selectedAccount == original)
+    CardCredentialStore.forgetSelectedNumber()
+    #expect(PrimeStore.selectedContactless(lookupID: lookup) == nil)
+  }
+
+  @Test
+  internal func ambiguousSubmissionsDoNotBlockTheNextRetap() {
+    Self.cleanup()
+    defer { Self.cleanup() }
+    let slot = "Ambiguous"
+    let prefix = "refineid-reader-pipe-" + Data(slot.utf8).base64EncodedString() + ":"
+    for _ in 0..<2 {
+      let key = prefix + "0:" + UUID().uuidString
+      #expect(ReaderCanOffer.storeKey("synthetic", account: key))
+    }
+    #expect(ReaderCanOffer.candidates(slotName: slot).isEmpty)
+    #expect(CardCanOffer.accounts(prefix: prefix, suffix: "").isEmpty)
   }
 
   @Test
@@ -82,7 +128,12 @@ internal struct CardCanOfferTests {
     #expect(next.publish(digits: "223344"))
     first.withdraw()
     CardCanOffer.forgetEveryNumber()
-    #expect(ReaderCanOffer.take(slotName: "First", now: now) != nil)
+    let taken = ReaderCanOffer.take(slotName: "First", now: now)
+    let token = taken.map { candidate in
+      CardTokenNamespace.tokenPrefix + ActivationTokenIdentity.instanceID(for: candidate.submission)
+    }
+    #expect(token == next.activationTokenID)
+    #expect(token != first.activationTokenID)
     #expect(ReaderCanOffer.take(slotName: "First", now: now) == nil)
     #expect(ReaderCanOffer.take(slotName: "Second", now: now.addingTimeInterval(121)) == nil)
     #expect(second.publish(digits: "332211"))

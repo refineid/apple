@@ -233,6 +233,7 @@ extension CardCredentialsView {
         transition(.classificationActivationRequired)
 
       case .secureChannelTimedOut, nil:
+        cardAccessNumberEntry = ""
         transition(.classificationFailed)
       }
     #endif

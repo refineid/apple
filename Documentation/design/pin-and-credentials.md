@@ -148,7 +148,8 @@ the packet to the reader, timestamp and submission UUID. The device-only
 Keychain holds a fresh random key for that submission. The driver accepts
 one packet within two minutes and must claim the key before reading it.
 The app closes the pipe on withdrawal. Closing the last descriptor drops
-any unread packet. If the card needs activation, the app keeps its number
+any unread packet. If the card needs activation, the driver uses the submission UUID in the empty activation token.
+Only a matching token lets the app keep the number
 in memory for that insertion and clears it on removal.
 
 ## Card Access Number (CAN) and card families
@@ -167,10 +168,12 @@ in memory for that insertion and clears it on removal.
   on final release. Swift strings at the UI and Keychain boundaries do
   not provide that guarantee.
 - **Selection.** The personal Keychain account uses a digest of the full
-  chip identifier. The fixed selection account contains only its name.
+  chip identifier and a fresh registration UUID. The fixed selection
+  account contains only its name.
   The phone checks the selected chip and credential before serving a
   registration record. An ATR locates a family record but cannot select a
-  person. If selection fails, setup restores the previous record.
+  person. Setup stages both items under fresh names and switches one
+  pointer last. A failed selection leaves the previous pair untouched.
   Credential items use `WhenUnlockedThisDeviceOnly` and do not sync.
 - **Upgrade.** Never infer a chip from the old unbound `can` entry or a
   printed serial. Repeat personal setup once. Successful replacement or

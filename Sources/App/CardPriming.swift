@@ -327,7 +327,7 @@
       accessNumber: PersonalCardAccessNumber,
       execution: HoldExecution
     ) throws {
-      let known = PrimeStore.read(lookupID: execution.lookup)
+      let known = PrimeStore.selectedContactless(lookupID: execution.lookup)?.identity
       let signatureCertificate =
         known?.certDER == identity.certificate ? known?.signatureCertDER : nil
       guard
@@ -343,7 +343,8 @@
       else {
         throw Failure.primeNotStored
       }
-      let stored = PrimeStore.store(primed, forLookup: execution.lookup, verified: accessNumber)
+      let stored = CardCredentialStore.save(
+        cardAccessNumber: accessNumber, identity: primed, forLookup: execution.lookup)
       guard stored == errSecSuccess else { throw Self.storeFailure(stored) }
     }
 

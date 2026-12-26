@@ -6,30 +6,35 @@ import Security
 extension PrimeStore {
   /// The personal identity eligible for this phone's current selection.
   public static var selectedIdentity: PrimedIdentity? {
-    storedIdentities().first(where: CardCredentialStore.isSelected)
+    guard let identity = selectedItem()?.identity else { return nil }
+    if let issuer = identity.issuerDER {
+      ChainMaterialCache.shared.register(issuer)
+    }
+    return identity
   }
 
-  /// An ATR identifies a family, so also require the selected chip.
+  /// An ATR identifies a family, so also require the selected chip and generation.
   public static func selectedContactless(lookupID: PrimeLookupIdentifier) -> ContactlessMatch? {
-    guard let match = readContactless(lookupID: lookupID),
-      CardCredentialStore.isSelected(match.identity)
+    guard let account = CardCredentialStore.selectedAccount,
+      let identity = read(account: lookupID.value + ":" + account),
+      CardCredentialStore.isSelected(identity),
+      account == CardCredentialStore.selectedAccount
     else { return nil }
-    return match
+    return ContactlessMatch(identity: identity, isRegistrationField: isRegistrationFieldMarked)
   }
 
-  /// Stages the record before switching the selected credential.
-  ///
-  /// The token driver waits for registration approval. Until both writes
-  /// succeed, a record for another chip cannot match the selected account.
-  public static func store(
-    _ identity: PrimedIdentity,
-    forLookup lookupID: PrimeLookupIdentifier,
-    verified: PersonalCardAccessNumber
-  ) -> OSStatus {
-    guard identity.chipSerial == verified.chip, identity.can == verified.number.storageValue
-    else { return errSecParam }
-    return storeSelecting(identity, forLookup: lookupID) {
-      CardCredentialStore.save(cardAccessNumber: verified)
+  internal static func selectedItem() -> StoredItem? {
+    guard let account = CardCredentialStore.selectedAccount,
+      let item = storedItems().first(where: { $0.account.hasSuffix(":" + account) }),
+      CardCredentialStore.isSelected(item.identity),
+      account == CardCredentialStore.selectedAccount
+    else { return nil }
+    return item
+  }
+
+  internal static func deleteRegistration(for account: String) {
+    for record in storedRecords() where record.account.hasSuffix(":" + account) {
+      delete(account: record.account)
     }
   }
 
@@ -37,25 +42,25 @@ extension PrimeStore {
   internal static func store(
     _ identity: PrimedIdentity, forLookup lookupID: PrimeLookupIdentifier
   ) -> OSStatus {
-    store(identity, forLookup: lookupID, insertOnly: false)
+    store(identity, account: lookupID.value, insertOnly: false)
   }
 
+  /// Keep the previous generation usable until the selection write succeeds.
   internal static func storeSelecting(
     _ identity: PrimedIdentity,
     forLookup lookupID: PrimeLookupIdentifier,
-    select: () -> OSStatus
+    select: (String) -> OSStatus
   ) -> OSStatus {
-    let previous = read(lookupID: lookupID)
-    let written = store(identity, forLookup: lookupID, insertOnly: previous == nil)
+    let account = CardCredentialStore.freshAccount(for: identity.chipSerial)
+    let staged = lookupID.value + ":" + account
+    let written = store(identity, account: staged, insertOnly: true)
     guard written == errSecSuccess else { return written }
-    let status = select()
+    let status = select(account)
     if status != errSecSuccess {
-      if let previous {
-        let restored = store(previous, forLookup: lookupID)
-        guard restored == errSecSuccess else { return restored }
-      } else {
-        forget(lookupID: lookupID)
-      }
+      delete(account: staged)
+    } else {
+      // Remove the old ATR-only record after the selection has committed.
+      delete(account: lookupID.value)
     }
     return status
   }

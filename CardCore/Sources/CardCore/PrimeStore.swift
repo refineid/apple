@@ -75,20 +75,20 @@ public enum PrimeStore {
   @discardableResult
   internal static func store(
     _ identity: PrimedIdentity,
-    forLookup lookupID: PrimeLookupIdentifier,
+    account: String,
     insertOnly: Bool
   ) -> OSStatus {
     guard let payload = try? JSONEncoder().encode(identity) else { return errSecParam }
     #if DEBUG
       if TestCredentialEnvironment.isTestMode {
-        if insertOnly, TestCredentialEnvironment.readPrime(account: lookupID.value) != nil {
+        if insertOnly, TestCredentialEnvironment.readPrime(account: account) != nil {
           return errSecDuplicateItem
         }
-        TestCredentialEnvironment.storePrime(payload, account: lookupID.value)
+        TestCredentialEnvironment.storePrime(payload, account: account)
         return errSecSuccess
       }
     #endif
-    let coordinates = query(account: lookupID.value)
+    let coordinates = query(account: account)
     let replacement = [kSecValueData as String: payload]
     if !insertOnly {
       let updated = SecItemUpdate(coordinates as CFDictionary, replacement as CFDictionary)

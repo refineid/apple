@@ -31,7 +31,7 @@ internal struct CardCanOfferOpeningTests {
       let shared = CardCredentialStore.writeShared(libraryDigits, account: account)
       #expect(shared == errSecSuccess)
       if select {
-        let key = CardCredentialStore.personalPrefix + PersonalCardAccessNumber.account(for: chip)
+        let key = CardCredentialStore.freshAccount(for: chip)
         #expect(CardCredentialStore.write(libraryDigits, account: key) == errSecSuccess)
         let saved = CardCredentialStore.write(key, account: CardCredentialStore.selectionAccount)
         #expect(saved == errSecSuccess)
