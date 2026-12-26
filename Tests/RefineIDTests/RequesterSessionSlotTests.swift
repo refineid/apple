@@ -16,6 +16,62 @@ internal struct RequesterSessionSlotTests {
   /// The doubling the back-off applies.
   private static let growth = 2
 
+  @Test("Backgrounding yields idle sessions and prevents discovery from redialling")
+  internal func yieldToExtension() {
+    let now = ContinuousClock.now
+    var slot = RequesterSessionSlot()
+    _ = slot.dial(over: .stream, at: now)
+    slot.established()
+    slot.inBackground = true
+    #expect(slot.shouldYield)
+    let accepted = slot.beginRequest()
+    #expect(accepted == nil)
+    slot.released()
+    slot.startOver()
+    #expect(!slot.mayDial(at: now))
+    slot.inBackground = false
+    #expect(slot.mayDial(at: now))
+  }
+
+  @Test("Backgrounding during a request waits for the result unless the app returns")
+  internal func finishBeforeYield() throws {
+    for returns in [false, true] {
+      var slot = RequesterSessionSlot()
+      _ = slot.dial(over: .stream, at: .now)
+      slot.established()
+      let started = slot.beginRequest()
+      let request = try #require(started)
+      slot.inBackground = true
+      #expect(!slot.shouldYield)
+      if returns { slot.inBackground = false }
+      slot.endRequest(request)
+      #expect(slot.shouldYield == !returns)
+    }
+  }
+
+  @Test("A retired request neither holds nor releases a replacement session")
+  internal func retiredRequest() throws {
+    var slot = RequesterSessionSlot()
+    _ = slot.dial(over: .stream, at: .now)
+    slot.established()
+    let started = slot.beginRequest()
+    let prior = try #require(started)
+    slot.ended(at: .now)
+    slot.startOver()
+    _ = slot.dial(over: .stream, at: .now)
+    slot.established()
+    slot.inBackground = true
+    #expect(slot.shouldYield)
+    slot.inBackground = false
+    let replacement = slot.beginRequest()
+    let current = try #require(replacement)
+    slot.inBackground = true
+    slot.endRequest(prior)
+    #expect(!slot.shouldYield)
+    slot.endRequest(current)
+    #expect(slot.shouldYield)
+  }
+
   @Test("A session being dialled or open on any transport blocks a second dial")
   internal func oneSessionAcrossTransports() {
     let now = ContinuousClock.now

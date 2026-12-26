@@ -153,6 +153,11 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
   idle stream sessions immediately and busy ones on completion) while BLE
   keeps serving; returning to foreground restores the stream listener.
   Neither transition sends `service_withdrawn`.
+- **iPad requester:** When all scenes enter the background the app releases
+  its idle session and blocks discovery redials. A bound document operation
+  finishes first. The existing identity follows the usual departure grace.
+  Safari's token extension opens its own session and checks the live card.
+  Returning to the foreground resumes discovery without a new pairing.
 - **Background NFC summons:** An NFC operation arriving while backgrounded
   posts a time-sensitive notification naming the computer, sends
   `waiting_for_card`, and waits up to 90 seconds for foreground arrival

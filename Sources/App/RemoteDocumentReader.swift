@@ -41,10 +41,14 @@
         _ operation: RappRequesterOperation, until deadline: Date
       ) async throws -> RappRequesterResponse {
         let registry = DocumentRegistry.shared
-        guard registry.remoteSelection == self,
-          let session = PersistentTokenRegistry.shared.holderSession,
-          session.pairID == pairing.pairID
+        let owner = PersistentTokenRegistry.shared
+        guard registry.remoteSelection == self, let session = owner.holderSession,
+          session.pairID == pairing.pairID, let request = owner.sessionSlot.beginRequest()
         else { throw RappRequesterClientError.transport }
+        defer {
+          owner.sessionSlot.endRequest(request)
+          owner.yieldIdleSession()
+        }
         let response = try await session.performBound(operation, for: binding, until: deadline) {
           registry.remoteSelection == self
         }
