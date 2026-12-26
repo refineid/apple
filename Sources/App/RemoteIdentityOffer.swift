@@ -7,7 +7,7 @@
   import RappEngine
 
   /// When the identity a phone confirmed stops being offered to local
-  /// consumers (RAPP v26.12.25 §8.4 item 3).
+  /// consumers (RAPP v26.12.26 §8.4 item 3).
   ///
   /// A session whose `card.status` names the card present keeps the offer.
   /// Once no session is open, or the phone reports absence, the offer lapses

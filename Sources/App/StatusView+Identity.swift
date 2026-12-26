@@ -23,6 +23,13 @@
         && retryHealth.pin2RequiresChangeBeforeSigning
     }
 
+    internal var signingUnavailable: Bool {
+      #if REFINEID_REMOTE_CARD
+        if DocumentSigner.usesRappSigning { return DocumentSigner.selectedPhone == nil }
+      #endif
+      return signingBlockedByInitialPin2
+    }
+
     internal var safariExtensionStatus: SafariWebEidExtensionStatus {
       SafariWebEidExtensionStatus.shared
     }
@@ -60,10 +67,10 @@
 
     /// Ready when a document is waiting and PIN 2 has been entered for
     /// it: PIN 2 is asked for every signature or batch and kept no longer
-    /// (RAPP v26.12.25 §11 item 2).
+    /// (RAPP v26.12.26 §11 item 2).
     internal var canSign: Bool {
       availability == .ready
-        && !signingBlockedByInitialPin2
+        && !signingUnavailable
         && selection.permitsSigning
         && signingModel.pending != nil
         && !signingModel.working
@@ -82,7 +89,7 @@
         readingCard: signingModel.readingStamp,
         failureShown: signingModel.unacknowledgedFailure != nil,
         offersVerification: StatusDocumentControls.defaultOffersVerification,
-        signingAvailable: !signingBlockedByInitialPin2
+        signingAvailable: !signingUnavailable
       )
     }
 

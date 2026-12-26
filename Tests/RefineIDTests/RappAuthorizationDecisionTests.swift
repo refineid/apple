@@ -5,6 +5,7 @@
 
   import CardCore
   import Foundation
+  import RappEngine
   import Testing
 
   @testable import RefineIDTestHost
@@ -15,6 +16,25 @@
     private static let pin2Digits = "123456"
 
     #if os(iOS) && REFINEID_LOCAL_CARD
+      @Test
+      internal func signingCannotReuseAPersonalPrimeForAuthorization() throws {
+        let first = try #require(Pin1Entry(digits: Self.pin1Digits))
+        let second = try #require(Pin2Entry(digits: Self.pin2Digits))
+        func parameters(_ pin: RappCardExecutor.SigningPin) -> RappCardExecutor.SignParameters {
+          RappCardExecutor.SignParameters(
+            cardAccessNumber: nil, pin: pin, keyProfile: .ecdsaP256,
+            algorithm: .ecdsaSHA256, digest: Data("digest".utf8))
+        }
+        let signing = parameters(.pin2(second))
+        #expect(signing.qualified)
+        #expect(!signing.permitsPersonalPrime)
+        #expect(parameters(.heldPin1(first)).permitsPersonalPrime)
+        var login = parameters(.enteredPin1(first))
+        #expect(login.permitsPersonalPrime)
+        login.expectedLeaf = RappCertificateFingerprint(certificate: Data("bound login".utf8))
+        #expect(!login.permitsPersonalPrime)
+      }
+
       @Test
       internal func webLoginCannotPopulateTheTlsCache() throws {
         let entry = try #require(Pin1Entry(digits: Self.pin1Digits))

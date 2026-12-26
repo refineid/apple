@@ -20,7 +20,7 @@ internal struct RefusalLogTests {
     let session = try establishedSession(
       try PairedBridges.pair(granting: everyProfile),
       nowMilliseconds: OperationFixture.startMilliseconds)
-    var body = RappCardStatus(card: .absent, reader: .attached).wireBody
+    var body = RappCardStatus(card: .absent, reader: .attached, signing: .unavailable).wireBody
     body["reader_attached"] = nil
     _ = session.requester.receiveFrame(
       bytes: try injected(.cardStatus, body, from: session.custodian),

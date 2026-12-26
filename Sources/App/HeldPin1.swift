@@ -8,7 +8,7 @@
 
   /// PIN 1 the holder entered on this phone, bound to the certificate
   /// fingerprint of the card that accepted it while ``Pin1Retention``
-  /// permits holding (RAPP v26.12.25 section 8.4 item 1, section 11 item 2).
+  /// permits holding (RAPP v26.12.26 section 8.4 item 1, section 11 item 2).
   ///
   /// Held only in this process's memory, never in storage, so it ends with
   /// the process and with a restart. Holding starts only on an accepted

@@ -74,6 +74,25 @@
       #expect(!session.state.withLock { $0.operating })
     }
 
+    @Test
+    internal func signingWithdrawalLeavesAuthenticationAndExpiresEarlierSigning() throws {
+      let certificate = Data("synthetic authentication certificate".utf8)
+      let card = RappCardPresence.present(
+        try #require(RappCertificateFingerprint(certificate: certificate)))
+      var state = RappHeldRequesterSession.State()
+      let available = RappCardStatus(card: card, reader: .attached, signing: .available)
+      state.observe(available)
+      let signing = try #require(state.signingBinding)
+      let authentication = try #require(state.cardBinding)
+      state.observe(RappCardStatus(card: card, reader: .attached, signing: .pin2ChangeRequired))
+      #expect(state.binding(for: .readSignatureCertificate) == nil)
+      #expect(state.binding(for: .readAuthenticationCertificate) == authentication)
+      state.observe(available)
+      #expect(state.signingBinding != nil)
+      #expect(state.signingBinding != signing)
+      #expect(state.cardBinding == authentication)
+    }
+
     @Test("Cancellation during selection closes the session without arming a response")
     internal func cancelledSelectionCannotDispatch() async throws {
       let session = RappHeldRequesterSession(pair: try Self.requester()) { _ in
@@ -84,7 +103,7 @@
         RappHeldRequesterSession.CardBinding.observing(.present(leaf), after: nil))
       session.state.withLock { held in
         held.established = true
-        held.cardBinding = binding
+        held.signingBinding = binding
       }
       let request = Task {
         try await session.performBound(

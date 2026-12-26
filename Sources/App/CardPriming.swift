@@ -327,9 +327,6 @@
       accessNumber: PersonalCardAccessNumber,
       execution: HoldExecution
     ) throws {
-      let known = PrimeStore.selectedContactless(lookupID: execution.lookup)?.identity
-      let signatureCertificate =
-        known?.certDER == identity.certificate ? known?.signatureCertDER : nil
       guard
         let primed = CardCredentialStore.primedIdentity(
           verified: accessNumber,
@@ -337,7 +334,8 @@
           issuer: identity.issuer,
           chipSerial: identity.chipSerial,
           activationCheck: identity.activationCheck,
-          signatureCertificate: signatureCertificate,
+          signatureCertificate: identity.signing?.certificate,
+          signingCheck: identity.signing?.check,
           printedSerial: identity.printedSerial,
           cardNumbering: identity.cardNumbering)
       else {

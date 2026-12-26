@@ -84,6 +84,12 @@ extension DocumentSigner {
       }
       try Task.checkCancellation()
       guard selectedPhone == phone else { throw RappRequesterClientError.transport }
+      guard let leaf = CertBundle(leafDER: certificate, issuerDER: nil, role: .qualifiedSignature),
+        leaf.isCurrent(at: Date())
+      else {
+        await Self.remoteCertificates.forget(phone.binding)
+        throw Failure.remote(.unusableCertificate)
+      }
       return certificate
     }
   #endif

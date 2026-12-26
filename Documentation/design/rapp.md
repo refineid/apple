@@ -6,9 +6,9 @@ CryptoTokenKit topology, keychain custody, and UI/runtime invariants on
 iPhone, iPad, and macOS. Wire formats, cryptography, and protocol rules
 live in the vendored specs—do not duplicate them here:
 
-- Wire & lifecycle spec: [rapp-v26.12.25.md](../protocol/rapp-v26.12.25.md)
+- Wire & lifecycle spec: [rapp-v26.12.26.md](../protocol/rapp-v26.12.26.md)
 - Transport & discovery hierarchy: [rapp-transport-and-discovery-hierarchy.md](../protocol/rapp-transport-and-discovery-hierarchy.md)
-- Formal state machine: [rapp-state-machine.md](../protocol/rapp-state-machine.md) and `Documentation/protocol/rapp-state-machine-v26.12.25.yaml`
+- Formal state machine: [rapp-state-machine.md](../protocol/rapp-state-machine.md) and `Documentation/protocol/rapp-state-machine-v26.12.26.yaml`
 
 ## Protocol authority and conformance gate
 
@@ -17,12 +17,12 @@ and CryptoKit only, no Rust FFI or generated artifacts). Tests hold it
 directly to the vendored protocol documents and all six conformance vector
 files under `Documentation/rapp-conformance/`:
 
-- `rapp-v26.12.25.json` (CPace KC2, Noise XXpsk3/KK, pairing offers, busy responses and malformed envelopes)
-- `rapp-operation-v26.12.25.json` (pairing, session, liveness, card status, operations, batch signing, progress, results and errors)
-- `rapp-routing-v26.12.25.json` (session routing preambles, discovery hints and rejection of withdrawal hints during discovery)
-- `rapp-withdrawal-v26.12.25.json` (service withdrawal)
-- `rapp-ble-sar-v26.12.25.json` (BLE GATT 6-byte SAR framing)
-- `rapp-lifecycle-v26.12.25.json` (requester/custodian lifecycle transitions against `rapp-state-machine-v26.12.25.yaml`)
+- `rapp-v26.12.26.json` (CPace KC2, Noise XXpsk3/KK, pairing offers, busy responses and malformed envelopes)
+- `rapp-operation-v26.12.26.json` (pairing, session, liveness, card status, operations, batch signing, progress, results and errors)
+- `rapp-routing-v26.12.26.json` (session routing preambles, discovery hints and rejection of withdrawal hints during discovery)
+- `rapp-withdrawal-v26.12.26.json` (service withdrawal)
+- `rapp-ble-sar-v26.12.26.json` (BLE GATT 6-byte SAR framing)
+- `rapp-lifecycle-v26.12.26.json` (requester/custodian lifecycle transitions against `rapp-state-machine-v26.12.26.yaml`)
 
 Workflow for any protocol change: update the spec and YAML state model in
 `refineid/core`, regenerate the vectors, re-vendor the full set here, and
@@ -91,7 +91,7 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
   trusted requester to classify operations because a TLS token receives
   an opaque digest. Revoke a pairing if the requester is compromised.
   The Apple implementation requires matching wire versions on both peers.
-- **Known protocol gap (`organization` cards):** RAPP v26.12.25 §9.1
+- **Known protocol gap (`organization` cards):** RAPP v26.12.26 §9.1
   `read_identity` carries no `card_kind` field, so an Apple requester cannot
   distinguish a remote organization card from a personal card by metadata
   alone.
@@ -104,7 +104,7 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
 
 - **Pair record format:** `[26, 12, 12]`
   (`CardCore/Sources/RappEngine/Storage/PairRecordFormat.swift`). Per RAPP
-  v26.12.25 §4.6 item 2, revoking a pairing with no open session destroys the
+  v26.12.26 §4.6 item 2, revoking a pairing with no open session destroys the
   pair record and its static private key immediately—no tombstone or
   revocation backlog is kept. When a session is open, best-effort
   `pairing_revoked` closes it before destroying the record.
@@ -204,7 +204,7 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
 
 ### Private card departure signaling (`card.status`)
 
-Per RAPP v26.12.25 §8.4 and hierarchy spec §4, card insertion/removal never
+Per RAPP v26.12.26 §8.4 and hierarchy spec §4, card insertion/removal never
 changes mDNS advertisements or BLE broadcast payloads:
 
 - **Ephemeral discovery:** Random `refineid-<8 hex>` Bonjour instance name
@@ -318,6 +318,6 @@ MVP; decisions tested cross-platform in `RappRequester`):
 
 ## Verification suites
 
-- `StateConformanceTests` — bidirectional check against `rapp-state-machine-v26.12.25.yaml`.
+- `StateConformanceTests` — bidirectional check against `rapp-state-machine-v26.12.26.yaml`.
 - `RappConformanceCorpusTests`, `OperationBodyTests`, `BleSarTests`, `LifecycleTests` — byte-for-byte replay of all 6 JSON vector files.
 - `RappIntegrationTests*` (including `+Revocation`), `RemoteIdentityOfferTests`, `CardStatusReportsTests`, `IdentityLineTests`, `RappShippingConfigurationTests`, `NetworkContractTests`.

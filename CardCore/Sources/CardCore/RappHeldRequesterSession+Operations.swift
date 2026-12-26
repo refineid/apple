@@ -9,23 +9,29 @@
   extension RappHeldRequesterSession {
     /// Runs one operation over the session and answers what it yields.
     ///
-    /// The session carries one operation at a time (RAPP v26.12.25 §8.1
+    /// The session carries one operation at a time (RAPP v26.12.26 §8.1
     /// item 1): one that arrives while another runs waits for it, first come
     /// first served, instead of being refused. The session must be
     /// established.
     public func perform(_ operation: RappRequesterOperation) async throws
       -> RappRequesterResponse
     {
+      let binding = operation.requiresSigningAvailability ? signingBinding : nil
+      guard !operation.requiresSigningAvailability || binding != nil else {
+        throw OperationError.closed
+      }
       try await takeTurn(until: .distantFuture)
       defer { releaseTurn() }
       try Task.checkCancellation()
-      return try await withTaskCancellationHandler {
+      let response = try await withTaskCancellationHandler {
         try await performOnTurn(
-          operation, lifetime: policy.maximumOperationLifetimeMilliseconds, binding: nil
+          operation, lifetime: policy.maximumOperationLifetimeMilliseconds, binding: binding
         ) { true }
       } onCancel: {
         self.finish(.localRequest)
       }
+      guard binding == nil || signingBinding == binding else { throw OperationError.closed }
+      return response
     }
 
     /// Select and arm in one main-actor turn.
@@ -44,7 +50,8 @@
       guard isSelected() else { throw OperationError.closed }
       let coordinator = try state.withLock { held -> RappConnectionCoordinator in
         guard !held.finished, !Task.isCancelled,
-          binding == nil || held.cardBinding == binding
+          !operation.requiresSigningAvailability || binding != nil,
+          binding == nil || held.binding(for: operation) == binding
         else { throw OperationError.closed }
         guard held.established, let coordinator = held.coordinator else {
           throw OperationError.notEstablished

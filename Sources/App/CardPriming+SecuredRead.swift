@@ -27,6 +27,7 @@
 
       /// Authentication certificate DER.
       internal let certificate: Data
+      internal var signing: SigningEvidence?
 
       /// Issuing certificate DER when the cache or the card supplied it.
       internal let issuer: Data?
@@ -57,6 +58,25 @@
       internal let credentialReport: CredentialProbeReport?
     }
 
+    /// Only a live publication check on the same insertion can establish signing.
+    internal struct SigningEvidence: Sendable {
+      internal let certificate: Data?
+      internal let check: PrimedIdentity.SigningCheck
+
+      internal init(operations: CardOperations) {
+        certificate = operations.readSigningCertificateForActivatedCard()
+        if certificate != nil {
+          check = .eligible
+        } else if operations.resolvedNumbering == .estonian2025,
+          (try? operations.readPinChangeRecord(role: .pin2)) == .unchanged
+        {
+          check = .initialPin2
+        } else {
+          check = .unavailable
+        }
+      }
+    }
+
     /// Reads the identity behind the established secure channel, stores
     /// it, then reads the counters and learns any missing root.
     ///
@@ -64,15 +84,15 @@
     /// the stored step before the store; a throw leaves the step it broke
     /// in running for the caller to fail.
     ///
-    /// The qualified signature certificate is not read here: the first
-    /// signature that needs it reads it in its own card session.
+    /// Failure to offer signing never stops authentication setup.
     internal static func readSecuredPayload(
       operations: CardOperations,
       sheet: NearFieldSheet,
       store: StoreIdentity
     ) throws -> Payload {
       sheet.reach(.certificate)
-      let identity = try Self.readIdentity(operations: operations)
+      var identity = try Self.readIdentity(operations: operations)
+      identity.signing = SigningEvidence(operations: operations)
       sheet.reach(.stored)
       try store(identity)
       let credentialReport = try? operations.probeCredentials()

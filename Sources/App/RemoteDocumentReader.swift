@@ -42,7 +42,7 @@
       ) async throws -> RappRequesterResponse {
         let registry = DocumentRegistry.shared
         let owner = PersistentTokenRegistry.shared
-        guard registry.remoteSelection == self, let session = owner.holderSession,
+        guard registry.remoteSelection(for: operation) == self, let session = owner.holderSession,
           session.pairID == pairing.pairID, let request = owner.sessionSlot.beginRequest()
         else { throw RappRequesterClientError.transport }
         defer {
@@ -50,9 +50,11 @@
           owner.yieldIdleSession()
         }
         let response = try await session.performBound(operation, for: binding, until: deadline) {
-          registry.remoteSelection == self
+          registry.remoteSelection(for: operation) == self
         }
-        guard registry.remoteSelection == self else { throw RappRequesterClientError.transport }
+        guard registry.remoteSelection(for: operation) == self else {
+          throw RappRequesterClientError.transport
+        }
         return response
       }
     }

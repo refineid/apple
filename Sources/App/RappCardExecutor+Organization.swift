@@ -5,6 +5,7 @@
   import CardCore
   import Foundation
   import os
+  import RappEngine
   import Security
 
   /// A signature by the phone's organization card for a paired computer.
@@ -27,11 +28,16 @@
       observer: Pin1ProbeObserver?
     ) -> Outcome {
       // PIN-PACE would take a try before we could match the live leaf.
-      guard params.expectedLeaf == nil, OrganizationCardSupport.isEnabled else {
+      guard params.qualified || params.expectedLeaf == nil, OrganizationCardSupport.isEnabled else {
         return .refusedBeforeCredentialTransmit(.cardUnavailable)
       }
       guard case .organization(let prime)? = PhoneCardPrime.current else {
         return .refusedBeforeCredentialTransmit(.cardUnavailable)
+      }
+      if params.qualified {
+        guard let der = prime.signatureCertificateDER, let expected = params.expectedLeaf,
+          RappCertificateFingerprint(certificate: der) == expected
+        else { return .refusedBeforeCredentialTransmit(.certificateUnavailable) }
       }
       let fingerprint = params.pin.sessionFingerprint
       if context.isNegativePin(fingerprint) {

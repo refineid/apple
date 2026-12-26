@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The vendored RAPP v26.12.25 §5.3 SAR vectors.
+/// The vendored RAPP v26.12.26 §5.3 SAR vectors.
 internal struct BleSarVectorFile: Decodable {
   internal struct CapacityVector: Decodable {
     internal let negotiatedAttMtu: Int
@@ -33,7 +33,7 @@ internal struct BleSarVectorFile: Decodable {
     internal let atFragment: Int?
   }
 
-  private static let fileName = "rapp-ble-sar-v26.12.25.json"
+  private static let fileName = "rapp-ble-sar-v26.12.26.json"
   /// Test sources sit four directories below the repository root.
   private static let depthBelowRepositoryRoot = 4
 

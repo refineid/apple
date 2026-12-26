@@ -5,7 +5,7 @@ import Foundation
 import RappEngine
 import Security
 
-/// Names and TXT records of the stream service (RAPP v26.12.25 §4.5 and the
+/// Names and TXT records of the stream service (RAPP v26.12.26 §4.5 and the
 /// transport hierarchy §4.3).
 ///
 /// The instance name is drawn at random for every listener; the records

@@ -23,23 +23,11 @@
       )
     }
 
-    internal static func signDocument(
-      cardAccessNumber: String?,
-      pin2: Pin2Entry,
-      keyProfile: RappOperationDriver.KeyProfile,
-      algorithm: RappOperationDriver.SignatureAlgorithm,
-      digest: Data
-    ) async -> Outcome {
-      await sign(
-        SignParameters(
-          cardAccessNumber: cardAccessNumber,
-          pin: .pin2(pin2),
-          keyProfile: keyProfile,
-          algorithm: algorithm,
-          digest: digest
-        ),
-        observer: nil
-      )
+    internal static func signDocument(_ parameters: SignParameters) async -> Outcome {
+      guard parameters.qualified, parameters.expectedLeaf != nil else {
+        return .refusedBeforeCredentialTransmit(.certificateUnavailable)
+      }
+      return await sign(parameters, observer: nil)
     }
 
     private static func sign(
@@ -64,12 +52,9 @@
       context: RappNearFieldSessionHolder.Context?,
       observer: Pin1ProbeObserver?
     ) -> Outcome {
+      let usePrime = params.permitsPersonalPrime && context?.source == .nearField
       guard
-        let identity = identity(
-          params: params,
-          operations: operations,
-          allowCache: params.expectedLeaf == nil && context?.source == .nearField
-        ),
+        let identity = identity(params: params, operations: operations, allowCache: usePrime),
         params.expectedLeaf == nil
           || params.expectedLeaf == RappCertificateFingerprint(certificate: identity.certificateDER)
       else {
@@ -83,8 +68,8 @@
       {
         return refusal
       }
-      // An attached reader can contain a different card since discovery.
-      if params.expectedLeaf != nil || context?.source != .nearField {
+      // A cached leaf cannot establish the live card's PIN 2 first-use state.
+      if !usePrime {
         let key: CardSigningKey = params.qualified ? .qualifiedSignature : .authentication
         guard operations.canPublishCertificate(key, leaf: identity.certificateDER) else {
           return .refusedBeforeCredentialTransmit(.certificateUnavailable)
@@ -246,7 +231,7 @@
             expectedSignatureLength: identity.request.expectedSignatureLength
           )
         // Verified locally in its DER form; the wire carries the card's
-        // raw value (RAPP v26.12.25 §9.2).
+        // raw value (RAPP v26.12.26 §9.2).
         guard
           let verifiable = identity.request.wireSignature(from: raw),
           identity.request.isSatisfied(by: verifiable, from: identity.publicKey)
@@ -329,17 +314,8 @@
         guard case .organization(let prime)? = PhoneCardPrime.current else { return nil }
         return organizationCertificate(prime, slot: params.slot)
       }
-      let stored = PrimeStore.selectedIdentity
-      switch params.slot {
-      case .authentication:
-        return stored?.certDER
-      case .qualifiedSignature:
-        return params.cardAccessNumber.flatMap { accessNumber in
-          PrimeStore.signatureCertificate(cardAccessNumber: accessNumber)
-        }
-      default:
-        return nil
-      }
+      guard params.slot == .authentication else { return nil }
+      return PrimeStore.selectedIdentity?.certDER
     }
 
     internal static func identity(
@@ -356,14 +332,6 @@
               ? .secondQualifiedSignature : .secondAuthentication
           ))
       }()
-      if allowCache, cachedCertData == nil, let readFromCard,
-        params.slot == .qualifiedSignature, let accessNumber = params.cardAccessNumber
-      {
-        guard operations.canPublishCertificate(.qualifiedSignature, leaf: readFromCard) else {
-          return nil
-        }
-        PrimeStore.updateSignatureCertificate(readFromCard, cardAccessNumber: accessNumber)
-      }
       guard
         let certificateData = cachedCertData ?? readFromCard,
         let certificate = SecCertificateCreateWithData(

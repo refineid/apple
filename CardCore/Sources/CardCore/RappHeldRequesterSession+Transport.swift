@@ -158,7 +158,7 @@
 
       case .cardStatus(let status):
         state.withLock { held in
-          held.cardBinding = CardBinding.observing(status.card, after: held.cardBinding)
+          held.observe(status)
         }
         report(.cardStatus(status))
 

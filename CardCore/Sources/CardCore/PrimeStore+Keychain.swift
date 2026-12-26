@@ -113,6 +113,7 @@ extension PrimeStore {
         chipSerial: item.identity.chipSerial,
         activationCheck: item.identity.activationCheck,
         signatureCertificate: der,
+        signingCheck: der == item.identity.signatureCertDER ? item.identity.signingCheck : nil,
         printedSerial: item.identity.printedSerial,
         cardNumbering: item.identity.cardNumbering
       )

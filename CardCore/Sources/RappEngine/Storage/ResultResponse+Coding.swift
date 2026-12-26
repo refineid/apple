@@ -4,7 +4,7 @@
 import Foundation
 
 extension ResultResponse {
-  /// The `response` map one card answer becomes (RAPP v26.12.25 §9).
+  /// The `response` map one card answer becomes (RAPP v26.12.26 §9).
   ///
   /// The response names no variant: the requester reads it against the
   /// operation it asked for.
