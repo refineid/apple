@@ -18,7 +18,7 @@
     internal enum HolderReadKey: Equatable {
       case demo(holderName: String)
       case inactive
-      case readerSlot(generation: Int)
+      case readerSlot(document: DocumentID, generation: Int)
       case tokens(identifiers: [String], generation: Int)
 
       /// A token can appear or disappear before the watcher callback reaches the main actor.
@@ -128,7 +128,11 @@
         return isActive ? .demo(holderName: DemoMode.shared.holderName) : .inactive
       }
       if liveReaderTokenIdentifiers.isEmpty {
-        return readerCardIsReady ? .readerSlot(generation: generation) : .inactive
+        let registry = DocumentRegistry.shared
+        guard readerCardIsReady, registry.insertions.count == 1,
+          let insertion = registry.insertions.values.first, registry.reader.isCurrent(insertion)
+        else { return .inactive }
+        return .readerSlot(document: insertion.documentID, generation: generation)
       }
       return .tokens(identifiers: liveReaderTokenIdentifiers, generation: generation)
     }
@@ -246,6 +250,7 @@
         #endif
 
       case .tokens(let published, _):
+        guard !Task.isCancelled, listedCardTokenIdentifiers == published else { return [] }
         identifiers = published
       }
       let names: [String]

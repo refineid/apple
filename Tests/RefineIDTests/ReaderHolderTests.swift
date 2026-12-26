@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
+  import CardCore
   import Testing
 
   @testable import RefineIDTestHost
@@ -12,8 +13,8 @@
 
     @Test
     internal func aReplacementCannotInheritAPendingHolderRead() {
-      let original = Source.readerSlot(generation: 1)
-      let replacement = Source.readerSlot(generation: 2)
+      let original = Source.readerSlot(document: DocumentID(), generation: 1)
+      let replacement = Source.readerSlot(document: DocumentID(), generation: 1)
       #expect(original.accepts(current: original, requested: [], listed: []))
       #expect(!original.accepts(current: replacement, requested: [], listed: []))
       #expect(!original.accepts(current: .inactive, requested: [], listed: []))
