@@ -38,7 +38,15 @@
         case unavailable
         case ready(RemoteWebEidLogin)
       }
+    #endif
 
+    /// A delayed dismissal must never cancel a newer Safari request.
+    internal var presentedNonce: UUID? {
+      guard isPresented, case .prompting(let session) = phase else { return nil }
+      return session.request.nonce
+    }
+
+    #if REFINEID_REMOTE_CARD
       internal func resolvePhone(for session: ActiveSession, pair: Data) {
         let registry = PersistentTokenRegistry.shared
         let selected = registry.phoneSelectionGeneration

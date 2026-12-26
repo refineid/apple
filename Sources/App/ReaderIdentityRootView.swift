@@ -73,9 +73,9 @@
       .sheet(
         isPresented: Binding(
           get: { webEidCoordinator.isPresented },
-          set: { shown in
+          set: { [nonce = webEidCoordinator.presentedNonce] shown in
             if !shown {
-              webEidCoordinator.handleSheetDismissed()
+              webEidCoordinator.handleSheetDismissed(for: nonce)
             }
           }
         )

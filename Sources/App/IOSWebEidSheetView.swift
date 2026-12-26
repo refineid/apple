@@ -63,7 +63,7 @@
           buttonTitle: String(localized: "OK")
         ) {
           clearSecrets()
-          coordinator.handleSheetDismissed()
+          coordinator.handleSheetDismissed(for: nil)
         }
         .navigationTitle(title)
 
@@ -77,7 +77,7 @@
           buttonTitle: String(localized: "Done")
         ) {
           clearSecrets()
-          coordinator.handleSheetDismissed()
+          coordinator.handleSheetDismissed(for: nil)
         }
         .navigationTitle(title)
       }

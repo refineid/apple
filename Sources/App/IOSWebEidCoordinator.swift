@@ -205,7 +205,8 @@
     }
 
     /// Dismisses a completed or blocking-notice sheet, or cancels if prompting.
-    internal func handleSheetDismissed() {
+    internal func handleSheetDismissed(for nonce: UUID?) {
+      guard isPresented, presentedNonce == nonce else { return }
       if case .prompting = phase {
         cancel()
         return

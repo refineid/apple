@@ -124,6 +124,8 @@
           request: request, numbering: .estonian2025,
           pinLengths: .notListed(numbering: .estonian2025),
           hasStoredCardAccessNumber: false, requiresCardAccessNumberEntry: true, isBusy: false)
+        coordinator.phase = .completed(origin: "https://example.test", title: "Done")
+        let outgoing = coordinator.presentedNonce
         var waiting = true
         coordinator.resolvePhone(for: session) {
           defer { waiting = false }
@@ -133,6 +135,7 @@
           Issue.record("Expected a pending phone")
           return
         }
+        coordinator.handleSheetDismissed(for: outgoing)
         #expect(pending.waitingForPhone)
         #expect(!coordinator.isPresented)
         coordinator.submit(pin: nil, cardAccessNumber: nil, transport: .reader)
@@ -142,10 +145,11 @@
           return
         }
         #expect(!confirmed.waitingForPhone)
+        coordinator.handleSheetDismissed(for: outgoing)
         #expect(confirmed.phone == login)
         #expect(coordinator.isPresented)
         #expect(store.takeResponse(nonce: request.nonce) == nil)
-        coordinator.cancel()
+        coordinator.handleSheetDismissed(for: request.nonce)
         #expect(store.takeResponse(nonce: request.nonce)?.error?.code == .userCancelled)
       }
 
