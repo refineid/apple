@@ -12,9 +12,30 @@
       _ scenario: String,
       destination: VirtualIDCardUITestSupport.Destination
     ) {
+      assertScenario(scenario, destination: destination, signing: nil)
+    }
+
+    @MainActor
+    internal func assertScenario(
+      _ scenario: String,
+      destination: VirtualIDCardUITestSupport.Destination,
+      signing: VirtualIDCardUITestSupport.SigningOffer?
+    ) {
       let app = UITestApp.launchVirtualCard()
       applyScenario(scenario, in: app)
       assertDestination(destination, scenario: scenario, in: app)
+      guard let signing else { return }
+      let sign = app.buttons[UITestIdentifiers.signDocuments]
+      let change = app.staticTexts[UITestIdentifiers.pin2ChangeRequiredNotice]
+      switch signing {
+      case .changePIN2:
+        XCTAssertTrue(change.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertFalse(sign.exists)
+
+      case .ready:
+        XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertFalse(change.exists)
+      }
     }
 
     @MainActor

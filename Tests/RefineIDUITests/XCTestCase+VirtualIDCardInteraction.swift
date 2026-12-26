@@ -106,10 +106,34 @@
         optionIdentifier.map { identifier in
           app.descendants(matching: .any)[identifier].firstMatch
         } ?? app.buttons[option].firstMatch
+      if identifier == UITestIdentifiers.virtualCardScenario {
+        revealScenario(choice, in: app)
+      }
       XCTAssertTrue(
         choice.waitForExistence(timeout: UITestApp.appearTimeout),
         "\(option) menu choice is missing")
       choice.tap()
+    }
+
+    /// Reveals an earlier scenario in the compact picker.
+    ///
+    /// The menu opens at "No card", the last row. Only visible rows
+    /// are available to the accessibility query.
+    @MainActor
+    internal func revealScenario(_ choice: XCUIElement, in app: XCUIApplication) {
+      let rows = app.descendants(matching: .any).matching(
+        NSPredicate(format: "identifier BEGINSWITH %@", "virtualCardScenarioOption."))
+      guard rows.firstMatch.waitForExistence(timeout: UITestApp.appearTimeout) else {
+        XCTFail("Scenario menu did not open")
+        return
+      }
+      for _ in 0..<AccessibilityFrameCapture.maximumScrollAttempts {
+        if choice.exists, choice.isHittable { return }
+        guard let row = rows.allElementsBoundByIndex.first(where: \.isHittable) else {
+          break
+        }
+        row.swipeDown()
+      }
     }
 
     @MainActor

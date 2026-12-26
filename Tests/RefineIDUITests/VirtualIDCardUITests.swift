@@ -87,20 +87,22 @@
 
     internal func testScenarioEstonianInitialPIN2NFCRoutesThroughGUI() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
-      assertScenario("estonian-initial-pin2-nfc", destination: .registeredIdentity)
+      assertScenario(
+        "estonian-initial-pin2-nfc", destination: .registeredIdentity, signing: .changePIN2)
     }
 
     internal func testScenarioEstonianReadyNFCRoutesThroughGUI() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
-      assertScenario("estonian-ready-nfc", destination: .registeredIdentity)
+      assertScenario("estonian-ready-nfc", destination: .registeredIdentity, signing: .ready)
     }
 
     internal func testScenarioEstonianInitialPIN2ReaderRoutesThroughGUI() {
-      assertScenario("estonian-initial-pin2-reader", destination: .readerIdentity)
+      assertScenario(
+        "estonian-initial-pin2-reader", destination: .readerIdentity, signing: .changePIN2)
     }
 
     internal func testScenarioEstonianReadyReaderRoutesThroughGUI() {
-      assertScenario("estonian-ready-reader", destination: .readerIdentity)
+      assertScenario("estonian-ready-reader", destination: .readerIdentity, signing: .ready)
     }
 
     internal func testScenarioEstonianPIN2RecoveryReaderRoutesThroughGUI() {

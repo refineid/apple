@@ -195,8 +195,7 @@
       /// incomplete code is refused in words beside the field, which the
       /// window also speaks. The audit then runs with the refusal shown.
       /// An incomplete code never reaches the network, so no phone is
-      /// needed. The macOS MVP gates the remote card off, so this test
-      /// exists only where the field can appear.
+      /// needed. This audit uses the live requester without a reader.
       internal func testThePhoneCodeFieldPassesTheAudit() throws {
         let app = UITestApp.launch(arguments: [UITestApp.remoteUseOnArgument])
         let field = app.windows["status"].textFields[UITestIdentifiers.pairingCodeField]

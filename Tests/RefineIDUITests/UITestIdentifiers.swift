@@ -146,6 +146,7 @@ internal enum UITestIdentifiers {
   internal static let readerCardHolder = "readerCardHolder"
 
   /// The reader/NFC identity route into qualified document signing.
+  internal static let pin2ChangeRequiredNotice = "pin2ChangeRequiredNotice"
   internal static let signDocuments = "signDocuments"
 
   /// The document verification route, which needs no card at all.
