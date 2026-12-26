@@ -64,9 +64,8 @@
       let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
       focusAndType(field, value: "12345", in: app)
-      XCTAssertEqual(
-        app.secureTextFields[UITestIdentifiers.cardAccessNumberField].value as? String,
-        "12345")
+      let masked = field.value as? String == "•••••"
+      XCTAssertTrue(masked, "the partial CAN must stay masked")
     }
 
     internal func testWirelessSetupOffersItsThreeActionsUpFront() throws {
@@ -164,26 +163,25 @@
         "the automatically started hold registered no identity")
     }
 
-    internal func testWrongCardAccessNumberReturnsToSetupThroughGUI() throws {
+    internal func testWrongCardAccessNumberOpensCorrectionThroughGUI() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
-      connect(accessNumber: "654321", in: app)
-
       let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertTrue(
-        app.staticTexts["The Card Access Number (CAN) is incorrect."]
-          .waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertFalse(app.buttons[UITestIdentifiers.managementActivate].exists)
       auth.tap()
-
       let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
-      XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertNotEqual(
-        field.value as? String,
-        "654321",
-        "the incorrect entry was kept for the retry")
+      focusAndType(field, value: "654321", in: app)
+
+      // The correction screen reuses the identifier. A fast read can replace
+      // the original field between snapshots without an observable dismissal.
+      assertEmptyAccessNumber(field)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.managementActivate].exists)
+      XCTAssertFalse(app.staticTexts[UITestIdentifiers.identityStatus].exists)
+      focusAndType(field, value: "123456", in: app)
+      XCTAssertTrue(
+        app.staticTexts[UITestIdentifiers.identityStatus]
+          .waitForExistence(timeout: UITestApp.appearTimeout))
     }
 
     internal func testConnectionFailureOpensAFreshRetryThroughGUI() throws {
@@ -214,10 +212,17 @@
 
       let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertNotEqual(
-        field.value as? String,
-        "123456",
-        "the failed entry was kept instead of opening empty")
+      assertEmptyAccessNumber(field)
+    }
+
+    private func assertEmptyAccessNumber(_ field: XCUIElement) {
+      let cleared = XCTNSPredicateExpectation(
+        predicate: NSPredicate(
+          format: "exists == true AND hittable == true AND "
+            + "(value == nil OR value == '' OR value == placeholderValue)"
+        ),
+        object: field)
+      XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: UITestApp.appearTimeout), .completed)
     }
 
     internal func testPartialActivationRequestsOnlyPIN2ThroughGUI() throws {

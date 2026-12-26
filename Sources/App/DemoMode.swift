@@ -58,7 +58,11 @@
     @Published internal private(set) var revision = 0
     @Published internal private(set) var isEditorPresented = false
 
-    private var card = VirtualIDCard(scenario: DemoMode.defaultScenario)
+    @Published internal private(set) var sourceID = UUID()
+
+    private var card = VirtualIDCard(scenario: DemoMode.defaultScenario) {
+      didSet { sourceID = UUID() }
+    }
 
     // MARK: Computed Properties
 

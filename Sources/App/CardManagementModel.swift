@@ -224,7 +224,7 @@ internal final class CardManagementModel: ObservableObject {
     newPin1: String?,
     newPin2: String?
   ) async -> Bool {
-    guard beginCardOperation() else { return false }
+    guard beginCardOperation(.activate) else { return false }
     guard let scheme = activation?.scheme else {
       failure = String(localized: "The card could not be classified for activation.")
       return false
@@ -244,6 +244,7 @@ internal final class CardManagementModel: ObservableObject {
       cardAccessNumber: offeredCardAccessNumber
     )
     working = false
+    guard CardRequest.acceptsResult else { return false }
     guard let execution else {
       failure = String(localized: "The card could not be classified for activation.")
       return false

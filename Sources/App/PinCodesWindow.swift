@@ -43,6 +43,12 @@
           cardAccessNumber: nil
         )
         .navigationTitle(windowTitle)
+        .onChange(of: selection.revision) {
+          if !demoMode.isActive { dismissWindow(id: PinCodesWindow.windowID) }
+        }
+        .onChange(of: demoMode.sourceID) {
+          dismissWindow(id: PinCodesWindow.windowID)
+        }
         .onChange(of: readerCardIsPresent, initial: true) { _, present in
           if !present {
             dismissWindow(id: PinCodesWindow.windowID)

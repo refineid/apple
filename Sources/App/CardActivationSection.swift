@@ -14,9 +14,7 @@ internal struct CardActivationSection: View {
   internal let lengths: CardPinLengths
   internal let onActivated: () -> Void
 
-  #if os(macOS)
-    @State private var insertion: DocumentID?
-  #endif
+  @State private var request = CardRequest()
   @State private var entry = ""
   @State private var newPin1 = ""
   @State private var newPin1Repeated = ""
@@ -64,13 +62,14 @@ internal struct CardActivationSection: View {
       focus = .entry
     }
     #if os(macOS)
-      .onChange(of: CardSelection.shared.requestDocument, initial: true) { previous, current in
-        insertion = current
+      .onChange(of: CardSelection.shared.revision, initial: true) { previous, current in
+        guard !DemoMode.shared.isActive else { return }
+        request = CardRequest()
         guard previous != current else { return }
         pending = nil
         clearEntries()
         model.cardRemoved()
-        if current != nil { Task { await model.refresh() } }
+        if CardSelection.shared.binding != nil { Task { await model.refresh() } }
       }
     #endif
     .confirmCredentialOperation(
@@ -251,14 +250,6 @@ internal struct CardActivationSection: View {
   /// Runs activation and destroys every entry after the card responds.
   private func activate() {
     guard isComplete, !model.cardOperationInProgress else { return }
-    let request = CardRequest()
-    #if os(macOS)
-      guard DemoMode.shared.isActive || (insertion != nil && insertion == request.document)
-      else {
-        clearEntries()
-        return
-      }
-    #endif
     let activationEntry = entry
     let pin1Entry = asksPin1 ? newPin1 : nil
     let pin2Entry = asksPin2 ? newPin2 : nil

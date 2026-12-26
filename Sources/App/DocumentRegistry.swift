@@ -288,8 +288,10 @@ internal final class DocumentRegistry {
     if catalog != documents { documents = catalog }
     if pending != activations {
       activations = pending
+      catalogChanged?()
       activationChanged(pending)
+    } else {
+      catalogChanged?()
     }
-    catalogChanged?()
   }
 }

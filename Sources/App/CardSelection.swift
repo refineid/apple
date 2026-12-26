@@ -40,6 +40,8 @@
 
     /// The insertion of the card the holder chose; nil while none is.
     private var chosenDocumentID: DocumentID?
+    private var lastBinding: DocumentRegistry.LocalBinding?
+    internal private(set) var revision = UUID()
 
     /// The target identified by the current activation tokens.
     internal var activationTarget: ActivationTarget {
@@ -52,14 +54,13 @@
       didSet { synchronizeHealth() }
     }
 
-    internal var retries: LocalRetryState? {
-      guard activationTarget == .noActivation else { return nil }
-      if let local { return local.retries }
-      guard let document = requestDocument, let owner = registry.reader.retries(for: document),
-        owner.publication?.tokenID == selectedCard?.tokenID
-      else { return nil }
-      return owner
+    internal var binding: DocumentRegistry.LocalBinding? { registry.resolveLocal(self) }
+
+    internal var maintenance: DocumentSource.Maintenance? {
+      registry.maintenance(for: self)
     }
+
+    internal var retries: LocalRetryState? { binding?.retries }
 
     /// The listed card explicitly chosen by the holder.
     internal var chosenCard: DocumentChoice? {
@@ -74,7 +75,7 @@
 
     /// A named slot cannot silently redirect an earlier choice to a replacement.
     internal var requestDocument: DocumentID? {
-      resolve(in: registry)
+      binding?.document
     }
 
     internal var permitsSigning: Bool {
@@ -130,19 +131,13 @@
     }
 
     internal func synchronizeHealth() {
+      let current = binding
+      if lastBinding != current {
+        lastBinding = current
+        revision = UUID()
+      }
       if health === CredentialRetryHealth.shared, DemoMode.shared.isActive { return }
       health.select(retries)
-    }
-
-    internal func resolve(in registry: DocumentRegistry) -> DocumentID? {
-      guard let live = registry.binding(for: target) else { return nil }
-      if case .slot(let name) = activationTarget {
-        return registry.activationDocument(in: name) == live ? live : nil
-      }
-      guard let selectedCard, selectedCard.documentID == live,
-        registry.publishedIDs.contains(selectedCard.tokenID)
-      else { return nil }
-      return live
     }
 
     /// Lists `read`: ordered by holder line, the choice kept only while

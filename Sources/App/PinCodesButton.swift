@@ -33,6 +33,10 @@
       return demoMode.isActive ? demoMode.isReaderCardPresent : cardPresence.isReaderCardPresent
     }
 
+    private var offersPinManagement: Bool {
+      readerCardIsPresent && (demoMode.isActive || selection.maintenance == .managePins)
+    }
+
     /// Whether a code of the card in the reader is below the retry floor.
     private var cardNeedsReset: Bool {
       readerCardIsPresent && !selection.awaitsChoice && retryHealth.level == .critical
@@ -46,7 +50,7 @@
     /// Whether the card needs the PIN codes window opened automatically.
     private var opensPinCodesAutomatically: Bool {
       Self.opensAutomatically(
-        readerCardIsPresent: readerCardIsPresent,
+        readerCardIsPresent: offersPinManagement,
         awaitsChoice: selection.awaitsChoice,
         level: retryHealth.level,
         pin2RequiresChange: retryHealth.pin2RequiresChangeBeforeSigning
@@ -58,7 +62,7 @@
       // insertion that mounts the key, and the removal that takes it
       // away with them.
       Group {
-        if readerCardIsPresent {
+        if offersPinManagement {
           Button {
             openWindow(id: PinCodesWindow.windowID)
           } label: {
@@ -80,6 +84,10 @@
               needsReset: cardNeedsReset, needsPin2Change: cardNeedsPin2Change)
           )
           .accessibilityIdentifier("pinCodesButton")
+        } else if readerCardIsPresent, !demoMode.isActive, selection.retries != nil,
+          retryHealth.readerProbeFailed
+        {
+          retryButton
         }
       }
       .onChange(of: opensPinCodesAutomatically, initial: true) { _, opensAutomatically in
@@ -98,6 +106,17 @@
           retryHealth.openedForCard = false
         }
       }
+    }
+
+    private var retryButton: some View {
+      Button {
+        retryHealth.refreshFromReaderIfNeeded()
+      } label: {
+        Label("Try Again", systemImage: "arrow.clockwise")
+          .labelStyle(.iconOnly)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("retryReaderStatus")
     }
 
     internal static func opensAutomatically(

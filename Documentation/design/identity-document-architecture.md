@@ -428,11 +428,12 @@ identical implementation or feature coverage.
 5. **Remote travel reads**. RAPP v26.12.26 does not include this operation. Follow [refineid/core#89](https://github.com/refineid/core/issues/89) for the protocol and conformance work before enabling this operation.
 
 Compare each Swift path with [Core's document operation model](https://github.com/refineid/core/blob/main/Documentation/architecture/document-operations.md).
-For example, a PIN change should keep the selected insertion from the
-first prompt through completion. Today `CardRequest`, `CardSelection`
-and `CardMaintenance.targetReaderCards` share that responsibility on
-macOS. Moving selection into the registry should preserve the refusal
-when a card is removed and reinserted while the prompt is open.
+On macOS, `DocumentRegistry.resolveLocal` binds the form to an activation
+event, a published insertion or a recovered handle. `CardRequest` keeps
+that binding and the selection revision through confirmation, dispatch
+and completion. A changed selection expires the request even if the
+holder selects the first card again. See [local reader
+implementation](document-sources.md#local-reader-implementation).
 
 ---
 

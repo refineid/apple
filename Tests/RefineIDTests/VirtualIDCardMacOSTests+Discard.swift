@@ -357,4 +357,22 @@
     }
   }
 
+  extension VirtualIDCardMacOSTests {
+    @Test
+    @MainActor
+    internal func aDemoRequestCannotAcquireAPhysicalCardOrSurviveReplacement() {
+      let demo = DemoMode.shared
+      demo.activate(scenario: .factoryFreshReader)
+      defer { demo.deactivate() }
+      let request = CardRequest()
+      #expect(request.permits(.activate))
+      #expect(request.candidate(in: .shared) == nil)
+      demo.reset(to: .factoryFreshReader)
+      #expect(!request.permits(.activate))
+      let next = CardRequest()
+      demo.deactivate()
+      #expect(!next.permits(.activate))
+      #expect(next.candidate(in: .shared) == nil)
+    }
+  }
 #endif

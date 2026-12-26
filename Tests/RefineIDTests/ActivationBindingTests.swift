@@ -10,6 +10,78 @@ import Testing
 @Suite
 @MainActor
 internal struct ActivationBindingTests {
+  #if os(macOS)
+    private static func citizen(_ name: String) throws -> LocalInsertion {
+      let history = try #require(FineidCardModel.gemaltoMultiAppV42.contactAtrs.first)
+        .historicalBytes
+      return LocalInsertion(
+        observation: ReaderSlotObservation(
+          name: name, state: .validCard,
+          answerToReset: Data([0x3B, UInt8(history.count)] + history)))
+    }
+
+    @Test
+    internal func aPinFormCannotFollowAnotherChoiceOrReissuedPublication() throws {
+      let registry = DocumentRegistry()
+      let selection = CardSelection(registry: registry)
+      let demo = DemoMode()
+      let first = try Self.citizen("First")
+      let second = try Self.citizen("Second")
+      let one = PublishedCardSlot(tokenID: "one", slotName: first.slotName)
+      let two = PublishedCardSlot(tokenID: "two", slotName: second.slotName)
+      registry.replace([first, second])
+      registry.publish([one, two])
+      selection.show([
+        DocumentChoice(publication: one, holderLine: "First", documentID: first.documentID),
+        DocumentChoice(publication: two, holderLine: "Second", documentID: second.documentID),
+      ])
+      let unchosen = CardRequest(selection: selection, demo: demo)
+      #expect(!unchosen.permits(.managePins))
+      selection.choose(first.documentID)
+      #expect(!unchosen.permits(.managePins))
+      let request = CardRequest(selection: selection, demo: demo)
+      #expect(request.permits(.managePins))
+      #expect(!request.permits(.activate))
+      selection.choose(second.documentID)
+      #expect(!request.isCurrent)
+      #expect(!request.permits(.managePins))
+      selection.choose(first.documentID)
+      #expect(!request.permits(.managePins))
+      selection.choose(second.documentID)
+      let other = CardRequest(selection: selection, demo: demo)
+      registry.publish([one])
+      registry.publish([one, two])
+      #expect(!other.permits(.managePins))
+      #expect(CardRequest(selection: selection, demo: demo).permits(.managePins))
+    }
+
+    @Test
+    internal func activationRequiresTheOriginalMintAndInsertion() throws {
+      let registry = DocumentRegistry()
+      let selection = CardSelection(registry: registry)
+      let demo = DemoMode()
+      let first = try Self.citizen("First")
+      let second = try Self.citizen("Second")
+      let event = PublishedCardSlot.activation(first.slotName)
+      registry.replace([first, second])
+      registry.publish([event])
+      let request = CardRequest(selection: selection, demo: demo)
+      #expect(request.permits(.activate))
+      #expect(!request.permits(.managePins))
+      registry.publish([event, .activation(second.slotName)])
+      #expect(!request.permits(.activate))
+      registry.publish([event])
+      #expect(!request.permits(.activate))
+      let fresh = CardRequest(selection: selection, demo: demo)
+      #expect(fresh.permits(.activate))
+      registry.replace([second])
+      registry.replace([try Self.citizen(first.slotName), second])
+      registry.publish([.activation(first.slotName)])
+      #expect(!fresh.permits(.activate))
+      #expect(CardRequest(selection: selection, demo: demo).permits(.activate))
+    }
+  #endif
+
   @Test
   internal func activationFollowsOnlyTheOriginalInsertion() throws {
     let registry = DocumentRegistry()

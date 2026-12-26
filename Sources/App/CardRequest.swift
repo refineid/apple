@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
+import Foundation
 
 /// Binds a UI request to the insertion visible before the first suspension.
 ///
@@ -9,26 +10,68 @@ import CardCore
 @MainActor
 internal struct CardRequest {
   internal static var acceptsResult: Bool {
+    current?.isCurrent ?? true
+  }
+
+  @TaskLocal internal static var current: Self?
+  private let demo: DemoMode
+  private let sourceID: UUID
+  private let virtual: Bool
+
+  #if os(macOS)
+    private let selection: CardSelection
+    private let revision: UUID
+    private let target: ReaderTarget
+    private let binding: DocumentRegistry.LocalBinding?
+
+    internal var retries: LocalRetryState? { binding?.retries }
+
+    internal var local: LocalCardRecovery? {
+      guard case .recovered(let recovery) = binding else { return nil }
+      return recovery
+    }
+  #endif
+
+  internal var isCurrent: Bool {
+    guard sourceID == demo.sourceID, virtual == demo.isActive else { return false }
     #if os(macOS)
-      current?.isCurrent ?? true
+      return virtual
+        || (revision == selection.revision && target == selection.target
+          && binding == selection.binding)
     #else
-      true
+      return true
     #endif
   }
 
   #if os(macOS)
-    @TaskLocal internal static var current: Self?
-    internal let local = CardSelection.shared.local
-    internal let target = CardSelection.shared.target
-    internal let document = CardSelection.shared.requestDocument
-    internal let retries = CardSelection.shared.retries
+    internal init() {
+      self.init(selection: .shared, demo: .shared)
+    }
 
-    internal var isCurrent: Bool {
-      let selection = CardSelection.shared
-      return local === selection.local && target == selection.target
-        && document == selection.requestDocument && retries === selection.retries
+    internal init(selection: CardSelection, demo: DemoMode) {
+      self.demo = demo
+      sourceID = demo.sourceID
+      virtual = demo.isActive
+      self.selection = selection
+      revision = selection.revision
+      target = selection.target
+      binding = virtual ? nil : selection.binding
+    }
+  #else
+    internal init() {
+      demo = .shared
+      sourceID = DemoMode.shared.sourceID
+      virtual = DemoMode.shared.isActive
     }
   #endif
+
+  internal static func permitsMaintenance(_ action: DocumentSource.Maintenance) -> Bool {
+    #if os(macOS)
+      current?.permits(action) == true
+    #else
+      acceptsResult
+    #endif
+  }
 
   internal static func invalidateReading() {
     #if os(macOS)
@@ -71,13 +114,22 @@ internal struct CardRequest {
     #endif
   }
 
+  #if os(macOS)
+    internal func permits(_ action: DocumentSource.Maintenance) -> Bool {
+      guard isCurrent else { return false }
+      if virtual { return true }
+      return selection.maintenance == action
+    }
+
+    internal func candidate(in registry: DocumentRegistry) -> CardMaintenance.UncheckedCard? {
+      guard isCurrent, !virtual, let binding else { return nil }
+      return registry.candidate(for: binding, selection: selection)
+    }
+  #endif
+
   internal func start(_ operation: @escaping @MainActor () async -> Void) {
     Task {
-      #if os(macOS)
-        await Self.$current.withValue(self) { await operation() }
-      #else
-        await operation()
-      #endif
+      await Self.$current.withValue(self) { await operation() }
     }
   }
 }

@@ -82,6 +82,7 @@ internal struct CredentialResetBothSection: View {
   @State private var newPin1Repeated = ""
   @State private var newPin2 = ""
   @State private var newPin2Repeated = ""
+  @State private var request = CardRequest()
   @State private var pending: CredentialOperationConfirmation.Operation?
   @FocusState private var focus: Field?
 
@@ -244,7 +245,7 @@ internal struct CredentialResetBothSection: View {
     let pin1Entry = newPin1
     let pin2Entry = newPin2
     clearEntries()
-    CardRequest().start {
+    request.start {
       _ = await model.unblockBoth(puk: pukEntry, newPin1: pin1Entry, newPin2: pin2Entry)
     }
   }

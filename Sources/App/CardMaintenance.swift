@@ -239,31 +239,24 @@ internal enum CardMaintenance {
   internal static func targetReaderCards(
     in manager: TKSmartCardSlotManager
   ) async -> [UncheckedCard] {
-    let occupied = await CardSlotSearch.allOccupied(in: manager).filter { occupiedSlot in
-      CardTransport.transport(forSlotNamed: occupiedSlot.name) == .reader
-    }
     #if os(macOS)
       let (target, bound) = await MainActor.run { () -> (ReaderTarget, UncheckedCard?) in
-        let selection = CardSelection.shared
         if let request = CardRequest.current {
-          guard request.isCurrent else {
-            return (.unchosen, nil)
-          }
-          if request.local == nil {
-            guard let document = request.document,
-              selection.requestDocument == document
-            else { return (.unchosen, nil) }
-            return (.unchosen, DocumentRegistry.shared.candidate(for: document))
-          }
+          return (.unchosen, request.candidate(in: .shared))
         }
+        let selection = CardSelection.shared
         guard let local = selection.local else { return (selection.target, nil) }
         guard selection.activationTarget == .noActivation else { return (.unchosen, nil) }
         return (.unchosen, local.candidate())
       }
       if let bound { return [bound] }
+      if target == .unchosen { return [] }
     #else
       let target = ReaderTarget.anyReader
     #endif
+    let occupied = await CardSlotSearch.allOccupied(in: manager).filter { occupiedSlot in
+      CardTransport.transport(forSlotNamed: occupiedSlot.name) == .reader
+    }
     return occupied.compactMap { occupiedSlot in
       guard target.admits(slotNamed: occupiedSlot.name) else { return nil }
       return occupiedSlot.slot.makeSmartCard().map(UncheckedCard.init)

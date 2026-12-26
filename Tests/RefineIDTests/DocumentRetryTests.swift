@@ -109,6 +109,11 @@
             pin1: .verified, pin2: .locked, puk: .noInformation, numbering: numbering))
         #expect(registry.documents[document]?.kind == expected)
         #expect(registry.documents[document]?.readiness.canSign == false)
+        state.record(nil)
+        #expect(registry.documents[document]?.kind == expected)
+        #expect(registry.documents[document]?.source.maintenance == .managePins)
+        #expect(registry.documents[document]?.readiness.canAuthenticate == false)
+        #expect(registry.documents[document]?.readiness.canSign == false)
       }
       registry.publish([])
       #expect(registry.documents[document]?.kind == .unrecognized)

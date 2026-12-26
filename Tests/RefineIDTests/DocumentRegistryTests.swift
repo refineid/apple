@@ -217,14 +217,14 @@ internal struct DocumentRegistryTests {
       selection.show([
         DocumentChoice(publication: identity, holderLine: "Example", documentID: first.documentID)
       ])
-      #expect(selection.resolve(in: registry) == first.documentID)
+      #expect(selection.requestDocument == first.documentID)
       registry.publish([identity, .activation(second.slotName)])
       #expect(!selection.permitsSigning)
       registry.publish([identity])
       registry.replace([Self.antenna(first.slotName)])
-      #expect(selection.resolve(in: registry) == nil)
+      #expect(selection.requestDocument == nil)
       selection.show([])
-      #expect(selection.resolve(in: registry) == nil)
+      #expect(selection.requestDocument == nil)
     }
 
     @Test

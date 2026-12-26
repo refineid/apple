@@ -76,6 +76,7 @@
     @ObservationIgnored private var managementRefresh: Task<Void, Never>?
 
     @ObservationIgnored private var managementRefreshID = 0
+    @ObservationIgnored private var sourceID = DemoMode.shared.sourceID
 
     internal private(set) var management = makeManagement()
 
@@ -105,10 +106,8 @@
     /// A new insertion needs a fresh form even in the same reader.
     internal func updateActivations(_ bindings: [String: LocalInsertion]) {
       guard bindings != activations else { return }
-      stopManagementRefresh()
-      management.cardRemoved()
-      management = Self.makeManagement()
       activations = bindings
+      if !DemoMode.shared.isActive { replaceManagement() }
       reconcile()
     }
 
@@ -126,7 +125,15 @@
       reconcile()
     }
 
+    private func replaceManagement() {
+      stopManagementRefresh()
+      management.cardRemoved()
+      sourceID = DemoMode.shared.sourceID
+      management = Self.makeManagement()
+    }
+
     private func reconcile() {
+      if sourceID != DemoMode.shared.sourceID { replaceManagement() }
       guard !paused else {
         stopManagementRefresh()
         state = .idle
@@ -206,7 +213,7 @@
     /// identity replaces the activation token without the holder
     /// reinserting the card.
     internal func cardActivated(using model: CardManagementModel) {
-      guard model === management, activations.count == 1,
+      guard !DemoMode.shared.isActive, model === management, activations.count == 1,
         let (token, insertion) = activations.first
       else { return }
       Task.detached(priority: .utility) {

@@ -23,6 +23,7 @@ internal struct DocumentReadinessTests {
           certificates: inventory,
           status: DocumentFixture.status(pin1: outcome, pin2: usable)
         ).source)
+      #expect(signOnly.maintenance == .managePins)
       #expect(!signOnly.readiness.canAuthenticate)
       #expect(signOnly.readiness.canSign)
       let authOnly = try #require(
@@ -148,6 +149,7 @@ internal struct DocumentReadinessTests {
           certificates: inventory, status: status, lifecycle: .awaitingActivation,
           activation: activation
         ).source)
+      #expect(source.maintenance == (activation == .ready ? .activate : nil))
       #expect(source.readiness.canActivate == (activation == .ready))
       #expect(source.certificates == nil)
       #expect(source.readiness.eligibleCertificates == nil)
@@ -156,6 +158,7 @@ internal struct DocumentReadinessTests {
     }
     let unknown = try #require(
       DocumentFixture(certificates: inventory, status: status, activation: .undecided).source)
+    #expect(unknown.maintenance == nil)
     #expect(unknown.certificates == nil)
     #expect(!unknown.readiness.canAuthenticate)
     #expect(!unknown.readiness.canSign)
