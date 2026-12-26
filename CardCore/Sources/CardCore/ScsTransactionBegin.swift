@@ -84,15 +84,16 @@ internal enum ScsTransactionBegin {
     case .failure(let error):
       return .failure(error)
     }
+    guard let binding = backend.documentBinding else {
+      return .failure(.internalError("no selected document"))
+    }
     let chain = backend.certificateChain(for: purpose).map { certificate in
       certificate.base64EncodedString()
     }
-    guard !chain.isEmpty else {
+    guard !chain.isEmpty, let key = backend.keyAlgorithm(for: purpose) else {
       return .failure(.internalError("signing backend returned no end-user certificate"))
     }
-    if let refusal = ScsTransactionCodec.selectorRefusal(
-      payload, keyAlgorithm: backend.keyAlgorithm(for: purpose))
-    {
+    if let refusal = ScsTransactionCodec.selectorRefusal(payload, keyAlgorithm: key) {
       return .failure(refusal)
     }
     guard
@@ -116,23 +117,24 @@ internal enum ScsTransactionBegin {
     let state = ScsAgreedTransaction(
       key: SymmetricKey(data: shared),
       origin: origin,
+      binding: binding,
       purpose: purpose,
       serverKey: payload.serverKey,
       createdAt: now
     )
-    return signed(response: response, purpose: purpose, backend: backend, state: state)
+    return signed(response: response, key: key, backend: backend, state: state)
   }
 
   /// Signs the response JWT with the card.
   private static func signed(
     response: ScsBeginResponseDocument,
-    purpose: ScsSignPurpose,
+    key: ScsKeyAlgorithm,
     backend: any ScsSigningBackend,
     state: ScsAgreedTransaction
   ) -> Result<Outcome, ScsTransactionError> {
     let algorithm: String
     let hash: SigningHash
-    switch backend.keyAlgorithm(for: purpose) {
+    switch key {
     case .ecdsa:
       algorithm = "ES384"
       hash = .sha384
@@ -164,9 +166,12 @@ internal enum ScsTransactionBegin {
     }
     let signingInput = encodedHeader + "." + encodedPayload
     do {
+      guard backend.documentBinding == state.binding else {
+        return .failure(.forbidden("selected document changed"))
+      }
       let signature = try backend.sign(
         ScsSignRequest(
-          purpose: purpose, hash: hash, data: Data(signingInput.utf8), origin: state.origin))
+          purpose: state.purpose, hash: hash, data: Data(signingInput.utf8), origin: state.origin))
       return .success(
         Outcome(
           response: signingInput + "." + Base64Url.encode(signature),

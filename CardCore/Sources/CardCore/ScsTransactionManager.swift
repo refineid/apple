@@ -64,7 +64,7 @@ public final class ScsTransactionManager: Sendable {
     case .failure(let error):
       return .failure(error)
     }
-    guard hasAvailableSlot(at: now) else {
+    guard hasAvailableSlot(at: now, selection: backend.documentBinding) else {
       return .failure(.forbidden("another signature request is already active"))
     }
     let outcome: ScsTransactionBegin.Outcome
@@ -76,6 +76,9 @@ public final class ScsTransactionManager: Sendable {
 
     case .failure(let error):
       return .failure(error)
+    }
+    guard backend.documentBinding == outcome.state.binding else {
+      return .failure(.forbidden("selected document changed"))
     }
     guard storeAgreed(outcome.state, at: now) else {
       return .failure(.forbidden("another signature request became active"))
@@ -136,16 +139,25 @@ public final class ScsTransactionManager: Sendable {
     else {
       return .failure(.badRequest("execute payload is not valid JSON"))
     }
-    return ScsTransactionExecution.respond(
+    guard backend.documentBinding == state.binding else {
+      return .failure(.forbidden("selected document changed"))
+    }
+    let response = ScsTransactionExecution.respond(
       payload: payload, state: state, backend: backend)
+    guard backend.documentBinding == state.binding else {
+      return .failure(.forbidden("selected document changed"))
+    }
+    return response
   }
 
-  private func hasAvailableSlot(at now: Date) -> Bool {
+  /// A different live generation can never resume the old agreement.
+  private func hasAvailableSlot(at now: Date, selection: ScsDocumentBinding?) -> Bool {
     pending.withLock { current in
-      if let existing = current, Self.isExpired(existing, at: now) {
-        current = nil
-      }
-      return current == nil
+      guard let existing = current else { return true }
+      let replaced = selection.map { $0 != existing.binding } ?? false
+      guard replaced || Self.isExpired(existing, at: now) else { return false }
+      current = nil
+      return true
     }
   }
 

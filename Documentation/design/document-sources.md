@@ -119,6 +119,17 @@ inventory of expired signing leaves blocks the request. Only the live
 signing session can establish the signing key and authorize its use.
 A retry refresh keeps the document queue intact.
 
+The Mac SCS server binds each signing exchange to the selected local
+publication or recovered handle. The certificate, algorithm and signature
+use the same request. The server checks the selection at the prompt,
+before credential use and before releasing the result. It refuses an
+unbound or virtual selection without searching other slots. A two-step
+transaction keeps only the local selection and source generations beside
+its agreement. Changing either consumes the pending transaction on
+execution. A fresh selection can start a new agreement immediately.
+Neither generation goes on the wire. See DVV SCS 1.3 sections
+2.6 and 2.7 in the [references](../references.md).
+
 Some FINEID authentication leaves encode the default Basic Constraints
 value explicitly. As in the signing parser, the compatibility case is a
 sequence containing only the single FALSE boolean. A duplicate extension,

@@ -26,8 +26,9 @@
 
     internal let leafCache = OSAllocatedUnfairLock(initialState: ScsLeafCache())
     internal let rateLimiter = ScsPromptRateLimiter()
-    private let activeCancellation = OSAllocatedUnfairLock<ScsPromptCancellationToken?>(
-      initialState: nil)
+    internal var documentBinding: ScsDocumentBinding? {
+      ScsCardExchange.current?.liveBinding
+    }
 
     private static func computeDigest(of data: Data, hash: SigningHash) -> Data? {
       switch hash {
@@ -48,9 +49,11 @@
       _ token: ScsPromptCancellationToken,
       _ body: () -> Answer
     ) -> Answer {
-      activeCancellation.withLock { $0 = token }
-      defer { activeCancellation.withLock { $0 = nil } }
-      return body()
+      let exchange = DispatchQueue.main.sync {
+        MainActor.assumeIsolated { ScsCardExchange(card: CardRequest(), cancellation: token) }
+      }
+      defer { DispatchQueue.main.sync { MainActor.assumeIsolated { exchange.finish() } } }
+      return ScsCardExchange.$current.withValue(exchange, operation: body)
     }
 
     /// Clears cached card leaves and prompt rate-limit buckets on
@@ -65,13 +68,13 @@
       return [leaf]
     }
 
-    internal func keyAlgorithm(for purpose: ScsSignPurpose) -> ScsKeyAlgorithm {
+    internal func keyAlgorithm(for purpose: ScsSignPurpose) -> ScsKeyAlgorithm? {
       guard
         let leaf = currentLeaf(for: purpose),
         let cert = SecCertificateCreateWithData(nil, leaf as CFData),
         let profile = CardKeyProfile.resolve(fromCertificate: cert)
       else {
-        return .rsa
+        return nil
       }
       return switch profile {
       case .ecdsaP256, .ecdsaP384:
@@ -85,7 +88,9 @@
       guard let digest = Self.computeDigest(of: request.data, hash: request.hash) else {
         throw ScsBackendFailure.signingUnavailable("unsupported digest")
       }
-      let cancellation = activeCancellation.withLock { $0 } ?? ScsPromptCancellationToken()
+      guard let exchange = ScsCardExchange.current else {
+        throw ScsBackendFailure.signingUnavailable("no selected document")
+      }
       let outcome: Result<Data, ScsBackendFailure>? = withCard(
         timeoutSeconds: Self.signTimeoutSeconds
       ) { [self] operations in
@@ -93,7 +98,7 @@
           operations,
           request: request,
           digest: digest,
-          cancellation: cancellation
+          exchange: exchange
         )
       }
       guard let outcome else {
@@ -107,11 +112,14 @@
       timeoutSeconds: Double,
       _ work: @escaping @Sendable (CardOperations) -> Answer?
     ) -> Answer? {
+      guard let exchange = ScsCardExchange.current, exchange.liveBinding != nil else { return nil }
       let semaphore = DispatchSemaphore(value: 0)
       let box = Box<Answer?>(nil)
       let finished = OSAllocatedUnfairLock(initialState: false)
       let task = Task {
-        let answer = await CardMaintenance.onReader(work)
+        let answer = await CardRequest.$current.withValue(exchange.card) {
+          await CardMaintenance.onReader(work)
+        }
         let shouldWrite = finished.withLock { timedOut -> Bool in
           guard !timedOut else { return false }
           timedOut = true
@@ -130,13 +138,14 @@
           return true
         }
         if wonRace {
+          exchange.cancellation.cancel()
           task.cancel()
           ScsLog.error("backend: card session timed out")
           return nil
         }
         semaphore.wait()
       }
-      return box.value
+      return exchange.liveBinding == nil ? nil : box.value
     }
   }
 #endif

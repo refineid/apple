@@ -11,12 +11,16 @@ import Foundation
 /// drives a card session; tests supply canned material so the whole
 /// protocol surface is exercised without hardware.
 public protocol ScsSigningBackend {
+  /// One local selection across certificate reads, approval and execution.
+  /// A missing binding cannot start or resume an operation.
+  var documentBinding: ScsDocumentBinding? { get }
+
   /// The DER certificate chain for `purpose`, leaf first.
   func certificateChain(for purpose: ScsSignPurpose) -> [Data]
 
   /// The key algorithm behind `purpose`, for the response's
   /// `signatureAlgorithm` field.
-  func keyAlgorithm(for purpose: ScsSignPurpose) -> ScsKeyAlgorithm
+  func keyAlgorithm(for purpose: ScsSignPurpose) -> ScsKeyAlgorithm?
 
   /// Signs `request` with the `purpose` key after hashing its data.
   /// Throws `ScsBackendFailure` so the protocol layer can answer the

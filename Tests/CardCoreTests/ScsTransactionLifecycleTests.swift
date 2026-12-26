@@ -163,6 +163,62 @@ internal struct ScsTransactionLifecycleTests {
   }
 
   @Test
+  internal func onlyANewSelectionCanReplaceAnUnexpiredAgreement() throws {
+    let service = service()
+    let scripted = backend()
+    let manager = ScsTransactionManager()
+    let now = Date()
+    func begin() -> Result<String, ScsTransactionError> {
+      manager.begin(
+        compactJws: beginJws(service, keyusages: ["nonRepudiation"]),
+        origin: Self.origin, at: now, backend: scripted)
+    }
+    _ = try begin().get()
+    let binding = scripted.documentBinding
+    scripted.documentBinding = nil
+    #expect((try? begin().get()) == nil)
+    scripted.documentBinding = binding
+    #expect((try? begin().get()) == nil)
+    #expect(scripted.signedData.count == 1)
+    scripted.documentBinding = ScsDocumentBinding(selection: UUID(), source: UUID())
+    _ = try begin().get()
+    #expect(scripted.signedData.count == 2)
+  }
+
+  @Test
+  internal func executeConsumesAgreementOnDocumentChange() throws {
+    let service = service()
+    let scripted = backend()
+    let original = scripted.documentBinding
+    let manager = ScsTransactionManager()
+    let now = Date()
+    let begun = manager.begin(
+      compactJws: beginJws(service, keyusages: ["nonRepudiation"]),
+      origin: Self.origin, at: now, backend: scripted)
+    let key = try serviceKey(service, beginResponse: begun.get())
+    let jwe = try executeJwe(
+      key: key,
+      payload: ["version": "1.3", "content": Data("doc".utf8).base64EncodedString()])
+    scripted.documentBinding = ScsDocumentBinding(selection: UUID(), source: UUID())
+    let refused = manager.execute(
+      compactJwe: jwe, origin: Self.origin, at: now, backend: scripted)
+    guard case .failure(let changed) = refused else {
+      Issue.record("execute followed a replacement document")
+      return
+    }
+    #expect(changed.code == 403)
+    scripted.documentBinding = original
+    let replay = manager.execute(
+      compactJwe: jwe, origin: Self.origin, at: now, backend: scripted)
+    guard case .failure(let consumed) = replay else {
+      Issue.record("the consumed transaction was reused")
+      return
+    }
+    #expect(consumed.code == 400)
+    #expect(scripted.signedData.count == 1)
+  }
+
+  @Test
   internal func clearDropsPendingTransactionOnStop() throws {
     let service = service()
     let scripted = backend()

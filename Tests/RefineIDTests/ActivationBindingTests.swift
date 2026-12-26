@@ -54,6 +54,41 @@ internal struct ActivationBindingTests {
       #expect(!selection.permitsSigning)
     }
 
+    #if FEATURE_SCS
+      @Test
+      internal func scsExchangesRejectCancellationAndReplacement() throws {
+        let registry = DocumentRegistry()
+        let selection = CardSelection(registry: registry)
+        let demo = DemoMode()
+        let card = try Self.citizen("Reader")
+        let token = PublishedCardSlot(tokenID: "one", slotName: card.slotName)
+        func exchange() -> ScsCardExchange {
+          ScsCardExchange(
+            card: CardRequest(selection: selection, demo: demo),
+            cancellation: ScsPromptCancellationToken())
+        }
+        #expect(exchange().binding == nil)
+        registry.replace([card])
+        registry.publish([token])
+        selection.show([
+          DocumentChoice(publication: token, holderLine: "Example", documentID: card.documentID)
+        ])
+        let first = exchange()
+        let original = try #require(first.binding)
+        #expect(exchange().binding == original)
+        first.cancellation.cancel()
+        #expect(first.binding == nil)
+        let next = exchange()
+        registry.publish([])
+        registry.publish([token])
+        #expect(next.binding == nil)
+        let reissued = try #require(exchange().binding)
+        #expect(reissued != original)
+        registry.publish([.activation(card.slotName)])
+        #expect(exchange().binding == nil)
+      }
+    #endif
+
     @Test
     internal func aPinFormCannotFollowAnotherChoiceOrReissuedPublication() throws {
       let registry = DocumentRegistry()

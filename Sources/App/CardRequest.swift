@@ -26,6 +26,13 @@ internal struct CardRequest {
 
     internal var retries: LocalRetryState? { binding?.retries }
 
+    #if FEATURE_SCS
+      internal var scsBinding: ScsDocumentBinding? {
+        guard isCurrent, !virtual, retries != nil else { return nil }
+        return ScsDocumentBinding(selection: revision, source: sourceID)
+      }
+    #endif
+
     internal var local: LocalCardRecovery? {
       guard case .recovered(let recovery) = binding else { return nil }
       return recovery
