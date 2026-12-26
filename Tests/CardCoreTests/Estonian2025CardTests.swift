@@ -113,6 +113,12 @@ internal struct Estonian2025CardTests {
       (selectDocPath.encoded, success),
       (capRead, EstonianEidTestFixture.status(.endOfFile)),
       (maxRead, EstonianEidTestFixture.response(docBytes, status: .success)),
+      // A short success still needs an independent EOF observation.
+      (
+        try EstonianEidTestFixture.readBinary(
+          offset: UInt16(DocumentNumber.characterCount), count: 1),
+        EstonianEidTestFixture.status(.wrongParametersP1P2)
+      ),
       (EstonianEidTestFixture.selectApp, success),
     ])
     let serials = try CardOperations(channel: channel).readCardIdentitySerials()
