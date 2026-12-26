@@ -86,8 +86,8 @@ requires an explicit export.
 
 On an iPhone with NFC, a fresh install offers "Sign document",
 "Verify document", and "Log in to website" in that order.
-Signing and logging in read the card
-over NFC. Verification needs no card. Sign opens Files for one or more
+The **…** menu opens Travel Document both here and after setup.
+Signing and logging in read the card over NFC. Verification needs no card. Sign opens Files for one or more
 documents and then shows the selection for review and explicit signing.
 Verify opens Files for one signed document and starts verification on
 selection. Canceling the initial picker returns home. Canceling a later

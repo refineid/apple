@@ -48,7 +48,10 @@ and remove the signing controls. The person keeps their work.
 
 ## When the document tells us the task
 
-A passport on the NFC pad answers the question “What do you want to do?”
+On iPhone, keep **Matkustustiedot** in the **…** menu during setup and
+after an identity is registered. Ask for the CAN only inside that task.
+
+A passport on the iPad reader’s NFC pad answers the question “What do you want to do?”
 Open **Matkustustiedot** directly. Show **CAN** and six empty boxes. The
 sixth digit starts the read. The travel details replace the boxes. Lifting
 the passport clears the details.

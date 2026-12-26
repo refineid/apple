@@ -31,7 +31,6 @@
         #endif
         if offersNearField {
           authenticateButton
-          travelDocumentButton
         }
       }
     }
@@ -70,16 +69,6 @@
         )
       }
       .accessibilityIdentifier("setupAuthenticate")
-    }
-
-    private var travelDocumentButton: some View {
-      NavigationLink(value: CardCredentialsView.Route.travelDocument) {
-        SetupActionLabel(
-          title: String(localized: "Travel Document"),
-          systemImage: "person.text.rectangle"
-        )
-      }
-      .accessibilityIdentifier("setupTravelDocument")
     }
   }
 #endif
