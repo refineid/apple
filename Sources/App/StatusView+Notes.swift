@@ -81,7 +81,7 @@
       let form = activation.management
       // Two cards awaiting activation: neither is activated until one is
       // taken away, so no PIN can reach the wrong card.
-      if CardSelection.shared.activationTarget == .ambiguous {
+      if !DemoMode.shared.isActive, CardSelection.shared.activationTarget == .ambiguous {
         Section {
           Text("Two cards are waiting for activation. Remove one of them.")
             .foregroundStyle(.secondary)

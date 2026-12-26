@@ -21,6 +21,17 @@ public struct DocumentSource: Equatable, Sendable {
     case retained
   }
 
+  /// The only maintenance path a local document can offer.
+  public enum Maintenance: Equatable, Sendable {
+    /// Complete a confirmed pending activation.
+    case activate
+    /// Change or recover a PIN subject to the live credential checks.
+    case managePins
+  }
+
+  /// The maintenance operation available before collecting credentials.
+  public let maintenance: Maintenance?
+
   /// The identity of the reporting reader.
   public let reader: Reader
 
@@ -72,8 +83,10 @@ public struct DocumentSource: Equatable, Sendable {
     let ready = lifecycle == .ready && activated
     self.certificates = ready ? certificates : nil
     if lifecycle == .awaitingActivation, activation == .ready {
+      maintenance = .activate
       readiness = .activation
     } else {
+      maintenance = ready && capabilities.canManagePins ? .managePins : nil
       readiness = DocumentReadiness(
         local: self.certificates, kind: kind, status: pinStatus, at: date)
     }
@@ -91,6 +104,7 @@ public struct DocumentSource: Equatable, Sendable {
       kind.capabilities.canSignDocuments || certificates.signing.isEmpty
     else { return nil }
     self.reader = .remote(reader)
+    maintenance = nil
     self.kind = kind
     lifecycle = .ready
     self.certificates = certificates

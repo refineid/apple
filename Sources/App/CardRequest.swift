@@ -9,11 +9,6 @@ import Foundation
 /// A batch, including each separate document, inherits the same binding.
 @MainActor
 internal struct CardRequest {
-  internal enum Maintenance {
-    case activate
-    case managePins
-  }
-
   internal static var acceptsResult: Bool {
     current?.isCurrent ?? true
   }
@@ -70,7 +65,7 @@ internal struct CardRequest {
     }
   #endif
 
-  internal static func permitsMaintenance(_ action: Maintenance) -> Bool {
+  internal static func permitsMaintenance(_ action: DocumentSource.Maintenance) -> Bool {
     #if os(macOS)
       current?.permits(action) == true
     #else
@@ -120,17 +115,10 @@ internal struct CardRequest {
   }
 
   #if os(macOS)
-    internal func permits(_ action: Maintenance) -> Bool {
+    internal func permits(_ action: DocumentSource.Maintenance) -> Bool {
       guard isCurrent else { return false }
       if virtual { return true }
-      guard let binding else { return false }
-      switch (binding, action) {
-      case (.activation, .activate), (.published, .managePins), (.recovered, .managePins):
-        return true
-
-      default:
-        return false
-      }
+      return selection.maintenance == action
     }
 
     internal func candidate(in registry: DocumentRegistry) -> CardMaintenance.UncheckedCard? {

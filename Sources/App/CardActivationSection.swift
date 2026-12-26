@@ -63,6 +63,7 @@ internal struct CardActivationSection: View {
     }
     #if os(macOS)
       .onChange(of: CardSelection.shared.revision, initial: true) { previous, current in
+        guard !DemoMode.shared.isActive else { return }
         request = CardRequest()
         guard previous != current else { return }
         pending = nil

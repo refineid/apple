@@ -92,7 +92,7 @@ extension CardManagementModel {
   /// Buttons mirror these conditions, but confirmation is asynchronous: card
   /// removal or an event-driven refresh can happen while the system alert is
   /// visible. A confirmed operation must never disappear as a silent no-op.
-  internal func beginCardOperation(_ action: CardRequest.Maintenance) -> Bool {
+  internal func beginCardOperation(_ action: DocumentSource.Maintenance) -> Bool {
     if cardOperationInProgress {
       failure = String(localized: "Another card operation is still in progress. Try again.")
       return false

@@ -256,7 +256,11 @@
       }
 
       // Test changing PIN 1 through the management model
-      let changed = await management.changePin1(current: "1234", new: "4321")
+      let unbound = await management.changePin1(current: "1234", new: "4321")
+      #expect(!unbound)
+      let changed = await CardRequest.$current.withValue(CardRequest()) {
+        await management.changePin1(current: "1234", new: "4321")
+      }
       #expect(changed == true)
       #expect(demo.state.card.pin1.value == "4321")
     }

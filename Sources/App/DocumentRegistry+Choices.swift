@@ -106,6 +106,19 @@ extension DocumentRegistry {
       return .published(choice.documentID, state)
     }
 
+    internal func maintenance(for selection: CardSelection) -> DocumentSource.Maintenance? {
+      switch resolveLocal(selection) {
+      case .activation(let identifier, _), .published(let identifier, _):
+        documents[identifier]?.source.maintenance
+
+      case .recovered:
+        .managePins
+
+      case nil:
+        nil
+      }
+    }
+
     internal func candidate(
       for binding: LocalBinding, selection: CardSelection
     ) -> CardMaintenance.UncheckedCard? {

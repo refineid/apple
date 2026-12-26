@@ -56,6 +56,10 @@
 
     internal var binding: DocumentRegistry.LocalBinding? { registry.resolveLocal(self) }
 
+    internal var maintenance: DocumentSource.Maintenance? {
+      registry.maintenance(for: self)
+    }
+
     internal var retries: LocalRetryState? { binding?.retries }
 
     /// The listed card explicitly chosen by the holder.

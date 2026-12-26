@@ -11,13 +11,22 @@ import Testing
 @MainActor
 internal struct ActivationBindingTests {
   #if os(macOS)
+    private static func citizen(_ name: String) throws -> LocalInsertion {
+      let history = try #require(FineidCardModel.gemaltoMultiAppV42.contactAtrs.first)
+        .historicalBytes
+      return LocalInsertion(
+        observation: ReaderSlotObservation(
+          name: name, state: .validCard,
+          answerToReset: Data([0x3B, UInt8(history.count)] + history)))
+    }
+
     @Test
-    internal func aPinFormCannotFollowAnotherChoiceOrReissuedPublication() {
+    internal func aPinFormCannotFollowAnotherChoiceOrReissuedPublication() throws {
       let registry = DocumentRegistry()
       let selection = CardSelection(registry: registry)
       let demo = DemoMode()
-      let first = DocumentRegistryTests.antenna("First")
-      let second = DocumentRegistryTests.antenna("Second")
+      let first = try Self.citizen("First")
+      let second = try Self.citizen("Second")
       let one = PublishedCardSlot(tokenID: "one", slotName: first.slotName)
       let two = PublishedCardSlot(tokenID: "two", slotName: second.slotName)
       registry.replace([first, second])
@@ -47,12 +56,12 @@ internal struct ActivationBindingTests {
     }
 
     @Test
-    internal func activationRequiresTheOriginalMintAndInsertion() {
+    internal func activationRequiresTheOriginalMintAndInsertion() throws {
       let registry = DocumentRegistry()
       let selection = CardSelection(registry: registry)
       let demo = DemoMode()
-      let first = DocumentRegistryTests.antenna("First")
-      let second = DocumentRegistryTests.antenna("Second")
+      let first = try Self.citizen("First")
+      let second = try Self.citizen("Second")
       let event = PublishedCardSlot.activation(first.slotName)
       registry.replace([first, second])
       registry.publish([event])
@@ -66,7 +75,7 @@ internal struct ActivationBindingTests {
       let fresh = CardRequest(selection: selection, demo: demo)
       #expect(fresh.permits(.activate))
       registry.replace([second])
-      registry.replace([DocumentRegistryTests.antenna(first.slotName), second])
+      registry.replace([try Self.citizen(first.slotName), second])
       registry.publish([.activation(first.slotName)])
       #expect(!fresh.permits(.activate))
       #expect(CardRequest(selection: selection, demo: demo).permits(.activate))

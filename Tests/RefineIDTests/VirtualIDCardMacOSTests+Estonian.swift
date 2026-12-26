@@ -38,7 +38,9 @@
       #expect(management.report?.pristineAllowance == 3)
       #expect(management.report?.pin2RequiresChangeBeforeSigning == true)
 
-      let changed = await management.changePin2(current: "12345", new: "54321")
+      let changed = await CardRequest.$current.withValue(CardRequest()) {
+        await management.changePin2(current: "12345", new: "54321")
+      }
       #expect(changed == true)
       #expect(demo.state.card.pin2RequiresChangeBeforeSigning == false)
       #expect(CredentialRetryHealth.shared.pin2RequiresChangeBeforeSigning == false)

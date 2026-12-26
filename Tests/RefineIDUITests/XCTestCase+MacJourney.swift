@@ -5,23 +5,25 @@
 
   import XCTest
 
-  /// What every Mac journey needs: the status window, opened the way a
-  /// holder opens it.
-  ///
-  /// The window is found by opening the app menu, not by naming a
-  /// window that may not exist yet: a query for a missing window waits
-  /// out its timeout and blames the window, while the menu path either
-  /// opens it or fails at the click that should have.
+  /// Open the status window without launching a recent application.
   extension XCTestCase {
-    /// Opens the status window through the app menu and answers it.
+    /// The Apple menu can also contain RefineID under Recent Items.
     @MainActor
     internal func openStatusWindow(_ app: XCUIApplication) -> XCUIElement {
-      let windowMenu = app.menuBars.menuBarItems.containing(.menuItem, identifier: "RefineID")
-        .firstMatch
-      XCTAssertTrue(windowMenu.waitForExistence(timeout: UITestApp.appearTimeout))
+      let menus = app.menuBars.menuBarItems
+      let window = app.windows["RefineID"].firstMatch
+      if window.exists { return window }
+      XCTAssertTrue(menus.firstMatch.waitForExistence(timeout: UITestApp.appearTimeout))
+      guard
+        let windowMenu = menus.allElementsBoundByIndex.dropFirst().first(where: { menu in
+          menu.menuItems["RefineID"].firstMatch.exists
+        })
+      else {
+        XCTFail("Missing RefineID window command")
+        return window
+      }
       windowMenu.click()
       windowMenu.menuItems["RefineID"].firstMatch.click()
-      let window = app.windows.firstMatch
       XCTAssertTrue(window.waitForExistence(timeout: UITestApp.appearTimeout))
       return window
     }
