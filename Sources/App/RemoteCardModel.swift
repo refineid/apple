@@ -7,6 +7,12 @@
 
   /// A view of the existing phone session that opens no second connection.
   internal struct RemoteCardModel {
+    internal enum Row: Equatable {
+      case connecting(String)
+      case holder(String, PersistentTokenPairing)
+      case unnamed
+    }
+
     @MainActor internal static var current: Self {
       let registry = PersistentTokenRegistry.shared
       return Self(
@@ -27,7 +33,14 @@
     }
 
     /// Retained identities remain visible during grace but cannot start an operation.
-    internal var holder: String? { identity?.holderLine }
+    internal var holder: String? {
+      guard let name = identity?.holderLine,
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      else {
+        return nil
+      }
+      return name
+    }
 
     internal init(pairID: Data?, reader: RemoteDocumentReader?, at now: Date) {
       paired = pairID != nil
@@ -38,6 +51,17 @@
         pairing = nil
         identity = nil
       }
+    }
+
+    /// Only a new pairing shows progress (RAPP v26.12.25 section 4.7).
+    internal func row(hasCardRequest: Bool, phoneJustPaired: String?) -> Row {
+      if let holder, let pairing {
+        return .holder(holder, pairing)
+      }
+      if !hasCardRequest, let phoneJustPaired {
+        return .connecting(phoneJustPaired)
+      }
+      return .unnamed
     }
   }
 #endif

@@ -9,6 +9,7 @@ import SwiftUI
     // MARK: Nested Types
 
     private enum RemoteReaderLayout {
+      static let reconnectSeconds = 3
       static let tapTargetSide: CGFloat = 44
       static let forgetButtonGap: CGFloat = 4
     }
@@ -19,79 +20,44 @@ import SwiftUI
         PairingCodeEntryField(model: pairingModel)
 
       case .idle, .offer, .paired:
-        Button(String(localized: "Connect")) {
-          withAnimation {
+        if showRemotePairingAction {
+          Button(String(localized: "Pair a phone")) {
             pairingModel.startCodeEntry()
           }
-        }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .accessibilityIdentifier("connectRemoteReader")
-      }
-    }
-
-    @ViewBuilder private var remoteIdentityRow: some View {
-      if let holder = remoteModel.holder, let pair = remoteModel.pairing {
-        HStack {
-          PersonRowLabel.cardIcon(systemName: "person.fill.checkmark", lit: true)
-          Text(holder)
-            .textSelection(.enabled)
-            .accessibilityIdentifier("remoteCardHolder")
-          Spacer(minLength: RemoteReaderLayout.forgetButtonGap)
-          Button(role: .destructive) {
-            pairingModel.cancel()
-            Task { await pairingModel.forget(pairID: pair.pairID) }
-          } label: {
-            Image(systemName: "minus.circle")
-              .font(.title3)
-              .foregroundStyle(.red)
-          }
-          .buttonStyle(.borderless)
-          .frame(
-            width: RemoteReaderLayout.tapTargetSide,
-            height: RemoteReaderLayout.tapTargetSide
-          )
-          .contentShape(Rectangle())
-          .accessibilityLabel(Text("Forget identity"))
-          .accessibilityIdentifier("forgetRemoteIdentity")
-        }
-      } else if let phone = Self.connectingPhoneName(
-        holderLine: PersistentTokenRegistry.shared.holderLine,
-        hasCardRequest: PersistentTokenRegistry.shared.holderCardRequest != nil,
-        phoneJustPaired: PersistentTokenRegistry.shared.phoneJustPaired
-      ) {
-        HStack {
-          PersonRowLabel(configured: false)
-          Spacer(minLength: RemoteReaderLayout.forgetButtonGap)
-          HStack {
-            ProgressView()
-              .controlSize(.small)
-            Text("Connecting to \(phone)…")
-              .foregroundStyle(.secondary)
-          }
-          .accessibilityIdentifier("connectingPairedPhone")
-        }
-      } else {
-        LabeledContent {
-          remoteActionContent
-        } label: {
-          PersonRowLabel(configured: false)
+          .accessibilityIdentifier("connectRemoteReader")
         }
       }
     }
 
-    internal var remoteReaderSection: some View {
-      Section {
-        remoteIdentityRow
-        // The paired phone holds no card: ask for it the way its reader
-        // allows (RAPP v26.12.25 §8.4 item 6).
-        if let request = PersistentTokenRegistry.shared.holderCardRequest {
-          PhoneCardRequestLine(request: request)
+    @ViewBuilder internal var remoteReaderSection: some View {
+      let registry = PersistentTokenRegistry.shared
+      let request = registry.holderCardRequest
+      let row = remoteModel.row(
+        hasCardRequest: request != nil, phoneJustPaired: registry.phoneJustPaired)
+      switch row {
+      case .holder(let name, let pair):
+        Section {
+          remoteIdentityRow(holder: name, pair: pair)
+        } header: {
+          CompactSectionHeader(title: String(localized: "Identity"))
         }
-        remoteFailures
-      } header: {
-        CompactSectionHeader(title: String(localized: "Identity"))
+
+      case .connecting(let phone):
+        HStack {
+          ProgressView()
+            .controlSize(.small)
+          Text("Connecting to \(phone)…")
+            .foregroundStyle(.secondary)
+        }
+        .accessibilityIdentifier("connectingPairedPhone")
+
+      case .unnamed:
+        remoteActionContent
       }
+      if let request {
+        PhoneCardRequestLine(request: request)
+      }
+      remoteFailures
     }
 
     @ViewBuilder private var remoteFailures: some View {
@@ -132,6 +98,15 @@ import SwiftUI
       ZStack {
         if remoteModel.hasPair {
           modeForm
+            .task(id: remoteModel.holder == nil) {
+              // Give a saved pairing time to reconnect before offering to replace it.
+              // Names, card requests and failures appear as soon as they arrive.
+              showRemotePairingAction = false
+              guard remoteModel.holder == nil else { return }
+              try? await Task.sleep(for: .seconds(RemoteReaderLayout.reconnectSeconds))
+              guard !Task.isCancelled else { return }
+              showRemotePairingAction = true
+            }
         } else {
           setupActionsScreen
         }
@@ -152,15 +127,30 @@ import SwiftUI
       }
     }
 
-    /// The paired phone's name while the iPad is connecting after pairing
-    /// (RAPP v26.12.25 §4.7), nil once an identity or card request is shown.
-    nonisolated internal static func connectingPhoneName(
-      holderLine: String?,
-      hasCardRequest: Bool,
-      phoneJustPaired: String?
-    ) -> String? {
-      guard holderLine == nil, !hasCardRequest else { return nil }
-      return phoneJustPaired
+    private func remoteIdentityRow(holder: String, pair: PersistentTokenPairing) -> some View {
+      HStack {
+        PersonRowLabel.cardIcon(systemName: "person.fill.checkmark", lit: true)
+        Text(holder)
+          .textSelection(.enabled)
+          .accessibilityIdentifier("remoteCardHolder")
+        Spacer(minLength: RemoteReaderLayout.forgetButtonGap)
+        Button(role: .destructive) {
+          pairingModel.cancel()
+          Task { await pairingModel.forget(pairID: pair.pairID) }
+        } label: {
+          Image(systemName: "minus.circle")
+            .font(.title3)
+            .foregroundStyle(.red)
+        }
+        .buttonStyle(.borderless)
+        .frame(
+          width: RemoteReaderLayout.tapTargetSide,
+          height: RemoteReaderLayout.tapTargetSide
+        )
+        .contentShape(Rectangle())
+        .accessibilityLabel(Text("Forget identity"))
+        .accessibilityIdentifier("forgetRemoteIdentity")
+      }
     }
   }
 #else

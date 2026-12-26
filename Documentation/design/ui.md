@@ -86,6 +86,13 @@ secret. Leave all six boxes empty and focus the first one.
 See [the iPad setup actions](../../Sources/App/CardCredentialsView+RemoteReader.swift)
 and [the shared field](../../Sources/App/CodeBoxesField.swift).
 
+## Waiting for a name
+
+A saved pairing tells us which phone to ask. Show the identity heading
+and the name together once the phone supplies the identity. Omit the
+“Person” label and question mark while reconnecting. Show a request to
+place the card as soon as the phone asks for it.
+
 ## What belongs on the screen
 
 | Situation | What the person needs | Design consequence |

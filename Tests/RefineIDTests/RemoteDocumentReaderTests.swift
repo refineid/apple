@@ -16,11 +16,11 @@
       let leaf: CertBundle
       let fingerprint: RappCertificateFingerprint
 
-      init() throws {
+      init(commonName: String = "Test Holder") throws {
         var identifier = UUID().uuid
         let bytes = withUnsafeBytes(of: &identifier) { Data($0) }
         pair = try #require(PersistentTokenPairing(pairID: bytes))
-        let der = try MockCardCertificate.makeCertificate()
+        let der = try MockCardCertificate.makeCertificate(commonName: commonName)
         leaf = try #require(CertBundle(leafDER: der, issuerDER: nil, role: .authentication))
         fingerprint = try #require(RappCertificateFingerprint(certificate: der))
       }
@@ -67,6 +67,27 @@
 
     #if os(iOS)
       @Test
+      internal func aStoredPairingShowsNoPlaceholderWhileItReconnects() throws {
+        let offer = try Offer()
+        let waiting = RemoteCardModel(pairID: offer.pair.pairID, reader: nil, at: Date())
+        #expect(waiting.row(hasCardRequest: false, phoneJustPaired: nil) == .unnamed)
+        #expect(
+          waiting.row(hasCardRequest: false, phoneJustPaired: "Phone") == .connecting("Phone"))
+        #expect(waiting.row(hasCardRequest: true, phoneJustPaired: "Phone") == .unnamed)
+      }
+
+      @Test(arguments: ["", "  "])
+      internal func aBlankNameKeepsThePairingActionAvailable(_ name: String) throws {
+        let registry = DocumentRegistry()
+        let offer = try Offer(commonName: name)
+        offer.present(to: registry)
+        let model = RemoteCardModel(pairID: offer.pair.pairID, reader: registry.phone, at: Date())
+        #expect(model.pairing == offer.pair)
+        #expect(model.holder == nil)
+        #expect(model.row(hasCardRequest: false, phoneJustPaired: nil) == .unnamed)
+      }
+
+      @Test
       internal func theScreenUsesOnlyTheOfferedPairing() throws {
         let registry = DocumentRegistry()
         let offer = try Offer()
@@ -74,8 +95,13 @@
         let other = try Offer()
         let stale = RemoteCardModel(pairID: other.pair.pairID, reader: registry.phone, at: Date())
         #expect(stale.hasPair && stale.identity == nil)
+        #expect(stale.row(hasCardRequest: false, phoneJustPaired: nil) == .unnamed)
         let matched = RemoteCardModel(pairID: offer.pair.pairID, reader: registry.phone, at: Date())
         #expect(matched.identity?.readiness.canAuthenticate == true)
+        let holder = try #require(matched.holder)
+        #expect(
+          matched.row(hasCardRequest: false, phoneJustPaired: "Phone")
+            == .holder(holder, offer.pair))
         registry.retainPhone()
         let held = RemoteCardModel(pairID: offer.pair.pairID, reader: registry.phone, at: Date())
         #expect(held.identity?.readiness.canAuthenticate == false)
