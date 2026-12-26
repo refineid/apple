@@ -3782,12 +3782,20 @@ private func installIPadSimulator() -> String? {
   return preferred?["udid"] as? String
 }
 
+/// Focus the exact booted device in Device Hub or the standalone Simulator.
+private func installShowSimulator(
+  _ simulator: String, open: ([String]) -> Bool
+) -> Bool {
+  open(["-b", "com.apple.dt.Devices", "devices://device/open?id=" + simulator])
+    || open(["-a", "Simulator", "--args", "-CurrentDeviceUDID", simulator])
+}
+
 private func installSimulator(_ simulator: String) {
   let scope = "install-simulator"
   let derivedData = installBuildRoot.appendingPathComponent("install-ipad-sim")
   installHideFromSpotlight(installBuildRoot)
   installHideFromSpotlight(derivedData)
-  installNote(scope, "building Debug for iPad simulator \(simulator)")
+  installNote(scope, "building Debug for iPad simulator")
   releaseRun(
     "/usr/bin/xcrun", ["simctl", "boot", simulator], capture: true, allowFailure: true)
   releaseRun(
@@ -3815,10 +3823,13 @@ private func installSimulator(_ simulator: String) {
     "/usr/bin/xcrun",
     ["simctl", "launch", "--terminate-running-process", simulator, "fi.refineid.ReFineID"],
     capture: true)
-  releaseRun(
-    "/usr/bin/open", ["-a", "Simulator", "--args", "-CurrentDeviceUDID", simulator],
-    allowFailure: true)
+  let shown = installShowSimulator(simulator) { arguments in
+    releaseRun("/usr/bin/open", arguments, capture: true, allowFailure: true).status == 0
+  }
   installNote(scope, "iPad simulator updated and running")
+  if !shown {
+    installNote(scope, "Open the booted iPad in Device Hub or Simulator to see the app.")
+  }
 }
 
 /// `install-ios`: one connected iPhone or iPad, the first one found when
