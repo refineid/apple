@@ -7,7 +7,7 @@
   import RappEngine
 
   /// One authenticated RAPP session the phone serves: one stream
-  /// connection or one Bluetooth link (RAPP v26.11.8 §8.3).
+  /// connection or one Bluetooth link (RAPP v26.12.25 §8.3).
   ///
   /// Every session runs apart from the others: its own coordinator and
   /// dispatcher, its own ordered frame delivery, liveness, close and

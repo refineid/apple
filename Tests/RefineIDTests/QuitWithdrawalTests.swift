@@ -8,7 +8,7 @@
 
   @testable import RefineIDTestHost
 
-  /// How long quitting waits for the withdrawal close (RAPP v26.11.8 §4.5
+  /// How long quitting waits for the withdrawal close (RAPP v26.12.25 §4.5
   /// item 8).
   ///
   /// Until it has left or the bound has passed, whichever comes first, and

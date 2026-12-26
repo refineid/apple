@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The bound RAPP v26.11.8 §4.2 ("Trying Each Custodian in Pairing Mode"
+/// The bound RAPP v26.12.25 §4.2 ("Trying Each Custodian in Pairing Mode"
 /// item 5) sets on the tries of one typed code.
 internal enum PairingCandidateLimit {
   /// Pairing connections one typed code may open, whether or not CPace runs

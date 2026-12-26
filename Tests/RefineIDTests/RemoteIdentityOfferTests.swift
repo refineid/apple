@@ -9,7 +9,7 @@
 
   @testable import RefineIDTestHost
 
-  /// When the identity a phone confirmed stays offered (RAPP v26.11.8 §8.4
+  /// When the identity a phone confirmed stays offered (RAPP v26.12.25 §8.4
   /// item 3).
   @Suite
   internal struct RemoteIdentityOfferTests {

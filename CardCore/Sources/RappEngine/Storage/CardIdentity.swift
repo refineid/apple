@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The `read_identity` answer (RAPP v26.11.8 §9.1).
+/// The `read_identity` answer (RAPP v26.12.25 §9.1).
 internal struct CardIdentity: Equatable {
   /// Byte bounds the response schema fixes.
   internal enum Bounds {

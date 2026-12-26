@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-/// The transition tables of the formal RAPP state model (RAPP v26.11.8),
+/// The transition tables of the formal RAPP state model (RAPP v26.12.25),
 /// transcribed in model order so a rule here and a rule there can be compared
 /// line for line.
 internal enum RappModelTables {
@@ -9,7 +9,7 @@ internal enum RappModelTables {
   internal static let pairing = pairingCeremony + pairingLifetime
 
   /// Pairing component rules from the offer to both endpoints storing the
-  /// pairing (RAPP v26.11.8 §3, §4.3).
+  /// pairing (RAPP v26.12.25 §3, §4.3).
   private static let pairingCeremony: [RappRule<PairingState, PairingEvent>] = [
     RappRule(
       from: .unpaired,

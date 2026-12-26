@@ -157,6 +157,9 @@
         report(.established)
 
       case .cardStatus(let status):
+        state.withLock { held in
+          held.cardBinding = CardBinding.observing(status.card, after: held.cardBinding)
+        }
         report(.cardStatus(status))
 
       case .peerNamed(let name):

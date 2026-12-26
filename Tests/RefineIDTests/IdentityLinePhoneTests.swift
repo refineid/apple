@@ -10,7 +10,7 @@ import Testing
 
 /// Which line the identity row shows for a paired phone, and for macOS
 /// denying this app the local network: cases that exist only where the
-/// remote card does (RAPP v26.11.8 §4.7, §8.4).
+/// remote card does (RAPP v26.12.25 §4.7, §8.4).
 @Suite
 internal struct IdentityLinePhoneTests {
   internal struct Case: Sendable, CustomTestStringConvertible {
@@ -246,7 +246,7 @@ internal struct IdentityLinePhoneTests {
 
   /// The phone's reader is named only for no card beside an attached
   /// reader; no card and no reader asks for the card on the phone, and a
-  /// present card or no word asks for nothing (RAPP v26.11.8 §8.4 item 6).
+  /// present card or no word asks for nothing (RAPP v26.12.25 §8.4 item 6).
   @Test
   internal func phoneCardRequestFollowsCardAndReader() throws {
     let present = try #require(Self.cardInReader)

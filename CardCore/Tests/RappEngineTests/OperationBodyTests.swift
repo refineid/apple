@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Replays the operation-protocol bodies an independent encoder produced from
-// the RAPP v26.11.8 schemas. Every body is produced through the engine's own
+// the RAPP v26.12.25 schemas. Every body is produced through the engine's own
 // encoders rather than assembled here, so the test proves what a peer would
 // actually receive, and every body is read back through the decoder a peer
 // runs.
 
+import CryptoKit
 import Foundation
 import Testing
 
@@ -23,7 +24,7 @@ internal struct OperationBodyTests {
   /// The session identifier the read-back envelopes carry.
   private static let sessionIdentifier = Data(count: WireLimits.sessionIdentifier)
 
-  /// The sequence of the first envelope in a direction (RAPP v26.11.8
+  /// The sequence of the first envelope in a direction (RAPP v26.12.25
   /// §7.2 item 3).
   internal static let firstSequence: UInt64 = 0
 
@@ -119,11 +120,26 @@ internal struct OperationBodyTests {
       operation: operation)
   }
 
+  private static func webEidRequest(_ inputs: OperationInputs) throws -> RequestCase {
+    let nonceHash = Data(SHA256.hash(data: Data("synthetic-web-eid-nonce".utf8)))
+    let originHash = Data(SHA256.hash(data: Data(inputs.origin.utf8)))
+    let leaf = try #require(
+      RappCertificateFingerprint(certificate: Data(hex: inputs.certificateDer)))
+    return RequestCase(
+      name: "request-web-eid-authenticate",
+      operation: .webEidAuthenticate(
+
+        binding: RappWebEidBinding(origin: inputs.origin, certificate: leaf, nonceHash: nonceHash),
+        keyProfile: .rsa3072,
+        algorithm: .rsaPkcs1Sha256,
+        digest: Data(SHA256.hash(data: originHash + nonceHash))))
+  }
+
   @Test("The vendored bodies are the current revision")
   internal func vectorIdentity() throws {
     let corpus = try Self.corpus()
     #expect(corpus.format == "fi.refineid.rapp.operation-vectors")
-    #expect(corpus.protocolDocumentVersion == "26.11.8")
+    #expect(corpus.protocolDocumentVersion == "26.12.25")
     #expect(!corpus.vectors.isEmpty)
     #expect(!corpus.rejected.isEmpty)
   }
@@ -145,6 +161,7 @@ internal struct OperationBodyTests {
         operation: .browserAuthenticate(
           origin: inputs.origin, keyProfile: .rsa3072, algorithm: .rsaPkcs1Sha256,
           digest: try Data(hex: inputs.digestSha256))),
+      try Self.webEidRequest(inputs),
       RequestCase(
         name: "request-sign-document",
         operation: .signDocument(

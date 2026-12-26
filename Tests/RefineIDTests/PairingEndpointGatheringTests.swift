@@ -10,7 +10,7 @@
   @testable import RefineIDTestHost
 
   /// A requester gathers the custodians it finds before it tries the first,
-  /// and tries those on the stream first (RAPP v26.11.8 §4.2 item 1,
+  /// and tries those on the stream first (RAPP v26.12.25 §4.2 item 1,
   /// hierarchy specification §3).
   @Suite
   internal struct PairingEndpointGatheringTests {

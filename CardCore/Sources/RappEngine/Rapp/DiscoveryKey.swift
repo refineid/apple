@@ -4,7 +4,7 @@
 import CryptoKit
 import Foundation
 
-/// The key a pairing's discovery hints are made with (RAPP v26.11.8 §4.3).
+/// The key a pairing's discovery hints are made with (RAPP v26.12.25 §4.3).
 internal struct DiscoveryKey {
   private let secret: SymmetricKey
 

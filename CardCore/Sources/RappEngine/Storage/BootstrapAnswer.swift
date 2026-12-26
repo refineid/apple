@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// What a requester reads from a custodian in pairing mode (RAPP v26.11.8
+/// What a requester reads from a custodian in pairing mode (RAPP v26.12.25
 /// §4.2, Bootstrap Read Flow item 3): the offer while the custodian can
 /// admit an attempt, and `pairing-busy` while it cannot.
 internal enum BootstrapAnswer: Sendable {

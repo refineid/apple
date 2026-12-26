@@ -26,7 +26,8 @@
       context: RappNearFieldSessionHolder.Context,
       observer: Pin1ProbeObserver?
     ) -> Outcome {
-      guard OrganizationCardSupport.isEnabled else {
+      // PIN-PACE would take a try before we could match the live leaf.
+      guard params.expectedLeaf == nil, OrganizationCardSupport.isEnabled else {
         return .refusedBeforeCredentialTransmit(.cardUnavailable)
       }
       guard case .organization(let prime)? = PhoneCardPrime.current else {

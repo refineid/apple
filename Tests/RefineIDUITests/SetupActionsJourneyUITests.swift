@@ -68,6 +68,24 @@
       }
     #endif
 
+    internal func testIPadCanOpenAndCancelPhonePairing() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+      let app = UITestApp.launchVirtualCard()
+      let pair = app.buttons[UITestIdentifiers.connectRemoteReader]
+      XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(app.buttons["setupTravelDocument"].exists)
+      XCTAssertFalse(app.buttons["readerDocumentMenu"].exists)
+      XCTAssertFalse(app.textFields["travelDocumentCanField"].exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].exists)
+      pair.tap()
+      let code = app.textFields["pairingCodeEntry"]
+      XCTAssertTrue(code.waitForExistence(timeout: UITestApp.appearTimeout))
+      app.buttons["cancelRemotePairing"].tap()
+      XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(code.exists)
+    }
+
     internal func testCancelVerificationReturnsToSetup() {
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)

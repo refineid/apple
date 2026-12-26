@@ -18,6 +18,11 @@
     @ObservedObject private var webEidCoordinator = IOSWebEidCoordinator.shared
 
     @State private var enteredPin = ""
+    @State private var showingReaderTravelDocument = false
+
+    private var offersReaderTravelDocument: Bool {
+      !SupportedCardTransports.offersNearField && DocumentRegistry.shared.hasReaderTravelDocument
+    }
 
     internal var body: some View {
       NavigationStack {
@@ -25,6 +30,28 @@
           readerModel: model,
           remoteModel: remoteModel
         )
+        .toolbar {
+          if offersReaderTravelDocument {
+            ToolbarItem(placement: .topBarTrailing) {
+              Menu("Card", systemImage: "ellipsis.circle") {
+                Button("Travel Document", systemImage: "person.text.rectangle") {
+                  showingReaderTravelDocument = offersReaderTravelDocument
+                }
+              }
+              .accessibilityIdentifier("readerDocumentMenu")
+            }
+          }
+        }
+        .navigationDestination(isPresented: $showingReaderTravelDocument) {
+          if offersReaderTravelDocument {
+            TravelDocumentView()
+          }
+        }
+      }
+      .onChange(of: offersReaderTravelDocument) { _, available in
+        if !available {
+          showingReaderTravelDocument = false
+        }
       }
       .onAppear {
         model.refresh()
@@ -64,6 +91,9 @@
         )
       ) {
         IOSWebEidSheetView(coordinator: webEidCoordinator)
+      }
+      .onChange(of: authorizationInbox.request?.requestID) { _, _ in
+        enteredPin = ""
       }
       .alert(
         authorizationInbox.request?.title ?? "",
@@ -118,7 +148,7 @@
     /// the field; no `String` of the digits outlives this call.
     private func submitPin(for req: RappAuthorizationRequest) {
       switch req.action {
-      case .browserAuthentication:
+      case .browserAuthentication, .webEidAuthentication:
         let entry = Pin1Entry(digits: enteredPin)
         enteredPin = ""
         if let entry {
@@ -140,7 +170,7 @@
 
     private func isPinValid(_ pin: String, for action: RappAuthorizationRequest.Action) -> Bool {
       switch action {
-      case .browserAuthentication:
+      case .browserAuthentication, .webEidAuthentication:
         Pin1(digits: pin) != nil
       case .documentSignature:
         Pin2(digits: pin) != nil

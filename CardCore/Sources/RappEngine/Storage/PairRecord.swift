@@ -22,14 +22,14 @@ internal struct PairRecord: Equatable {
   internal let profiles: [ProfileName]
   internal let transport: PairTransportBinding
   internal let createdAtMilliseconds: UInt64
-  /// The name the peer gave in its `pairing.hello` (RAPP v26.11.8 §4.3
+  /// The name the peer gave in its `pairing.hello` (RAPP v26.12.25 §4.3
   /// item 3), kept with the keys so a stored pairing always names its peer,
   /// and replaced by the name its next sessions carry (§4.3 item 4).
   internal private(set) var peerDisplayName: String
   /// Whether both endpoints confirmed storing the pairing.
   ///
   /// A record stored before the peer's `pairing.stored` is unconfirmed
-  /// (RAPP v26.11.8 §4.3 item 4): it opens no session, routes nothing,
+  /// (RAPP v26.12.25 §4.3 item 4): it opens no session, routes nothing,
   /// and is revoked when found at start-up.
   internal private(set) var storageConfirmed: Bool
 

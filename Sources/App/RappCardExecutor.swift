@@ -24,7 +24,7 @@
       case credentialBlocked(CredentialRole)
       case credentialInvalidated(CredentialRole)
       /// The PIN 1 counter shows a refusal since the held PIN 1 was
-      /// accepted, so the held value was not sent (RAPP v26.11.8 §11 item
+      /// accepted, so the held value was not sent (RAPP v26.12.25 §11 item
       /// 2).
       case heldPin1Unconfirmed
       case invalidCredential(CredentialRole)
@@ -96,12 +96,15 @@
 
       /// How this authentication settles ``HeldPin1`` for `card`.
       internal func pin1Settlement(
-        spending pin1: SigningPin
+        spending pin1: SigningPin, for action: RappOperationDriver.OperationKind
       ) -> CardBoundPin1<RappCertificateFingerprint>.Settlement {
         switch outcome {
         case .result:
           switch pin1 {
           case .enteredPin1(let entry):
+            guard action == .browserAuthenticate else {
+              return .probed(preVerifyProbe ?? .noInformation, pristineAllowance: pristineAllowance)
+            }
             return .accepted(
               entry,
               preVerifyProbe: preVerifyProbe ?? .noInformation,
@@ -146,7 +149,7 @@
       }
     }
 
-    /// The PIN a signature spends (RAPP v26.11.8 section 8.2 item 3, section
+    /// The PIN a signature spends (RAPP v26.12.25 section 8.2 item 3, section
     /// 11 item 2).
     ///
     /// Each case carries the holder's zeroizing entry; every card command
@@ -160,7 +163,12 @@
       /// PIN 2 the holder typed for this signature or batch.
       case pin2(Pin2Entry)
 
-      /// The credential the card checks it as.
+      /// Whether the holder entered PIN 1 for this operation.
+      internal var isFreshEntry: Bool {
+        if case .enteredPin1 = self { return true }
+        return false
+      }
+
       internal var role: CredentialRole {
         switch self {
         case .enteredPin1, .heldPin1:
@@ -189,6 +197,8 @@
       internal let keyProfile: RappOperationDriver.KeyProfile
       internal let algorithm: RappOperationDriver.SignatureAlgorithm
       internal let digest: Data
+      internal var expectedLeaf: RappCertificateFingerprint?
+      internal var cancellation: WebEidCancellation?
 
       internal var role: CredentialRole { pin.role }
 

@@ -115,27 +115,15 @@
         if case .authenticationCertificate(let der) = response,
           let name = remoteHolderName(inCertificate: der)
         {
-          #if DEBUG
-            print("[RemoteCardModel] publish: publishing certificate for holder=\(name)")
-            fflush(stdout)
-          #endif
           let outcome = PersistentTokenRegistry.publish(der)
           finishConnect(holder: outcome == .published ? name : nil)
         } else {
-          #if DEBUG
-            print("[RemoteCardModel] publish: no authentication certificate response or name")
-            fflush(stdout)
-          #endif
           finishConnect(holder: nil)
         }
       }
     }
 
     private func finishConnect(holder: String?) {
-      #if DEBUG
-        print("[RemoteCardModel] finishConnect: holder=\(String(describing: holder))")
-        fflush(stdout)
-      #endif
       if let holder {
         phase = .identity(holder)
         failureText = nil

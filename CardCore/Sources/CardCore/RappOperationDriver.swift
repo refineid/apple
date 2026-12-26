@@ -6,7 +6,7 @@
   import RappEngine
   /// Owns one established RAPP operation runtime and translates engine
   /// records into Sendable Apple-side values. It never performs card I/O
-  /// itself. Nothing of an operation outlives the session (RAPP v26.11.8
+  /// itself. Nothing of an operation outlives the session (RAPP v26.12.25
   /// §8.1 item 3).
   public actor RappOperationDriver {
     internal let bridge: RappOperationBridge
@@ -18,7 +18,7 @@
     internal var echoReason: CloseReason?
     /// Whether the peer answered this endpoint's close with its echo, or
     /// with its own `pairing_revoked` crossing it; a crossing close of
-    /// another reason is neither (RAPP v26.11.8 §7.1 item 7).
+    /// another reason is neither (RAPP v26.12.25 §7.1 item 7).
     internal var ownCloseEchoed = false
 
     internal init(
@@ -96,8 +96,29 @@
         ))
     }
 
+    /// Starts a requester Web eID authentication signature for the given origin.
+    public func beginWebEidAuthentication(
+      binding: RappWebEidBinding,
+      keyProfile: KeyProfile,
+      algorithm: SignatureAlgorithm,
+      digest: Data,
+      expiresAfterMilliseconds: UInt64
+    ) throws -> [Command] {
+      try commands(
+        bridge.beginWebEidAuthentication(
+          operationId: entropy.operationID(),
+          request: RappWebEidRequest(
+            binding: binding,
+            keyProfile: keyProfile.binding,
+            algorithm: algorithm.binding,
+            digest: digest),
+          localStartMs: clock.monotonicMilliseconds(),
+          expiresAfterMs: expiresAfterMilliseconds
+        ))
+    }
+
     /// Starts a requester batch signature over named documents (RAPP
-    /// v26.11.8 §9.3); names and digests pair up by position.
+    /// v26.12.25 §9.3); names and digests pair up by position.
     public func beginBatchSignDocuments(
       documentNames: [String],
       keyProfile: KeyProfile,
@@ -131,7 +152,7 @@
     }
 
     /// Starts a requester document-signing operation for `document`, a
-    /// single document or a package (RAPP v26.11.8 §9.3).
+    /// single document or a package (RAPP v26.12.25 §9.3).
     public func beginSignDocument(
       document: RappSigningDocument,
       keyProfile: KeyProfile,

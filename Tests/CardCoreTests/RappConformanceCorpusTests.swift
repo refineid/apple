@@ -10,9 +10,9 @@ internal struct RappConformanceCorpusTests {
   // MARK: Static Properties
 
   /// The pinned corpus file, and the SHA-256 digest of its bytes.
-  private static let corpusPath = "Documentation/rapp-conformance/rapp-v26.11.8.json"
+  private static let corpusPath = "Documentation/rapp-conformance/rapp-v26.12.25.json"
   private static let corpusDigest =
-    "031e73bca1112dc8a4d2553ced06dd06470d317a2a6c20bc7dc736f8e55417c6"
+    "e4770f57af59ce23ebb54485f56a260cd7af352f23306d053ac858d44340c694"
 
   // MARK: Static Functions
 
@@ -44,7 +44,7 @@ internal struct RappConformanceCorpusTests {
       RappConformanceCorpusSupport.Corpus.self,
       from: source)
     #expect(corpus.format == "fi.refineid.rapp.conformance")
-    #expect(corpus.protocolDocumentVersion == "26.11.8")
+    #expect(corpus.protocolDocumentVersion == "26.12.25")
     #expect(corpus.deterministicCBOR.count == 15)
     #expect(corpus.identifierDerivation.count == 2)
     #expect(corpus.grantsHash.count == 3)

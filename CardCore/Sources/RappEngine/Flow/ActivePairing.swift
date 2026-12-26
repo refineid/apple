@@ -5,7 +5,7 @@ import Foundation
 
 /// Proof that both endpoints stored the pairing and confirmed it.
 ///
-/// Each told the other (RAPP v26.11.8 §4.3 item 4); only
+/// Each told the other (RAPP v26.12.25 §4.3 item 4); only
 /// ``PairingStorage/intoActive()`` makes one.
 internal struct ActivePairing: Equatable {
   internal let pairIdentifier: Data

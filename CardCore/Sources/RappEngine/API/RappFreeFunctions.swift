@@ -16,7 +16,7 @@ public func rappRandomByteCounts() -> RappRandomByteCounts {
     livenessChallenge: UInt64(PingChallenge.byteCount))
 }
 
-/// How long every pairing offer lives, in milliseconds (RAPP v26.11.8 §3.3
+/// How long every pairing offer lives, in milliseconds (RAPP v26.12.25 §3.3
 /// item 7).
 public func rappOfferTtlMs() -> UInt64 {
   OfferLimit.offerLifetimeMilliseconds
@@ -24,7 +24,7 @@ public func rappOfferTtlMs() -> UInt64 {
 
 /// How long a requester keeps offering a certificate the custodian
 /// confirmed, in milliseconds, while no session is open or the custodian
-/// reports absence and no report of the card present arrives (RAPP v26.11.8
+/// reports absence and no report of the card present arrives (RAPP v26.12.25
 /// §8.4 item 3).
 public func rappIdentityOfferGraceMs() -> UInt64 {
   IdentityOfferGrace.milliseconds
@@ -32,26 +32,26 @@ public func rappIdentityOfferGraceMs() -> UInt64 {
 
 /// How long an endpoint waits for the echo of a close it sent on an open
 /// session, in milliseconds: a requester that quits or whose holder turned
-/// remote use off, and a custodian withdrawing each session (RAPP v26.11.8
+/// remote use off, and a custodian withdrawing each session (RAPP v26.12.25
 /// §4.5 items 1 and 8, §4.6 item 6, §7.1 item 7).
 public func rappQuitWithdrawalBoundMs() -> UInt64 {
   QuitWithdrawalBound.milliseconds
 }
 
 /// How long a requester redials after a loss of the session, in
-/// milliseconds (RAPP v26.11.8 §8.3).
+/// milliseconds (RAPP v26.12.25 §8.3).
 public func rappRedialWindowMs() -> UInt64 {
   RedialWindow.milliseconds
 }
 
 /// The credential profiles the registry admits, in the order it registers
-/// them (RAPP v26.11.8 §9).
+/// them (RAPP v26.12.25 §9).
 public func rappCredentialProfiles() -> [String] {
   ProfileName.allCases.map(\.rawValue)
 }
 
 /// The wait a custodian's `pairing-busy` asks for, in milliseconds (RAPP
-/// v26.11.8 §4.2, "PairingBusy Schema"): read from the bootstrap answer or
+/// v26.12.25 §4.2, "PairingBusy Schema"): read from the bootstrap answer or
 /// the frame in place of CPace step 2 after a call threw
 /// ``RappBindingError/CustodianBusy``.
 ///
@@ -79,7 +79,7 @@ public func rappStreamProfileName() -> String {
 
 /// The candidate identifier registered for a transport profile.
 ///
-/// The offer entry of `transportProfile` carries it (RAPP v26.11.8 §2.2);
+/// The offer entry of `transportProfile` carries it (RAPP v26.12.25 §2.2);
 /// an unregistered profile has none.
 public func rappCandidateIdentifier(transportProfile: String) -> String? {
   TransportRegistry.entry(for: transportProfile)?.candidateIdentifier

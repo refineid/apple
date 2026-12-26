@@ -24,6 +24,8 @@ extension RappOperationKind {
 
     case .browserAuthenticate:
       self = .browserAuthenticate
+    case .webEidAuthenticate:
+      self = .webEidAuthenticate
 
     case .signDocument:
       self = .signDocument

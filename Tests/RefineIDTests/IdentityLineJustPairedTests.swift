@@ -8,7 +8,7 @@ import Testing
 
 @testable import RefineIDTestHost
 
-/// The line right after this Mac's user paired a phone (RAPP v26.11.8 §4.7).
+/// The line right after this Mac's user paired a phone (RAPP v26.12.25 §4.7).
 @Suite
 internal struct IdentityLineJustPairedTests {
   private static let phone = "Alpha iPhone"

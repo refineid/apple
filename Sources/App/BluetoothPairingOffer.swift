@@ -5,7 +5,7 @@
   import CardCore
   import Foundation
 
-  /// The phone's pairing offer as its GATT server serves it (RAPP v26.11.8
+  /// The phone's pairing offer as its GATT server serves it (RAPP v26.12.25
   /// §4.2, Bootstrap Read Flow item 1, "Busy Refusal" item 2).
   internal struct BluetoothPairingOffer: Sendable {
     /// The bootstrap answer of the moment: the offer, or `pairing-busy`.

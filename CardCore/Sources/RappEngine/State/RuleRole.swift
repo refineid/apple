@@ -5,7 +5,7 @@
 // tables read line for line against the document.
 // swiftlint:disable sorted_enum_cases
 
-/// The role a transition rule applies to (RAPP v26.11.8 formal state model,
+/// The role a transition rule applies to (RAPP v26.12.25 formal state model,
 /// `semantics.roles`).
 internal enum RuleRole: String, CaseIterable, Sendable {
   case requester = "requester"

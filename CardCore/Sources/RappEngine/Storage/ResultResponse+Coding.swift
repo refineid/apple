@@ -4,7 +4,7 @@
 import Foundation
 
 extension ResultResponse {
-  /// The `response` map one card answer becomes (RAPP v26.11.8 §9).
+  /// The `response` map one card answer becomes (RAPP v26.12.25 §9).
   ///
   /// The response names no variant: the requester reads it against the
   /// operation it asked for.
@@ -60,7 +60,7 @@ extension ResultResponse {
     case .readCertificate:
       result = .certificate(try takeOperationBytes(&map, "certificate"))
 
-    case .browserAuthenticate, .signDocument:
+    case .browserAuthenticate, .webEidAuthenticate, .signDocument:
       result = .signature(try takeOperationBytes(&map, "signature"))
 
     case .batchSignDocuments:

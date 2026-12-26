@@ -142,7 +142,7 @@
       createOffer(customCode: nil)
     }
 
-    /// Shows a pairing code and serves it; only a phone does (RAPP v26.11.8
+    /// Shows a pairing code and serves it; only a phone does (RAPP v26.12.25
     /// §1): an iPad or a Mac is a requester and offers nothing.
     internal func createOffer(customCode: String?) {
       guard SupportedCardTransports.servesRemoteCards else { return }
@@ -177,7 +177,7 @@
     /// The ceremony options both roles share; the offer hash binds them.
     ///
     /// A phone's offer lists the stream and Bluetooth, and a requester pairs
-    /// over either (RAPP v26.11.8 §4.2).
+    /// over either (RAPP v26.12.25 §4.2).
     internal func options(code: String) -> RappPairingCoordinator.Options {
       RappPairingCoordinator.Options(
         code: code,

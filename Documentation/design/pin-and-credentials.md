@@ -185,6 +185,6 @@ must retap that card. Previously remembered CANs remain a separate library.
   `OrganizationCardSupport` under the same flag so targets cannot disagree;
   contactless organization cards run `PACE(PIN1)`, `PACE(PIN2)`, or
   `PACE(PUK)` instead of CAN.
-  *(Known RAPP limitation: `read_identity` in RAPP v26.11.8 §9.1 carries no
+  *(Known RAPP limitation: `read_identity` in RAPP v26.12.25 §9.1 carries no
   `card_kind` field, so an Apple requester cannot reliably distinguish a
   remote organization card from a personal card by metadata alone.)*

@@ -11,7 +11,7 @@
 
   /// The custodian tells every open session its card and its card reader
   /// once right after `session.ready` and again on every change, a reader
-  /// attached or detached included (RAPP v26.11.8 §8.4 item 1, STPA CC-61
+  /// attached or detached included (RAPP v26.12.25 §8.4 item 1, STPA CC-61
   /// and CC-81).
   @Suite
   internal struct CardStatusReportsTests {

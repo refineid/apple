@@ -16,4 +16,5 @@ internal enum WebEidCardFailure: Error, Equatable, Sendable {
   case pinRejected(remaining: RetryCount)
   case retryFloorRefused(verdict: RetryFloorVerdict, remaining: RetryCount?)
   case unsupportedAlgorithm
+  case userCancelled
 }

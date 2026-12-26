@@ -27,7 +27,7 @@
           kind: operation.kind,
           coordinator: coordinator)
 
-      case .browserAuthenticate, .signDocument, .batchSignDocuments:
+      case .browserAuthenticate, .webEidAuthenticate, .signDocument, .batchSignDocuments:
         await invalid(operationID, coordinator: coordinator)
       }
     }
@@ -119,7 +119,7 @@
     }
 
     /// Runs the one approved card command; a PIN the card refused is asked
-    /// for again on the phone while the retry floor allows (RAPP v26.11.8
+    /// for again on the phone while the retry floor allows (RAPP v26.12.25
     /// §10.2), and the requester learns only the outcome.
     internal func executeCardCommand(
       operationID: RappOperationIdentifier,
@@ -188,18 +188,24 @@
         return nil
       }
       switch operation.kind {
-      case .browserAuthenticate:
+      case .browserAuthenticate, .webEidAuthenticate:
         guard let pin1 = pin1ByOperation.removeValue(forKey: operationID) else { return nil }
+        guard
+          operation.kind == .browserAuthenticate
+            || (pin1.isFreshEntry && operation.certificate != nil && webLogins[operationID] != nil)
+        else { return nil }
         let startingEpoch = HeldPin1.shared.epoch
         let authOutcome = await RappCardExecutor.browserAuthentication(
-          cardAccessNumber: accessNumber,
-          pin1: pin1,
-          keyProfile: keyProfile,
-          algorithm: algorithm,
-          digest: operation.digest
+          RappCardExecutor.SignParameters(
+            cardAccessNumber: accessNumber,
+            pin: pin1,
+            keyProfile: keyProfile,
+            algorithm: algorithm,
+            digest: operation.digest, expectedLeaf: operation.certificate,
+            cancellation: webLogins[operationID])
         )
         HeldPin1.shared.settle(
-          authOutcome.pin1Settlement(spending: pin1),
+          authOutcome.pin1Settlement(spending: pin1, for: operation.kind),
           startingEpoch: startingEpoch
         )
         return authOutcome.outcome

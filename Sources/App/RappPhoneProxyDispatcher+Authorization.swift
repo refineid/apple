@@ -7,15 +7,14 @@
   import Foundation
   import RappEngine
 
-  /// The PIN an operation needs, taken on the phone (RAPP v26.11.8 §8.2
+  /// The PIN an operation needs, taken on the phone (RAPP v26.12.25 §8.2
   /// item 3): from memory for a browser authentication whose PIN 1 the phone
   /// holds, else from a prompt, which is the holder's consent.
   extension RappPhoneProxyDispatcher {
     /// The documents a signing prompt names, in signing order (§9.3).
     ///
-    /// One signature names its document and a batch its whole list. An
-    /// authentication names only the computer, never the requester's
-    /// context (§11 item 1).
+    /// One signature names its document and a batch its whole list. Web eID carries its origin
+    /// separately (§11 item 1).
     private static func promptDocuments(for operation: RappOperationDriver.Operation) -> [String] {
       switch operation.kind {
       case .batchSignDocuments:
@@ -34,6 +33,18 @@
       operation: RappOperationDriver.Operation,
       coordinator: RappConnectionCoordinator
     ) async {
+      if operation.kind == .webEidAuthenticate {
+        guard !sessionEnded else { return }
+        webLogins[operationID] = WebEidCancellation()
+        guard let expected = operation.certificate,
+          await MainActor.run(body: {
+            PhonePersistentTokenRelay.shared.servedCardFingerprint == expected
+          })
+        else {
+          await invalid(operationID, coordinator: coordinator)
+          return
+        }
+      }
       guard prerequisitesExist(for: operation) else {
         await invalid(operationID, coordinator: coordinator)
         return
@@ -49,7 +60,7 @@
       operation: RappOperationDriver.Operation,
       coordinator: RappConnectionCoordinator
     ) async {
-      guard let action = action(for: operation.kind) else {
+      guard let action = action(for: operation) else {
         #if DEBUG
           HolderTrace.say(
             session: traceOrdinal, "handleApproval: no PIN defined for \(operation.kind)")
@@ -163,7 +174,12 @@
     ) -> Bool {
       switch decision {
       case .approvedBrowserAuthentication(let pin1):
-        guard operation.kind == .browserAuthenticate else { return false }
+        guard operation.kind == .browserAuthenticate || operation.kind == .webEidAuthenticate else {
+          return false
+        }
+        guard operation.kind != .webEidAuthenticate || webLogins[operationID] != nil else {
+          return false
+        }
         pin1ByOperation[operationID] = .enteredPin1(pin1)
         return true
 
@@ -189,7 +205,7 @@
           && operation.algorithm == nil
           && operation.digest.isEmpty
 
-      case .browserAuthenticate, .signDocument:
+      case .browserAuthenticate, .webEidAuthenticate, .signDocument:
         return hasSigningDescriptor(operation)
 
       case .batchSignDocuments:
@@ -208,11 +224,16 @@
     }
 
     internal func action(
-      for kind: RappOperationDriver.OperationKind
+      for operation: RappOperationDriver.Operation
     ) -> RappAuthorizationRequest.Action? {
-      switch kind {
+      switch operation.kind {
       case .browserAuthenticate:
         .browserAuthentication
+
+      case .webEidAuthenticate:
+        operation.displayContext.flatMap(WebEidOrigin.init).map { origin in
+          .webEidAuthentication(origin: origin)
+        }
 
       case .signDocument, .batchSignDocuments:
         .documentSignature

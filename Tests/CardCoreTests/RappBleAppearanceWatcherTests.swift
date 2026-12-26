@@ -8,7 +8,7 @@ import Testing
 
 #if canImport(CoreBluetooth) && canImport(RappEngine) && !os(macOS)
   /// What counts as a RAPP peripheral appearing over Bluetooth (RAPP
-  /// v26.11.8 §4.6 item 6): the first sighting, or one after the loss hold,
+  /// v26.12.25 §4.6 item 6): the first sighting, or one after the loss hold,
   /// never a sighting while it stays in sight.
   ///
   /// Off macOS with Bluetooth itself; the iOS-simulator gate run keeps

@@ -21,24 +21,28 @@ internal enum CardOperation: Equatable {
   case browserAuthenticate(
     origin: String, keyProfile: CardKeyProfile, algorithm: SignatureAlgorithm, digest: Data)
 
+  case webEidAuthenticate(
+    binding: RappWebEidBinding, keyProfile: CardKeyProfile,
+    algorithm: SignatureAlgorithm, digest: Data)
+
   /// Signs one document, or one package with the files it holds (RAPP
-  /// v26.11.8 §9.3).
+  /// v26.12.25 §9.3).
   case signDocument(
     document: DocumentToSign, keyProfile: CardKeyProfile, algorithm: SignatureAlgorithm,
     digest: Data)
 
-  /// Signs one or more documents under one PIN 2 entry (RAPP v26.11.8
+  /// Signs one or more documents under one PIN 2 entry (RAPP v26.12.25
   /// §9.3); names and digests pair up by position.
   case batchSignDocuments(
     documentNames: [String], keyProfile: CardKeyProfile, algorithm: SignatureAlgorithm,
     digests: [Data])
 
   /// Whether this action commands a private key behind a PIN, which the
-  /// custodian takes before the card command (RAPP v26.11.8 §8.2 items 3
+  /// custodian takes before the card command (RAPP v26.12.25 §8.2 items 3
   /// and 6).
   internal var isConsequential: Bool {
     switch self {
-    case .browserAuthenticate, .signDocument, .batchSignDocuments:
+    case .browserAuthenticate, .webEidAuthenticate, .signDocument, .batchSignDocuments:
       true
 
     case .inspectCard, .readIdentity, .readCertificate:
@@ -66,7 +70,7 @@ internal enum CardOperation: Equatable {
         .documentSigning
       }
 
-    case .browserAuthenticate:
+    case .browserAuthenticate, .webEidAuthenticate:
       .authentication
 
     case .signDocument, .batchSignDocuments:
@@ -89,6 +93,9 @@ internal enum CardOperation: Equatable {
     case .browserAuthenticate:
       "browser_authenticate"
 
+    case .webEidAuthenticate:
+      "web_eid_authenticate"
+
     case .signDocument:
       "sign_document"
 
@@ -102,6 +109,9 @@ internal enum CardOperation: Equatable {
     switch self {
     case .inspectCard, .readIdentity, .readCertificate:
       [:]
+
+    case .webEidAuthenticate(let binding, _, _, _):
+      ["origin": .text(binding.origin)]
 
     case .browserAuthenticate(let origin, _, _, _):
       ["origin": .text(origin)]
@@ -123,13 +133,19 @@ internal enum CardOperation: Equatable {
     case .readCertificate(let kind):
       return ["kind": .text(kind.rawValue)]
 
-    case .browserAuthenticate(_, let keyProfile, let algorithm, let digest),
+    case .webEidAuthenticate(_, let keyProfile, let algorithm, let digest),
+      .browserAuthenticate(_, let keyProfile, let algorithm, let digest),
       .signDocument(_, let keyProfile, let algorithm, let digest):
-      return [
+      var values: [String: WireValue] = [
         "key_profile": .text(keyProfile.rawValue),
         "algorithm": .text(algorithm.rawValue),
         "digest": .bytes(digest),
       ]
+      if case .webEidAuthenticate(let binding, _, _, _) = self {
+        values["certificate_fingerprint"] = .bytes(binding.certificate.storedBytes)
+        values["nonce_hash"] = .bytes(binding.nonceHash)
+      }
+      return values
 
     case .batchSignDocuments(_, let keyProfile, let algorithm, let digests):
       return [
@@ -188,6 +204,14 @@ internal enum CardOperation: Equatable {
         algorithm: try takeAlgorithm(&payload),
         digest: try takeOperationBytes(&payload, "digest"))
 
+    case "web_eid_authenticate":
+      operation = .webEidAuthenticate(
+        binding: try RappWebEidBinding.take(
+          origin: takeOperationText(&context, "origin"), from: &payload),
+        keyProfile: try takeKeyProfile(&payload),
+        algorithm: try takeAlgorithm(&payload),
+        digest: try takeOperationBytes(&payload, "digest"))
+
     case "sign_document":
       operation = .signDocument(
         document: DocumentToSign(
@@ -217,6 +241,13 @@ internal enum CardOperation: Equatable {
     switch self {
     case .inspectCard, .readIdentity, .readCertificate:
       return
+
+    case .webEidAuthenticate(let binding, let keyProfile, let algorithm, let digest):
+      let origin = binding.origin
+      guard RappWebOrigin.accepts(origin) else { throw CardOperationError.invalidDisplayContext }
+      guard binding.matches(key: keyProfile, algorithm: algorithm, digest: digest)
+      else { throw CardOperationError.invalidField(field: "digest") }
+      try Self.validateNamedDigest(origin, keyProfile, algorithm, digest)
 
     case .browserAuthenticate(let origin, let keyProfile, let algorithm, let digest):
       try Self.validateNamedDigest(origin, keyProfile, algorithm, digest)

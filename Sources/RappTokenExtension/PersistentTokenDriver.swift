@@ -233,7 +233,7 @@ internal final class PersistentTokenDriver: TKTokenDriver,
     /// carries it on that session. Only when no app holds the handoff port
     /// does this extension dial the phone itself. The identity stays offered
     /// between sessions: with none open the request dials and waits for the
-    /// phone within its own wait (RAPP v26.11.8 §8.4 item 3).
+    /// phone within its own wait (RAPP v26.12.25 §8.4 item 3).
     private func perform(
       keyProfile: RappOperationDriver.KeyProfile,
       algorithm: RappOperationDriver.SignatureAlgorithm,

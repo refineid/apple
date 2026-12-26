@@ -98,7 +98,23 @@
 
     // MARK: Functions
 
+    @ViewBuilder
     private func promptForm(_ session: IOSWebEidCoordinator.ActiveSession) -> some View {
+      #if REFINEID_REMOTE_CARD
+        if session.phone != nil {
+          IOSRemoteWebEidForm(session: session) {
+            clearSecrets()
+            coordinator.submit(pin: nil, cardAccessNumber: nil, transport: selectedTransport)
+          }
+        } else {
+          localForm(session)
+        }
+      #else
+        localForm(session)
+      #endif
+    }
+
+    private func localForm(_ session: IOSWebEidCoordinator.ActiveSession) -> some View {
       let role = WebEidLabels.requiredRole(for: session.request.command)
       let limits = role.map { PinEntryLimits(session.pinLengths, role: $0) }
       let needsCan =

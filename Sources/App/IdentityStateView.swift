@@ -108,7 +108,7 @@
         .onValueChange(of: IdentityLine.derive(facts)) { line in
           #if REFINEID_REMOTE_CARD
             // The phone just paired is shown by its identity now: the
-            // connecting line has done its work (RAPP v26.11.8 §4.7).
+            // connecting line has done its work (RAPP v26.12.25 §4.7).
             if case .paired = line, !DemoMode.shared.isActive {
               PersistentTokenRegistry.shared.connectedAfterPairing()
             }

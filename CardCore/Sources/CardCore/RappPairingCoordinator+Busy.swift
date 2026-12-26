@@ -5,7 +5,7 @@
   import Foundation
   import RappEngine
 
-  /// The custodian's bootstrap answer and its busy refusal (RAPP v26.11.8
+  /// The custodian's bootstrap answer and its busy refusal (RAPP v26.12.25
   /// §4.2, Bootstrap Read Flow and "Busy Refusal").
   extension RappPairingCoordinator {
     /// Serves the custodian's bootstrap answer to a connection whose

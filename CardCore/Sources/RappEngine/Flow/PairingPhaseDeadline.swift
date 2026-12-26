@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The finite post-PAKE deadlines of RAPP v26.11.8 §3.3 item 7.
+/// The finite post-PAKE deadlines of RAPP v26.12.25 §3.3 item 7.
 ///
 /// Once CPace hands off, the ceremony is no longer bound by the offer's
 /// lifetime but by these monotonic windows.
