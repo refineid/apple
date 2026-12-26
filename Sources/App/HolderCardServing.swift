@@ -24,11 +24,11 @@
     /// recount is silent.
     private static var heldCard = false
 
-    private static var reportedRoute = RappCardRoute.unavailable
+    private static var reportedRoute = CardSessionRoute.unavailable
 
     /// A replacement can leave both the presence and readiness flags unchanged.
     internal static func readerInventoryChanged(presenceChanged: Bool) {
-      let route = DocumentRegistry.shared.rappRoute
+      let route = DocumentRegistry.shared.sessionRoute
       guard presenceChanged || route != reportedRoute else { return }
       reportedRoute = route
       if route.usesReader {

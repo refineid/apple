@@ -23,8 +23,8 @@ internal final class DocumentRegistry {
   internal let isCurrent: (LocalDocumentReader, LocalInsertion) -> Bool
   private let activationChanged: ([String: LocalInsertion]) -> Void
 
-  internal let routeMonitor = RappCardRoute.Monitor()
-  internal private(set) var rappRoute = RappCardRoute.unavailable
+  internal let routeMonitor = CardSessionRoute.Monitor()
+  internal private(set) var sessionRoute = CardSessionRoute.unavailable
   internal private(set) var soleReader: SoleReader?
   internal private(set) var readerPriority = SmartCardAdapter.ReaderPriority.pending
   internal private(set) var insertions: [String: LocalInsertion] = [:]
@@ -110,10 +110,10 @@ internal final class DocumentRegistry {
     let next = grouped.compactMapValues { $0.count == 1 ? $0.first : nil }
     let choice = resolvedSoleReader(next, inventory: inventory)
     if choice != soleReader { soleReader = choice }
-    let priorRoute = routeMonitor.permits(rappRoute) ? rappRoute : .unavailable
+    let priorRoute = routeMonitor.permits(sessionRoute) ? sessionRoute : .unavailable
     let route = priorRoute.resolving(priority: priority, choice: choice)
     routeMonitor.publish(route)
-    if route != rappRoute { rappRoute = route }
+    if route != sessionRoute { sessionRoute = route }
     retireDisplacedEvents(next)
     guard next != insertions || readerPriority != priority else { return }
     if priority != readerPriority { readerPriority = priority }

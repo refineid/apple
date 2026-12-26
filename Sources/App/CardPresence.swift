@@ -127,7 +127,7 @@ internal final class CardPresence: ObservableObject {
 
   private let retryLookup = SmartCardAdapter.LookupRetry()
 
-  private let routeMonitor: RappCardRoute.Monitor
+  private let routeMonitor: CardSessionRoute.Monitor
 
   private init() {
     routeMonitor = DocumentRegistry.shared.routeMonitor

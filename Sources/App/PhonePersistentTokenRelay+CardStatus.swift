@@ -75,7 +75,7 @@
     /// admission and card presence only; credential use waits for the unlock
     /// (``CustodianUnlockGate``).
     internal var servedCardFingerprint: RappCertificateFingerprint? {
-      let route = DocumentRegistry.shared.rappRoute
+      let route = DocumentRegistry.shared.sessionRoute
       guard route.isCurrent else { return nil }
       if case .reader(let choice) = route {
         guard readerCard.owner == choice else { return nil }
@@ -133,7 +133,7 @@
         signingAvailability(for: authentication) == .available
       else { return nil }
       let der =
-        DocumentRegistry.shared.rappRoute.usesReader
+        DocumentRegistry.shared.sessionRoute.usesReader
         ? readerCard.signing?.certificate : PhoneCardPrime.current?.signatureCertificate
       guard let der, let signing = RappCertificateFingerprint(certificate: der),
         let leaf = CertBundle(leafDER: der, issuerDER: nil, role: .qualifiedSignature),
@@ -148,7 +148,7 @@
       -> RappCardStatus.Signing
     {
       if refusedSigningLeaf == fingerprint { return .unavailable }
-      if DocumentRegistry.shared.rappRoute.usesReader {
+      if DocumentRegistry.shared.sessionRoute.usesReader {
         return .assessed(readerCard.signing?.check, certificate: readerCard.signing?.certificate)
       }
       guard UIApplication.shared.isProtectedDataAvailable, let prime = PhoneCardPrime.current,
@@ -225,7 +225,7 @@
       }
       HeldPin1.shared.keep(onlyFor: servedCardFingerprint)
       reportCardStatus()
-      if DocumentRegistry.shared.rappRoute.usesReader {
+      if DocumentRegistry.shared.sessionRoute.usesReader {
         prepareReaderCard()
       } else {
         Task { await RappReaderSessionHolder.shared.cardLeft() }
@@ -241,7 +241,7 @@
     /// the operations make, and command no PIN; one preparation runs at a
     /// time, and a card that changed meanwhile is prepared once it is done.
     internal func prepareReaderCard() {
-      let route = DocumentRegistry.shared.rappRoute
+      let route = DocumentRegistry.shared.sessionRoute
       guard !sessions.isEmpty, case .reader(let choice) = route, route.isCurrent,
         readerCard.preparation == nil
       else { return }

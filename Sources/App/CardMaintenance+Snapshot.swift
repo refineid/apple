@@ -26,12 +26,12 @@
         return await DemoMode.shared.connectionSnapshot(cardAccessNumber: number)
       }
       return await connectionSnapshot(
-        route: DocumentRegistry.shared.rappRoute,
+        route: DocumentRegistry.shared.sessionRoute,
         cardAccessNumber: cardAccessNumber, readsPinLengths: readsPinLengths)
     }
 
     internal static func connectionSnapshot(
-      route: RappCardRoute, cardAccessNumber: String?, readsPinLengths: Bool
+      route: CardSessionRoute, cardAccessNumber: String?, readsPinLengths: Bool
     ) async -> ConnectionSnapshotResult {
       guard await route.isCurrent else { return .failed }
       if case .reader(let choice) = route {

@@ -43,7 +43,7 @@
 
     /// One operation's hold on the card.
     private struct Run {
-      let route: RappCardRoute
+      let route: CardSessionRoute
       /// Whether the operation is over: answered, expired or ended with the
       /// session.
       var isOver = false
@@ -179,7 +179,7 @@
         report(self, .established)
 
       case .inspectPrerequisites(let operationID, _):
-        runs[operationID] = Run(route: DocumentRegistry.shared.rappRoute)
+        runs[operationID] = Run(route: DocumentRegistry.shared.sessionRoute)
         runStep(of: operationID) { [self] in
           guard await takeCard(for: operationID) else { return }
           await dispatcher.receive(event, from: coordinator)

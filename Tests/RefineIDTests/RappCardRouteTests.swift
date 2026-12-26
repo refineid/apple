@@ -10,39 +10,42 @@ import Testing
 @Suite
 @MainActor
 internal struct RappCardRouteTests {
-  @Test
-  internal func queuedOperationKeepsItsOriginalReaderAcrossSteps() async {
-    let registry = DocumentRegistry()
-    let card = DocumentRegistryTests.antenna("First")
-    registry.replace([card])
-    let queued = registry.rappRoute
-    #expect(queued.usesReader)
-    #expect(queued.isCurrent(in: registry))
-    await RappCardRoute.$current.withValue(queued) {
-      registry.replace([DocumentRegistryTests.antenna(card.slotName)])
-      let inherited = await Task { RappCardRoute.current }.value
-      #expect(inherited == queued)
-      #expect(!inherited.isCurrent(in: registry))
-      #expect(registry.rappRoute.isCurrent(in: registry))
-      registry.replace([])
-      #expect(!inherited.isCurrent(in: registry))
-      #expect(inherited.usesReader)
+  #if REFINEID_REMOTE_CARD || os(iOS)
+    @Test
+    internal func queuedOperationKeepsItsOriginalReaderAcrossSteps() async {
+      let registry = DocumentRegistry()
+      let card = DocumentRegistryTests.antenna("First")
+      registry.replace([card])
+      let queued = registry.sessionRoute
+      #expect(queued.usesReader)
+      #expect(queued.isCurrent(in: registry))
+      await RappCardRoute.$current.withValue(queued) {
+        registry.replace([DocumentRegistryTests.antenna(card.slotName)])
+        let inherited = await Task { RappCardRoute.current }.value
+        #expect(inherited == queued)
+        #expect(!inherited.isCurrent(in: registry))
+        #expect(registry.sessionRoute.isCurrent(in: registry))
+        registry.replace([])
+        #expect(!inherited.isCurrent(in: registry))
+        #expect(inherited.usesReader)
+      }
+      #expect(RappCardRoute.current == .unavailable)
     }
-    #expect(RappCardRoute.current == .unavailable)
-  }
+
+  #endif
 
   @Test
   internal func readerAmbiguityRevokesTheChannelEvenWhenTheSameCardRemains() {
     let registry = DocumentRegistry()
     let card = DocumentRegistryTests.antenna("First")
     registry.replace([card])
-    let held = registry.rappRoute
+    let held = registry.sessionRoute
     registry.replace([card, DocumentRegistryTests.antenna("Second")])
     #expect(!held.isCurrent(in: registry))
-    #expect(registry.rappRoute == .unavailable)
+    #expect(registry.sessionRoute == .unavailable)
     registry.replace([card])
     #expect(!held.isCurrent(in: registry))
-    #expect(registry.rappRoute.usesReader)
+    #expect(registry.sessionRoute.usesReader)
   }
 
   @Test
@@ -51,26 +54,26 @@ internal struct RappCardRouteTests {
     let monitor = registry.routeMonitor
     let card = DocumentRegistryTests.antenna("First")
     registry.replace([card])
-    let held = registry.rappRoute
+    let held = registry.sessionRoute
     monitor.interrupt()
     #expect(!monitor.permits(held))
     #expect(!held.isCurrent(in: registry))
     monitor.beginScan()
     registry.replace([card])
     #expect(!held.isCurrent(in: registry))
-    #expect(registry.rappRoute.isCurrent(in: registry))
+    #expect(registry.sessionRoute.isCurrent(in: registry))
     registry.replace([])
-    let waiting = registry.rappRoute
+    let waiting = registry.sessionRoute
     monitor.topologyChanged(from: [], to: [CardTransport.nearFieldSlotMarker])
     #expect(monitor.permits(waiting))
     monitor.beginScan()
     monitor.topologyChanged(from: [], to: ["External"])
     registry.replace([])
-    #expect(!registry.rappRoute.isCurrent(in: registry))
+    #expect(!registry.sessionRoute.isCurrent(in: registry))
     monitor.beginScan()
     registry.replace([])
     #expect(!monitor.permits(waiting))
-    #expect(registry.rappRoute.isCurrent(in: registry))
+    #expect(registry.sessionRoute.isCurrent(in: registry))
   }
 
   #if os(iOS) && REFINEID_LOCAL_CARD
@@ -87,7 +90,7 @@ internal struct RappCardRouteTests {
     internal func expiredReaderCannotOpenAnAntennaSession() async {
       let isolated = DocumentRegistry()
       isolated.replace([DocumentRegistryTests.antenna("Unrelated")])
-      let outcome = await RappCardRoute.$current.withValue(isolated.rappRoute) {
+      let outcome = await RappCardRoute.$current.withValue(isolated.sessionRoute) {
         await RappCardExecutor.withCard(cardAccessNumber: nil, operation: .identity) { _ in
           Issue.record("An unrelated card was opened")
           return .result(Data())
@@ -100,17 +103,17 @@ internal struct RappCardRouteTests {
   @Test
   internal func onlyContinuousClearInventoryPermitsTheAntenna() {
     let registry = DocumentRegistry()
-    #expect(!registry.rappRoute.isCurrent(in: registry))
+    #expect(!registry.sessionRoute.isCurrent(in: registry))
     registry.replace([])
-    let antenna = registry.rappRoute
+    let antenna = registry.sessionRoute
     #expect(!antenna.usesReader)
     registry.replace([DocumentRegistryTests.antenna(CardTransport.nearFieldSlotMarker)])
     #expect(antenna.isCurrent(in: registry))
     registry.replace([], inventory: .unavailable)
-    #expect(!registry.rappRoute.isCurrent(in: registry))
+    #expect(!registry.sessionRoute.isCurrent(in: registry))
     registry.replace([])
     #expect(!antenna.isCurrent(in: registry))
-    let next = registry.rappRoute
+    let next = registry.sessionRoute
     registry.replace([DocumentRegistryTests.antenna("External")])
     registry.replace([])
     #expect(!next.isCurrent(in: registry))

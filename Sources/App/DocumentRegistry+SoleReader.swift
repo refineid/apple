@@ -35,7 +35,7 @@ extension DocumentRegistry {
       slot.state == .validCard, let insertion = next[slot.name], next.count == 1,
       insertion.observation == slot
     {
-      if soleReader?.document == insertion.documentID, routeMonitor.permits(rappRoute) {
+      if soleReader?.document == insertion.documentID, routeMonitor.permits(sessionRoute) {
         return soleReader
       }
       return SoleReader(insertion.documentID)
