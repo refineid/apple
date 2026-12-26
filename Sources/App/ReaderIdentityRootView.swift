@@ -18,6 +18,11 @@
     @ObservedObject private var webEidCoordinator = IOSWebEidCoordinator.shared
 
     @State private var enteredPin = ""
+    @State private var showingReaderTravelDocument = false
+
+    private var offersReaderTravelDocument: Bool {
+      !SupportedCardTransports.offersNearField && DocumentRegistry.shared.hasReaderTravelDocument
+    }
 
     internal var body: some View {
       NavigationStack {
@@ -25,6 +30,28 @@
           readerModel: model,
           remoteModel: remoteModel
         )
+        .toolbar {
+          if offersReaderTravelDocument {
+            ToolbarItem(placement: .topBarTrailing) {
+              Menu("Card", systemImage: "ellipsis.circle") {
+                Button("Travel Document", systemImage: "person.text.rectangle") {
+                  showingReaderTravelDocument = offersReaderTravelDocument
+                }
+              }
+              .accessibilityIdentifier("readerDocumentMenu")
+            }
+          }
+        }
+        .navigationDestination(isPresented: $showingReaderTravelDocument) {
+          if offersReaderTravelDocument {
+            TravelDocumentView()
+          }
+        }
+      }
+      .onChange(of: offersReaderTravelDocument) { _, available in
+        if !available {
+          showingReaderTravelDocument = false
+        }
       }
       .onAppear {
         model.refresh()

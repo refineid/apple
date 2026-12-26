@@ -74,6 +74,27 @@ internal struct TravelDocumentSlotsTests {
         == nil)
   }
 
+  @Test("reader travel actions follow only live, capable local documents")
+  internal func readerTravelAvailability() {
+    let registry = DocumentRegistry()
+    #expect(!registry.hasReaderTravelDocument)
+    let passport = LocalInsertion(
+      observation: ReaderSlotObservation(
+        name: "Reader", state: .validCard, answerToReset: Self.passportATR))
+    registry.replace([passport])
+    #expect(registry.hasReaderTravelDocument)
+    let unknown = LocalInsertion(
+      observation: ReaderSlotObservation(
+        name: "Reader", state: .validCard, answerToReset: Data([0x3B, 0x00])))
+    registry.replace([unknown])
+    #expect(!registry.hasReaderTravelDocument)
+    registry.replace([passport, unknown])
+    #expect(!registry.hasReaderTravelDocument)
+    registry.replace([passport])
+    registry.replace([])
+    #expect(!registry.hasReaderTravelDocument)
+  }
+
   @Test("automatic travel reads require an eligible ATR")
   internal func automaticReadPolicy() {
     typealias Policy = TravelDocumentReader.AutoReadPolicy

@@ -73,7 +73,9 @@
       let app = UITestApp.launchVirtualCard()
       let pair = app.buttons[UITestIdentifiers.connectRemoteReader]
       XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertTrue(app.buttons["setupTravelDocument"].exists)
+      XCTAssertFalse(app.buttons["setupTravelDocument"].exists)
+      XCTAssertFalse(app.buttons["readerDocumentMenu"].exists)
+      XCTAssertFalse(app.textFields["travelDocumentCanField"].exists)
       XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
       XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].exists)
       pair.tap()

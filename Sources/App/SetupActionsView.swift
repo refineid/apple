@@ -31,8 +31,8 @@
         #endif
         if offersNearField {
           authenticateButton
+          travelDocumentButton
         }
-        travelDocumentButton
       }
     }
 

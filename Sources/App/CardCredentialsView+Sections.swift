@@ -109,7 +109,9 @@ extension CardCredentialsView {
         #if FEATURE_DOCUMENT_VERIFICATION
           verifyRow
         #endif
-        travelDocumentRow
+        if offersNearField {
+          travelDocumentRow
+        }
       } header: {
         CompactSectionHeader(
           title: String(

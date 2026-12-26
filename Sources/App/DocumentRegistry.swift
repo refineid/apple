@@ -49,6 +49,13 @@ internal final class DocumentRegistry {
   internal private(set) var publications: [String: PublishedCardSlot] = [:]
   internal var names: [DocumentID: String] = [:]
 
+  /// Travel reading depends on a local document, independently of eID activation.
+  internal var hasReaderTravelDocument: Bool {
+    insertions.values.contains { insertion in
+      DocumentKind(model: insertion.observation.cardModel).capabilities.supportsCanTravelDocument
+    }
+  }
+
   internal var singlePassport: LocalInsertion? {
     let passports = insertions.values.filter { documents[$0.documentID]?.kind == .finnishPassport }
     return passports.count == 1 ? passports.first : nil
