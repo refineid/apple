@@ -83,7 +83,8 @@ internal final class TravelDocumentModel: ObservableObject {
     let documentID = binding(targetSlot)
     let current = state(for: targetSlot)
     guard current.document == nil, !current.isReading, !current.hasAttemptedAutoRead else { return }
-    let policy = TravelDocumentReader.attachedCardAutoReadPolicy(slotName: targetSlot)
+    let policy = TravelDocumentReader.attachedCardAutoReadPolicy(
+      slotName: targetSlot, registry: .shared)
     guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
     switch policy {
     case .blockedNotTravelDocument:
@@ -117,13 +118,16 @@ internal final class TravelDocumentModel: ObservableObject {
   /// Starts reading the active travel document over its targeted card reader
   /// or iOS NFC antenna.
   internal func read() {
+    guard let can = CardAccessNumber(digits: cardAccessNumber) else { return }
+    read(access: can)
+  }
+
+  /// Use the explicit reader selection even if other documents are attached.
+  internal func read(access can: CardAccessNumber) {
+    guard !isReading else { return }
     let targetSlot = activeSlotName
     let session = lifetime
     let documentID = binding(targetSlot)
-    let current = state(for: targetSlot)
-    guard !current.isReading, let can = CardAccessNumber(digits: current.cardAccessNumber) else {
-      return
-    }
     updateState(for: targetSlot) { state in
       state.isReading = true
       state.failureMessage = nil

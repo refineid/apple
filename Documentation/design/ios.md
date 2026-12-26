@@ -67,9 +67,22 @@ The main screen's "Identity" section shows the holder as one row: the
 
 The app never reads, stores, or displays the holder's photo.
 
+## iPad reader travel data
+
+A [passport alone](ui.md#when-the-document-tells-us-the-task) opens travel
+data directly. The reader must recognise a supported Finnish passport.
+Use a fresh CAN for it. Never try saved identity-card credentials. A
+travel-capable identity card keeps the card menu. When several documents
+qualify, choose a reader slot before entering the CAN.
+
+The [reader view](../../Sources/App/ReaderTravelView.swift) belongs to one
+insertion. Removing or replacing the document or leaving the view clears
+input and results. The same applies when the app becomes inactive. A late
+result cannot populate a new view, even on a retap in the same slot.
+
 ## Setting a card up
 
-A fresh install offers "Sign document", "Verify document", and
+On an iPhone with NFC, a fresh install offers "Sign document", "Verify document", and
 "Log in to website" in that order. Signing and logging in read the card
 over NFC. Verification needs no card. Sign opens Files for one or more
 documents and then shows the selection for review and explicit signing.

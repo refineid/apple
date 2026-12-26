@@ -46,6 +46,17 @@ Otherwise, omit the empty drop area. If the card is removed after files
 are selected, [keep the files listed](../../Sources/App/StatusDocumentControls.swift)
 and remove the signing controls. The person keeps their work.
 
+## When the document tells us the task
+
+A passport on the NFC pad answers the question “What do you want to do?”
+Open **Matkustustiedot** directly. Show **CAN** and six empty boxes. The
+sixth digit starts the read. The travel details replace the boxes. Lifting
+the passport clears the details.
+
+A passport has no sign-in, signing or PIN management actions. An identity
+card can serve several purposes, so keep its travel data in the card menu.
+With several eligible documents, let the person choose the one to read.
+
 ## Pairing on iPad
 
 **Yhdistä puhelin** becomes the field, in the same place. The phone shows
@@ -77,7 +88,8 @@ and [the shared field](../../Sources/App/CodeBoxesField.swift).
 | Situation | What the person needs | Design consequence |
 | --- | --- | --- |
 | iPad without a reader or phone | Pair a phone or verify a document | Offer both directly. Verification works without a card. |
-| iPad with a compatible travel document in a reader | Choose to read travel data | Put **Matkustustiedot** in the card menu. Ask for the CAN only inside that task when needed. |
+| iPad with a passport alone on the pad | Read travel data | Open **Matkustustiedot** and ask for the CAN. |
+| iPad with a travel-capable identity card | Choose to read travel data | Keep **Matkustustiedot** in the card menu. Ask for the CAN only inside that task when needed. |
 | iPhone waiting for the card | Know where to hold it | Give the physical cue at the moment it helps. Remove it when the card responds. |
 | Mac with a usable card | Recognise the identity | Show the holder's name once. A “Person” caption adds nothing. |
 | FINEID awaiting activation | Activate the card | Offer activation alone for the identity. Withhold certificates and PIN operations. Reading a travel document remains independent. |
@@ -162,10 +174,9 @@ examples and screenshots.
   full sentence ends with a period in every language, for example "Take
   the card off the reader.". Buttons, menu items, titles, headers, field
   labels, row values and accessibility labels do not.
-- **Six-box code entry.** A pairing code, and on the Mac a personal
-  card's card access number, are typed into the six-box field
-  (`CodeBoxesField`), never into a plain text field. The field has a
-  VoiceOver label.
+- **Six-box code entry.** Use `CodeBoxesField` for pairing and for the
+  Mac and iPad reader CAN. Pairing uses three pairs. A CAN uses one row of
+  six digits. Each field has one VoiceOver label and submits on completion.
 - **The iPhone's setup credential.** Personal cards use `"Card Access Number
   (CAN)"` (six digits, hidden unless revealed, with on-device camera OCR).
   When Organization Card mode is enabled in Settings

@@ -83,6 +83,10 @@
     /// Called on Return.
     internal var onSubmit: (() -> Void)?
 
+    #if os(iOS)
+      internal var keyboardType: UIKeyboardType = .asciiCapable
+    #endif
+
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
     @Environment(\.isEnabled)
@@ -120,7 +124,7 @@
               .textFieldStyle(.plain)
               .labelsHidden()
               #if os(iOS)
-                .keyboardType(.asciiCapable)
+                .keyboardType(keyboardType)
                 .textInputAutocapitalization(.characters)
                 .foregroundStyle(.clear)
                 .tint(.clear)
