@@ -20,6 +20,21 @@
       case inactive
       case readerSlot(generation: Int)
       case tokens(identifiers: [String], generation: Int)
+
+      /// A token can appear or disappear before the watcher callback reaches the main actor.
+      internal func accepts(
+        current: Self, requested: [String], listed: [String]
+      ) -> Bool {
+        guard self == current, requested == listed else { return false }
+        switch self {
+        case .readerSlot:
+          return true
+        case .tokens(let identifiers, _):
+          return identifiers == requested
+        case .inactive, .demo:
+          return false
+        }
+      }
     }
 
     // MARK: Static Computed Properties
@@ -212,7 +227,9 @@
     /// reader card without one is read directly: the slot is the fact
     /// that a card is there, and a token is only the shortcut to it.
     internal func holderNames() async -> [String] {
-      switch holderReadKey {
+      let source = holderReadKey
+      let identifiers: [String]
+      switch source {
       case .demo(let holderName):
         return [holderName]
 
@@ -220,30 +237,32 @@
         return []
 
       case .readerSlot:
-        break
+        #if REFINEID_LOCAL_CARD
+          await ReaderTokenPublication.shared.awaitPublication()
+          guard !Task.isCancelled, holderReadKey == source else { return [] }
+          identifiers = listedCardTokenIdentifiers
+        #else
+          return []
+        #endif
 
-      case .tokens(let identifiers, _):
-        return await Self.publishedNames(identifiers)
+      case .tokens(let published, _):
+        identifiers = published
       }
-      #if REFINEID_LOCAL_CARD
-        // The system may still be minting the card's token; a read now
-        // would take the card from under it. Wait that out, and use the
-        // token if it arrived. The watcher is read directly: `refresh`
-        // moves the read key, which would start this read over.
-        await ReaderTokenPublication.shared.awaitPublication()
-        guard !Task.isCancelled, readerCardIsReady else { return [] }
-        let published = listedCardTokenIdentifiers
-        if !published.isEmpty {
-          return await Self.publishedNames(published)
-        }
-        let source = holderReadKey
-        guard case .readerSlot = source, let name = await Self.holderNameFromReader(),
-          !Task.isCancelled, holderReadKey == source, listedCardTokenIdentifiers.isEmpty
-        else { return [] }
-        return [name]
-      #else
-        return []
-      #endif
+      let names: [String]
+      if identifiers.isEmpty {
+        #if REFINEID_LOCAL_CARD
+          names = await Self.holderNameFromReader().map { [$0] } ?? []
+        #else
+          return []
+        #endif
+      } else {
+        names = await Self.publishedNames(identifiers)
+      }
+      guard !Task.isCancelled,
+        source.accepts(
+          current: holderReadKey, requested: identifiers, listed: listedCardTokenIdentifiers)
+      else { return [] }
+      return names
     }
 
     /// Lists live reader tokens when a reader slot is present.
