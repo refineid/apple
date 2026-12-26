@@ -142,14 +142,18 @@ internal struct IdentityDocumentTests {
     #expect(entry.localSources.isEmpty)
     #expect(entry.remoteSources == [reader])
     #expect(entry.certificates == inventory)
+    #expect(entry.readiness.eligibleCertificates == nil)
     #expect(!entry.readiness.canAuthenticate)
     #expect(!entry.readiness.canSign)
     #expect(!entry.readiness.canActivate)
     let confirmed = try #require(
       DocumentSource(
         remote: reader, kind: .estonianId2025, certificates: inventory,
-        availability: .confirmed(authentication: true, signing: false),
+        availability: .confirmedAuthentication,
         at: DocumentFixture.observation))
+    let eligible = try #require(confirmed.readiness.eligibleCertificates)
+    #expect(eligible.auth == inventory.auth)
+    #expect(eligible.signing.isEmpty)
     #expect(confirmed.readiness.canAuthenticate)
     #expect(!confirmed.readiness.canSign)
     let local = try #require(

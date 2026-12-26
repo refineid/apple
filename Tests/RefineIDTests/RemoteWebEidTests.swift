@@ -28,8 +28,9 @@
         var reader = try #require(RemoteDocumentReader(pairing: pair, authentication: auth))
         let confirmed = reader.confirm(session: pair, fingerprint: fingerprint, at: Date())
         #expect(confirmed)
-        return try #require(
-          RemoteWebEidLogin(reader: reader, binding: binding, command: request.command))
+        let selection = try #require(
+          RemoteDocumentReader.Selection(reader: reader, binding: binding))
+        return try #require(RemoteWebEidLogin(selection: selection, command: request.command))
       }
     #endif
 
@@ -61,11 +62,12 @@
         origin: try #require(WebEidOrigin("https://example.test")),
         challengeNonce: String(repeating: "A", count: WebEidValues.minimumChallengeNonceLength),
         lang: "et")
-      #expect(RemoteWebEidLogin(reader: reader, binding: binding, command: command) == nil)
+      #expect(RemoteDocumentReader.Selection(reader: reader, binding: binding) == nil)
       let confirmed = reader.confirm(session: pair, fingerprint: fingerprint, at: Date())
       #expect(confirmed)
-      let login = try #require(
-        RemoteWebEidLogin(reader: reader, binding: binding, command: command))
+      let selected = try #require(RemoteDocumentReader.Selection(reader: reader, binding: binding))
+      let login = try #require(RemoteWebEidLogin(selection: selected, command: command))
+      #expect(login.selection.authentication == auth)
       guard
         case .webEidAuthentication(let bound, _, .ecdsaSHA256, let digest) = login
           .operation,
@@ -88,9 +90,9 @@
       #expect(login.verifiedResponse(Data(signature.reversed())) == nil)
       let other = try #require(RappCertificateFingerprint(certificate: Data("replacement".utf8)))
       let replacement = try #require(Binding.observing(.present(other), after: binding))
-      #expect(RemoteWebEidLogin(reader: reader, binding: replacement, command: command) == nil)
+      #expect(RemoteDocumentReader.Selection(reader: reader, binding: replacement) == nil)
       reader.retain()
-      #expect(RemoteWebEidLogin(reader: reader, binding: binding, command: command) == nil)
+      #expect(RemoteDocumentReader.Selection(reader: reader, binding: binding) == nil)
     }
 
     #if os(iOS)

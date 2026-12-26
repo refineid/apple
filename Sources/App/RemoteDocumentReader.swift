@@ -14,17 +14,17 @@
     /// One live document and one uninterrupted card presence on the selected phone.
     internal struct Selection: Equatable, Sendable {
       private let document: DocumentID
-      private let keyProfile: CardKeyProfile
+      internal let authentication: CertBundle
       internal let pairing: PersistentTokenPairing
       internal let binding: RappHeldRequesterSession.CardBinding
 
       internal init?(reader: RemoteDocumentReader, binding: RappHeldRequesterSession.CardBinding) {
-        guard let identity = reader.identity(at: Date()), identity.readiness.canAuthenticate,
-          let leaf = identity.certificates?.auth,
+        guard let identity = reader.identity(at: Date()),
+          let leaf = identity.readiness.eligibleCertificates?.auth,
           RappCertificateFingerprint(certificate: leaf.leafDER) == binding.fingerprint
         else { return nil }
         document = identity.documentID
-        keyProfile = leaf.keyProfile
+        authentication = leaf
         pairing = reader.pairing
         self.binding = binding
       }
@@ -32,7 +32,7 @@
       /// Even the same pairing can present a different card after a reconnect.
       internal func accepts(_ request: RappHeldSessionHandoff.Request) -> Bool {
         request.pairID == pairing.pairID && request.fingerprint == binding.fingerprint
-          && request.keyProfile.cardKeyProfile == keyProfile
+          && request.keyProfile.cardKeyProfile == authentication.keyProfile
       }
 
       /// The session enforces its own lifetime limit even without a browser deadline.
@@ -95,7 +95,7 @@
         retain()
         return false
       }
-      availability = .confirmed(authentication: true, signing: false)
+      availability = .confirmedAuthentication
       return true
     }
 
