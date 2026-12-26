@@ -87,6 +87,7 @@
       }
       context?.markRoleProbed(params.role)
 
+      guard context?.permits() != false else { return .completionAmbiguous }
       return computeAndVerifySignature(
         operations: operations,
         identity: identity,
@@ -187,7 +188,8 @@
       if let context, context.isNegativePin(fingerprint) {
         return .refusedBeforeCredentialTransmit(.invalidCredential(.pin1))
       }
-      let outcome = verifyPin1(entry.issue(), with: operations, cancellation: cancellation)
+      let outcome = verifyPin1(
+        entry.issue(), with: operations, cancellation: cancellation, context: context)
       if outcome == nil {
         OperationPhaseTrace.mark("credential-verified")
       } else if case .rejected = outcome {
@@ -205,7 +207,7 @@
       if let context, context.isNegativePin(fingerprint) {
         return .refusedBeforeCredentialTransmit(.invalidCredential(.pin2))
       }
-      let outcome = verifyPin2(entry.issue(), with: operations)
+      let outcome = verifyPin2(entry.issue(), with: operations, context: context)
       if case .rejected = outcome {
         context?.recordNegativePin(fingerprint, .pin2)
       }
@@ -252,11 +254,12 @@
     private static func verifyPin1(
       _ pin: consuming Pin1,
       with operations: CardOperations,
-      cancellation: WebEidCancellation?
+      cancellation: WebEidCancellation?,
+      context: RappNearFieldSessionHolder.Context?
     ) -> Outcome? {
       do {
         try operations.verifyPin1(pin.consumeForSingleTransmission()) {
-          cancellation?.isCancelled != true
+          cancellation?.isCancelled != true && context?.permits() != false
         }
         return nil
       } catch is CancellationError {
@@ -276,11 +279,16 @@
     /// route one role's credential into the other role's command.
     private static func verifyPin2(
       _ pin: consuming Pin2,
-      with operations: CardOperations
+      with operations: CardOperations,
+      context: RappNearFieldSessionHolder.Context?
     ) -> Outcome? {
       do {
-        try operations.verifyPin2(pin.consumeForSingleTransmission())
+        try operations.verifyPin2(pin.consumeForSingleTransmission()) {
+          context?.permits() != false
+        }
         return nil
+      } catch is CancellationError {
+        return .refusedBeforeCredentialTransmit(.cardUnavailable)
       } catch CardOperationError.pinRejected(let remaining) {
         return .rejected(.credential(.pin2, remaining: remaining))
       } catch CardOperationError.pinBlocked {

@@ -34,10 +34,8 @@
       guard case .organization(let prime)? = PhoneCardPrime.current else {
         return .refusedBeforeCredentialTransmit(.cardUnavailable)
       }
-      if params.qualified {
-        guard let der = prime.signatureCertificateDER, let expected = params.expectedLeaf,
-          RappCertificateFingerprint(certificate: der) == expected
-        else { return .refusedBeforeCredentialTransmit(.certificateUnavailable) }
+      guard matchesOffer(params, prime: prime) else {
+        return .refusedBeforeCredentialTransmit(.certificateUnavailable)
       }
       let fingerprint = params.pin.sessionFingerprint
       if context.isNegativePin(fingerprint) {
@@ -49,6 +47,7 @@
         didRecordProbe.withLock { $0 = true }
         observer?.recordProbe(probe)
       }
+      guard context.permits() else { return .refusedBeforeCredentialTransmit(.cardUnavailable) }
       let opened: OrganizationCardOpening.Opened
       do {
         opened = try Self.opened(plain, pin: params.pin, recordProbe: noteProbe)
@@ -67,7 +66,7 @@
       }
       let operations = opened.operations
       if params.qualified {
-        return signQualifiedOrganization(params, operations: operations)
+        return signQualifiedOrganization(params, operations: operations, context: context)
       }
       guard (try? operations.readChipSerial()) == prime.chipSerial,
         let identity = identity(params: params, operations: operations, allowCache: true)
@@ -76,12 +75,22 @@
         return .refusedBeforeCredentialTransmit(.keyOrAlgorithmMismatch)
       }
       observer?.recordCard(identity.certificateDER)
+      guard context.permits() else { return .completionAmbiguous }
       return computeAndVerifySignature(operations: operations, identity: identity, qualified: false)
+    }
+
+    private static func matchesOffer(_ params: SignParameters, prime: OrganizationPrime) -> Bool {
+      guard params.qualified else { return true }
+      guard let der = prime.signatureCertificateDER, let expected = params.expectedLeaf else {
+        return false
+      }
+      return RappCertificateFingerprint(certificate: der) == expected
     }
 
     private static func signQualifiedOrganization(
       _ params: SignParameters,
-      operations: CardOperations
+      operations: CardOperations,
+      context: RappNearFieldSessionHolder.Context
     ) -> Outcome {
       guard
         let identity = identity(params: params, operations: operations, allowCache: true),
@@ -89,6 +98,7 @@
       else {
         return .completionAmbiguous
       }
+      guard context.permits() else { return .completionAmbiguous }
       return computeAndVerifySignature(operations: operations, identity: identity, qualified: true)
     }
 

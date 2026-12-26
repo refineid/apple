@@ -101,6 +101,10 @@
       let decision = await ask(
         operationID: operationID, operation: operation, action: action,
         notice: request.notice, coordinator: coordinator)
+      guard await RappCardRoute.current.isCurrent else {
+        try? await coordinator.cardError(operationID: operationID)
+        return .declined
+      }
       guard acceptDecision(decision, operationID: operationID, operation: operation) else {
         try? await coordinator.deny(operationID: operationID)
         return .declined

@@ -21,10 +21,16 @@
     /// The exclusive card session and the operations over its channel;
     /// the chain hands them to one operation at a time.
     private final class HeldChannel: @unchecked Sendable {
+      let choice: DocumentRegistry.SoleReader
       let session: SmartCardChannel.OpenSession
       let operations: CardOperations
 
-      init(session: SmartCardChannel.OpenSession, operations: CardOperations) {
+      init(
+        choice: DocumentRegistry.SoleReader,
+        session: SmartCardChannel.OpenSession,
+        operations: CardOperations
+      ) {
+        self.choice = choice
         self.session = session
         self.operations = operations
       }
@@ -33,7 +39,6 @@
     /// How opening the reader card ended.
     private enum Opening {
       case opened(HeldChannel)
-      case noCard
       case wrongCardAccessNumber
       case failed
     }
@@ -62,55 +67,34 @@
       }
     }
 
-    /// Whether the card answered the operation.
-    ///
-    /// A session failure and an ambiguous completion are the card not
-    /// answering; a local refusal or a credential the card refused leave
-    /// the channel sound.
-    private static func cardAnswered(_ outcome: RappCardExecutor.Outcome) -> Bool {
-      switch outcome {
-      case .result, .rejected:
-        true
-
-      case .refusedBeforeCredentialTransmit(let refusal):
-        refusal != .cardUnavailable
-
-      case .completionAmbiguous:
-        false
-      }
-    }
-
     /// The continuous clock the hold's limits are measured on.
     private static func nowMs() -> Int64 {
       Int64(clamping: RappPlatformClock().monotonicMilliseconds())
     }
 
-    /// Opens the first occupied reader's card and selects the application,
-    /// with the same card access number the operation path offers.
-    private static func open(cardAccessNumber: String?) async -> Opening {
-      guard let manager = TKSmartCardSlotManager.default else { return .noCard }
-      let occupied = await CardSlotSearch.allOccupied(in: manager).filter { occupiedSlot in
-        CardTransport.transport(forSlotNamed: occupiedSlot.name) == .reader
-      }
-      let cards = occupied.compactMap { occupiedSlot in
-        occupiedSlot.slot.makeSmartCard().map(CardMaintenance.UncheckedCard.init)
-      }
-      guard !cards.isEmpty else { return .noCard }
-      return await withCheckedContinuation { continuation in
+    @MainActor
+    private static func open(
+      _ choice: DocumentRegistry.SoleReader, cardAccessNumber: String?
+    ) async -> Opening {
+      let registry = DocumentRegistry.shared
+      guard registry.accepts(choice), let candidate = registry.candidate(for: choice.document)
+      else { return .failed }
+      let opening = await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
-          for candidate in cards {
-            let opening = openSession(candidate, cardAccessNumber: cardAccessNumber)
-            if case .failed = opening { continue }
-            continuation.resume(returning: opening)
-            return
-          }
-          continuation.resume(returning: .failed)
+          continuation.resume(
+            returning: openSession(candidate, choice: choice, cardAccessNumber: cardAccessNumber))
         }
       }
+      guard registry.accepts(choice) else {
+        if case .opened(let held) = opening { held.session.end() }
+        return .failed
+      }
+      return opening
     }
 
     private static func openSession(
       _ candidate: CardMaintenance.UncheckedCard,
+      choice: DocumentRegistry.SoleReader,
       cardAccessNumber: String?
     ) -> Opening {
       guard let open = try? SmartCardChannel(candidate.card).openSession() else {
@@ -123,7 +107,7 @@
           cardAccessNumber: cardAccessNumber
         )
         OperationPhaseTrace.mark("pace-done")
-        return .opened(HeldChannel(session: open, operations: operations))
+        return .opened(HeldChannel(choice: choice, session: open, operations: operations))
       } catch CardMaintenance.ConnectionFailure.wrongCardAccessNumber {
         open.end()
         return .wrongCardAccessNumber
@@ -137,24 +121,27 @@
     /// request, behind any operation under way; nothing happens when a
     /// session is held, no reader card is attached, or its token is not
     /// yet published.
-    internal func prepare() async {
+    internal func prepare(_ choice: DocumentRegistry.SoleReader) async {
       await chain.run {
-        await self.runPrepare()
+        await self.runPrepare(choice)
       }
     }
 
     /// Runs one remote operation on the reader card behind any operation
-    /// under way, or nil when no reader card is attached.
+    /// under way.
+    ///
+    /// An expired selection fails on this transport.
     internal func execute(
+      choice: DocumentRegistry.SoleReader,
       cardAccessNumber: String?,
       _ operation:
         @escaping @Sendable (
           CardOperations,
           RappNearFieldSessionHolder.Context?
         ) -> RappCardExecutor.Outcome
-    ) async -> CardMaintenance.CardSessionResult<RappCardExecutor.Outcome>? {
+    ) async -> CardMaintenance.CardSessionResult<RappCardExecutor.Outcome> {
       await chain.run {
-        await self.run(cardAccessNumber: cardAccessNumber, operation)
+        await self.run(choice: choice, cardAccessNumber: cardAccessNumber, operation)
       }
     }
 
@@ -173,48 +160,43 @@
 
     internal func cardLeft() async {
       await chain.run {
-        await self.endForCardLeft()
+        await self.releaseDisplacedChannel()
       }
     }
 
     /// Opens nothing before the card's token is published; its
     /// publication prepares the card instead.
-    private func runPrepare() async {
+    private func runPrepare(_ choice: DocumentRegistry.SoleReader) async {
+      guard await DocumentRegistry.shared.accepts(choice) else { return }
+      releaseOtherReader(choice)
       guard heldChannel == nil, ReaderTokenPublication.shared.isPublished else { return }
-      guard case .opened(let held) = await Self.open(cardAccessNumber: nil) else { return }
+      guard case .opened(let held) = await Self.open(choice, cardAccessNumber: nil) else { return }
       adopt(held)
       armIdleLimit()
     }
 
     private func run(
+      choice: DocumentRegistry.SoleReader,
       cardAccessNumber: String?,
       _ operation:
         @escaping @Sendable (
           CardOperations,
           RappNearFieldSessionHolder.Context?
         ) -> RappCardExecutor.Outcome
-    ) async -> CardMaintenance.CardSessionResult<RappCardExecutor.Outcome>? {
-      expirationTask?.cancel()
-      expirationTask = nil
-      // A session idle past its limit ends here, whether or not the idle
-      // task got to run, so the request opens a fresh one.
-      let idleVerdict = hold.tick(nowMs: Self.nowMs())
-      if case .end = idleVerdict {
-        end(idleVerdict)
-      }
+    ) async -> CardMaintenance.CardSessionResult<RappCardExecutor.Outcome> {
+      guard await DocumentRegistry.shared.accepts(choice) else { return .failed }
+      releaseOtherReader(choice)
+      expireIfIdle()
       let held: HeldChannel
       if let current = heldChannel, hold.reusesChannel {
         held = current
       } else {
         end(hold.end(.closedByOwner))
         await ReaderTokenPublication.shared.awaitPublication()
-        switch await Self.open(cardAccessNumber: cardAccessNumber) {
+        switch await Self.open(choice, cardAccessNumber: cardAccessNumber) {
         case .opened(let opened):
           adopt(opened)
           held = opened
-
-        case .noCard:
-          return nil
 
         case .wrongCardAccessNumber:
           return .wrongCardAccessNumber
@@ -223,16 +205,31 @@
           return .failed
         }
       }
+      guard held.choice == choice, await DocumentRegistry.shared.accepts(choice) else {
+        endForCardLeft()
+        return .failed
+      }
       let verdict = hold.startsOperation(nowMs: Self.nowMs())
       if case .end = verdict {
         end(verdict)
         return .failed
       }
-      let context = RappNearFieldSessionHolder.Context.live(on: credentials, source: .reader)
+      let monitor = await DocumentRegistry.shared.routeMonitor
+      let context = RappNearFieldSessionHolder.Context.live(on: credentials, source: .reader) {
+        monitor.permits(.reader(choice))
+      }
       let outcome: RappCardExecutor.Outcome = await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
+          guard context.permits() else {
+            continuation.resume(returning: .refusedBeforeCredentialTransmit(.cardUnavailable))
+            return
+          }
           continuation.resume(returning: operation(held.operations, context))
         }
+      }
+      guard await DocumentRegistry.shared.accepts(choice) else {
+        endForCardLeft()
+        return .connected(.completionAmbiguous)
       }
       settle(outcome: outcome)
       return .connected(outcome)
@@ -246,6 +243,28 @@
 
     private func endByOwner() {
       end(hold.end(.closedByOwner))
+    }
+
+    private func expireIfIdle() {
+      expirationTask?.cancel()
+      expirationTask = nil
+      // A session idle past its limit ends here, whether or not the idle
+      // task got to run, so the request opens a fresh one.
+      let idleVerdict = hold.tick(nowMs: Self.nowMs())
+      if case .end = idleVerdict {
+        end(idleVerdict)
+      }
+    }
+
+    private func releaseOtherReader(_ choice: DocumentRegistry.SoleReader) {
+      if let heldChannel, heldChannel.choice != choice { endForCardLeft() }
+    }
+
+    private func releaseDisplacedChannel() async {
+      guard let heldChannel, !(await DocumentRegistry.shared.accepts(heldChannel.choice)) else {
+        return
+      }
+      endForCardLeft()
     }
 
     private func endForCardLeft() {
@@ -277,7 +296,7 @@
 
     private func settle(outcome: RappCardExecutor.Outcome) {
       let verdict = hold.operationFinished(
-        answered: Self.cardAnswered(outcome),
+        answered: outcome.cardAnswered,
         nowMs: Self.nowMs()
       )
       guard case .keep = verdict else {

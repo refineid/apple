@@ -179,6 +179,14 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
   operations, and the app's own local reader claims share one serialized
   chain so none interrupts another. Debug/Profile builds record per-phase
   millisecond timings via `OperationPhaseTrace`.
+  Each operation captures the sole reader insertion, or a continuous
+  interval with all external slots empty, before joining the card queue.
+  A replacement, ambiguous inventory or loss of the original handle
+  invalidates the selection through approval, retry and session reuse.
+  A reader operation cannot fall back to NFC. A change during a reader
+  command leaves completion ambiguous and ends the channel without a retry.
+  Reader certificates and signing evidence belong to the same insertion.
+  These checks are local to the phone and leave the wire format unchanged.
 
 ### PIN prompts and locked phone (`CustodianUnlockGate`)
 

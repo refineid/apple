@@ -22,7 +22,9 @@
         await readIdentity(operationID: operationID, coordinator: coordinator)
 
       case .readSignatureCertificate:
-        selectedSigningOffer = await MainActor.run { PhonePersistentTokenRelay.shared.signingOffer }
+        selectedSigningOffer = await MainActor.run {
+          RappCardRoute.current.isCurrent ? PhonePersistentTokenRelay.shared.signingOffer : nil
+        }
         guard let selectedSigningOffer else {
           try? await coordinator.cardError(operationID: operationID)
           return
@@ -42,7 +44,7 @@
       operationID: RappOperationIdentifier,
       coordinator: RappConnectionCoordinator
     ) async {
-      let isReader = await MainActor.run { CardPresence.shared.isReaderCardPresent }
+      let isReader = RappCardRoute.current.usesReader
 
       if !isReader, let cachedDER = PhoneCardPrime.current?.authenticationCertificate {
         await completeCertificate(
@@ -89,7 +91,7 @@
         try? await coordinator.cardError(operationID: operationID)
         return
       }
-      let isReader = await MainActor.run { CardPresence.shared.isReaderCardPresent }
+      let isReader = RappCardRoute.current.usesReader
       let accessNumber = resolvedCardAccessNumber(isReader: isReader)
       if operation.kind == .batchSignDocuments {
         await executeBatch(
@@ -197,8 +199,9 @@
         try? await coordinator.cardError(operationID: operationID)
         return
       }
-      let accessNumber = resolvedCardAccessNumber(isReader: false)
+      let accessNumber = resolvedCardAccessNumber(isReader: RappCardRoute.current.usesReader)
       switch await CardMaintenance.connectionSnapshot(
+        route: RappCardRoute.current,
         cardAccessNumber: accessNumber,
         readsPinLengths: false
       ) {
@@ -234,7 +237,7 @@
       operationID: RappOperationIdentifier,
       coordinator: RappConnectionCoordinator
     ) async {
-      let isReader = await MainActor.run { CardPresence.shared.isReaderCardPresent }
+      let isReader = RappCardRoute.current.usesReader
       if !isReader, let der = PhoneCardPrime.current?.authenticationCertificate {
         await completeIdentity(der, operationID: operationID, coordinator: coordinator)
         return
@@ -290,7 +293,7 @@
     ) async -> Bool {
       let (isReader, app) = await MainActor.run {
         (
-          CardPresence.shared.isReaderCardPresent,
+          RappCardRoute.current.usesReader,
           HolderAttention.AppState(UIApplication.shared.applicationState)
         )
       }

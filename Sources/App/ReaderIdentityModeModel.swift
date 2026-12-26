@@ -208,7 +208,10 @@
       /// the read would come back empty. A contact reader reaches the card
       /// without PACE, so no card access number is needed.
       nonisolated private static func holderNameFromReader() async -> String? {
-        let read = await RappReaderSessionHolder.shared.execute(cardAccessNumber: nil) {
+        guard let choice = await DocumentRegistry.shared.soleReader else { return nil }
+        let read = await RappReaderSessionHolder.shared.execute(
+          choice: choice, cardAccessNumber: nil
+        ) {
           operations, _ in
           // Citizen activation classification needs the certificate date. Keep the
           // leaf inside this session until both activation and publication pass.
@@ -219,7 +222,7 @@
           }
           return .result(certificate)
         }
-        guard case .connected(.result(let certificate))? = read else { return nil }
+        guard case .connected(.result(let certificate)) = read else { return nil }
         return DistinguishedName.holderLine(fromCertificate: certificate)
       }
     #endif

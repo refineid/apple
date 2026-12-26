@@ -9,10 +9,12 @@
     /// and every mark is written before the mark returns.
     internal static func live(
       on box: CredentialSessionBox,
-      source: HolderAttention.CardSource
+      source: HolderAttention.CardSource,
+      permits: @escaping @Sendable () -> Bool
     ) -> Self {
       Self(
         source: source,
+        permits: permits,
         isRoleProbed: { role in box.read().probedRoles.contains(role) },
         isNegativePin: { fingerprint in box.read().isNegativePin(fingerprint) },
         markRoleProbed: { role in box.mutate { $0.markProbed(role) } },

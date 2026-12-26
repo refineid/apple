@@ -273,11 +273,12 @@
           RappNearFieldSessionHolder.Context?
         ) -> Outcome
     ) async -> Outcome {
-      if let readerResult = await RappReaderSessionHolder.shared.execute(
-        cardAccessNumber: cardAccessNumber,
-        work
-      ) {
-        switch readerResult {
+      let route = RappCardRoute.current
+      guard await route.isCurrent else { return .refusedBeforeCredentialTransmit(.cardUnavailable) }
+      if case .reader(let choice) = route {
+        switch await RappReaderSessionHolder.shared.execute(
+          choice: choice, cardAccessNumber: cardAccessNumber, work)
+        {
         case .connected(let outcome):
           return outcome
 
