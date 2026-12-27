@@ -26,8 +26,28 @@ extension CardOperations {
     return registration.certificate
   }
 
-  /// One protected selection and one bounded read with no retry.
+  /// Match the current personal registration.
+  ///
+  /// A match alone cannot establish publication or credential readiness.
+  public func recognizeRegisteredCard(_ registration: PrimeStore.Registration) throws {
+    guard registration.numbering == .citizen, let serial = registration.loginSerial,
+      registration.isCurrent
+    else { throw CardOperationError.tokenInfoMalformed }
+    try matchRegisteredSerial(serial)
+    guard registration.isCurrent else { throw CardOperationError.tokenInfoMalformed }
+  }
+
+  /// Login additionally requires live evidence of the credential profile.
   internal func confirmRegisteredSerial(_ serial: TokenInfoFile.SerialField) throws {
+    try matchRegisteredSerial(serial)
+    guard try resolveCredentialReferences() == .citizen,
+      PersonalCardAccessNumber.permits(
+        numbering: resolvedNumbering, probe: probedRetryCounter(role: .pin1))
+    else { throw CardOperationError.tokenInfoMalformed }
+  }
+
+  /// One protected selection and one bounded read with no retry.
+  internal func matchRegisteredSerial(_ serial: TokenInfoFile.SerialField) throws {
     guard let secure = channel as? SecureMessagingChannel, secure.freshCanSelection,
       canReadSelectedApplication, serial.chip != nil,
       let start = ReadOffset(value: 0),
@@ -35,12 +55,7 @@ extension CardOperations {
       try transmit(.selectElementaryFile(.tokenInfo)).statusWord == .success
     else { throw CardOperationError.tokenInfoMalformed }
     let reply = try transmit(.readBinary(offset: start, expectedLength: length))
-    guard reply.statusWord == .success || reply.statusWord == .endOfFile,
-      reply.payload.count <= length.count,
-      TokenInfoFile.serialField(in: reply.payload) == serial,
-      try resolveCredentialReferences() == .citizen,
-      PersonalCardAccessNumber.permits(
-        numbering: resolvedNumbering, probe: probedRetryCounter(role: .pin1))
+    guard TokenInfoFile.serialField(in: reply) == serial
     else { throw CardOperationError.tokenInfoMalformed }
   }
 }

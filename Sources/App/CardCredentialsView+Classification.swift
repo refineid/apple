@@ -12,9 +12,7 @@ extension CardCredentialsView {
     #if REFINEID_LOCAL_CARD && os(iOS)
       isRegistered = CardRegistrationSections.hasRegisteredIdentity
       hasPrimedEstonianCard =
-        PrimeStore.selectedIdentity.map { identity in
-          identity.cardNumbering == .estonian2018 || identity.cardNumbering == .estonian2025
-        } ?? false
+        DocumentRegistry.shared.savedPersonalRegistration?.numbering.isEstonian == true
     #endif
   }
 

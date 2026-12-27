@@ -124,7 +124,7 @@
           DebugConsole.finish(succeeded: false)
         #endif
 
-      case .nfcReadCheck, .prime:
+      case .nfcReadCheck, .nfcRecognition, .prime:
         DebugConsole.finish(succeeded: await Self.runCardRead(mode))
 
       case .bleSpike, .diagnostics, .forgetCan, .localNetworkProbe, .paceCheck,
@@ -246,7 +246,8 @@
 
     private static func runCardRead(_ mode: DebugLaunchMode) async -> Bool {
       #if REFINEID_LOCAL_CARD && os(iOS)
-        if mode == .nfcReadCheck { return await DebugNfcReadCheck.run() }
+        if mode == .nfcReadCheck { return await DebugNfcReadCheck.run(.comparison) }
+        if mode == .nfcRecognition { return await DebugNfcReadCheck.run(.recognition) }
       #endif
       return await Self.prime()
     }

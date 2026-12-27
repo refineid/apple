@@ -5,6 +5,11 @@ import Foundation
 
 /// Token-info and credential-attribute read helpers split from `CardOperations.swift`.
 extension CardOperations {
+  internal enum SerialRead {
+    case citizenSetup
+    case wholeObject
+  }
+
   /// Reads one credential's usage allowances, counter-safe.
   ///
   /// The same GET DATA container the retry probe uses, read for the
@@ -83,26 +88,40 @@ extension CardOperations {
       return ChipSerial(documentNumber: documentNumber)
     }
     do {
-      return try readTokenInfoChipSerial()
+      return try readTokenInfoChipSerial(for: .wholeObject)
     } catch CardOperationError.selectRejected(.fileNotFound)
       where referenceMemo.resolved == .estonian2025
     {
       try selectCardApplication()
-      return try readTokenInfoChipSerial()
+      return try readTokenInfoChipSerial(for: .wholeObject)
     }
   }
 
-  private func readTokenInfoChipSerial() throws -> ChipSerial {
+  internal func readTokenInfoChipSerial(for purpose: SerialRead) throws -> ChipSerial {
     referenceMemo.observedSerial = nil
     let selected = try transmit(.selectElementaryFile(.tokenInfo))
     guard selected.statusWord == .success else {
       throw CardOperationError.selectRejected(selected.statusWord)
     }
     var assembler = BinaryReadAssembler(
-      mode: .singleDerObject,
+      mode: purpose == .citizenSetup ? .registrationSerial : .singleDerObject,
       chunkLength: channel.readChunkLength
     )
     let content = try drive(&assembler)
+    if purpose == .citizenSetup {
+      // Only a complete field in the first window can bind a future tap.
+      // For a longer layout require the same strict field checks AND a
+      // complete object. A bad version cannot pass via the full parser.
+      guard let field = TokenInfoFile.serialField(in: content), let chip = field.chip else {
+        throw CardOperationError.tokenInfoMalformed
+      }
+      if content.count <= TokenInfoFile.serialWindow {
+        referenceMemo.observedSerial = field
+      } else if TokenInfoFile.serial(fromContent: content) != chip {
+        throw CardOperationError.tokenInfoMalformed
+      }
+      return chip
+    }
     guard let serial = TokenInfoFile.serial(fromContent: content) else {
       throw CardOperationError.tokenInfoMalformed
     }

@@ -1,16 +1,17 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
 import Testing
+
+@testable import CardCore
 
 @Suite
 internal struct CardOperationsTests {
   @Test
   internal func selectCardApplicationSucceeds() throws {
-    let channel = ScriptedChannel([
-      ("00A4040C0CA000000063504B43532D3135", "9000")
+    let channel = TypedScriptedChannel(exchanges: [
+      (.selectApplication(.fineidApplication), .selectedFile)
     ])
     try CardOperations(channel: channel).selectCardApplication()
     #expect(channel.isExhausted)
@@ -18,11 +19,13 @@ internal struct CardOperationsTests {
 
   @Test
   internal func unsupportedCardRejectsTheSelect() {
-    let channel = ScriptedChannel([
-      ("00A4040C0CA000000063504B43532D3135", "6A82"),
-      ("00A4040C10A000000077010800070000FE00000100", "6A82"),
-      ("00A4040C10A000000077030C60000000FE00000500", "6A82"),
-    ])
+    let applications: [ApplicationIdentifier] = [
+      .fineidApplication, .estonian2018Application, .estonian2018V2Application,
+    ]
+    let channel = TypedScriptedChannel(
+      exchanges: applications.map { application in
+        (.selectApplication(application), .status(.fileNotFound))
+      })
     #expect(throws: CardOperationError.selectRejected(.fileNotFound)) {
       try CardOperations(channel: channel).selectCardApplication()
     }
@@ -31,136 +34,162 @@ internal struct CardOperationsTests {
 
   @Test
   internal func readElementaryFileRunsTheFullChain() throws {
-    let content = String(repeating: "AB", count: 10)
-    let channel = ScriptedChannel([
-      ("00A4020C025031", "9000"),
-      ("00B0000080", content + "9000"),
-    ])
+    let content = EstonianEidTestFixture.objectDirectory()
+    let channel = try TypedScriptedChannel(file: .objectDirectory, contents: content)
     let read = try CardOperations(channel: channel)
       .readElementaryFile(.objectDirectory, expectedLength: nil)
-    #expect(read == WireHex.data(content))
+    #expect(read == content)
+    #expect(channel.isExhausted)
+  }
+
+  @Test
+  internal func citizenSetupDefersPukUntilRecoveryOrExplicitStatus() throws {
+    let channel = try TypedScriptedChannel(citizenProbes: .activatedNearField)
+    let card = CardOperations(channel: channel)
+    _ = try card.probeRetryCounter(role: .pin1)
+    _ = try card.probeRetryCounter(role: .pin2)
+    let setup = try card.setupCredentialReport()
+    #expect(setup.puk == .noInformation)
+    #expect(setup.retryState == nil)
+    #expect(card.probedRetryCounter(role: .puk) == nil)
+    #expect(!channel.isExhausted)
+    let status = try card.probeCredentials()
+    #expect(status.retryState != nil)
+    #expect(try card.setupCredentialReport().puk == status.puk)
+    #expect(channel.isExhausted)
+  }
+
+  @Test(arguments: [
+    VirtualIDCard.Scenario.pin1RecoveryReader, .pin2RecoveryReader,
+  ])
+  internal func lowCitizenPinStillChecksRecoveryDuringSetup(
+    _ scenario: VirtualIDCard.Scenario
+  ) throws {
+    let channel = try TypedScriptedChannel(citizenProbes: scenario)
+    let card = CardOperations(channel: channel)
+    _ = try card.probeRetryCounter(role: .pin1)
+    _ = try card.probeRetryCounter(role: .pin2)
+    #expect(try card.setupCredentialReport().retryState != nil)
     #expect(channel.isExhausted)
   }
 
   @Test
   internal func probeReportReadsAllThreeCredentials() throws {
-    let five = try #require(RetryCount(attemptsRemaining: 5))
-    // PIN1 and PIN2 answer the VERIFY probe; the PUK answers the
-    // GET DATA PIN-container query with a DF 21 04 attributes object.
-    let channel = ScriptedChannel([
-      ("0020001100", "63C5"),
-      ("0020008200", "63C5"),
-      ("00CB00FF05A00383018300", "DF2104050A0AFF9000"),
-    ])
+    let pristine = try #require(RetryCount(attemptsRemaining: RetryCount.pristineAllowance))
+    let channel = try TypedScriptedChannel(citizenProbes: .activatedNearField)
     let report = try CardOperations(channel: channel).probeCredentials()
-    #expect(report.pin1 == .remaining(five))
-    #expect(report.pin2 == .remaining(five))
-    #expect(report.puk == .remaining(five))
+    #expect(report.pin1 == .remaining(pristine))
+    #expect(report.pin2 == .remaining(pristine))
+    #expect(report.puk == .remaining(pristine))
     let state = try #require(report.retryState)
-    #expect(state.pin1 == five)
-    #expect(state.pin2 == five)
-    #expect(state.puk == five)
+    #expect(state.pin1 == pristine)
+    #expect(state.pin2 == pristine)
+    #expect(state.puk == pristine)
     #expect(channel.isExhausted)
   }
 
   @Test
   internal func probeClassifiesTerminalStates() throws {
-    let channel = ScriptedChannel([
-      ("0020001100", "6983"),
-      ("0020008200", "9000"),
-      ("00CB00FF05A00383018300", "6984"),
+    let channel = TypedScriptedChannel(exchanges: [
+      (.readRetryCounter(role: .pin1, references: .citizen), .status(.authenticationBlocked)),
+      (.readRetryCounter(role: .pin2, references: .citizen), .status(.success)),
+      (
+        .readCredentialAttributes(role: .puk, references: .citizen),
+        .status(.referenceDataInvalidated)
+      ),
     ])
     let operations = CardOperations(channel: channel)
     #expect(try operations.probeRetryCounter(role: .pin1) == .locked)
     #expect(try operations.probeRetryCounter(role: .pin2) == .verified)
     #expect(try operations.probeRetryCounter(role: .puk) == .invalidated)
+    #expect(channel.isExhausted)
   }
 
   @Test
   internal func pukProbeRunsTheGetResponseContinuation() throws {
-    // The live-observed T=0 shape: GET DATA answers 61 25 (37 bytes
-    // available); GET RESPONSE fetches the attributes object.
-    let five = try #require(RetryCount(attemptsRemaining: 5))
-    let channel = ScriptedChannel([
-      ("00CB00FF05A00383018300", "6125"),
-      ("00C0000025", "DF2104050A0AFF9000"),
+    let card = VirtualIDCard.Scenario.activatedNearField.snapshot.card
+    let remaining = try #require(RetryCount(attemptsRemaining: card.puk.attemptsRemaining))
+    let reply = ResponseApdu.pukAttributes(remaining)
+    let available = try #require(UInt8(exactly: reply.payload.count))
+    let query = CommandApdu.readCredentialAttributes(role: .puk, references: .citizen)
+    let channel = TypedScriptedChannel(exchanges: [
+      (query, .status(.responseAvailable(count: available))),
+      (.getResponse(announcedCount: available), reply),
     ])
-    let outcome = try CardOperations(channel: channel)
-      .probeRetryCounter(role: .puk)
-    #expect(outcome == .remaining(five))
+    let outcome = try CardOperations(channel: channel).probeRetryCounter(role: .puk)
+    #expect(outcome == .remaining(remaining))
     #expect(channel.isExhausted)
   }
 
   @Test
   internal func pukAttributesWithoutCounterMeanNoInformation() throws {
-    let channel = ScriptedChannel([
-      ("00CB00FF05A00383018300", "AABBCCDD9000")
+    let card = VirtualIDCard.Scenario.activatedNearField.snapshot.card
+    let channel = TypedScriptedChannel(exchanges: [
+      (.readCredentialAttributes(role: .puk, references: .citizen), .pinChangeRecord(card.puk))
     ])
-    let outcome = try CardOperations(channel: channel)
-      .probeRetryCounter(role: .puk)
+    let outcome = try CardOperations(channel: channel).probeRetryCounter(role: .puk)
     #expect(outcome == .noInformation)
+    #expect(channel.isExhausted)
   }
 
   @Test
   internal func readChipSerialParsesTheTokenInfoFile() throws {
-    // TokenInfo: SEQUENCE { INTEGER 0, OCTET STRING 6 serial bytes }.
-    let tokenInfo = "300B020100040612AB34CD56EF"
-    let channel = ScriptedChannel([
-      ("00A4020C025032", "9000"),
-      ("00B0000080", tokenInfo + "9000"),
-    ])
-    let serial = try CardOperations(channel: channel).readChipSerial()
-    #expect(serial.value == "12AB34CD56EF")
+    // A non-printable serial must keep its leading zero in the hexadecimal rendering.
+    let binary = DerEncoder.octetString(Data([.zero, .max]))
+    let tokenInfo = DerEncoder.sequence([TokenInfoFixture.version, binary])
+    let channel = try TypedScriptedChannel(file: .tokenInfo, contents: tokenInfo)
+    let expected = try #require(ChipSerial(value: "00FF"))
+    #expect(try CardOperations(channel: channel).readChipSerial() == expected)
     #expect(channel.isExhausted)
   }
 
   @Test
   internal func readChipSerialDecodesPrintableAscii() throws {
-    // A synthetic current-card shape stored as ASCII in the OCTET STRING.
-    let tokenInfo = "3016020100041144454D4F30303031414231323334353637"
-    let channel = ScriptedChannel([
-      ("00A4020C025032", "9000"),
-      ("00B0000080", tokenInfo + "9000"),
-    ])
-    let serial = try CardOperations(channel: channel).readChipSerial()
-    #expect(serial.value == "DEMO0001AB1234567")
+    let fixture = try TokenInfoFixture()
+    let channel = try TypedScriptedChannel(file: .tokenInfo, contents: fixture.minimal)
+    #expect(try CardOperations(channel: channel).readChipSerial() == fixture.chip)
     #expect(channel.isExhausted)
   }
 
   @Test
-  internal func malformedTokenInfoFailsTyped() {
-    let channel = ScriptedChannel([
-      ("00A4020C025032", "9000"),
-      ("00B0000080", "AABB9000"),
-    ])
+  internal func malformedTokenInfoFailsTyped() throws {
+    let missingSerial = DerEncoder.sequence([TokenInfoFixture.version])
+    let channel = try TypedScriptedChannel(file: .tokenInfo, contents: missingSerial)
     #expect(throws: CardOperationError.tokenInfoMalformed) {
       _ = try CardOperations(channel: channel).readChipSerial()
     }
+    #expect(channel.isExhausted)
   }
 
   @Test
   internal func rsa3072SignatureJoinsTheFullSyntheticContinuation() throws {
-    let digestHex = String(repeating: "AB", count: 32)
-    let firstSignaturePart = String(repeating: "11", count: 256)
-    let secondSignaturePart = String(repeating: "22", count: 128)
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.citizen) + [
-        ("002241B606800145840101", "9000"),
-        ("002A90A0229020" + digestHex, "9000"),
-        ("002A9E9A00", firstSignaturePart + "6180"),
-        ("00C0000080", secondSignaturePart + "9000"),
-      ])
-
+    let card = VirtualIDCard.Scenario.activatedNearField.snapshot.card
+    let algorithm = SigningAlgorithm(hash: .sha256, scheme: .rsaPss)
+    let digest = Data(repeating: UInt8(ascii: "D"), count: algorithm.hash.digestByteCount)
+    let profile = CardKeyProfile.rsa3072
+    let first = Data(repeating: UInt8(ascii: "A"), count: ResponseApdu.maximumPayloadLength)
+    let second = Data(repeating: UInt8(ascii: "B"), count: profile.rawSignatureLength - first.count)
+    let available = try #require(UInt8(exactly: second.count))
+    let channel = try TypedScriptedChannel(exchanges: [
+      (.readRetryCounter(role: .pin1, references: .citizen), .pinStatus(card.pin1)),
+      (.readCredentialAttributes(role: .pin1, references: .citizen), .pinChangeRecord(card.pin1)),
+      (.readCredentialAttributes(role: .pin2, references: .citizen), .pinChangeRecord(card.pin2)),
+      (.selectSigningEnvironment(algorithm: algorithm, key: .authentication), .status(.success)),
+      (.loadExternalHash(digest), .status(.success)),
+      (
+        .computeSignatureOverLoadedHash(),
+        ResponseApdu(payload: first, statusWord: .responseAvailable(count: available))
+      ),
+      (
+        .getResponse(announcedCount: available), ResponseApdu(payload: second, statusWord: .success)
+      ),
+    ])
     let signature = try CardOperations(channel: channel)
       .computeAuthenticationSignature(
-        overDigest: WireHex.data(digestHex),
-        algorithm: SigningAlgorithm(hash: .sha256, scheme: .rsaPss),
-        expectedSignatureLength: nil)
-
-    #expect(
-      signature
-        == WireHex.data(firstSignaturePart + secondSignaturePart))
-    #expect(signature.count == 384)
+        overDigest: digest, algorithm: algorithm,
+        expectedSignatureLength: profile.expectedSignatureLength)
+    #expect(signature == first + second)
+    #expect(signature.count == profile.rawSignatureLength)
     #expect(channel.isExhausted)
   }
 }

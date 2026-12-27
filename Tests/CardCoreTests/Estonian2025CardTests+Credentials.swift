@@ -76,10 +76,7 @@ extension Estonian2025CardTests {
       ),
       (
         CommandApdu.readCredentialAttributes(role: .puk, references: .estonian2025).encoded,
-        EstonianEidTestFixture.response(
-          EstonianEidTestFixture.pinAttributesResponse(attemptsRemaining: Self.estonianAllowance),
-          status: .success
-        )
+        ResponseApdu.pukAttributes(three).fixtureBytes
       ),
       (
         CommandApdu.readCredentialAttributes(role: .pin2, references: .estonian2025).encoded,
@@ -108,6 +105,7 @@ extension Estonian2025CardTests {
 
   @Test
   internal func estonian2025DetectsUnchangedInitialPin2BeforeSigning() throws {
+    let three = try #require(RetryCount(attemptsRemaining: Self.estonianAllowance))
     let threeRemaining = try EstonianEidTestFixture.remaining(Self.estonianAllowance)
     let unchangedAttributes = EstonianEidTestFixture.response(
       EstonianEidTestFixture.pinChangedFlagResponse(changed: false),
@@ -124,10 +122,7 @@ extension Estonian2025CardTests {
       ),
       (
         CommandApdu.readCredentialAttributes(role: .puk, references: .estonian2025).encoded,
-        EstonianEidTestFixture.response(
-          EstonianEidTestFixture.pinAttributesResponse(attemptsRemaining: Self.estonianAllowance),
-          status: .success
-        )
+        ResponseApdu.pukAttributes(three).fixtureBytes
       ),
       (
         CommandApdu.readCredentialAttributes(role: .pin2, references: .estonian2025).encoded,
