@@ -97,14 +97,11 @@ internal struct CardCredentialsView: View {
     @State internal var documentImportFailure: String?
     @State internal var isCorrectingCardAccessNumber = false
 
-    @AppStorage(OrganizationCardStore.key)
-    internal var organizationCardEnabled = false
+    @Environment(\.phoneCardKind)
+    internal var phoneCardKind
 
-    /// The stored switch under this build's support: a build without
-    /// organization-card support shows the personal-card entry even
-    /// when an earlier build stored the switch on.
     internal var effectiveOrganizationCardEnabled: Bool {
-      organizationCardEnabled && OrganizationCardSupport.isEnabled
+      phoneCardKind == .organization
     }
 
     /// The holder names read from the live reader tokens.
@@ -144,16 +141,6 @@ internal struct CardCredentialsView: View {
   /// offered: a personal card's six digits.
   internal var isCardAccessNumberEntryComplete: Bool {
     cardAccessNumberEntry.count == CardAccessNumber.digitCount
-  }
-
-  /// Whether the entry is valid for the kind selected in Settings.
-  internal var isSetupEntryComplete: Bool {
-    #if REFINEID_LOCAL_CARD
-      return CardPriming.SetupEntry(
-        digits: cardAccessNumberEntry, kind: OrganizationCardStore.kind()) != nil
-    #else
-      return false
-    #endif
   }
 
   /// Disclosure follows a validated connection, never digit count alone.
@@ -296,18 +283,6 @@ internal struct CardCredentialsView: View {
       if hasReaderIdentity { return true }
       if effectiveOrganizationCardEnabled { return managesOrganizationOverNFC }
       return isCardAccessNumberEntryComplete || hasConfiguredCard
-    }
-
-    /// Whether Read Identity Card can start the NFC hold that primes the card.
-    internal var canReadIdentityCard: Bool {
-      guard
-        isSetupEntryComplete,
-        !model.isConnecting
-      else { return false }
-      #if REFINEID_LOCAL_CARD
-        if primingModel.isRunning { return false }
-      #endif
-      return true
     }
 
     /// Whether the remote card route can be taken right now.

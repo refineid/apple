@@ -169,6 +169,10 @@
         #endif
         return Self.failure(Failure.organizationUnsupported)
       }
+      // A retry can outlive the prompt and a trip to Settings.
+      guard entry.kind == OrganizationCardStore.kind() else {
+        return Self.failure(NearFieldCardSession.Failure.dismissed)
+      }
       // Marked BEFORE the slot opens: `ctkd` asks the extension for a
       // token the moment the card arrives, and a mark written after that
       // would lose the race. The mark makes the extension publish
