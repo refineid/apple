@@ -24,7 +24,7 @@
         CardPresence.shared.hasCompletedInitialScan,
         !CardPresence.shared.blocksPhone, let phone,
         let session = registry.holderSession,
-        !signing || registry.holderCardStatus?.signing == .available,
+        !signing || registry.holderCardStatus?.signing.acceptsDocument == true,
         let binding = signing ? session.signingBinding : session.cardBinding,
         phone.pairing.pairID == session.pairID,
         PersistentTokenRegistry.pairedPhoneID(in: RappDeviceVault()) == session.pairID,

@@ -12,6 +12,7 @@
     internal static func assessed(
       _ check: PrimedIdentity.SigningCheck?, certificate: Data?
     ) -> Self {
+      if check == .onDemand, certificate == nil { return .onDemand }
       if check == .initialPin2 { return .pin2ChangeRequired }
       guard check == .eligible, let certificate,
         let leaf = CertBundle(leafDER: certificate, issuerDER: nil, role: .qualifiedSignature),
@@ -21,7 +22,7 @@
     }
   }
 
-  /// The custodian's word on its card (RAPP v26.12.26 §8.4).
+  /// The custodian's word on its card (RAPP v26.12.27 §8.4).
   @MainActor
   extension PhonePersistentTokenRelay {
     /// The qualified leaf and card selected together on one uninterrupted offer.
@@ -31,6 +32,12 @@
       internal let signing: RappCertificateFingerprint
       internal let der: Data
       internal let expires: Date
+      internal let deferred: DeferredSigning?
+
+      internal var stillSelected: Bool {
+        guard let deferred else { return true }
+        return expires >= Date() && deferred.isCurrent
+      }
     }
 
     /// Where the primed card's fingerprint is kept for the locked phone.
@@ -121,7 +128,7 @@
       else { return nil }
       return SigningOffer(
         epoch: cardEpoch, authentication: authentication,
-        signing: signing, der: leaf.leafDER, expires: leaf.validity.upperBound)
+        signing: signing, der: leaf.leafDER, expires: leaf.validity.upperBound, deferred: nil)
     }
 
     private func signingAvailability(for fingerprint: RappCertificateFingerprint)
@@ -133,12 +140,17 @@
         let auth = document.certificates.auth,
         RappCertificateFingerprint(certificate: auth.leafDER) == fingerprint
       else { return .unavailable }
+      if document.signingCheck == .onDemand, deferredSigning == nil { return .unavailable }
       return .assessed(
         document.signingCheck, certificate: document.certificates.signing.first?.leafDER)
     }
 
     internal func withdrawSigning(_ offer: SigningOffer) {
-      guard signingOffer == offer else { return }
+      guard accepts(offer) else { return }
+      if let deferred = offer.deferred {
+        refuse(deferred, initialPin2: false)
+        return
+      }
       refusedSigningLeaf = offer.authentication
       reportCardStatus()
     }
@@ -155,16 +167,40 @@
       }
     }
 
-    /// Tells every open session which card the phone holds and whether a
-    /// reader is connected to it, each one when that changed since the
-    /// session was last told (§8.4 item 1, CC-61, CC-81).
+    /// Recounting the same source when the app returns to the foreground
+    /// leaves an in-flight tap and the requester's selection intact.
     internal func reportCardStatus() {
-      tell(cardStatus, sessions.values.filter(\.isEstablished))
+      let route = DocumentRegistry.shared.sessionRoute
+      let origin = SigningOrigin(
+        route: route,
+        generation: route.usesReader ? nil : PrimeStore.registration?.generation,
+        authentication: servedCardFingerprint)
+      let changed = origin != signingOrigin
+      if changed {
+        signingOrigin = origin
+        cardEpoch = UUID()
+        refusedSigningLeaf = nil
+      }
+      let status = cardStatus
+      let previous = previousSigningStatus
+      if changed || previous?.signing != status.signing {
+        signingLifetime.revoke()
+        signingLifetime = SigningLifetime()
+      }
+      previousSigningStatus = status
+      let targets = sessions.values.filter(\.isEstablished)
+      if changed, previous?.card == status.card, previous?.signing == status.signing,
+        status.signing.acceptsDocument
+      {
+        tell(
+          RappCardStatus(card: status.card, reader: status.reader, signing: .unavailable), targets)
+      }
+      tell(status, targets)
     }
 
-    /// Tells `session` which card the phone holds and whether a reader is
-    /// connected to it, when that changed since it was last told.
+    /// The new session is established before it is added to the report set.
     internal func reportCardStatus(to session: ServedSession) {
+      reportCardStatus()
       tell(cardStatus, [session])
     }
 
@@ -172,17 +208,7 @@
       if !targets.isEmpty { scheduleSigningExpiry() }
       let due = Set(cardReports.sessions(toTell: status, among: targets.map(\.identifier)))
       for session in targets where due.contains(session.identifier) {
-        let coordinator = session.coordinator
-        Task {
-          do {
-            try await coordinator.reportCardStatus(status)
-          } catch {
-            #if DEBUG
-              DevErrorLog.report(
-                "card.status not sent: \(DevErrorLog.reason(error))", source: .app)
-            #endif
-          }
-        }
+        session.sendStatus(status)
       }
     }
 
@@ -190,8 +216,6 @@
     /// card the phone holds now, and a PIN 1 held for another card ends
     /// (§11 item 2).
     internal func cardAvailabilityChanged() {
-      cardEpoch = UUID()
-      refusedSigningLeaf = nil
       HeldPin1.shared.keep(onlyFor: servedCardFingerprint)
       reportCardStatus()
       if DocumentRegistry.shared.sessionRoute.usesReader {

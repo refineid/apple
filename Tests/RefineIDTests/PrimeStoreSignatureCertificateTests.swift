@@ -9,64 +9,55 @@
 
   @testable import CardCore
 
-  /// The qualified signature certificate cached in a prime by the first
-  /// signature that reads it.
+  /// A later certificate read is valid only on its original registration.
   @Suite(.serialized, DssGateFixtureScope())
   internal struct PrimeStoreSignatureCertificateTests {
-    /// Access number of the primed card.
-    private static let primedAccessNumber = "123456"
+    private static func select(_ identity: PrimedIdentity) throws {
+      let lookup = try #require(PrimeLookupIdentifier(answerToReset: Data("synthetic".utf8)))
+      let status = PrimeStore.storeSelecting(identity, forLookup: lookup) { account in
+        let written = CardCredentialStore.write(identity.can, account: account)
+        guard written == errSecSuccess else { return written }
+        return CardCredentialStore.write(account, account: CardCredentialStore.selectionAccount)
+      }
+      #expect(status == errSecSuccess)
+    }
 
-    /// Access number of some other card.
-    private static let otherAccessNumber = "654321"
-
-    /// A synthetic current-card serial.
-    private static let chipSerialText = "XA1234567"
-
-    /// Synthetic answer-to-reset text naming the primed card's lookup.
-    private static let answerToReset = Data("synthetic answer to reset".utf8)
-
-    private static func primeCard(certificate: Data) throws {
-      PrimeStore.forgetAll()
-      let serial = try #require(ChipSerial(value: Self.chipSerialText))
+    @Test
+    internal func repeatedSetupInvalidatesPendingSigningDiscovery() throws {
+      defer {
+        CardCredentialStore.forgetEveryCardAccessNumber()
+        PrimeStore.forgetAll()
+      }
+      let chain = try CardAuthorityChainFixtures.make()
+      let serial = try #require(ChipSerial(value: "XA1234567"))
       let identity = try #require(
         PrimedIdentity(
-          can: Self.primedAccessNumber,
-          certificate: certificate,
-          issuer: nil,
-          chipSerial: serial,
-          activationCheck: .passed))
-      let lookup = try #require(PrimeLookupIdentifier(answerToReset: Self.answerToReset))
-      #expect(PrimeStore.store(identity, forLookup: lookup) == errSecSuccess)
-    }
-
-    @Test
-    internal func certificateIsCachedInThePrimeOfTheCardThatSuppliedIt() throws {
-      let chain = try CardAuthorityChainFixtures.make()
-      try Self.primeCard(certificate: chain.leaf)
-      defer { PrimeStore.forgetAll() }
-
-      #expect(PrimeStore.signatureCertificate(cardAccessNumber: Self.primedAccessNumber) == nil)
-      #expect(
-        PrimeStore.updateSignatureCertificate(
-          chain.issuing, cardAccessNumber: Self.primedAccessNumber))
-
-      #expect(
-        PrimeStore.signatureCertificate(cardAccessNumber: Self.primedAccessNumber)
-          == chain.issuing)
-    }
-
-    @Test
-    internal func certificateFromAnotherCardIsNotCached() throws {
-      let chain = try CardAuthorityChainFixtures.make()
-      try Self.primeCard(certificate: chain.leaf)
-      defer { PrimeStore.forgetAll() }
-
-      #expect(
-        !PrimeStore.updateSignatureCertificate(
-          chain.issuing, cardAccessNumber: Self.otherAccessNumber))
-
-      #expect(PrimeStore.signatureCertificate(cardAccessNumber: Self.primedAccessNumber) == nil)
-      #expect(PrimeStore.signatureCertificate(cardAccessNumber: Self.otherAccessNumber) == nil)
+          can: "123456", certificate: chain.leaf, issuer: nil, chipSerial: serial,
+          activationCheck: .passed, signingCheck: .onDemand, cardNumbering: .citizen))
+      try Self.select(identity)
+      let first = try #require(PrimeStore.registration)
+      #expect(first.isCurrent)
+      #expect(first.signingCheck == .onDemand)
+      #expect(PrimeStore.selectedIdentity?.signatureCertDER == nil)
+      try Self.select(identity)
+      let second = try #require(PrimeStore.registration)
+      #expect(!first.isCurrent)
+      #expect(second.isCurrent)
+      #expect(first.certificate == second.certificate)
+      #expect(first.chip == second.chip)
+      #expect(!first.restrictSigning(initialPin2: false))
+      #expect(second.isCurrent)
+      #expect(second.restrictSigning(initialPin2: true))
+      #expect(!second.isCurrent)
+      #expect(PrimeStore.registration?.signingCheck == .initialPin2)
+      #expect(PrimeStore.registration?.certificate == chain.leaf)
+      try Self.select(identity)
+      let third = try #require(PrimeStore.registration)
+      #expect(third.restrictSigning(initialPin2: false))
+      #expect(PrimeStore.registration?.signingCheck == .unavailable)
+      PrimeStore.forgetAll()
+      #expect(!third.restrictSigning(initialPin2: false))
+      #expect(PrimeStore.registration == nil)
     }
   }
 

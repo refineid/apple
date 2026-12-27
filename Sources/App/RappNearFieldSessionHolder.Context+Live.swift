@@ -23,5 +23,14 @@
         }
       )
     }
+
+    /// Add the selected registration to the route check at transmission.
+    internal func requiring(_ check: @escaping @Sendable () -> Bool) -> Self {
+      Self(
+        source: source,
+        permits: { permits() && check() },
+        isRoleProbed: isRoleProbed, isNegativePin: isNegativePin,
+        markRoleProbed: markRoleProbed, recordNegativePin: recordNegativePin)
+    }
   }
 #endif

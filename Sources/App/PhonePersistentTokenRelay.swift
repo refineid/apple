@@ -16,7 +16,7 @@
 
   /// Owns the phone side of RAPP: every session the paired computers open,
   /// and the one queue their operations take the card through (RAPP
-  /// v26.12.26 §8.2 item 2, §8.3).
+  /// v26.12.27 §8.2 item 2, §8.3).
   ///
   /// Each routed connection is a session of its own, on the stream
   /// listener or the Bluetooth server; an open session is never a reason to refuse, hold or
@@ -45,6 +45,9 @@
     private var unlockObservers: [any NSObjectProtocol] = []
     /// Reject a late read and retire pending offers on every availability change.
     internal var cardEpoch = UUID()
+    internal var signingOrigin: SigningOrigin?
+    internal var signingLifetime = SigningLifetime()
+    internal var previousSigningStatus: RappCardStatus?
     internal var readerPreparation: Task<Void, Never>?
     internal var signingExpiry: Task<Void, Never>?
     internal var refusedSigningLeaf: RappCertificateFingerprint?
@@ -125,7 +128,7 @@
       guard !contexts.isEmpty else { return }
       // Serving again ends a withdrawal still being announced, and serves
       // under a fresh instance name in place of the withdrawn one (RAPP
-      // v26.12.26 §4.5).
+      // v26.12.27 §4.5).
       if let withdrawal = sessionListening.withdrawal {
         withdrawal.cancel()
         sessionListening.withdrawal = nil

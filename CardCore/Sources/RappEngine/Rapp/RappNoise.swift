@@ -18,20 +18,14 @@ internal enum RappNoise {
 
   private static let wireMajor: UInt64 = 26
   private static let wireMinor: UInt64 = 12
-  private static let wirePatch: UInt64 = 26
+  private static let wirePatch: UInt64 = 27
 
   /// The wire version triple `[Year, Month, Day]`, carried in channel
   /// envelopes, the pairing context and the handshake prologues, and the
   /// offer version of `pairing-offer` and `pairing-busy`.
   ///
-  /// There is one version of RAPP and every peer updates together: the
-  /// triple changes with every change of wire vocabulary, so a peer left
-  /// behind fails at the handshake instead of later on a word it does not
-  /// know (RAPP v26.12.26 §10.1 item 4). The document keeps its name and
-  /// section numbering. History: `[26, 11, 2]` the stamped specification;
-  /// `[26, 11, 7]` adds the `waiting_for_unlock` progress event; `[26, 11,
-  /// 8]` keeps a forgotten pairing on the Requester until the Custodian
-  /// echoes its `pairing_revoked` close. The current version separates Web eID login.
+  /// Every peer requires the same stamped version for discovery, pairing
+  /// and session operations (RAPP v26.12.27 section 10.1 item 4).
   internal static let wireVersion = WireVersion(
     major: wireMajor,
     minor: wireMinor,
@@ -56,7 +50,7 @@ internal enum RappNoise {
     ])
   }
 
-  /// Binds the pairing handshake to the offer it answers (RAPP v26.12.26 §4.3 item 1).
+  /// Binds the pairing handshake to the offer it answers (RAPP v26.12.27 §4.3 item 1).
   ///
   /// The prologue names the KC2 suite literal; the Noise protocol name
   /// itself stays ``pairingSuite``.

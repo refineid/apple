@@ -304,9 +304,7 @@
     /// in this field -- publishes from, and what every later signing
     /// field reads. The registration mark written before the slot opened
     /// keeps that waiting mint from taking the card session away from
-    /// this flow. PACE has already proven the access number. A qualified
-    /// signature certificate cached for the same authentication
-    /// certificate is kept.
+    /// this flow. A fresh registration retains no previous signing leaf.
     private static func store(
       _ identity: Identity,
       accessNumber: PersonalCardAccessNumber,
@@ -319,8 +317,7 @@
           issuer: identity.issuer,
           chipSerial: identity.chipSerial,
           activationCheck: identity.activationCheck,
-          signatureCertificate: identity.signing?.certificate,
-          signingCheck: identity.signing?.check,
+          signingCheck: identity.signingCheck,
           printedSerial: identity.printedSerial,
           cardNumbering: identity.cardNumbering)
       else {

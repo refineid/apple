@@ -1,9 +1,75 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import Security
 
 extension PrimeStore {
+  /// Public evidence for one selected registration.
+  ///
+  /// It carries no access number and confers no authority to use a private key.
+  public struct Registration: Equatable, Sendable {
+    private let account: String
+    /// Exact registered chip serial.
+    public let chip: ChipSerial
+    /// The registered authentication leaf.
+    public let certificate: Data
+    /// Card profile observed at setup.
+    public let numbering: CredentialReferenceSet
+    /// Last observation of the signing credential.
+    public let signingCheck: PrimedIdentity.SigningCheck?
+
+    /// Non-identifying random generation of this selection.
+    public var generation: UUID? {
+      account.split(separator: ":").last.flatMap { UUID(uuidString: String($0)) }
+    }
+
+    /// Re-read the selected generation after every suspension.
+    public var isCurrent: Bool { PrimeStore.registration == self }
+
+    fileprivate init?(_ item: StoredItem) {
+      guard let profile = item.identity.cardNumbering, profile != .organization else {
+        return nil
+      }
+      account = item.account
+      chip = item.identity.chipSerial
+      certificate = item.identity.certDER
+      numbering = profile
+      signingCheck = item.identity.signingCheck
+    }
+
+    /// Persist only a restriction against the exact selected generation.
+    ///
+    /// An interrupted tap supplies no evidence. A stale completion cannot
+    /// replace another registration or recreate a forgotten identity.
+    @discardableResult
+    public func restrictSigning(initialPin2: Bool) -> Bool {
+      guard signingCheck == .onDemand, isCurrent, let item = PrimeStore.selectedItem(),
+        item.account == account
+      else { return false }
+      let identity = item.identity
+      guard
+        let replacement = PrimedIdentity(
+          can: identity.can, certificate: identity.certDER, issuer: identity.issuerDER,
+          chipSerial: identity.chipSerial, activationCheck: identity.activationCheck,
+          signingCheck: initialPin2 ? .initialPin2 : .unavailable,
+          printedSerial: identity.printedSerial, cardNumbering: identity.cardNumbering),
+        let payload = try? JSONEncoder().encode(replacement)
+      else { return false }
+      #if DEBUG
+        if TestCredentialEnvironment.isTestMode {
+          guard TestCredentialEnvironment.readPrime(account: account) != nil else { return false }
+          TestCredentialEnvironment.storePrime(payload, account: account)
+          return true
+        }
+      #endif
+      let values = [kSecValueData as String: payload]
+      return SecItemUpdate(
+        PrimeStore.query(account: account) as CFDictionary, values as CFDictionary
+      ) == errSecSuccess
+    }
+  }
+
   /// The personal identity eligible for this phone's current selection.
   public static var selectedIdentity: PrimedIdentity? {
     guard let identity = selectedItem()?.identity else { return nil }
@@ -11,6 +77,11 @@ extension PrimeStore {
       ChainMaterialCache.shared.register(issuer)
     }
     return identity
+  }
+
+  /// A snapshot of one personal card registration in protected storage.
+  public static var registration: Registration? {
+    selectedItem().flatMap(Registration.init)
   }
 
   /// An ATR identifies a family, so also require the selected chip and generation.

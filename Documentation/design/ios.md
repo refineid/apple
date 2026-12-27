@@ -137,9 +137,11 @@ The session marks the registration field once before requesting the slot.
 The mark stays in place through token publication so the extension can
 observe setup approval before the app releases the card.
 
-During the read, the sheet asks the holder to keep still. Operations
-using a PIN or PUK keep their title visible. The progress markers turn
-blue as each step starts and red on failure.
+Use one status line and leave one empty line above the progress row.
+A second status line can hide the dots on the system sheet. Card reads
+show the hold instruction after detection. PIN and PUK operations keep
+their title visible. Markers turn blue as each step starts and red on
+failure.
 
 | Operation | Name | Steps |
 |---|---|---|
@@ -153,7 +155,7 @@ blue as each step starts and red on failure.
 
 - **Errors & security delay:** A failed step turns red (replaced by the
   error sentence where one exists); anti-tamper delay seconds follow the
-  balls on the second line during setup.
+  markers on the same row during setup.
 - **Warm field:** Between RAPP operations the sheet keeps the last meter
   until the next operation draws its own ([rapp.md](rapp.md)).
 
@@ -161,10 +163,13 @@ blue as each step starts and red on failure.
 
 Personal setup opens PACE, reads the authentication leaf, checks live
 activation and usability, and binds the card serials. It keeps the issuer
-for the system token and the eligible signing leaf for RAPP. This lets a
-paired device discover signing without a second tap. Android's personal
-NFC setup can store the authentication leaf alone. Apple also needs the
-signing leaf to report availability before a paired device requests it.
+for the system token. It reads no qualified certificate. A known usable
+PIN 2 lets a paired device check the signing certificate when the holder
+selects a document. Local signing reads the qualified certificate in its
+signing session. Both paths check trust before authorizing a signature.
+
+An organization card needs PIN-based PACE. Its registration retains the
+signing leaf for discovery because an extra PIN-free read is impossible.
 
 A matching issuer in the process cache saves one file read. Setup leaves
 the optional root to document signing, which fetches it on a cache miss

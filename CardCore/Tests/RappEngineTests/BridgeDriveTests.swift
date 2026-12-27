@@ -6,14 +6,14 @@ import Testing
 
 @testable import RappEngine
 
-/// Operations end to end between the two operation bridges (RAPP v26.12.26
+/// Operations end to end between the two operation bridges (RAPP v26.12.27
 /// §8, §9).
 @Suite("RAPP operations between the bridges")
 internal struct BridgeDriveTests {
-  private static let start = OperationFixture.startMilliseconds
-  private static let lifetime = OperationFixture.lifetimeMilliseconds
+  internal static let start = OperationFixture.startMilliseconds
+  internal static let lifetime = OperationFixture.lifetimeMilliseconds
   /// The smallest step of the millisecond clock.
-  private static let tick: UInt64 = 1
+  internal static let tick: UInt64 = 1
   /// A synthetic answer to reset.
   private static let answerToReset = Data("ATR".utf8)
 

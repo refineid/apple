@@ -4,16 +4,21 @@
 import Foundation
 
 /// The custodian's word on the card it holds and on its card reader (RAPP
-/// v26.12.26 §7.1, §8.4): the body of `card.status`.
+/// v26.12.27 §7.1, §8.4): the body of `card.status`.
 public struct RappCardStatus: Equatable, Sendable {
   /// Evidence for qualified signing on this card, independent of PIN 1.
   public enum Signing: String, Sendable {
     /// The phone can offer qualified signing.
     case available = "available"
+    /// A chosen document can trigger a PIN-free qualified certificate read.
+    case onDemand = "on_demand"
     /// The card requires its initial PIN 2 to be changed.
     case pin2ChangeRequired = "pin2_change_required"
     /// No usable signing credential has been established.
     case unavailable = "unavailable"
+
+    /// Only a document flow can request a deferred leaf.
+    public var acceptsDocument: Bool { self == .available || self == .onDemand }
   }
 
   /// An absent card carries this many zero bytes (§8.4 item 2).

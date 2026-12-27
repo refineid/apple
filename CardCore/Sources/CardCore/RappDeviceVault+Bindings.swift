@@ -73,7 +73,7 @@
 
   extension RappDeviceVault {
     /// Removes stored pairings this version can no longer read, and
-    /// revokes those whose storage the peer never confirmed (RAPP v26.12.26
+    /// revokes those whose storage the peer never confirmed (RAPP v26.12.27
     /// §4.3 item 4), so the holder pairs again instead of keeping a pairing
     /// nothing can use.
     ///

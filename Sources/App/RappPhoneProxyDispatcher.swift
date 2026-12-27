@@ -31,11 +31,13 @@
     /// command spends it.
     internal var pin1ByOperation: [RappOperationIdentifier: RappCardExecutor.SigningPin] = [:]
     /// Survives handoff to the card executor so a close during NFC can revoke the entry.
-    internal var webLogins: [RappOperationIdentifier: WebEidCancellation] = [:]
+    internal var credentialCancellations: [RappOperationIdentifier: WebEidCancellation] = [:]
     /// Qualified leaf returned by this session, never shared across pairings.
     internal var selectedSigningOffer: PhonePersistentTokenRelay.SigningOffer?
+    internal var signingRead: RappOperationIdentifier?
+    internal var readCancellation: WebEidCancellation?
     /// PIN 2 the holder typed for each signature or batch, until the card
-    /// command spends it; never kept beyond it (RAPP v26.12.26 §11 item 2).
+    /// command spends it; never kept beyond it (RAPP v26.12.27 §11 item 2).
     internal var pin2ByOperation: [RappOperationIdentifier: Pin2Entry] = [:]
     /// The prompt each operation shows the holder, by operation.
     internal var requestIDs: [RappOperationIdentifier: String] = [:]
@@ -65,20 +67,28 @@
 
     // MARK: Functions
 
-    internal func receive(
+    private func acceptsRoute(
       _ event: RappConnectionCoordinator.Event,
       from coordinator: RappConnectionCoordinator
-    ) async {
+    ) async -> Bool {
       switch event {
       case .inspectPrerequisites(let operationID, _), .awaitUserApproval(let operationID, _),
         .executeSafeRead(let operationID, _), .executeCardCommand(let operationID, _):
         guard await RappCardRoute.current.isCurrent else {
           try? await coordinator.cardError(operationID: operationID)
-          return
+          return false
         }
       default:
         break
       }
+      return true
+    }
+
+    internal func receive(
+      _ event: RappConnectionCoordinator.Event,
+      from coordinator: RappConnectionCoordinator
+    ) async {
+      guard await acceptsRoute(event, from: coordinator) else { return }
       switch event {
       case .established, .progress, .cardStatus, .peerNamed:
         return
@@ -101,10 +111,12 @@
 
       case .completed(let operationID, _), .terminal(let operationID, _),
         .operationEnded(.dropped(let operationID)),
-        .operationEnded(.cardExchangeContinues(let operationID)),
-        .answered(let operationID):
-        // An operation answered on a step, or expired with its prompt up:
-        // whatever of it is left, its prompt included, goes.
+        .operationEnded(.cardExchangeContinues(let operationID)), .answered(let operationID):
+        if signingRead == operationID {
+          readCancellation?.trip()
+          signingRead = nil
+          await HolderSummons.shared.cancel(owner: session)
+        }
         await cancel(operationID)
 
       case .closed:
@@ -125,9 +137,11 @@
       let prompts = Array(requestIDs.values)
       let waiting = Array(requestIDs.keys)
       sessionEnded = true
+      readCancellation?.trip()
+      signingRead = nil
       selectedSigningOffer = nil
-      for login in webLogins.values { login.trip() }
-      webLogins.removeAll()
+      for token in credentialCancellations.values { token.trip() }
+      credentialCancellations.removeAll()
       pin1ByOperation.removeAll(keepingCapacity: false)
       pin2ByOperation.removeAll(keepingCapacity: false)
       requestIDs.removeAll(keepingCapacity: false)

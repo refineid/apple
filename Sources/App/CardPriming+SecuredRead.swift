@@ -19,15 +19,14 @@
       internal let report: CredentialProbeReport
     }
 
-    /// The identity a first prime stores: everything the token
-    /// extension's mint and a later signature need from the card.
+    /// The authentication identity and evidence for later discovery.
     internal struct Identity: Sendable {
       /// CryptoTokenKit instance ID derived from the printed serial.
       internal let instance: TokenInstanceID
 
       /// Authentication certificate DER.
       internal let certificate: Data
-      internal var signing: SigningEvidence?
+      internal let signingCheck: PrimedIdentity.SigningCheck
 
       /// Issuing certificate DER when the cache or the card supplied it.
       internal let issuer: Data?
@@ -65,20 +64,22 @@
 
       internal init(operations: CardOperations) {
         certificate = operations.readSigningCertificateForActivatedCard()
-        if certificate != nil {
-          check = .eligible
-        } else if operations.resolvedNumbering == .estonian2025,
-          (try? operations.readPinChangeRecord(role: .pin2)) == .unchanged,
-          case .remaining(let count)? = operations.probedRetryCounter(role: .pin2),
-          !count.isBlocked,
-          RetryFloor.evaluate(
-            freshReading: count, maximumAttempts: operations.pristineRetryAllowance
-          ) == .proceed
-        {
-          check = .initialPin2
-        } else {
-          check = .unavailable
+        check = certificate != nil ? .eligible : Self.restriction(operations)
+      }
+
+      /// Authentication setup never opens either qualified certificate file.
+      internal static func deferred(_ operations: CardOperations) -> PrimedIdentity.SigningCheck {
+        guard let numbering = operations.resolvedNumbering, numbering != .organization else {
+          return .unavailable
         }
+        return (try? operations.signingReadiness()) ?? .unavailable
+      }
+
+      private static func restriction(_ operations: CardOperations) -> PrimedIdentity.SigningCheck {
+        guard operations.resolvedNumbering == .estonian2025,
+          (try? operations.signingReadiness()) == .initialPin2
+        else { return .unavailable }
+        return .initialPin2
       }
     }
 
@@ -96,8 +97,7 @@
       store: StoreIdentity
     ) throws -> Payload {
       sheet.reach(.certificate)
-      var identity = try Self.readIdentity(operations: operations)
-      if identity.signing == nil { identity.signing = SigningEvidence(operations: operations) }
+      let identity = try Self.readIdentity(operations: operations)
       sheet.reach(.stored)
       try store(identity)
       let credentialReport = try? operations.probeCredentials()
@@ -124,17 +124,6 @@
       #if os(iOS)
         OperationPhaseTrace.mark("priming-read-activation-ok")
       #endif
-      // Collect both citizen leaves before any issuer lookup can leave the
-      // eID application. Activation established the live PIN 2 eligibility.
-      let signing: SigningEvidence?
-      if operations.resolvedNumbering == .citizen {
-        signing = SigningEvidence(operations: operations)
-        #if os(iOS)
-          OperationPhaseTrace.mark("priming-read-signing-ok")
-        #endif
-      } else {
-        signing = nil
-      }
       let serials = try operations.readCardIdentitySerials()
       #if os(iOS)
         OperationPhaseTrace.mark("priming-read-serials-ok")
@@ -151,7 +140,7 @@
       return Identity(
         instance: instance,
         certificate: certificate,
-        signing: signing,
+        signingCheck: SigningEvidence.deferred(operations),
         issuer: issuer,
         chipSerial: serials.chipSerial,
         printedSerial: serials.printedSerial,

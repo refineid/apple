@@ -52,13 +52,6 @@ extension CardMaintenance {
     let profile: CardKeyProfile
   }
 
-  /// Certificate expectations carried into the exclusive signing session.
-  private struct QualifiedContext {
-    let cachedCertificate: Data?
-    let expectedCertificate: Data?
-    let trustedSignerAnchors: Set<Data>
-  }
-
   /// Reads the qualified certificate, verifies PIN2 and signs the
   /// attributes the caller builds from it - one session, one PIN2,
   /// one signature.
@@ -75,17 +68,6 @@ extension CardMaintenance {
     cardAccessNumber: String?,
     contentBuilder: @escaping @Sendable (Data) -> Data
   ) async -> QualifiedAnswer {
-    // Only the phone's own field is opened with the primed card's access
-    // number; a reader may hold any card.
-    let primedAccessNumber = transport == .nearField ? cardAccessNumber : nil
-    let cached = primedAccessNumber.flatMap { accessNumber in
-      PrimeStore.signatureCertificate(cardAccessNumber: accessNumber)
-    }
-    let context = QualifiedContext(
-      cachedCertificate: cached,
-      expectedCertificate: target.expectedCertificate,
-      trustedSignerAnchors: target.trustedSignerAnchors
-    )
     let observer = DocumentSigner.phaseObserver
     DocumentSigner.report(.readingCard)
     let result = await onCard(
@@ -100,7 +82,7 @@ extension CardMaintenance {
         Self.qualifiedInSession(
           operations,
           pin2: pin2,
-          context: context,
+          context: target,
           builder: contentBuilder
         )
       }
@@ -109,10 +91,6 @@ extension CardMaintenance {
       await CardRequest.reportInitialPin2()
     } else {
       await CardRequest.invalidateReading()
-    }
-    if case .signed(let product)? = result, cached == nil, let primedAccessNumber {
-      PrimeStore.updateSignatureCertificate(
-        product.certificate, cardAccessNumber: primedAccessNumber)
     }
     return result ?? .refused(.noCard)
   }
@@ -147,14 +125,14 @@ extension CardMaintenance {
   private static func qualifiedInSession(
     _ operations: CardOperations,
     pin2: Pin2Entry,
-    context: QualifiedContext,
+    context: QualifiedTarget,
     builder: (Data) -> Data
   ) -> QualifiedAnswer {
     let openedByPin2 = operations.channelPin == .pin2
     if !openedByPin2, let refusal = Self.floorRefusal(operations) {
       return refusal
     }
-    guard let identity = Self.qualifiedIdentity(context.cachedCertificate, operations) else {
+    guard let identity = Self.qualifiedIdentity(operations) else {
       return .refused(.failed)
     }
     Self.cacheCardAuthorities(for: identity.certificate, operations: operations)
@@ -172,8 +150,8 @@ extension CardMaintenance {
     ) {
       return .longTermUnavailable(refusal)
     }
-    if !openedByPin2, (try? operations.requiresPin2ChangeBeforeSigning()) == true {
-      return .refused(.pin2ChangeRequired)
+    if !openedByPin2, let refusal = initialPin2Refusal(operations) {
+      return refusal
     }
     DocumentSigner.report(.card)
     if let refusal = Self.authorization(operations, pin2: pin2, openedByPin2: openedByPin2) {
@@ -187,6 +165,23 @@ extension CardMaintenance {
       content: content,
       digest: digest
     )
+  }
+
+  private static func initialPin2Refusal(_ operations: CardOperations) -> QualifiedAnswer? {
+    guard let profile = try? operations.resolveCredentialReferences() else {
+      return .refused(.failed)
+    }
+    if profile == .estonian2025 {
+      switch try? operations.readPinChangeRecord(role: .pin2) {
+      case .changed:
+        break
+      case .unchanged:
+        return .refused(.pin2ChangeRequired)
+      case .unreadable, nil:
+        return .refused(.failed)
+      }
+    }
+    return nil
   }
 
   private static func signAndVerify(
@@ -291,25 +286,17 @@ extension CardMaintenance {
     )
   }
 
-  /// The qualified certificate: the cached one, or else read from either
-  /// of its locations on the card, without spending PIN2.
-  internal static func qualifiedCertificate(
-    cached: Data?,
-    operations: CardOperations
-  ) -> Data? {
-    if let cached { return cached }
-    return (try? operations.readCertificate(.qualifiedSignature))
+  /// Use the signing leaf from this live card for every document.
+  internal static func qualifiedCertificate(operations: CardOperations) -> Data? {
+    (try? operations.readCertificate(.qualifiedSignature))
       ?? (try? operations.readCertificate(.secondQualifiedSignature))
   }
 
-  /// Classifies the cached qualified certificate, or else the one read
-  /// from the card.
   private static func qualifiedIdentity(
-    _ cached: Data?,
     _ operations: CardOperations
   ) -> QualifiedIdentity? {
     guard
-      let certificate = Self.qualifiedCertificate(cached: cached, operations: operations),
+      let certificate = Self.qualifiedCertificate(operations: operations),
       let securityCertificate = SecCertificateCreateWithData(
         nil, certificate as CFData
       ),

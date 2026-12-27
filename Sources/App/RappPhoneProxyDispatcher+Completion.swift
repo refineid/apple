@@ -83,7 +83,7 @@
 
     /// Asks the holder for the PIN again when the card refused the one
     /// entered and the retry floor still allows a verification (RAPP
-    /// v26.12.26 §10.2), telling the holder the attempts left; or, when a
+    /// v26.12.27 §10.2), telling the holder the attempts left; or, when a
     /// held PIN 1 could not be spent, asks as on a first prompt.
     internal func askAgainAfterRefusedPin(
       _ outcome: RappNfcCardExecutor.Outcome,
@@ -202,7 +202,7 @@
         try? await coordinator.retryFloor(operationID: operationID)
 
       case .retryFloor(let role, let verdict):
-        if role == .pin2 { await withdrawSigning() }
+        if role == .pin2, verdict == .refuseLowAttempts { await withdrawSigning() }
         await refuseAtRetryFloor(role: role, verdict: verdict, remaining: nil)
         try? await coordinator.retryFloor(operationID: operationID)
 
@@ -253,7 +253,7 @@
       #if DEBUG
         HolderTrace.say(session: traceOrdinal, "cancel: one operation")
       #endif
-      webLogins.removeValue(forKey: operationID)?.trip()
+      credentialCancellations.removeValue(forKey: operationID)?.trip()
       pin1ByOperation.removeValue(forKey: operationID)
       pin2ByOperation.removeValue(forKey: operationID)
       promptedOperations.remove(operationID)
