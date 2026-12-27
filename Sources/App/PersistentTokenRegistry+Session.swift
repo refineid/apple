@@ -344,7 +344,7 @@
     ///
     /// The pairing stays and the identity follows its grace; the next dial
     /// waits for the phone to appear again or a consumer to ask (RAPP
-    /// v26.12.27 §4.5 item 6). A version mismatch is the likely cause.
+    /// v26.12.27 §4.5 item 6).
     private func holderViolated() {
       holderIsAdvertising = false
       confirmationLost()

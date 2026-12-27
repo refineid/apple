@@ -28,7 +28,7 @@
     internal func requiring(_ check: @escaping @Sendable () -> Bool) -> Self {
       Self(
         source: source,
-        permits: { permits() && check() },
+        permits: { permits() && check() && permits() },
         isRoleProbed: isRoleProbed, isNegativePin: isNegativePin,
         markRoleProbed: markRoleProbed, recordNegativePin: recordNegativePin)
     }

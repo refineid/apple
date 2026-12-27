@@ -127,7 +127,8 @@
           return
 
         case .outcomeStands:
-          await finishSignature(outcome, operationID: operationID, coordinator: coordinator)
+          await finishSignature(
+            outcome, operationID: operationID, operation: operation, coordinator: coordinator)
           return
         }
       }
@@ -155,6 +156,11 @@
             || (pin1.isFreshEntry && operation.certificate != nil
               && credentialCancellations[operationID] != nil)
         else { return nil }
+        if operation.kind == .webEidAuthenticate, !RappCardRoute.current.usesReader,
+          registrations[operationID]?.isCurrent != true
+        {
+          return nil
+        }
         let startingEpoch = HeldPin1.shared.epoch
         let authOutcome = await RappCardExecutor.browserAuthentication(
           RappCardExecutor.SignParameters(
@@ -163,7 +169,7 @@
             keyProfile: keyProfile,
             algorithm: algorithm,
             digest: operation.digest, expectedLeaf: operation.certificate,
-            cancellation: credentialCancellations[operationID])
+            cancellation: credentialCancellations[operationID], login: registrations[operationID])
         )
         HeldPin1.shared.settle(
           authOutcome.pin1Settlement(spending: pin1, for: operation.kind),

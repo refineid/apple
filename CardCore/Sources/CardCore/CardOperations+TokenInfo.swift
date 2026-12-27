@@ -93,6 +93,7 @@ extension CardOperations {
   }
 
   private func readTokenInfoChipSerial() throws -> ChipSerial {
+    referenceMemo.observedSerial = nil
     let selected = try transmit(.selectElementaryFile(.tokenInfo))
     guard selected.statusWord == .success else {
       throw CardOperationError.selectRejected(selected.statusWord)
@@ -104,6 +105,10 @@ extension CardOperations {
     let content = try drive(&assembler)
     guard let serial = TokenInfoFile.serial(fromContent: content) else {
       throw CardOperationError.tokenInfoMalformed
+    }
+    if resolvedNumbering == .citizen, content.count >= TokenInfoFile.serialWindow {
+      let field = TokenInfoFile.serialField(in: content.prefix(TokenInfoFile.serialWindow))
+      if field?.chip == serial { referenceMemo.observedSerial = field }
     }
     return serial
   }

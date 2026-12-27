@@ -59,6 +59,9 @@
         promptForm(session)
           .navigationTitle(WebEidLabels.dialogTitle(for: session.request.command))
 
+      case .checkForUpdates(let nonce):
+        IOSWebEidStatusView.updateHint(nonce: nonce, coordinator: coordinator)
+
       case .blockingNotice(let origin, let title, let message):
         IOSWebEidStatusView(
           symbol: "exclamationmark.triangle.fill",
@@ -74,14 +77,7 @@
         .navigationTitle(title)
 
       case .completed(let origin, let title):
-        IOSWebEidStatusView(
-          symbol: "checkmark.circle.fill",
-          tint: .green,
-          heading: title,
-          origin: origin,
-          detail: String(localized: "Return to Safari to continue."),
-          buttonTitle: String(localized: "Done")
-        ) {
+        IOSWebEidStatusView.completed(title: title, origin: origin) {
           clearSecrets()
           coordinator.handleSheetDismissed(for: nil)
         }
@@ -253,7 +249,7 @@
           enteredCan = ""
         }
 
-      case .completed, .blockingNotice, .idle:
+      case .completed, .blockingNotice, .checkForUpdates, .idle:
         clearSecrets()
 
       default:
@@ -288,5 +284,4 @@
       enteredCan = ""
     }
   }
-
 #endif

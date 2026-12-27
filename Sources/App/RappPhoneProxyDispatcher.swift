@@ -32,6 +32,8 @@
     internal var pin1ByOperation: [RappOperationIdentifier: RappCardExecutor.SigningPin] = [:]
     /// Survives handoff to the card executor so a close during NFC can revoke the entry.
     internal var credentialCancellations: [RappOperationIdentifier: WebEidCancellation] = [:]
+    /// The personal card selected before the Web eID prompt.
+    internal var registrations: [RappOperationIdentifier: RegisteredWebLogin] = [:]
     /// Qualified leaf returned by this session, never shared across pairings.
     internal var selectedSigningOffer: PhonePersistentTokenRelay.SigningOffer?
     internal var signingRead: RappOperationIdentifier?
@@ -142,6 +144,7 @@
       selectedSigningOffer = nil
       for token in credentialCancellations.values { token.trip() }
       credentialCancellations.removeAll()
+      registrations.removeAll()
       pin1ByOperation.removeAll(keepingCapacity: false)
       pin2ByOperation.removeAll(keepingCapacity: false)
       requestIDs.removeAll(keepingCapacity: false)

@@ -62,6 +62,7 @@
       case notEstablished
       case terminal(RappTerminalReason)
       case closed
+      case protocolViolation
       case unexpectedResult
     }
 
@@ -288,7 +289,8 @@
       guard first else { return }
       link.cancel()
       report(.closed(reason))
-      Self.settle(state, .failure(OperationError.closed))
+      let failure: OperationError = reason.protocolViolation ? .protocolViolation : .closed
+      Self.settle(state, .failure(failure))
       Self.settleEstablishment(state, false)
       Self.settleWaitingForTurn(state)
     }

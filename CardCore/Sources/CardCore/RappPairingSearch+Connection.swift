@@ -137,6 +137,10 @@
           bootstrap: frame, transportProfile: transportProfile, pairingCode: code,
           startedAtMonotonicMs: options.clock.monotonicMilliseconds())
         admitted = try candidates.beginTry(bridge)
+      } catch RappBindingError.VersionMismatch {
+        sawVersionMismatch = true
+        await connectionEnded(.offerRejected, generation: stepGeneration)
+        return
       } catch RappBindingError.CustodianBusy {
         guard let retryAfter = try? rappPairingBusyRetryAfterMs(frame) else {
           await connectionEnded(.offerRejected, generation: stepGeneration)

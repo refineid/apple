@@ -50,12 +50,41 @@
       }
     }
 
+    /// A completed card operation can outlive the selection or the prompt.
+    private func mayAnswerLogin(
+      _ operationID: RappOperationIdentifier, operation: RappOperationDriver.Operation
+    ) async -> Bool {
+      guard let token = credentialCancellations[operationID], !token.isCancelled,
+        let expected = operation.certificate
+      else { return false }
+      let login = registrations[operationID]
+      let current = await MainActor.run {
+        guard PhonePersistentTokenRelay.shared.servedCardFingerprint == expected else {
+          return false
+        }
+        let route = RappCardRoute.current
+        if !route.usesReader {
+          guard let login, login.fingerprint == expected, login.isCurrent else { return false }
+        }
+        return route.isCurrent
+      }
+      return current && !sessionEnded && !Task.isCancelled
+        && credentialCancellations[operationID] === token && !token.isCancelled
+    }
+
     internal func finishSignature(
       _ outcome: RappNfcCardExecutor.Outcome,
       operationID: RappOperationIdentifier,
+      operation: RappOperationDriver.Operation,
       coordinator: RappConnectionCoordinator
     ) async {
       if case .result(let signature) = outcome {
+        if operation.kind == .webEidAuthenticate {
+          guard await mayAnswerLogin(operationID, operation: operation) else {
+            try? await coordinator.cardError(operationID: operationID)
+            return
+          }
+        }
         do {
           #if DEBUG
             HolderTrace.say(session: traceOrdinal, "answering with \(signature.count) bytes")
@@ -254,6 +283,7 @@
         HolderTrace.say(session: traceOrdinal, "cancel: one operation")
       #endif
       credentialCancellations.removeValue(forKey: operationID)?.trip()
+      registrations.removeValue(forKey: operationID)
       pin1ByOperation.removeValue(forKey: operationID)
       pin2ByOperation.removeValue(forKey: operationID)
       promptedOperations.remove(operationID)

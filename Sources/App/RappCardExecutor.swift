@@ -200,6 +200,7 @@
       internal var expectedLeaf: RappCertificateFingerprint?
       internal var cancellation: WebEidCancellation?
       internal var signingOffer: PhonePersistentTokenRelay.SigningOffer?
+      internal var login: RegisteredWebLogin?
 
       internal var role: CredentialRole { pin.role }
 

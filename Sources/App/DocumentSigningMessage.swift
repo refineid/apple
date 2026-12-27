@@ -112,6 +112,9 @@ internal enum DocumentSigningMessage {
       text(
         "error.remoteNoSignature", "The phone did not return a signature. Nothing was written.")
 
+    case .protocolViolation:
+      String(localized: "Check for RefineID updates on both devices.")
+
     case .unverifiedSignature:
       text(
         "error.remoteUnverified",

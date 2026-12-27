@@ -10,7 +10,7 @@
 | Show a saved identity | The selected Keychain generation | None |
 | RAPP identity and certificate discovery | DocumentRegistry resolves the selected source | An external reader also checks publication on the current insertion |
 | Set up a personal card | One new secure channel | Read identity, activation evidence, serials and a missing issuer |
-| Web eID login | Selected authentication fingerprint | Compare the live authentication leaf before PIN 1, check activation and retries, then verify and sign |
+| Web eID login | Selected authentication fingerprint | Match the registered chip or live authentication leaf, check activation and retries, then verify and sign |
 | First paired document | Personal NFC registration with usable PIN 2 evidence | Match the live authentication leaf. Check the qualified certificate before requesting PIN 2 |
 | RAPP document signing | Current signing offer | Check the selected signing leaf, live eligibility and retry policy before PIN 2 |
 | Another document on the same personal card channel | Leaves read in that session | Recheck policy and authorize each signature separately |
@@ -46,10 +46,33 @@ with a personal card read.
    No PIN is presented in personal setup. A VERIFY status query has no
    PIN data. GET DATA reads credential attributes without sending a PIN.
 
+## Recognizing a returning card for Web eID
+
+The iPhone can bind a Finnish personal card to the authentication leaf
+it read during setup. It retains the exact serial octets in the same
+protected Keychain record if the complete field fits in the first 32
+bytes of EF.TokenInfo. An ASCII serial and a binary serial can have the
+same printed representation. The comparison uses the original octets.
+
+For a fresh paired Web eID request, capture that registration before the
+PIN 1 prompt. On a newly opened CAN channel, select EF.5032 and read
+32 bytes at offset zero. Require a complete matching serial inside the
+declared sequence and confirm the citizen profile. An incomplete read or
+a mismatch stops the operation before credential transmission. A warm
+channel or an older registration uses the live certificate path.
+
+The serial detects card substitutions. It cannot prove possession of a
+key. The selected authentication fingerprint, expiry, live activation
+checks, retry policy and local signature verification still apply. A
+change of selection or cancellation invalidates the request. This check
+grants no PIN reuse and does not apply to document signing, attached
+readers, organization cards or Estonian cards.
+
 ## When the signing certificate is needed
 
-With a cached issuer, a 1,066-byte authentication certificate and a
-905-byte TokenInfo, the expected setup comprises 26 exchanges.
+Three measured personal setups on one iPhone took 26 exchanges each
+with a cached issuer, a 1,066-byte authentication certificate and a
+905-byte TokenInfo.
 
 | Calls | Purpose |
 |---|---|
@@ -64,6 +87,19 @@ lengths or a missing issuer change the count. One development trace spent
 about 950 ms on a reselect, two signing file selections and six chunks
 of EF.4332. Deferring the entire group includes the reselect. Counting the
 reselect as an additional saving would count one exchange twice.
+
+| Median over three repeat setups on the same card | Earlier | Deferred signing |
+|---|---:|---:|
+| Exchanges | 37 | 26 |
+| Bytes sent and received | 5,170 | 3,527 |
+| Acquire the card | 349 ms | 1,459 ms |
+| PACE and protected reads | 5,911 ms | 4,735 ms |
+| Request through registration | 6,355 ms | 6,259 ms |
+
+The new runs also used the larger first chunk and reused the verified
+application selection. Waiting for the card took longer in two of them.
+Keep acquisition separate when comparing changes to the card commands.
+The medians describe one setup and do not predict website login time.
 
 A paired request for the first document can need a card tap. The phone
 checks the registered authentication leaf and PIN 2 eligibility, then
@@ -88,10 +124,13 @@ with a known personal card. Run one foreground mode at a time through
 devicectl with console output. Leave credentials on the phone.
 
 - `--prime` repeats setup including storage and registration.
-- `--nfc-read-check` compares the stored identity, the serial and the
-  authentication leaf and any registered signing leaf on one new channel. It stops before
-  any PIN, signature or registration. The two serial measurements are
-  experiments. Normal login does not perform both.
+- `--nfc-read-check` compares the stored identity with the live card on
+  a new channel. For personal FINEID the first phase after PACE, `login`,
+  runs the same registration match as Web eID. Its trace distinguishes
+  a short TokenInfo read from a live certificate fallback. The probe then
+  times the alternative reads separately and checks publication. It stops
+  before any PIN, signature or registration. Normal login makes a single
+  selection and never runs this comparison.
 
 Each `nfc-frame` line describes one exchange observed at the transport
 boundary. Times are monotonic milliseconds. The start is relative to

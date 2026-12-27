@@ -341,7 +341,7 @@
       case .userCancelled:
         return .failure(Self.cancelledError)
 
-      case .unsupportedAlgorithm, .certificateUnavailable, .cardError:
+      case .unsupportedAlgorithm, .certificateUnavailable, .cardError, .protocolViolation:
         return .failure(WebEidError(code: .nativeFatal, message: "Card operation failed"))
       }
     }

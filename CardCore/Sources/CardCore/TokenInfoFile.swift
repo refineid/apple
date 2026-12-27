@@ -17,6 +17,21 @@ import Foundation
 /// card ever made. Both are optional and neither is trusted for
 /// anything: they are shown, never matched on.
 public enum TokenInfoFile {
+  /// Retain the octets, since ASCII and binary serials can render identically.
+  internal struct SerialField: Codable, Equatable, Sendable, CustomReflectable {
+    fileprivate let value: Data
+
+    internal var chip: ChipSerial? {
+      guard !value.isEmpty, value.count <= TokenInfoFile.serialWindow else { return nil }
+      return ChipSerial(value: TokenInfoFile.renderSerial(value))
+    }
+
+    internal var customMirror: Mirror { Mirror(self, children: []) }
+  }
+
+  /// Window known to contain the complete serial of supported FINEID cards.
+  public static let serialWindow = 32
+
   /// Current-card serials use this printable ASCII range.
   private static let printableAscii = UInt8(ascii: " ")...UInt8(ascii: "~")
 
@@ -51,9 +66,14 @@ public enum TokenInfoFile {
   /// A measurement of the first read only. It cannot validate the remaining
   /// file, establish a new identity, or replace a certificate fingerprint.
   public static func prefixContainsSerial(_ prefix: Data, expected: ChipSerial) -> Bool {
+    serialField(in: prefix)?.chip == expected
+  }
+
+  /// A complete serial must fit inside both the advertised object and the reply.
+  internal static func serialField(in prefix: Data) -> SerialField? {
     guard prefix.first == Iso7816Values.derSequenceTag,
       let total = DerObjectLength.total(of: prefix), total <= BinaryReadAssembler.maximumTotalLength
-    else { return false }
+    else { return nil }
     let bytes = Array(prefix.prefix(total))
     let fixedHeader = 2
     let size = bytes[1]
@@ -64,8 +84,9 @@ public enum TokenInfoFile {
       version.record.tag == Iso7816Values.derIntegerTag, !version.record.value.isEmpty,
       let serial = try? DerTlvRecord.record(in: bytes, at: version.end),
       serial.record.tag == Iso7816Values.derOctetStringTag, !serial.record.value.isEmpty
-    else { return false }
-    return ChipSerial(value: renderSerial(serial.record.value)) == expected
+    else { return nil }
+    let field = SerialField(value: serial.record.value)
+    return field.chip == nil ? nil : field
   }
 
   /// What the card calls itself: its manufacturer and its label, as far

@@ -1,9 +1,10 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
 import Testing
+
+@testable import CardCore
 
 @Suite
 internal struct PrimedIdentityTests {
@@ -95,6 +96,32 @@ internal struct PrimedIdentityTests {
     let stripped = try JSONSerialization.data(withJSONObject: object)
     #expect(throws: DecodingError.self) {
       try JSONDecoder().decode(PrimedIdentity.self, from: stripped)
+    }
+  }
+
+  @Test
+  internal func onlyAMatchingCitizenSerialCanSurviveRestoration() throws {
+    let field = try #require(
+      TokenInfoFile.serialField(in: WireHex.data("300702010004021234")))
+    let chip = try #require(field.chip)
+    for (profile, serial) in [
+      (CredentialReferenceSet.citizen, chip), (.citizen, Self.sampleSerial), (.estonian2025, chip),
+    ] {
+      var identity = try #require(
+        PrimedIdentity(
+          can: Self.sampleCan, certificate: WireHex.data(Self.sampleCertificateHexDigits),
+          issuer: nil, chipSerial: serial, activationCheck: Self.activationCheck,
+          cardNumbering: profile))
+      let original = try JSONEncoder().encode(identity)
+      #expect(PrimeStore.identity(decoding: original)?.loginSerial == nil)
+      identity.loginSerial = field
+      let record = try JSONEncoder().encode(identity)
+      let decoded = PrimeStore.identity(decoding: record)
+      if profile == .citizen, chip == serial {
+        #expect(decoded?.loginSerial == field)
+      } else {
+        #expect(decoded == nil)
+      }
     }
   }
 

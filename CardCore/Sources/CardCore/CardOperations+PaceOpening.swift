@@ -67,6 +67,7 @@ extension CardOperations {
     let secureOperations = CardOperations(channel: secure)
     do {
       try secureOperations.selectPkcs15Application()
+      secure.freshCanSelection = true
       return (keys, secureOperations)
     } catch let originalError where isEstonian2018SelectMismatch(originalError) {
       let plain = CardOperations(channel: channel)

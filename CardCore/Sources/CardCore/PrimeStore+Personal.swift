@@ -10,6 +10,7 @@ extension PrimeStore {
   /// It carries no access number and confers no authority to use a private key.
   public struct Registration: Equatable, Sendable {
     private let account: String
+    internal let loginSerial: TokenInfoFile.SerialField?
     /// Exact registered chip serial.
     public let chip: ChipSerial
     /// The registered authentication leaf.
@@ -32,6 +33,7 @@ extension PrimeStore {
         return nil
       }
       account = item.account
+      loginSerial = item.identity.loginSerial
       chip = item.identity.chipSerial
       certificate = item.identity.certDER
       numbering = profile
@@ -49,13 +51,14 @@ extension PrimeStore {
       else { return false }
       let identity = item.identity
       guard
-        let replacement = PrimedIdentity(
+        var replacement = PrimedIdentity(
           can: identity.can, certificate: identity.certDER, issuer: identity.issuerDER,
           chipSerial: identity.chipSerial, activationCheck: identity.activationCheck,
           signingCheck: initialPin2 ? .initialPin2 : .unavailable,
-          printedSerial: identity.printedSerial, cardNumbering: identity.cardNumbering),
-        let payload = try? JSONEncoder().encode(replacement)
+          printedSerial: identity.printedSerial, cardNumbering: identity.cardNumbering)
       else { return false }
+      replacement.loginSerial = identity.loginSerial
+      guard let payload = try? JSONEncoder().encode(replacement) else { return false }
       #if DEBUG
         if TestCredentialEnvironment.isTestMode {
           guard TestCredentialEnvironment.readPrime(account: account) != nil else { return false }

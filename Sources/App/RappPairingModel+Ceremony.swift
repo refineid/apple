@@ -43,6 +43,9 @@
 
       case .unreachable:
         .unreachable
+
+      case .versionMismatch:
+        .reported(String(localized: "Update RefineID on both devices."))
       }
     }
 

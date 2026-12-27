@@ -22,6 +22,7 @@
 
     internal enum Phase: Equatable {
       case idle
+      case checkForUpdates(UUID)
       case prompting(ActiveSession)
       case blockingNotice(origin: String, title: String, message: String)
       case completed(origin: String, title: String)

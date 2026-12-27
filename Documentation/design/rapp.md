@@ -81,9 +81,10 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
   Both peers check the digest against the complete HTTPS origin and
   challenge hash. The phone shows the origin supplied by the paired
   computer after unlock and prompts for PIN 1 on every request.
-  It neither reads nor fills the held mTLS PIN cache. It reads the live
-  authentication leaf and checks its fingerprint, activation and retry
-  policy before VERIFY. An NFC organization card that needs PIN-PACE
+  It neither reads nor fills the held mTLS PIN cache. The phone matches
+  the live authentication leaf or [the exact registered chip](nfc-reads.md#recognizing-a-returning-card-for-web-eid).
+  It checks the selected fingerprint, activation, retry policy and current
+  selection before VERIFY. An NFC organization card that needs PIN-PACE
   before the leaf is readable cannot satisfy this check and is refused.
   Only `browser_authenticate` permits a held PIN. This relies on a
   trusted requester to classify operations because a TLS token receives

@@ -2446,6 +2446,28 @@
         }
       }
     },
+    "Check for RefineID updates on both devices.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrolli RefineID uuendusi mõlemas seadmes."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarkista RefineID-päivitykset molemmissa laitteissa."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sök efter uppdateringar av RefineID på båda enheterna."
+          }
+        }
+      }
+    },
     "Check the PIN length and try again.": {
       "localizations": {
         "en": {
@@ -11195,6 +11217,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Två kort väntar på aktivering. Ta bort det ena."
+          }
+        }
+      }
+    },
+    "Update RefineID on both devices.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uuenda RefineID-d mõlemas seadmes."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Päivitä RefineID molemmissa laitteissa."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uppdatera RefineID på båda enheterna."
           }
         }
       }

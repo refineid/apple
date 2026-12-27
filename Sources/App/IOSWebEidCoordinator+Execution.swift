@@ -82,6 +82,28 @@
       session: ActiveSession,
       showNotice: String?
     ) {
+      finishWithError(error, session: session, showNotice: showNotice, suggestUpdate: false)
+    }
+
+    #if REFINEID_REMOTE_CARD
+      /// Safari receives the same refusal for all failed remote card operations.
+      internal func finishPhoneFailure(_ failure: WebEidCardFailure, session: ActiveSession) {
+        let error =
+          failure == .userCancelled
+          ? WebEidLabels.cancelledError
+          : WebEidError(code: .nativeFatal, message: "Remote card operation failed")
+        finishWithError(
+          error, session: session, showNotice: nil, suggestUpdate: failure == .protocolViolation
+        )
+      }
+    #endif
+
+    private func finishWithError(
+      _ error: WebEidError,
+      session: ActiveSession,
+      showNotice: String?,
+      suggestUpdate: Bool
+    ) {
       activeLatch?.trip()
       expiryTask?.cancel()
       expiryTask = nil
@@ -102,6 +124,8 @@
           title: WebEidLabels.dialogTitle(for: session.request.command),
           message: notice
         )
+      } else if suggestUpdate {
+        phase = .checkForUpdates(session.request.nonce)
       } else {
         phase = .idle
       }
@@ -149,11 +173,7 @@
       case .failure(let failure):
         #if REFINEID_REMOTE_CARD
           if session.phone != nil {
-            let error =
-              failure == .userCancelled
-              ? WebEidLabels.cancelledError
-              : WebEidError(code: .nativeFatal, message: "Remote card operation failed")
-            finishWithError(error, session: session, showNotice: nil)
+            finishPhoneFailure(failure, session: session)
             return
           }
         #endif
@@ -212,7 +232,7 @@
       case .userCancelled:
         finishWithError(WebEidLabels.cancelledError, session: session, showNotice: nil)
 
-      case .unsupportedAlgorithm, .cardError:
+      case .unsupportedAlgorithm, .cardError, .protocolViolation:
         finishWithError(
           WebEidError(code: .nativeFatal, message: "Card operation failed"),
           session: session,

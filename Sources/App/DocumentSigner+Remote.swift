@@ -188,6 +188,8 @@ extension DocumentSigner {
       let response: RappRequesterResponse
       do {
         response = try await perform(operation, until: .distantFuture)
+      } catch RappHeldRequesterSession.OperationError.protocolViolation {
+        throw DocumentSigner.Failure.remote(.protocolViolation)
       } catch {
         throw PersistentTokenRegistry.clientError(error)
       }

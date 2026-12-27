@@ -155,6 +155,31 @@
         #expect(store.takeResponse(nonce: request.nonce)?.error?.code == .userCancelled)
       }
 
+      @Test("A protocol violation gives guidance only to the holder")
+      internal func localUpdateHint() throws {
+        let (dir, store) = try IOSWebEidCoordinatorTests.makeTempBridgeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let coordinator = IOSWebEidCoordinatorTests.makeCoordinator(
+          store: store, notifyResponse: { _ = () },
+          executor: { _, _, _, _, _ in .failure(.cardError) })
+        for failure in [WebEidCardFailure.protocolViolation, .cardError] {
+          let request = try IOSWebEidCoordinatorTests.makeAuthRequest()
+          var session = IOSWebEidCoordinator.ActiveSession(
+            request: request, numbering: .estonian2025,
+            pinLengths: .notListed(numbering: .estonian2025),
+            hasStoredCardAccessNumber: false, requiresCardAccessNumberEntry: false, isBusy: true)
+          session.phone = try Self.login(for: request)
+          coordinator.phase = .prompting(session)
+          coordinator.finishPhoneFailure(failure, session: session)
+          let response = try #require(store.takeResponse(nonce: request.nonce))
+          #expect(response.error?.code == .nativeFatal)
+          #expect(response.error?.message == "Remote card operation failed")
+          let expected: IOSWebEidCoordinator.Phase =
+            failure == .protocolViolation ? .checkForUpdates(request.nonce) : .idle
+          #expect(coordinator.phase == expected)
+        }
+      }
+
       @Test("A missing phone fails the website request without a second warning")
       internal func websiteReceivesFailureWithoutSheet() async throws {
         let (dir, store) = try IOSWebEidCoordinatorTests.makeTempBridgeStore()

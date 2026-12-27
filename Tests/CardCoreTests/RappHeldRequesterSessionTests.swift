@@ -37,6 +37,34 @@
         remotePublicKey: remote.publicKey.rawRepresentation)
     }
 
+    @Test("Only an authenticated protocol violation suggests checking for updates")
+    internal func interruptedOperation() async throws {
+      let pair = try Self.requester()
+      typealias Session = RappHeldRequesterSession
+      let interruptions: [(RappConnectionCoordinator.CloseReason, Session.OperationError)] = [
+        (.operation(.peerClosed(.protocolViolation)), .protocolViolation),
+        (.operation(.protocolViolation), .protocolViolation),
+        (.operation(.protocolFailure), .closed),
+        (.transportFailure, .closed),
+      ]
+      for (reason, failure) in interruptions {
+        let session = RappHeldRequesterSession(pair: pair) { report in
+          guard case .closed(let reported) = report else {
+            Issue.record("Expected a close report")
+            return
+          }
+          #expect(reported == reason)
+        }
+        let (stream, pending) = AsyncThrowingStream<RappOperationResult, any Error>.makeStream()
+        session.state.withLock { $0.pending = pending }
+        session.finish(reason)
+        await #expect(throws: failure) {
+          var iterator = stream.makeAsyncIterator()
+          _ = try await iterator.next()
+        }
+      }
+    }
+
     @Test("A session-ending operation waits for the definitive revocation after the echo")
     internal func revocationPrecedesRelease() async throws {
       let pair = try Self.requester()

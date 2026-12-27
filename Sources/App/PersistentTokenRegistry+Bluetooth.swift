@@ -34,6 +34,9 @@
       case .unexpectedResult:
         .unexpectedResult
 
+      case .protocolViolation:
+        .protocolFailure
+
       case .notEstablished, .closed, nil:
         .transport
       }

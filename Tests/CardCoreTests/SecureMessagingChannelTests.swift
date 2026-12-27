@@ -1,9 +1,10 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
 import Testing
+
+@testable import CardCore
 
 /// Exercises the secure-messaging decorator against a synthetic card that
 /// computes the same MACs from the same rules with its own counter.
@@ -80,6 +81,10 @@ internal struct SecureMessagingChannelTests {
   private static let secondCommandCounterHex = """
     00000000000000000000000000000003
     """
+
+  /// Distinct encodings of the same four printable digits.
+  private static let binaryTokenInfo = "300702010004021234"
+  private static let asciiTokenInfo = "3009020100040431323334"
 
   /// A synthetic card holding the suite's keys.
   private static func card(
@@ -298,5 +303,50 @@ internal struct SecureMessagingChannelTests {
       message: Self.isoPadded(strictInput)
     )
     #expect(expectedMac != doublePaddedMac)
+  }
+
+  @Test
+  internal func loginConfirmsTheCompleteSerialOnTheFreshChannelOnly() throws {
+    let success = WireHex.data(Self.successHex)
+    let serial = WireHex.data(Self.binaryTokenInfo)
+    let card = Self.card(responses: [
+      (Data(), success), (serial, WireHex.data(Self.endOfFileHex)),
+      (Data(), WireHex.data(Self.fiveRetriesRemainingHex)),
+    ])
+    let secure = try Self.channel(over: card)
+    let operations = CardOperations(channel: secure)
+    let expected = try #require(TokenInfoFile.serialField(in: serial))
+    #expect(throws: CardOperationError.self) { try operations.confirmRegisteredSerial(expected) }
+    #expect(card.receivedHeaders.isEmpty)
+    secure.pkcs15Selected = true
+    secure.freshCanSelection = true
+    try operations.confirmRegisteredSerial(expected)
+    #expect(!secure.freshCanSelection)
+    #expect(operations.resolvedNumbering == .citizen)
+    #expect(throws: CardOperationError.self) { try operations.confirmRegisteredSerial(expected) }
+    #expect(
+      card.receivedHeaders
+        == ["0CA4020C", "0CB00000", "0C200011"].map { WireHex.data($0) })
+    #expect(card.receivedExpectedLengths.contains(UInt8(TokenInfoFile.serialWindow)))
+  }
+
+  @Test
+  internal func substitutionsAndIncompleteRepliesNeverStartAnotherRead() throws {
+    let serial = WireHex.data(Self.binaryTokenInfo)
+    let ascii = WireHex.data(Self.asciiTokenInfo)
+    let expected = try #require(TokenInfoFile.serialField(in: serial))
+    #expect(TokenInfoFile.serial(fromContent: ascii) == expected.chip)
+    let success = WireHex.data(Self.successHex)
+    let truncated = Data(serial.dropLast())
+    let different = WireHex.data("300702010004021235")
+    for reply in [ascii, truncated, different, Data()] {
+      let card = Self.card(responses: [(Data(), success), (reply, WireHex.data(Self.endOfFileHex))])
+      let secure = try Self.channel(over: card)
+      secure.pkcs15Selected = true
+      secure.freshCanSelection = true
+      let operations = CardOperations(channel: secure)
+      #expect(throws: CardOperationError.self) { try operations.confirmRegisteredSerial(expected) }
+      #expect(card.receivedHeaders == ["0CA4020C", "0CB00000"].map { WireHex.data($0) })
+    }
   }
 }
