@@ -13,6 +13,7 @@
     internal enum Phase: String {
       case authentication = "authentication"
       case chip = "chip"
+      case login = "login"
       case pace = "pace"
       case prefix = "prefix"
       case publication = "publication"
@@ -119,6 +120,13 @@
 
     private func matches(_ prime: PrimedIdentity, on operations: CardOperations) -> Bool {
       if prime.cardNumbering == .citizen {
+        // Exercise the real decision while this channel is still fresh.
+        // Subsequent independent reads measure the alternatives.
+        guard let registration = PrimeStore.registration,
+          registration.numbering == .citizen, registration.chip == prime.chipSerial,
+          (try? operations.authenticationLeaf(for: registration)) == prime.certDER
+        else { return false }
+        report(.login)
         let prefix = try? operations.readElementaryFile(
           .tokenInfo, expectedLength: TokenInfoFile.serialWindow)
         let complete = prefix.map { bytes in

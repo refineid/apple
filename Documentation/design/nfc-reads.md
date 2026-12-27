@@ -70,8 +70,9 @@ readers, organization cards or Estonian cards.
 
 ## When the signing certificate is needed
 
-With a cached issuer, a 1,066-byte authentication certificate and a
-905-byte TokenInfo, the expected setup comprises 26 exchanges.
+Three measured personal setups on one iPhone took 26 exchanges each
+with a cached issuer, a 1,066-byte authentication certificate and a
+905-byte TokenInfo.
 
 | Calls | Purpose |
 |---|---|
@@ -86,6 +87,19 @@ lengths or a missing issuer change the count. One development trace spent
 about 950 ms on a reselect, two signing file selections and six chunks
 of EF.4332. Deferring the entire group includes the reselect. Counting the
 reselect as an additional saving would count one exchange twice.
+
+| Median over three repeat setups on the same card | Earlier | Deferred signing |
+|---|---:|---:|
+| Exchanges | 37 | 26 |
+| Bytes sent and received | 5,170 | 3,527 |
+| Acquire the card | 349 ms | 1,459 ms |
+| PACE and protected reads | 5,911 ms | 4,735 ms |
+| Request through registration | 6,355 ms | 6,259 ms |
+
+The new runs also used the larger first chunk and reused the verified
+application selection. Waiting for the card took longer in two of them.
+Keep acquisition separate when comparing changes to the card commands.
+The medians describe one setup and do not predict website login time.
 
 A paired request for the first document can need a card tap. The phone
 checks the registered authentication leaf and PIN 2 eligibility, then
@@ -110,10 +124,13 @@ with a known personal card. Run one foreground mode at a time through
 devicectl with console output. Leave credentials on the phone.
 
 - `--prime` repeats setup including storage and registration.
-- `--nfc-read-check` compares the stored identity, the serial and the
-  authentication leaf and any registered signing leaf on one new channel. It stops before
-  any PIN, signature or registration. The two serial measurements are
-  experiments. Normal login does not perform both.
+- `--nfc-read-check` compares the stored identity with the live card on
+  a new channel. For personal FINEID the first phase after PACE, `login`,
+  runs the same registration match as Web eID. Its trace distinguishes
+  a short TokenInfo read from a live certificate fallback. The probe then
+  times the alternative reads separately and checks publication. It stops
+  before any PIN, signature or registration. Normal login makes a single
+  selection and never runs this comparison.
 
 Each `nfc-frame` line describes one exchange observed at the transport
 boundary. Times are monotonic milliseconds. The start is relative to
