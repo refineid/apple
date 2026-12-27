@@ -50,6 +50,9 @@ internal enum DocumentSigner {
     /// The answer was not a signature.
     case noSignature
 
+    /// An authenticated close interrupted the selected phone's operation.
+    case protocolViolation
+
     /// The certificate names no key this app signs with.
     case unusableCertificate
 

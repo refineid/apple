@@ -117,6 +117,8 @@
           case .signature(let raw) = response, let payload = login.verifiedResponse(raw)
         else { return .failure(.cardError) }
         return .success(payload)
+      } catch RappHeldRequesterSession.OperationError.protocolViolation {
+        return .failure(.protocolViolation)
       } catch RappHeldRequesterSession.OperationError.terminal(.userCancelled) {
         return .failure(.userCancelled)
       } catch {

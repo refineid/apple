@@ -19,6 +19,7 @@
       private static let remoteFailures: [Error] = [
         DocumentSigner.Failure.remote(.noSignature),
         DocumentSigner.Failure.remote(.unverifiedSignature),
+        DocumentSigner.Failure.remote(.protocolViolation),
         DocumentSigner.Failure.remote(.unusableCertificate),
         RappRequesterClientError.noSelectedPair,
         RappRequesterClientError.timedOut,

@@ -152,7 +152,7 @@
           .invalidPinEntry, .invalidated, .pin2RequiresChangeBeforeSigning:
           return .credential
 
-        case .unsupportedAlgorithm, .cardError, .noCard:
+        case .unsupportedAlgorithm, .cardError, .protocolViolation, .noCard:
           return operation == .identity ? .certificate : .signature
         }
       }

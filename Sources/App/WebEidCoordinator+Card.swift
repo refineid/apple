@@ -33,6 +33,22 @@
     }
 
     #if REFINEID_REMOTE_CARD
+      private static func phoneLoginResponse(
+        _ response: Result<WebEidResponsePayload, WebEidCardFailure>, refusal: WebEidError
+      ) -> Result<WebEidResponsePayload, WebEidError> {
+        switch response {
+        case .success(let payload):
+          return .success(payload)
+        case .failure(.userCancelled):
+          return .failure(Self.cancelledError)
+        case .failure(.protocolViolation):
+          RappCardPromptNotificationRelay.shared.suggestUpdate()
+          return .failure(refusal)
+        case .failure:
+          return .failure(refusal)
+        }
+      }
+
       /// Confirm the website here and leave PIN entry on the paired phone.
       internal func runPhoneLogin(
         _ request: WebEidBridgeRequest, login: RemoteWebEidLogin
@@ -61,14 +77,7 @@
         }
         guard !activeCancelled, !Task.isCancelled else { return .failure(Self.cancelledError) }
         guard Date() < request.expiresAt else { return .failure(Self.timeoutError) }
-        switch response {
-        case .success(let payload):
-          return .success(payload)
-        case .failure(.userCancelled):
-          return .failure(Self.cancelledError)
-        case .failure:
-          return .failure(refusal)
-        }
+        return Self.phoneLoginResponse(response, refusal: refusal)
       }
     #endif
 

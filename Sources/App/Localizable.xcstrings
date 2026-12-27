@@ -2446,6 +2446,28 @@
         }
       }
     },
+    "Check for RefineID updates on both devices.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrolli RefineID uuendusi mõlemas seadmes."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarkista RefineID-päivitykset molemmissa laitteissa."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sök efter uppdateringar av RefineID på båda enheterna."
+          }
+        }
+      }
+    },
     "Check the PIN length and try again.": {
       "localizations": {
         "en": {

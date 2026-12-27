@@ -103,14 +103,23 @@
       )
     }
 
+    /// The end of the card wait must not clear a subsequent update suggestion.
+    internal func suggestUpdate() {
+      postPromptNotification(
+        title: String(localized: "Check for RefineID updates on both devices."),
+        identifier: "fi.refineid.remote.update")
+    }
+
     /// Posts the one prompt banner; a later title replaces an earlier one.
-    private func postPromptNotification(title: String) {
+    private func postPromptNotification(
+      title: String, identifier: String = RappCardPromptNotificationRelay.notificationIdentifier
+    ) {
       let content = UNMutableNotificationContent()
       content.title = title
       // No sound by default on macOS
 
       let request = UNNotificationRequest(
-        identifier: Self.notificationIdentifier,
+        identifier: identifier,
         content: content,
         trigger: nil
       )
