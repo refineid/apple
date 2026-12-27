@@ -95,9 +95,9 @@
         #expect(
           readBeforeStore == [
             FileIdentifier.authCertificate.value,
+            FileIdentifier.signatureCertificate.value,
             FileIdentifier.tokenInfo.value,
             FileIdentifier.issuingCertificate.value,
-            FileIdentifier.signatureCertificate.value,
           ])
         #expect(card.filesRead == readBeforeStore)
         #expect(ChainMaterialCache.shared.rootCertificate == nil)
@@ -108,10 +108,8 @@
         CardMaintenance.cacheCardAuthorities(for: chain.leaf, operations: operations)
         #expect(signingCard.filesRead == [FileIdentifier.rootCertificate.value])
         #expect(signingCard.fileBytesRead == chain.root.count)
-        let chunk = signingCard.readChunkLength.count
-        let remaining = max(0, chain.root.count - chunk)
-        let continuation = 223
-        let chunks = 1 + (remaining + continuation - 1) / continuation
+        let protectedChunk = 223
+        let chunks = (chain.root.count + protectedChunk - 1) / protectedChunk
         let selectMainAndRoot = 2
         #expect(signingCard.commandCount == selectMainAndRoot + chunks)
         #expect(ChainMaterialCache.shared.rootCertificate == chain.root)
@@ -137,8 +135,8 @@
         #expect(
           card.filesRead == [
             FileIdentifier.authCertificate.value,
-            FileIdentifier.tokenInfo.value,
             FileIdentifier.signatureCertificate.value,
+            FileIdentifier.tokenInfo.value,
           ])
       }
 

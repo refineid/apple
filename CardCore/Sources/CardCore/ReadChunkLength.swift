@@ -56,8 +56,8 @@ public enum ReadChunkLength: Equatable, Sendable {
   /// The budget is `ExpectedResponseLength.maximum` less the three data
   /// objects' overhead; what remains is rounded DOWN to whole cipher
   /// blocks, and one byte of the last block belongs to the padding
-  /// marker. A protected read can use all 223 bytes once a DER header
-  /// has established how many bytes remain in the file.
+  /// marker. A protected FINEID certificate read can use all 223 bytes
+  /// from the start. The DER header bounds every subsequent request.
   internal static var secureMessagingCeiling: Int {
     let objectOverhead =
       Self.cryptogramObjectOverhead + Self.statusObjectLength + Self.macObjectLength

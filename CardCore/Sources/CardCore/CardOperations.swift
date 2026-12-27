@@ -175,71 +175,16 @@ public struct CardOperations {
     throw lastFailure ?? CardOperationError.readFailed(.emptyFile)
   }
 
-  /// Reads one certificate's DER bytes from its slot.
+  /// Selects the organization card's qualified-signature directory.
   ///
-  /// Tries each of the slot's documented locations in order: navigates
-  /// to its directory, selects the certificate EF, and reads it to the
-  /// end. A refused SELECT moves on to the next location - that answer
-  /// is what distinguishes the citizen layout from the organization
-  /// one - and so does a refused read: the organization card answers
-  /// success to a select-by-identifier of a file it does not have,
-  /// then refuses READ BINARY with no current file, which is the same
-  /// "not here" answer wearing a select that lied. Returns the raw
-  /// DER: CardCore never parses X.509 - the platform does
-  /// (`SecCertificateCreateWithData`). A slot absent everywhere
-  /// answers its last failure, so callers can treat it as "not
-  /// provisioned".
-  public func readCertificate(_ slot: CertificateSlot) throws -> Data {
-    if referenceMemo.resolved == .estonian2018 {
-      return try readEstonian2018Certificate(slot)
-    }
-    if referenceMemo.resolved == .estonian2025 {
-      switch slot {
-      case .authentication, .qualifiedSignature:
-        return try readEstonian2025Certificate(slot)
-
-      case .issuing, .root, .secondAuthentication, .secondQualifiedSignature:
-        throw CardOperationError.selectRejected(.fileNotFound)
-      }
-    }
-    var lastRejection = StatusWord.other(0)
-    var lastReadFailure: BinaryReadFailure?
-    for location in slot.locations {
-      do {
-        try navigate(to: location.directory)
-        return try readSelectedFile(location.file)
-      } catch CardOperationError.selectRejected(let status) {
-        lastRejection = status
-      } catch CardOperationError.readFailed(let failure) {
-        lastReadFailure = failure
-      }
-    }
-    if slot == .authentication || slot == .qualifiedSignature,
-      lastRejection == .fileNotFound,
-      referenceMemo.resolved == .estonian2025
-        || (referenceMemo.resolved == nil && (try? resolveCredentialReferences()) == .estonian2025)
-    {
-      return try readEstonian2025Certificate(slot)
-    }
-    if let lastReadFailure {
-      throw CardOperationError.readFailed(lastReadFailure)
-    }
-    throw CardOperationError.selectRejected(lastRejection)
-  }
-
-  /// Makes the organization card's signature directory current.
-  ///
-  /// The card's qualified-signature service lives in DF.ESIGN
-  /// (FINEID S4-2 v4.0 §4.6.21): its certificate is filed there, and
-  /// the signature ceremony runs there. Public so a qualified sign
-  /// can enter the directory before verifying PIN2; the citizen card
-  /// has no such directory and never needs this.
+  /// The signature ceremony and its certificate use DF.ESIGN
+  /// (FINEID S4-2 v4.0 §4.6.21).
   public func selectEsignDirectory() throws {
     try navigate(to: .esignApplication)
   }
 
   /// Makes a certificate location's directory current.
-  private func navigate(to directory: CertificateDirectory) throws {
+  internal func navigate(to directory: CertificateDirectory) throws {
     switch directory {
     case .pkcs15Application:
       try selectCardApplication()
@@ -301,12 +246,19 @@ public struct CardOperations {
   /// card refuses a READ BINARY that overruns the file, so a whole-file
   /// read truncates the certificate.
   internal func readSelectedFile(_ file: FileIdentifier) throws -> Data {
+    try readSelectedFile(file, mode: .singleDerObject)
+  }
+
+  internal func readSelectedFile(
+    _ file: FileIdentifier,
+    mode: BinaryReadAssembler.Mode
+  ) throws -> Data {
     try selectFirstThatSucceeds([
       .selectElementaryFile(file),
       .selectFile(file, selectionP1: Iso7816Values.selectByFileIdP1),
     ])
     var assembler = BinaryReadAssembler(
-      mode: .singleDerObject,
+      mode: mode,
       chunkLength: channel.readChunkLength
     )
     return try drive(&assembler)
@@ -353,6 +305,8 @@ public struct CardOperations {
   /// private: the signing extension in CardOperations+Signing.swift
   /// drives the same session.
   internal func transmit(_ command: CommandApdu) throws -> ResponseApdu {
+    let secure = channel as? SecureMessagingChannel
+    let selected = secure?.pkcs15Selected == true
     var response = try transmitOnce(command.encoded)
     var joined = response.payload
     var rounds = 0
@@ -368,6 +322,10 @@ public struct CardOperations {
         CommandApdu.getResponse(announcedCount: count).encoded
       )
       joined.append(response.payload)
+    }
+    if let secure {
+      secure.pkcs15Selected = command.leavesPkcs15Selected(
+        previouslySelected: selected, status: response.statusWord)
     }
     let observer =
       channel as? any CardReadObserver ?? (channel as? SecureMessagingChannel)?.readObserver

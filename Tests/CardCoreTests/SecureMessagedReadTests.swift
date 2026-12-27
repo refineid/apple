@@ -158,7 +158,7 @@ internal struct SecureMessagedReadTests {
 
   @Test
   internal func cappedProtectedReplyContinuesFromReturnedBytes() throws {
-    // The card returns 128 of the requested 172 bytes. Resume at 256.
+    // The first reply stops at 128. Resume at 128 and keep the smaller limit.
     let card = Self.card(responses: [
       Self.success(""),
       Self.success(""),
@@ -181,17 +181,18 @@ internal struct SecureMessagedReadTests {
     )
     let chunkLe = WireHex.data(Self.chunkExpectedLengthHex).first
     let finalLe = WireHex.data(Self.finalExpectedLengthHex).first
-    let remainingLe = WireHex.data("AC").first
-    #expect(card.receivedExpectedLengths == [nil, nil, chunkLe, remainingLe, finalLe])
+    let protectedLe = WireHex.data("DF").first
+    #expect(card.receivedExpectedLengths == [nil, nil, protectedLe, chunkLe, finalLe])
   }
 
   @Test
   internal func multiChunkSecureMessagedCertificateAssemblesWhole() throws {
+    let firstChunkDigits = 223 * 2
     let card = Self.card(responses: [
       Self.success(""),
       Self.success(""),
-      Self.success(Self.certificateChunkHex(index: 0)),
-      Self.success(Self.certificateChunkHex(index: 1) + Self.certificateChunkHex(index: 2)),
+      Self.success(String(Self.certificateHex.prefix(firstChunkDigits))),
+      Self.success(String(Self.certificateHex.dropFirst(firstChunkDigits))),
     ])
     let operations = CardOperations(channel: try Self.channel(over: card))
 
@@ -199,7 +200,7 @@ internal struct SecureMessagedReadTests {
 
     #expect(read == WireHex.data(Self.certificateHex))
     #expect(read.count == Self.certificateLength)
-    #expect(card.receivedExpectedLengths == [nil, nil, 0x80, 0xAC])
+    #expect(card.receivedExpectedLengths == [nil, nil, 0xDF, 0x4D])
   }
 
   @Test
@@ -222,6 +223,60 @@ internal struct SecureMessagedReadTests {
     #expect(throws: SecureMessagingChannel.Failure.desynchronized) {
       try operations.sessionCertificate(.authentication)
     }
+  }
+
+  @Test
+  internal func oneApplicationSelectionServesBothLeavesAndStatusReads() throws {
+    let empty = Self.success("")
+    let authentication = "3002ABCD"
+    let signing = "3002EFAB"
+    let card = Self.card(responses: [
+      empty, empty, Self.success(authentication),
+      (Data(), WireHex.data("63C5")), empty, Self.success(signing),
+    ])
+    let operations = CardOperations(channel: try Self.channel(over: card))
+    try operations.selectCardApplication()
+    #expect(try operations.readCertificate(.authentication) == WireHex.data(authentication))
+    _ = try operations.probeRetryCounter(role: .pin1)
+    #expect(try operations.readCertificate(.qualifiedSignature) == WireHex.data(signing))
+    let application = WireHex.data(Self.protectedSelectApplicationHeaderHex)
+    #expect(card.receivedHeaders.filter { $0 == application }.count == 1)
+  }
+
+  @Test
+  internal func changingDirectoryOnTheSameChannelForcesReselection() throws {
+    let empty = Self.success("")
+    let leaf = "3002ABCD"
+    let card = Self.card(responses: [empty, empty, empty, empty, Self.success(leaf)])
+    let secure = try Self.channel(over: card)
+    let operations = CardOperations(channel: secure)
+    try operations.selectCardApplication()
+    _ = try secure.transmit(CommandApdu.selectApplication(.esignDirectory).encoded)
+    #expect(try operations.readCertificate(.authentication) == WireHex.data(leaf))
+    let application = WireHex.data(Self.protectedSelectApplicationHeaderHex)
+    #expect(card.receivedHeaders.prefix(3) == [application, application, application])
+  }
+
+  @Test
+  internal func serialAfterAnEmptySigningDirectoryRestoresTheApplication() throws {
+    let empty = Self.success("")
+    let missing = (Data(), WireHex.data("6A82"))
+    let tokenInfo = "300E0201000409584131323334353637"
+    let card = Self.card(responses: [
+      empty, empty, empty, missing, empty, empty, Self.success(tokenInfo),
+    ])
+    let secure = try Self.channel(over: card)
+    let operations = CardOperations(channel: secure, numbering: .citizen)
+    try operations.selectCardApplication()
+    try operations.selectEsignDirectory()
+    _ = try secure.transmit(CommandApdu.selectElementaryFile(.signatureCertificate).encoded)
+    _ = try operations.readCardIdentitySerials()
+    #expect(
+      card.receivedHeaders.suffix(3) == [
+        WireHex.data(Self.protectedSelectApplicationHeaderHex),
+        WireHex.data(Self.protectedSelectFileHeaderHex),
+        WireHex.data(Self.protectedReadHeaderHex),
+      ])
   }
 
   @Test

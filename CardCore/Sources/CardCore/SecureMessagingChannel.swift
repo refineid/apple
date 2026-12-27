@@ -114,6 +114,11 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
   /// cannot be trusted to match the card's, and the channel fail-stops.
   internal var failed = false
 
+  /// Only a confirmed selection followed by known reads can preserve this.
+  ///
+  /// Raw transmissions and other operations invalidate it before sending.
+  internal var pkcs15Selected = false
+
   /// Wraps `channel` in the session `sessionKeys` describes.
   ///
   /// Constructed only on the contactless branch, immediately after a
@@ -191,6 +196,7 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
 
   /// Protects and exchanges one single short-form command APDU.
   internal func transmitSingle(_ payload: Data) throws -> Data {
+    pkcs15Selected = false
     guard !failed else { throw Failure.desynchronized }
     do {
       let outer = try ContinuedResponse.transmitting(

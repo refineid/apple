@@ -173,12 +173,12 @@ The trusted list still determines signer trust. A missing issuer or a
 card without a root file saves no root payload. Organization setup already
 omits the root.
 
-A protected file read starts at 128 bytes. Once the DER header declares
-the file size, subsequent reads request up to 223 bytes and stop at its
-exact end. A 1,066-byte certificate needs six reads instead of nine.
-The optional 1,024-byte root costs two selects and six reads when needed.
-A size refusal falls back to 128 for the rest of that file. Plain reads
-and reads to EOF stay at 128. See [the NFC exchange guide](nfc-reads.md)
+A protected FINEID certificate read requests up to 223 bytes from offset
+zero. The DER header bounds the final read. A 1,066-byte certificate
+takes five reads and a 1,122-byte certificate takes six. A size refusal
+limits the rest of the file to 128-byte chunks. Plain reads, unframed
+files and the first read of other DER objects keep the 128-byte limit.
+See [the NFC exchange guide](nfc-reads.md)
 for the commands, measurements and cache lifetimes.
 
 In development builds, each NFC exchange records its existing redacted
