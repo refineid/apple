@@ -61,26 +61,31 @@
       }
       // An organization card's PIN 2 opens one channel for one signature,
       // so each document runs its own PACE with the same entry.
-      let outcome = await withCard(
-        cardAccessNumber: cardAccessNumber,
-        operation: .signature,
-        organization: { plain, context in
-          signEach(parameters, counter: counter, recorder: recorder) { params in
-            guard !request.cancellation.isCancelled, monitor.permits(route) else {
-              return .completionAmbiguous
-            }
-            return executeOrganizationSign(params, on: plain, context: context, observer: nil)
-          }
-        },
-        personal: { operations, context in
-          signEach(parameters, counter: counter, recorder: recorder) { params in
-            guard !request.cancellation.isCancelled, monitor.permits(route) else {
-              return .completionAmbiguous
-            }
-            return executeSign(params, with: operations, context: context, observer: nil)
-          }
+      let outcome = await WebEidCancellation.$acquisition.withValue(request.cancellation) {
+        guard !request.cancellation.isCancelled else {
+          return Outcome.refusedBeforeCredentialTransmit(.cardUnavailable)
         }
-      )
+        return await withCard(
+          cardAccessNumber: cardAccessNumber,
+          operation: .signature,
+          organization: { plain, context in
+            signEach(parameters, counter: counter, recorder: recorder) { params in
+              guard !request.cancellation.isCancelled, monitor.permits(route) else {
+                return .completionAmbiguous
+              }
+              return executeOrganizationSign(params, on: plain, context: context, observer: nil)
+            }
+          },
+          personal: { operations, context in
+            signEach(parameters, counter: counter, recorder: recorder) { params in
+              guard !request.cancellation.isCancelled, monitor.permits(route) else {
+                return .completionAmbiguous
+              }
+              return executeSign(params, with: operations, context: context, observer: nil)
+            }
+          }
+        )
+      }
       return BatchOutcome(signed: counter.signed, outcome: outcome)
     }
 
