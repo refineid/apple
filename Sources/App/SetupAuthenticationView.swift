@@ -61,25 +61,22 @@
 
       var body: some View {
         GeometryReader { geometry in
+          let cardWidth = max(0, geometry.size.width - Layout.totalHorizontalPadding)
           ScrollView(.vertical) {
             VStack(spacing: Layout.contentSpacing) {
               if organizationMode {
-                Spacer(minLength: 0)
-                entryCard
-                startButton
-                Spacer(minLength: 0)
+                OrganizationCardIllustration()
+                  .frame(width: cardWidth)
               } else {
-                CardAccessNumberGuidanceView(
-                  containerWidth: max(0, geometry.size.width - Layout.totalHorizontalPadding)
-                )
-                .padding(.top, Layout.contentSpacing)
-                entryCard
-                if canStart {
-                  startButton
-                }
-                Spacer(minLength: 0)
+                CardAccessNumberGuidanceView(containerWidth: cardWidth)
               }
+              entryCard
+              if organizationMode || canStart {
+                startButton
+              }
+              Spacer(minLength: 0)
             }
+            .padding(.top, Layout.contentSpacing)
             .frame(minHeight: geometry.size.height)
             .padding(.horizontal, Layout.horizontalPadding)
           }
@@ -137,7 +134,7 @@
             text: $entry,
             revealIdentifier: "cardAccessNumberReveal"
           ) {
-            SecureField(fieldName, text: $entry)
+            SecureField(fieldName, text: $entry, prompt: Text(verbatim: fieldName))
               .font(.body)
               .keyboardType(.numberPad)
               .textContentType(.oneTimeCode)

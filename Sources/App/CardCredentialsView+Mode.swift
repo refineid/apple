@@ -8,7 +8,7 @@ extension CardCredentialsView {
   /// What the screen shows: exactly one of these.
   internal enum ScreenMode: Equatable {
     /// A card is against the phone; nothing else shows until it leaves.
-    case holding
+    case holding(ContactlessCardKind)
     /// Cards in an attached reader named their holders.
     case readerIdentity
     /// No antenna: a card is reached only through a paired phone.
@@ -85,8 +85,8 @@ extension CardCredentialsView {
 
   /// The one thing the screen is showing.
   internal var mode: ScreenMode {
-    if isHolding {
-      .holding
+    if let activeHoldKind {
+      .holding(activeHoldKind)
     } else if hasReaderIdentity {
       .readerIdentity
     } else if !offersNearField {

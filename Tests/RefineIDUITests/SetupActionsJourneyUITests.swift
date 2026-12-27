@@ -29,7 +29,8 @@
     #if targetEnvironment(simulator) && FEATURE_ORGANIZATION_CARD
       internal func testSwitchCardKindBothWaysWithLoginOpen() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
-        let app = UITestApp.launchVirtualCard(scenario: "activated-nfc")
+        let app = UITestApp.launch(
+          language: "fi", arguments: ["--virtual-card", "activated-nfc", "--hide-diagnostics"])
         let login = app.buttons[UITestIdentifiers.setupAuthenticate]
         XCTAssertTrue(login.waitForExistence(timeout: UITestApp.appearTimeout))
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
@@ -46,35 +47,45 @@
             setOrganizationCard(wasOn, toggle: toggle)
           }
         }
-        if !wasOn { setOrganizationCard(true, toggle: toggle) }
+        if wasOn { setOrganizationCard(false, toggle: toggle) }
         app.activate()
         login.tap()
         let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
         XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
-        XCTAssertTrue(field.label.contains("PIN 1"))
+        assertSetupPrompt(in: app, field: field, organization: false)
+        attachScreenshot(app.screenshot(), named: "01-personal-setup")
         let reveal = app.buttons["cardAccessNumberReveal"]
-        // Leave an incomplete draft on each side of the Settings round trip.
-        for enabled in [false, true, false] {
-          focusAndType(field, value: "12", in: app)
-          XCTAssertTrue(reveal.isEnabled)
+        // Change once with an empty field, then discard drafts in both directions.
+        for (index, enabled) in [true, false, true, false].enumerated() {
+          if index > 0 {
+            focusAndType(field, value: "12", in: app)
+            XCTAssertTrue(reveal.isEnabled)
+          }
           settings.activate()
           XCTAssertTrue(toggle.waitForExistence(timeout: UITestApp.appearTimeout))
           setOrganizationCard(enabled, toggle: toggle)
           app.activate()
-          let label =
-            enabled
-            ? NSPredicate(format: "label CONTAINS %@", "PIN 1")
-            : NSPredicate(format: "label == %@", "Card Access Number (CAN)")
-          let changed = XCTNSPredicateExpectation(predicate: label, object: field)
-          XCTAssertEqual(
-            XCTWaiter.wait(for: [changed], timeout: UITestApp.appearTimeout), .completed)
-          XCTAssertEqual(app.buttons[UITestIdentifiers.primeStartButton].exists, enabled)
+          assertSetupPrompt(in: app, field: field, organization: enabled)
           XCTAssertFalse(reveal.isEnabled)
+          if index == 0 {
+            attachScreenshot(app.screenshot(), named: "02-organization-setup")
+          }
         }
         focusAndType(field, value: "123456", in: app)
         XCTAssertTrue(
           app.staticTexts[UITestIdentifiers.identityStatus]
             .waitForExistence(timeout: UITestApp.appearTimeout))
+      }
+
+      private func assertSetupPrompt(
+        in app: XCUIApplication, field: XCUIElement, organization: Bool
+      ) {
+        let expected = organization ? "Perustunnusluku 1" : "Kortin pääsykoodi (CAN)"
+        XCTAssertTrue(
+          field.wait(for: \.placeholderValue, toEqual: expected, timeout: UITestApp.appearTimeout))
+        XCTAssertEqual(field.label, expected)
+        XCTAssertEqual(app.staticTexts["Organisaatiokortti"].exists, organization)
+        XCTAssertEqual(app.buttons[UITestIdentifiers.primeStartButton].exists, organization)
       }
 
       private func setOrganizationCard(_ enabled: Bool, toggle: XCUIElement) {
@@ -99,6 +110,7 @@
       XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
       #if FEATURE_ORGANIZATION_CARD
         XCTAssertTrue(app.buttons[UITestIdentifiers.primeStartButton].exists)
+        XCTAssertTrue(app.staticTexts["Organization Card"].exists)
         XCTAssertTrue(field.label.contains("PIN 1"))
         app.navigationBars.buttons.firstMatch.tap()
         openEditor(in: app)

@@ -189,16 +189,17 @@ internal struct CardCredentialsView: View {
     identityHolder != nil
   }
 
-  /// Whether a card is being held against the phone right now.
+  /// The credential that opened this hold determines its picture.
   ///
-  /// Read from the model the parent owns, so it cannot be stranded by
-  /// the very views a hold hides.
-  internal var isHolding: Bool {
+  /// Only a running setup owns its card kind. Classification uses a CAN,
+  /// even if the previous setup ran with an organization card.
+  internal var activeHoldKind: ContactlessCardKind? {
     #if REFINEID_LOCAL_CARD && os(iOS)
-      return model.isConnecting || primingModel.isRunning || demoMode.isHolding
-    #else
-      return false
+      if primingModel.isRunning { return primingModel.cardKind }
+      if model.isConnecting { return .personal }
+      if demoMode.isHolding { return cardSelection.kind }
     #endif
+    return nil
   }
 
   /// Whether this device has an antenna to set an identity with.

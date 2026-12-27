@@ -95,8 +95,8 @@ extension CardCredentialsView {
           setupActionsScreen
         } else if mode == .remoteOnly {
           remoteReaderScreen
-        } else if mode == .holding {
-          NearFieldHoldInstructionView()
+        } else if case .holding(let kind) = mode {
+          NearFieldHoldInstructionView(kind: kind)
         } else {
           modeForm
         }
@@ -106,7 +106,7 @@ extension CardCredentialsView {
     }
     #if os(iOS)
       .toolbar {
-        if offersNearField, mode != .holding {
+        if offersNearField, activeHoldKind == nil {
           ToolbarItem(placement: .topBarTrailing) {
             Menu("Card", systemImage: "ellipsis.circle") {
               Button("Travel Document", systemImage: "person.text.rectangle") {
@@ -145,12 +145,12 @@ extension CardCredentialsView {
       #if os(iOS)
         navigationModeContent
       #else
-        if mode != .holding {
+        if activeHoldKind == nil {
           managementSection
         }
       #endif
       identityArea
-      if let failure = model.failure, mode != .holding {
+      if let failure = model.failure, activeHoldKind == nil {
         Section {
           CredentialOutcomeText(message: failure, tone: .failure)
         }
