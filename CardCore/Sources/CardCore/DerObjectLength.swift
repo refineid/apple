@@ -12,6 +12,14 @@ import Foundation
 /// one tag byte, then a short- or long-form length. This reads only the
 /// generic TLV length - not the X.509 contents.
 public enum DerObjectLength {
+  /// Choose whether to enforce the shortest possible length encoding.
+  ///
+  /// A registration requires canonical DER lengths even in a prefix.
+  internal enum Encoding {
+    case canonical
+    case definite
+  }
+
   /// Bytes before the length value: one tag byte plus the first length
   /// octet.
   private static let tagAndFirstLengthOctet = 2
@@ -25,11 +33,17 @@ public enum DerObjectLength {
   /// The total object length (header + content), or nil when `prefix`
   /// does not yet contain the whole header or the header is malformed.
   public static func total(of prefix: Data) -> Int? {
+    contentRange(of: prefix, encoding: .definite)?.upperBound
+  }
+
+  /// The declared content bounds, relative to the beginning of the file.
+  internal static func contentRange(of prefix: Data, encoding: Encoding) -> Range<Int>? {
     let bytes = Array(prefix)
     guard bytes.count >= Self.tagAndFirstLengthOctet else { return nil }
     let firstLengthOctet = bytes[1]
     if firstLengthOctet & Iso7816Values.derLongFormMask == 0 {
-      return Self.tagAndFirstLengthOctet + Int(firstLengthOctet)
+      let start = Self.tagAndFirstLengthOctet
+      return start..<(start + Int(firstLengthOctet))
     }
     let octetCount = Int(firstLengthOctet & Iso7816Values.derLengthCountMask)
     guard octetCount >= 1, octetCount <= Self.maximumLengthOctets else {
@@ -43,6 +57,11 @@ public enum DerObjectLength {
         length << Iso7816Values.byteShift
         | Int(bytes[Self.tagAndFirstLengthOctet + index])
     }
-    return header + length
+    if encoding == .canonical,
+      bytes[Self.tagAndFirstLengthOctet] == 0 || length <= DerValues.shortFormMaximum
+    {
+      return nil
+    }
+    return header..<(header + length)
   }
 }

@@ -55,6 +55,9 @@
     /// Time NFC certificate checks using a personal card already set up.
     case nfcReadCheck = "--nfc-read-check"
 
+    /// Time a fresh registered-card match without a publication probe.
+    case nfcRecognition = "--nfc-recognize"
+
     /// Make a pairing offer and print it, then wait for the peer.
     ///
     /// The requester's half of a pairing driven from a cable: it prints
@@ -139,7 +142,7 @@
 
       case .activationProbe, .bleOfferRemoteReader, .blePairWithOffer, .browseProbe,
         .ctkSignProbe, .listenProbe, .managementProbe,
-        .nfcReadCheck, .offerRemoteReader, .openSafari, .pairWithOffer, .prime,
+        .nfcReadCheck, .nfcRecognition, .offerRemoteReader, .openSafari, .pairWithOffer, .prime,
         .remoteIdentityProbe,
         .remoteSignProbe, .signDocument:
         // CoreNFC and CTK system sheets need a live window / scene.
@@ -155,7 +158,8 @@
       switch self {
       case .activationProbe, .bleOfferRemoteReader, .blePairWithOffer, .bleSpike, .browseProbe,
         .ctkSignProbe, .diagnostics, .forgetCan, .listenProbe, .offerRemoteReader,
-        .nfcReadCheck, .openSafari, .paceCheck, .prime, .remoteIdentityProbe, .remoteSignProbe,
+        .nfcReadCheck, .nfcRecognition, .openSafari, .paceCheck, .prime, .remoteIdentityProbe,
+        .remoteSignProbe,
         .resetCardState, .tokenPublishProbe, .trace:
         false
 

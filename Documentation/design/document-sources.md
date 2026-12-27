@@ -26,6 +26,33 @@ A missing, invalid or duplicate signing leaf leaves authentication intact.
 The relay owns offer withdrawal and expiry. The operation must still
 obtain the live evidence required by its profile before using any PIN.
 
+### What a saved iPhone identity establishes
+
+The selected Keychain registration can supply a name and a certificate
+without opening an NFC session. It records that activation passed at
+setup. The live reader owns credential status and projects readiness
+for the current operation. Another device can change a retry counter
+while the saved certificate remains identical.
+
+The [registered Web eID check](nfc-reads.md#recognizing-a-returning-card-for-web-eid)
+matches the presented card to the selected registration on a fresh CAN
+channel. The match alone cannot publish a new token or authorize key
+use. Loss of the field ends the live evidence. Ordinary field loss
+leaves the saved registration intact.
+
+The credentials view and local Web eID context ask
+`DocumentRegistry.savedPersonalRegistration` for the protected
+selection. Paired Web eID requires an `AntennaRegistration` for the
+current route. It holds the store generation and a reader monitor.
+A changed reader route ends that selection even if the personal
+certificate stays the same. The NFC worker checks the selection again
+at the credential boundary. A reader miss never selects a stored card.
+
+Card setup, the operation that obtains the access number and the
+separate token extension still consult their local stores.
+[Apple #138](https://github.com/refineid/apple/issues/138) tracks those
+source decisions and the [recognition measurements](nfc-reads.md#display-recognition-and-authorization).
+
 ## What CardCore implements
 
 [`IdentityDocument`](../../CardCore/Sources/CardCore/IdentityDocument.swift)

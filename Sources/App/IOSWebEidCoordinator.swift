@@ -116,8 +116,12 @@
     // MARK: Functions
 
     private static func livePrimedContext() -> PrimedContext {
-      let primed = PrimeStore.selectedIdentity
-      let numbering = primed?.cardNumbering ?? .estonian2025
+      #if REFINEID_LOCAL_CARD
+        let numbering =
+          DocumentRegistry.shared.savedPersonalRegistration?.numbering ?? .estonian2025
+      #else
+        let numbering = CredentialReferenceSet.estonian2025
+      #endif
       #if FEATURE_CONTACTLESS
         let hasStoredCan = CardMaintenance.offeredAccessNumber(nil) != nil
       #else

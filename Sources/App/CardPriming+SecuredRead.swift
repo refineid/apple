@@ -100,7 +100,7 @@
       let identity = try Self.readIdentity(operations: operations)
       sheet.reach(.stored)
       try store(identity)
-      let credentialReport = try? operations.probeCredentials()
+      let credentialReport = try? operations.setupCredentialReport()
       return Payload(identity: identity, credentialReport: credentialReport)
     }
 

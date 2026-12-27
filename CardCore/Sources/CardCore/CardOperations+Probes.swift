@@ -116,6 +116,20 @@ extension CardOperations {
       pin1: pin1, pin2: pin2, puk: puk, numbering: numbering, pin2ChangeRecord: record)
   }
 
+  /// Reuse both PIN observations from citizen setup.
+  ///
+  /// Leave the PUK unknown when both PINs are healthy. Explicit status and
+  /// recovery retain the complete credential probe.
+  public func setupCredentialReport() throws -> CredentialProbeReport {
+    guard resolvedNumbering == .citizen,
+      case .remaining(let first) = probedRetryCounter(role: .pin1),
+      case .remaining(let second) = probedRetryCounter(role: .pin2),
+      first.attemptsRemaining > RetryCount.lowAttemptCeiling,
+      second.attemptsRemaining > RetryCount.lowAttemptCeiling
+    else { return try probeCredentials() }
+    return try probeCredentials(includingPuk: probedRetryCounter(role: .puk) != nil)
+  }
+
   /// The VERIFY status probe under the session's numbering.
   ///
   /// Always resolves the numbering through PIN 1 first so a PIN 2 probe on an

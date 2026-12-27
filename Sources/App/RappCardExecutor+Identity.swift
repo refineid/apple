@@ -9,23 +9,23 @@
 
   /// One selected NFC registration attached only to a fresh Web eID prompt.
   internal struct RegisteredWebLogin: Sendable {
-    internal let registration: PrimeStore.Registration
+    private let selection: DocumentRegistry.AntennaRegistration
+    internal var registration: PrimeStore.Registration { selection.registration }
     internal let fingerprint: RappCertificateFingerprint
 
     internal var isCurrent: Bool {
-      OrganizationCardStore.kind() == .personal && registration.isCurrent
+      selection.isCurrent
         && CertBundle(leafDER: registration.certificate, issuerDER: nil, role: .authentication)?
           .isCurrent(at: Date()) == true
     }
 
     @MainActor
     internal static func selected(for expected: RappCertificateFingerprint) -> Self? {
-      guard case .antenna = RappCardRoute.current, RappCardRoute.current.isCurrent,
+      guard let selected = DocumentRegistry.shared.antennaRegistration(on: RappCardRoute.current),
         PhonePersistentTokenRelay.shared.servedCardFingerprint == expected,
-        let selected = PrimeStore.registration, selected.generation != nil,
-        RappCertificateFingerprint(certificate: selected.certificate) == expected
+        RappCertificateFingerprint(certificate: selected.registration.certificate) == expected
       else { return nil }
-      let login = Self(registration: selected, fingerprint: expected)
+      let login = Self(selection: selected, fingerprint: expected)
       return login.isCurrent && RappCardRoute.current.isCurrent ? login : nil
     }
   }

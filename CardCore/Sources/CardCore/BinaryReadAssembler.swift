@@ -35,6 +35,10 @@ public struct BinaryReadAssembler: Equatable, Sendable {
     /// Read exactly the single DER object at offset zero.
     case singleDerObject
 
+    /// Registration needs only the complete serial of a known citizen
+    /// layout. Continue at the next offset if it does not fit.
+    case registrationSerial
+
     /// A FINEID certificate file can start with one full protected chunk.
     case certificate
   }
@@ -61,6 +65,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
 
   private var requestedCount: Int {
     if useMaximumLengthOnce { return ExpectedResponseLength.maximum }
+    if mode == .registrationSerial, offset == 0 { return TokenInfoFile.serialWindow }
     let limit = continuation == .larger ? ReadChunkLength.secureMessagingCeiling : chunkLength.count
     return min(cap - offset, limit)
   }
@@ -146,6 +151,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
     if endOfFile,
       response.payload.isEmpty,
       collected.isEmpty,
+      mode != .registrationSerial,
       !(mode == .certificate && chunkLength == .secureMessaged),
       !retriedEndOfFile,
       want < ExpectedResponseLength.maximum
@@ -169,6 +175,12 @@ public struct BinaryReadAssembler: Equatable, Sendable {
 
   private mutating func finishChunk(_ response: ResponseApdu, requested want: Int, larger: Bool) {
     let endOfFile = response.statusWord == .endOfFile
+    if mode == .registrationSerial, offset == response.payload.count,
+      TokenInfoFile.serialField(in: response) != nil
+    {
+      terminal = .complete(collected)
+      return
+    }
     if mode != .toEndOfFile, offset >= cap {
       terminal = .complete(collected.prefix(cap))
       return
@@ -179,7 +191,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
       continuation = .standard
       return
     }
-    if continuation != .unframed, shortChunk || endOfFile {
+    if continuation != .unframed || mode == .registrationSerial, shortChunk || endOfFile {
       terminal = .failed(.truncatedObject)
       return
     }

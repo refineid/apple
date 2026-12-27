@@ -88,11 +88,7 @@ internal enum EstonianEidTestFixture {
   }
 
   internal static func status(_ word: StatusWord) -> Data {
-    let encoded = word.encoded
-    return Data([
-      UInt8(encoded >> Iso7816Values.byteShift),
-      UInt8(encoded & Iso7816Values.lowByteMask),
-    ])
+    word.fixtureBytes
   }
 
   internal static func response(_ payload: Data, status word: StatusWord) -> Data {
@@ -122,18 +118,6 @@ internal enum EstonianEidTestFixture {
     DerEncoder.sequence([
       DerEncoder.integer(.zero),
       DerEncoder.octetString(serialBytes),
-    ])
-  }
-
-  internal static func pinAttributesResponse(attemptsRemaining: UInt8) -> Data {
-    Data([
-      FineidValues.pinAttributesTagHigh,
-      FineidValues.pinAttributesTagLow,
-      FineidValues.pinAttributesLength,
-      attemptsRemaining,
-      FineidValues.usageUnlimited,
-      FineidValues.unblockingUnlimited,
-      FineidValues.usageUnlimited,
     ])
   }
 

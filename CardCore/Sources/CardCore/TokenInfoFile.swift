@@ -69,24 +69,48 @@ public enum TokenInfoFile {
     serialField(in: prefix)?.chip == expected
   }
 
+  /// Read the complete serial from a single successful reply.
+  ///
+  /// An explicit EOF must also contain the entire advertised object.
+  internal static func serialField(in reply: ResponseApdu) -> SerialField? {
+    guard reply.payload.count <= serialWindow else { return nil }
+    switch reply.statusWord {
+    case .success:
+      break
+    case .endOfFile:
+      guard let total = DerObjectLength.total(of: reply.payload), total <= reply.payload.count
+      else { return nil }
+    default:
+      return nil
+    }
+    return serialField(in: reply.payload)
+  }
+
   /// A complete serial must fit inside both the advertised object and the reply.
   internal static func serialField(in prefix: Data) -> SerialField? {
-    guard prefix.first == Iso7816Values.derSequenceTag,
-      let total = DerObjectLength.total(of: prefix), total <= BinaryReadAssembler.maximumTotalLength
+    guard prefix.first == DerValues.tagSequence,
+      let range = DerObjectLength.contentRange(of: prefix, encoding: .canonical),
+      range.upperBound <= BinaryReadAssembler.maximumTotalLength
     else { return nil }
-    let bytes = Array(prefix.prefix(total))
-    let fixedHeader = 2
-    let size = bytes[1]
-    let lengthOctets =
-      size & Iso7816Values.derLongFormMask != 0
-      ? Int(size & Iso7816Values.derLengthCountMask) : 0
-    guard let version = try? DerTlvRecord.record(in: bytes, at: fixedHeader + lengthOctets),
-      version.record.tag == Iso7816Values.derIntegerTag, !version.record.value.isEmpty,
-      let serial = try? DerTlvRecord.record(in: bytes, at: version.end),
-      serial.record.tag == Iso7816Values.derOctetStringTag, !serial.record.value.isEmpty
+
+    // Only the two leading fields are needed. Never let a following file
+    // or padding supply a serial byte missing from the declared sequence.
+    let fields = Data(prefix.prefix(range.upperBound).dropFirst(range.lowerBound))
+    var reader = DerReader(fields)
+    guard let version = reader.next(), version.tag == DerValues.tagInteger,
+      let serial = reader.next(), serial.tag == DerValues.tagOctetString,
+      !serial.content.isEmpty, serial.content.count <= serialWindow
     else { return nil }
-    let field = SerialField(value: serial.record.value)
-    return field.chip == nil ? nil : field
+
+    // Re-encoding as unsigned also rejects a negative, a redundant sign
+    // octet or a non-minimal length. Core accepts up to a UInt32 version.
+    let magnitude = fields[version.content].drop { $0 == 0 }
+    let octets = Data(fields[serial.content])
+    guard magnitude.count <= MemoryLayout<UInt32>.size,
+      fields[version.raw] == DerEncoder.unsignedInteger(magnitude),
+      fields[serial.raw] == DerEncoder.octetString(octets)
+    else { return nil }
+    return SerialField(value: octets)
   }
 
   /// What the card calls itself: its manufacturer and its label, as far

@@ -1,55 +1,89 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
+import Foundation
 import Testing
+
+@testable import CardCore
 
 @Suite
 internal struct TokenInfoFileTests {
   @Test
-  internal func parsesMinimalTokenInfo() {
-    let content = WireHex.data("300B020100040612AB34CD56EF")
-    let serial = TokenInfoFile.serial(fromContent: content)
-    #expect(serial?.value == "12AB34CD56EF")
+  internal func parsesMinimalTokenInfo() throws {
+    let fixture = try TokenInfoFixture()
+    #expect(TokenInfoFile.serial(fromContent: fixture.minimal) == fixture.chip)
   }
 
   @Test
-  internal func parsesLongFormOuterLength() {
-    // SEQUENCE with a long-form (81) length byte; trailing fields
-    // beyond the serial are ignored.
-    let content = WireHex.data("30810D02010004021234040411223344")
-    let serial = TokenInfoFile.serial(fromContent: content)
-    #expect(serial?.value == "1234")
+  internal func parsesLongFormOuterLength() throws {
+    let fixture = try TokenInfoFixture()
+    #expect(TokenInfoFile.serial(fromContent: fixture.full) == fixture.chip)
   }
 
   @Test
   internal func prefixRequiresTheWholeSerialInsideTheDeclaredSequence() throws {
-    let full = WireHex.data("30810D02010004021234040411223344")
-    let serial = try #require(TokenInfoFile.serial(fromContent: full))
-    #expect(TokenInfoFile.prefixContainsSerial(full.prefix(10), expected: serial))
-    #expect(!TokenInfoFile.prefixContainsSerial(full.prefix(9), expected: serial))
-    #expect(
-      !TokenInfoFile.prefixContainsSerial(WireHex.data("300602010004021234"), expected: serial))
-    #expect(
-      !TokenInfoFile.prefixContainsSerial(WireHex.data("300702010004021235"), expected: serial))
-    #expect(!TokenInfoFile.prefixContainsSerial(WireHex.data("3082"), expected: serial))
+    let fixture = try TokenInfoFixture()
+    let full = fixture.full
+    let serial = fixture.chip
+    let complete = full.dropLast(TokenInfoFixture.label.count)
+    #expect(TokenInfoFile.prefixContainsSerial(complete, expected: serial))
+    for end in complete.indices {
+      #expect(!TokenInfoFile.prefixContainsSerial(complete.prefix(end), expected: serial))
+    }
+    let missing = DerEncoder.sequence([TokenInfoFixture.version])
+    let outside = missing + fixture.serialField
+    #expect(!TokenInfoFile.prefixContainsSerial(outside, expected: serial))
+    let different = DerEncoder.sequence([
+      TokenInfoFixture.version, DerEncoder.octetString(Data("OTHER".utf8)),
+    ])
+    #expect(!TokenInfoFile.prefixContainsSerial(different, expected: serial))
   }
 
   @Test
-  internal func refusesMalformedStructures() {
-    // Not a SEQUENCE.
-    #expect(TokenInfoFile.serial(fromContent: WireHex.data("0401AA")) == nil)
-    // SEQUENCE whose inner length overruns the data.
-    #expect(TokenInfoFile.serial(fromContent: WireHex.data("30FF0201")) == nil)
-    // Fields in the wrong order (serial before version).
-    #expect(
-      TokenInfoFile.serial(fromContent: WireHex.data("300704021234020100")) == nil
-    )
-    // Empty serial octet string.
-    #expect(
-      TokenInfoFile.serial(fromContent: WireHex.data("30050201000400")) == nil
-    )
-    // Empty input.
-    #expect(TokenInfoFile.serial(fromContent: WireHex.data("")) == nil)
+  internal func registrationCannotTurnPrematureEofIntoACompleteSerial() throws {
+    let fixture = try TokenInfoFixture()
+    let prefix = fixture.full.prefix(TokenInfoFile.serialWindow)
+    for transport in [ReadChunkLength.plain, .secureMessaged] {
+      for payload in [Data(), prefix] {
+        var read = BinaryReadAssembler(mode: .registrationSerial, chunkLength: transport)
+        read.accept(ResponseApdu(payload: payload, statusWord: .endOfFile))
+        #expect(read.nextStep == .failed(.truncatedObject))
+      }
+    }
+  }
+
+  @Test
+  internal func refusesInvalidSerialWindows() throws {
+    let fixture = try TokenInfoFixture()
+    let version = TokenInfoFixture.version
+    let serial = fixture.serialField
+    let oversized = DerEncoder.octetString(
+      Data(repeating: .zero, count: BinaryReadAssembler.maximumTotalLength))
+    let indefinite = Data([DerValues.tagSequence, DerValues.longFormMask])
+    for file in [
+      DerEncoder.sequence([version, DerEncoder.octetString(Data())]),
+      DerEncoder.sequence([TokenInfoFixture.negativeVersion, serial]),
+      DerEncoder.sequence([version, TokenInfoFixture.label]),
+      TokenInfoFixture.expandedLength(of: fixture.minimal),
+      DerEncoder.sequence([TokenInfoFixture.expandedLength(of: version), serial]),
+      DerEncoder.sequence([version, TokenInfoFixture.expandedLength(of: serial)]),
+      DerEncoder.sequence([version, serial, oversized]),
+      indefinite + version + serial,
+    ] {
+      #expect(TokenInfoFile.serialField(in: file.prefix(TokenInfoFile.serialWindow)) == nil)
+    }
+  }
+
+  @Test
+  internal func refusesMalformedStructures() throws {
+    let fixture = try TokenInfoFixture()
+    let version = TokenInfoFixture.version
+    let serial = fixture.serialField
+    for invalid in [
+      serial, fixture.minimal.dropLast(), DerEncoder.sequence([serial, version]),
+      DerEncoder.sequence([version, DerEncoder.octetString(Data())]), Data(),
+    ] {
+      #expect(TokenInfoFile.serial(fromContent: invalid) == nil)
+    }
   }
 }

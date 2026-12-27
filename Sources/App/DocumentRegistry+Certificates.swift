@@ -33,6 +33,43 @@ extension DocumentRegistry {
     }
   }
 
+  #if os(iOS) && REFINEID_LOCAL_CARD
+    /// The route generation prevents a request from surviving a reader
+    /// insertion even when the same phone registration is still selected.
+    internal struct AntennaRegistration: Sendable {
+      internal let registration: PrimeStore.Registration
+      private let route: CardSessionRoute
+      private let monitor: CardSessionRoute.Monitor
+
+      internal var isCurrent: Bool {
+        monitor.permits(route) && OrganizationCardStore.kind() == .personal
+          && registration.isCurrent
+      }
+
+      @MainActor
+      fileprivate init?(in registry: DocumentRegistry, on route: CardSessionRoute) {
+        guard case .antenna = route, route.isCurrent(in: registry),
+          let selected = registry.savedPersonalRegistration, selected.generation != nil,
+          route.isCurrent(in: registry)
+        else { return nil }
+        registration = selected
+        self.route = route
+        monitor = registry.routeMonitor
+      }
+    }
+
+    /// Read the selected registration without opening a card session.
+    ///
+    /// No access number, retry state or signing authority leaves the store.
+    internal var savedPersonalRegistration: PrimeStore.Registration? {
+      guard UIApplication.shared.isProtectedDataAvailable,
+        OrganizationCardStore.kind() == .personal
+      else { return nil }
+      return PrimeStore.registration
+    }
+
+  #endif
+
   /// Refuse a late read, even after an identical retap in the same slot.
   internal func remember(_ document: ServedDocument, for choice: SoleReader) {
     guard accepts(choice) else { return }
@@ -57,6 +94,10 @@ extension DocumentRegistry {
   }
 
   #if os(iOS) && REFINEID_LOCAL_CARD
+    internal func antennaRegistration(on route: CardSessionRoute) -> AntennaRegistration? {
+      AntennaRegistration(in: self, on: route)
+    }
+
     /// Read through the selected Keychain generation.
     ///
     /// Never retain a phone identity after locking, forgetting or switching cards.

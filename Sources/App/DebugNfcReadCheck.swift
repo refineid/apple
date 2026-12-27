@@ -10,6 +10,11 @@
   /// Only the two personal card read probes construct this transport.
   /// It never receives PINs, signing requests or data-changing commands.
   internal final class DebugNfcReadCheck: CardReadObserver {
+    internal enum Mode {
+      case comparison
+      case recognition
+    }
+
     internal enum Phase: String {
       case authentication = "authentication"
       case chip = "chip"
@@ -17,6 +22,7 @@
       case pace = "pace"
       case prefix = "prefix"
       case publication = "publication"
+      case recognition = "recognition"
       case read = "read"
       case repeated = "repeated"
       case signing = "signing"
@@ -38,9 +44,16 @@
     /// Check a known card up to the credential boundary.
     ///
     /// No PIN, signature, registration or change to the selected card is requested.
-    internal static func run() async -> Bool {
+    @MainActor
+    internal static func run(_ mode: Mode) async -> Bool {
       let start = ContinuousClock.now
       guard case .personal(let prime)? = PhoneCardPrime.current else { return false }
+      let registration = DocumentRegistry.shared.savedPersonalRegistration
+      if mode == .recognition {
+        guard let registration, registration.numbering == .citizen,
+          registration.chip == prime.chipSerial, registration.certificate == prime.certDER
+        else { return false }
+      }
       DebugConsole.emit("nfc-lookup ms=" + TraceTiming.milliseconds(start.duration(to: .now)))
       do {
         let session = try await NearFieldCardSession.open(showing: .cardStatus)
@@ -56,8 +69,16 @@
                 over: check, kind: .personal, opener: opener)
             else { return false }
             check.report(.pace)
+            if mode == .recognition {
+              guard let registration else { return false }
+              try operations.recognizeRegisteredCard(registration)
+              check.report(.recognition)
+              return true
+            }
             sheet.reach(.certificate)
-            guard check.matches(prime, on: operations) else { return false }
+            guard check.matches(prime, registration: registration, on: operations) else {
+              return false
+            }
             DebugConsole.emit("nfc-check passed")
             return true
           }
@@ -118,11 +139,13 @@
       started = .now
     }
 
-    private func matches(_ prime: PrimedIdentity, on operations: CardOperations) -> Bool {
+    private func matches(
+      _ prime: PrimedIdentity, registration: PrimeStore.Registration?, on operations: CardOperations
+    ) -> Bool {
       if prime.cardNumbering == .citizen {
         // Exercise the real decision while this channel is still fresh.
         // Subsequent independent reads measure the alternatives.
-        guard let registration = PrimeStore.registration,
+        guard let registration,
           registration.numbering == .citizen, registration.chip == prime.chipSerial,
           (try? operations.authenticationLeaf(for: registration)) == prime.certDER
         else { return false }

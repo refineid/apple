@@ -56,7 +56,15 @@ extension CardOperations {
       // A signing search can finish in DF.ESIGN even when no leaf exists.
       try selectPkcs15Application()
     }
-    let chipSerial = try readChipSerial()
+    let chipSerial: ChipSerial
+    if numbering == .citizen, channelPin == nil, channel is SecureMessagingChannel,
+      referenceMemo.activatedNumbering == .citizen,
+      referenceMemo.certificates[.authentication] != nil, canReadSelectedApplication
+    {
+      chipSerial = try readTokenInfoChipSerial(for: .citizenSetup)
+    } else {
+      chipSerial = try readChipSerial()
+    }
     if numbering == .estonian2025 {
       let documentNumber = try readEstonian2025DocumentNumber()
       return CardIdentitySerials(

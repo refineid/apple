@@ -168,6 +168,13 @@ PIN 2 lets a paired device check the signing certificate when the holder
 selects a document. Local signing reads the qualified certificate in its
 signing session. Both paths check trust before authorizing a signature.
 
+The [NFC exchange timeline](nfc-reads.md#display-recognition-and-authorization)
+distinguishes saved display, a read-only match and a new registration.
+On a supported citizen card setup requests the serial window first.
+With both PINs above the low-attempt threshold, the PUK remains unknown
+until a status or recovery request. It must never appear as healthy
+merely because setup succeeded.
+
 An organization card needs PIN-based PACE. Its registration retains the
 signing leaf for discovery because an extra PIN-free read is impossible.
 
