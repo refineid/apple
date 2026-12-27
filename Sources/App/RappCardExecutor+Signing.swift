@@ -61,7 +61,13 @@
         return .refusedBeforeCredentialTransmit(.cardUnavailable)
       }
       let liveContext: RappNearFieldSessionHolder.Context?
-      if let offer = params.signingOffer, let deferred = offer.deferred {
+      if let login = params.login {
+        guard let context, context.source == .nearField, context.permits(),
+          params.pin.isFreshEntry, params.cancellation?.isCancelled == false,
+          params.expectedLeaf == login.fingerprint, login.isCurrent
+        else { return .refusedBeforeCredentialTransmit(.cardUnavailable) }
+        liveContext = context.requiring { login.isCurrent }
+      } else if let offer = params.signingOffer, let deferred = offer.deferred {
         guard params.qualified, let context, context.source == .nearField,
           context.permits(), offer.stillSelected,
           (try? operations.sessionCertificate(.authentication))
@@ -117,7 +123,7 @@
       }
       liveContext?.markRoleProbed(params.role)
 
-      guard params.cancellation?.isCancelled != true, liveContext?.permits() != false else {
+      guard liveContext?.permits() != false, params.cancellation?.isCancelled != true else {
         return .completionAmbiguous
       }
       let result = computeAndVerifySignature(
@@ -125,7 +131,10 @@
         identity: identity,
         qualified: params.qualified
       )
-      return liveContext?.permits() != false ? result : .completionAmbiguous
+      guard liveContext?.permits() != false, params.cancellation?.isCancelled != true else {
+        return .completionAmbiguous
+      }
+      return result
     }
 
     private static func checkRetryFloor(
@@ -294,7 +303,7 @@
     ) -> Outcome? {
       do {
         try operations.verifyPin1(pin.consumeForSingleTransmission()) {
-          cancellation?.isCancelled != true && context?.permits() != false
+          context?.permits() != false && cancellation?.isCancelled != true
         }
         return nil
       } catch is CancellationError {
@@ -320,7 +329,7 @@
     ) -> Outcome? {
       do {
         try operations.verifyPin2(pin.consumeForSingleTransmission()) {
-          cancellation?.isCancelled == false && context?.permits() != false
+          context?.permits() != false && cancellation?.isCancelled == false
         }
         return nil
       } catch is CancellationError {
@@ -334,65 +343,6 @@
       } catch {
         return .completionAmbiguous
       }
-    }
-
-    /// The certificate an organization card's prime holds for `slot`.
-    private static func organizationCertificate(
-      _ prime: OrganizationPrime,
-      slot: CertificateSlot
-    ) -> Data? {
-      switch slot {
-      case .authentication:
-        prime.certificateDER
-
-      case .qualifiedSignature:
-        prime.signatureCertificateDER
-
-      default:
-        nil
-      }
-    }
-
-    private static func cachedCertificate(params: SignParameters) -> Data? {
-      if OrganizationCardStore.kind() == .organization {
-        guard case .organization(let prime)? = PhoneCardPrime.current else { return nil }
-        return organizationCertificate(prime, slot: params.slot)
-      }
-      guard params.slot == .authentication else { return nil }
-      return PrimeStore.selectedIdentity?.certDER
-    }
-
-    internal static func identity(
-      params: SignParameters,
-      operations: CardOperations,
-      allowCache: Bool
-    ) -> Identity? {
-      let cachedCertData = allowCache ? cachedCertificate(params: params) : nil
-      let readFromCard: Data? = {
-        guard cachedCertData == nil else { return nil }
-        return (try? operations.sessionCertificate(params.slot))
-          ?? (try? operations.sessionCertificate(
-            params.slot == .qualifiedSignature
-              ? .secondQualifiedSignature : .secondAuthentication
-          ))
-      }()
-      guard
-        let certificateData = cachedCertData ?? readFromCard,
-        let certificate = SecCertificateCreateWithData(
-          nil, certificateData as CFData
-        ),
-        let publicKey = SecCertificateCopyKey(certificate),
-        CardKeyProfile.resolve(fromPublicKey: publicKey) == params.keyProfile.cardKeyProfile,
-        let request = SignRequest.resolve(
-          profile: params.keyProfile.cardKeyProfile,
-          algorithm: params.algorithm.signingAlgorithm,
-          digest: params.digest
-        )
-      else {
-        return nil
-      }
-      return Identity(
-        certificateDER: certificateData, publicKey: publicKey, request: request)
     }
   }
 #endif

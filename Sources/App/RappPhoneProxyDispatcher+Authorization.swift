@@ -93,6 +93,16 @@
       guard
         await awaitUnlock(operationID: operationID, action: action, coordinator: coordinator)
       else { return }
+      if operation.kind == .webEidAuthenticate, !RappCardRoute.current.usesReader {
+        guard let expected = operation.certificate,
+          let login = await RegisteredWebLogin.selected(for: expected),
+          !sessionEnded, credentialCancellations[operationID]?.isCancelled == false
+        else {
+          await invalid(operationID, coordinator: coordinator)
+          return
+        }
+        registrations[operationID] = login
+      }
       if await takeHeldPin1(operationID: operationID, operation: operation) {
         try? await coordinator.approve(operationID: operationID)
         return

@@ -19,6 +19,8 @@ internal final class CredentialReferenceMemo: ~Sendable {
 
   /// Full security identity read from this channel, never supplied by a caller.
   internal var observedChip: ChipSerial?
+  /// Original octets observed in the bounded window of the complete file.
+  internal var observedSerial: TokenInfoFile.SerialField?
 
   /// Probed retry counter outcomes per role, cached for the lifetime of this session.
   internal var probedRetryCounters: [CredentialRole: RetryProbeOutcome] = [:]

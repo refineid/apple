@@ -118,6 +118,8 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
   ///
   /// Raw transmissions and other operations invalidate it before sending.
   internal var pkcs15Selected = false
+  /// Only the first operation on a fresh CAN channel can use a serial binding.
+  internal var freshCanSelection = false
 
   /// Wraps `channel` in the session `sessionKeys` describes.
   ///
@@ -196,6 +198,7 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
 
   /// Protects and exchanges one single short-form command APDU.
   internal func transmitSingle(_ payload: Data) throws -> Data {
+    freshCanSelection = false
     pkcs15Selected = false
     guard !failed else { throw Failure.desynchronized }
     do {

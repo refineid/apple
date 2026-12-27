@@ -27,7 +27,14 @@ public struct PersonalCardAccessNumber: Sendable, CustomReflectable {
           probe: operations.probedRetryCounter(role: .pin1)),
         let observed = operations.referenceMemo.observedChip
       else { return nil }
-      return PersonalCardAccessNumber(number: number, chip: observed)
+      var verified = PersonalCardAccessNumber(number: number, chip: observed)
+      if operations.referenceMemo.activatedNumbering == .citizen,
+        let field = operations.referenceMemo.observedSerial, field.chip == observed,
+        let leaf = operations.referenceMemo.certificates[.authentication]
+      {
+        verified.registration = (field, leaf)
+      }
+      return verified
     }
 
     /// Establishes CAN PACE without assuming the holder selected the right kind.
@@ -44,6 +51,8 @@ public struct PersonalCardAccessNumber: Sendable, CustomReflectable {
 
   internal let number: CardAccessNumber
   internal let chip: ChipSerial
+  /// Same-channel evidence only, never populated by the requester.
+  internal private(set) var registration: (serial: TokenInfoFile.SerialField, certificate: Data)?
 
   /// Never expose either the credential or the chip identifier to reflection.
   public var customMirror: Mirror { Mirror(self, children: []) }

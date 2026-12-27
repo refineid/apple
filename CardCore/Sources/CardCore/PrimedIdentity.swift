@@ -73,6 +73,9 @@ public struct PrimedIdentity: Codable, Equatable, Sendable {
   /// The card's credential reference numbering observed during priming, when known.
   public let cardNumbering: CredentialReferenceSet?
 
+  /// Exact TokenInfo serial known to fit in the first read at registration.
+  internal var loginSerial: TokenInfoFile.SerialField?
+
   /// Proof that no PIN awaiting activation blocked this prime.
   public let activationCheck: ActivationCheck
 

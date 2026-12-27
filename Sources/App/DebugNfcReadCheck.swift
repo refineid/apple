@@ -22,7 +22,6 @@
     }
 
     private static let headerLength = 4
-    private static let tokenInfoProbeBytes = 32
     private let channel: any CardChannel
     private let origin = ContinuousClock.now
     private var started = ContinuousClock.now
@@ -121,7 +120,7 @@
     private func matches(_ prime: PrimedIdentity, on operations: CardOperations) -> Bool {
       if prime.cardNumbering == .citizen {
         let prefix = try? operations.readElementaryFile(
-          .tokenInfo, expectedLength: Self.tokenInfoProbeBytes)
+          .tokenInfo, expectedLength: TokenInfoFile.serialWindow)
         let complete = prefix.map { bytes in
           TokenInfoFile.prefixContainsSerial(bytes, expected: prime.chipSerial)
         }

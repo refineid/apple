@@ -113,7 +113,7 @@
     private static func readIdentity(
       operations: CardOperations
     ) throws -> Identity {
-      let certificate = try operations.readCertificate(.authentication)
+      let certificate = try operations.sessionCertificate(.authentication)
       #if os(iOS)
         OperationPhaseTrace.mark("priming-read-cert-ok")
       #endif

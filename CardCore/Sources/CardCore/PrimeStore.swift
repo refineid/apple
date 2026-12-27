@@ -224,7 +224,7 @@ public enum PrimeStore {
     guard let stored = try? JSONDecoder().decode(PrimedIdentity.self, from: data) else {
       return nil
     }
-    return PrimedIdentity(
+    var identity = PrimedIdentity(
       can: stored.can,
       certificate: stored.certDER,
       issuer: stored.issuerDER,
@@ -234,6 +234,11 @@ public enum PrimeStore {
       signingCheck: stored.signingCheck,
       printedSerial: stored.printedSerial,
       cardNumbering: stored.cardNumbering)
+    if let serial = stored.loginSerial {
+      guard stored.cardNumbering == .citizen, serial.chip == stored.chipSerial else { return nil }
+      identity?.loginSerial = serial
+    }
+    return identity
   }
 
   /// Removes the primed identity for one card.

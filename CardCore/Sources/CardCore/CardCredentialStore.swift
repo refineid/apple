@@ -154,7 +154,7 @@ public enum CardCredentialStore {
     cardNumbering: CredentialReferenceSet? = nil
   ) -> PrimedIdentity? {
     guard verified.chip == chipSerial else { return nil }
-    return PrimedIdentity(
+    var identity = PrimedIdentity(
       can: verified.number.storageValue,
       certificate: certificate,
       issuer: issuer,
@@ -164,6 +164,12 @@ public enum CardCredentialStore {
       signingCheck: signingCheck,
       printedSerial: printedSerial,
       cardNumbering: cardNumbering)
+    if cardNumbering == .citizen, let observed = verified.registration,
+      observed.certificate == certificate, observed.serial.chip == chipSerial
+    {
+      identity?.loginSerial = observed.serial
+    }
+    return identity
   }
 
   /// Removes every remembered card access number this process can reach, the

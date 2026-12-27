@@ -10,7 +10,7 @@
 | Show a saved identity | The selected Keychain generation | None |
 | RAPP identity and certificate discovery | DocumentRegistry resolves the selected source | An external reader also checks publication on the current insertion |
 | Set up a personal card | One new secure channel | Read identity, activation evidence, serials and a missing issuer |
-| Web eID login | Selected authentication fingerprint | Compare the live authentication leaf before PIN 1, check activation and retries, then verify and sign |
+| Web eID login | Selected authentication fingerprint | Match the registered chip or live authentication leaf, check activation and retries, then verify and sign |
 | First paired document | Personal NFC registration with usable PIN 2 evidence | Match the live authentication leaf. Check the qualified certificate before requesting PIN 2 |
 | RAPP document signing | Current signing offer | Check the selected signing leaf, live eligibility and retry policy before PIN 2 |
 | Another document on the same personal card channel | Leaves read in that session | Recheck policy and authorize each signature separately |
@@ -45,6 +45,28 @@ with a personal card read.
 5. Store the identity and collect recovery status. Register the token.
    No PIN is presented in personal setup. A VERIFY status query has no
    PIN data. GET DATA reads credential attributes without sending a PIN.
+
+## Recognizing a returning card for Web eID
+
+The iPhone can bind a Finnish personal card to the authentication leaf
+it read during setup. It retains the exact serial octets in the same
+protected Keychain record if the complete field fits in the first 32
+bytes of EF.TokenInfo. An ASCII serial and a binary serial can have the
+same printed representation. The comparison uses the original octets.
+
+For a fresh paired Web eID request, capture that registration before the
+PIN 1 prompt. On a newly opened CAN channel, select EF.5032 and read
+32 bytes at offset zero. Require a complete matching serial inside the
+declared sequence and confirm the citizen profile. An incomplete read or
+a mismatch stops the operation before credential transmission. A warm
+channel or an older registration uses the live certificate path.
+
+The serial detects card substitutions. It cannot prove possession of a
+key. The selected authentication fingerprint, expiry, live activation
+checks, retry policy and local signature verification still apply. A
+change of selection or cancellation invalidates the request. This check
+grants no PIN reuse and does not apply to document signing, attached
+readers, organization cards or Estonian cards.
 
 ## When the signing certificate is needed
 
