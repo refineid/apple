@@ -47,6 +47,9 @@ internal enum DocumentSigner {
 
   /// Why a paired phone's answer could not become a signature.
   internal enum RemoteFailure: Equatable, Sendable {
+    /// The phone could not read the certificate before a signature was requested.
+    case certificateReadFailed
+
     /// The answer was not a signature.
     case noSignature
 

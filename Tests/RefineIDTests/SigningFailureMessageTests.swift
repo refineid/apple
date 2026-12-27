@@ -21,6 +21,7 @@
         DocumentSigner.Failure.remote(.unverifiedSignature),
         DocumentSigner.Failure.remote(.protocolViolation),
         DocumentSigner.Failure.remote(.unusableCertificate),
+        DocumentSigner.Failure.remote(.certificateReadFailed),
         RappRequesterClientError.noSelectedPair,
         RappRequesterClientError.timedOut,
         RappRequesterClientError.transport,

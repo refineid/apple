@@ -37,6 +37,12 @@ extension DocumentSigner {
           return try await current.value
         } catch {
           if read == current { read = nil }
+          // A failed certificate read cannot be an uncertain signing outcome.
+          if let client = error as? RappRequesterClientError,
+            client == .terminal(.cardError) || client == .terminal(.operationFailed)
+          {
+            throw Failure.remote(.certificateReadFailed)
+          }
           throw error
         }
       }

@@ -1185,6 +1185,34 @@
         }
       }
     },
+    "error.remoteCertificateRead" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The phone could not read the signing certificate."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon ei saanud allkirjastamissertifikaati lugeda."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puhelin ei voinut lukea allekirjoitusvarmennetta."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonen kunde inte läsa underskriftscertifikatet."
+          }
+        }
+      }
+    },
     "error.remoteDenied" : {
       "localizations" : {
         "en" : {

@@ -89,6 +89,29 @@ internal struct DocumentSigningPhaseTests {
       #expect(reads.value == 3)
     }
 
+    @Test
+    internal func certificateReadFailuresAreDistinctFromSigningFailures() async throws {
+      let binding = try Fixture.binding()
+      let store = DocumentSigner.RemoteCertificateStore()
+      for reason in [RappTerminalReason.cardError, .operationFailed] {
+        do {
+          _ = try await store.certificate(for: binding) {
+            throw RappRequesterClientError.terminal(reason)
+          }
+          Issue.record("The failed read returned a certificate")
+        } catch DocumentSigner.Failure.remote(.certificateReadFailed) {
+          continue
+        }
+      }
+      await #expect(throws: RappRequesterClientError.terminal(.userCancelled)) {
+        try await store.certificate(for: binding) {
+          throw RappRequesterClientError.terminal(.userCancelled)
+        }
+      }
+      let certificate = try await store.certificate(for: binding) { Fixture.certificate }
+      #expect(certificate == Fixture.certificate)
+    }
+
     /// A failed read is not held: the next signature reads again.
     @Test
     internal func failedReadIsRetried() async throws {

@@ -120,6 +120,9 @@ internal enum DocumentSigningMessage {
         "error.remoteUnverified",
         "The signature from the phone did not match the card's certificate. Nothing was written.")
 
+    case .certificateReadFailed:
+      text("error.remoteCertificateRead", "The phone could not read the signing certificate.")
+
     case .unusableCertificate:
       text(
         "error.remoteCertificate",
