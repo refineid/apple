@@ -117,14 +117,6 @@ internal struct ReaderInstructionStringsTests {
         "et": "Kaart leitud. Hoia paigal.",
       ],
       in: strings)
-    try Self.expectTranslations(
-      for: "Hold still.",
-      [
-        "fi": "Pidä paikallaan.",
-        "sv": "Håll stilla.",
-        "et": "Hoia paigal.",
-      ],
-      in: strings)
   }
 
   @Test

@@ -52,10 +52,6 @@ internal struct NearFieldMeter: Equatable, Sendable {
     String(localized: "Card detected. Hold still.")
   }
 
-  internal static var holdStill: String {
-    String(localized: "Hold still.")
-  }
-
   /// The operation drawn.
   internal let operation: NearFieldOperation
 
@@ -69,7 +65,7 @@ internal struct NearFieldMeter: Equatable, Sendable {
 
   /// Keep the operation visible when the card will use a PIN or PUK.
   ///
-  /// During a read the most useful information is when to stop moving.
+  /// A second status line can push the markers outside the system sheet.
   internal var text: String {
     status + Self.markerBreak + markers
   }
@@ -82,7 +78,7 @@ internal struct NearFieldMeter: Equatable, Sendable {
     case .setup, .identity, .cardStatus:
       return Self.detected
     case .activation, .authentication, .signature, .changePin1, .changePin2, .resetPin1, .resetPin2:
-      return operation.title + Self.lineBreak + Self.holdStill
+      return operation.title
     }
   }
 
