@@ -142,41 +142,30 @@ extension CardCredentialsView {
     }
   }
 
-  /// Sets the identity up in one hold.
-  ///
-  /// The selected card kind binds the entry to CAN or PIN 1 before NFC opens.
-  internal func connectIdentityCard() {
-    #if os(iOS)
-      let ready = canReadIdentityCard
-    #else
-      let ready = isCardAccessNumberEntryComplete
-    #endif
-    guard ready else {
-      #if DEBUG
-        DebugConsole.emit("connectIdentityCard: guard failed, entry incomplete")
-      #endif
-      return
-    }
-    #if REFINEID_LOCAL_CARD && os(iOS)
-      guard let entry = takeSetupEntry() else { return }
-    #endif
-    if flowState != .home {
-      flowState = .home
-    }
-    guard transition(.startBrowserClassification) else {
-      #if DEBUG
-        DebugConsole.emit("connectIdentityCard: transition rejected from flowState=\(flowState)")
-      #endif
-      return
-    }
-    activation = nil
-    activationNeeds = nil
-    activationPinLengths = nil
-    isCardAccessNumberFieldFocused = false
-    model.clearFailure()
-    model.invalidateCardStatus()
-    Task { @MainActor in
-      #if REFINEID_LOCAL_CARD && os(iOS)
+  #if REFINEID_LOCAL_CARD && os(iOS)
+    /// Only a personal setup can supply a CAN for the activation form.
+    internal func connectIdentityCard(digits: String, displayedKind: ContactlessCardKind) {
+      guard !model.isConnecting, !primingModel.isRunning,
+        let entry = CardPriming.SetupEntry(
+          digits: digits, displayedKind: displayedKind, selectedKind: OrganizationCardStore.kind())
+      else { return }
+      cardAccessNumberEntry = entry.kind == .personal ? digits : ""
+      if flowState != .home {
+        flowState = .home
+      }
+      guard transition(.startBrowserClassification) else {
+        #if DEBUG
+          DebugConsole.emit("connectIdentityCard: transition rejected from flowState=\(flowState)")
+        #endif
+        return
+      }
+      activation = nil
+      activationNeeds = nil
+      activationPinLengths = nil
+      isCardAccessNumberFieldFocused = false
+      model.clearFailure()
+      model.invalidateCardStatus()
+      Task { @MainActor in
         let succeeded = await CardRegistrationSections.registerIdentity(
           entry: entry,
           model: primingModel,
@@ -185,11 +174,9 @@ extension CardCredentialsView {
           })
         model.refresh()
         finishIdentitySetup(succeeded: succeeded)
-      #else
-        transition(.classificationFailed)
-      #endif
+      }
     }
-  }
+  #endif
 
   /// Routes the one hold's outcome, reading what the card said.
   @MainActor
@@ -238,13 +225,6 @@ extension CardCredentialsView {
       }
     #endif
   }
-
-  #if REFINEID_LOCAL_CARD && os(iOS)
-    /// Binds the entry to the selected kind before opening NFC.
-    private func takeSetupEntry() -> CardPriming.SetupEntry? {
-      CardPriming.SetupEntry(digits: cardAccessNumberEntry, kind: OrganizationCardStore.kind())
-    }
-  #endif
 
   /// A live reader identity opens management directly: its card is already present.
   internal func openCardManagement() {

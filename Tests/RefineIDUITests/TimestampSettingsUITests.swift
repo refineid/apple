@@ -8,8 +8,6 @@
   @MainActor
   internal final class TimestampSettingsUITests: XCTestCase {
     private enum Navigation {
-      static let maximumBackSteps = 8
-      static let maximumScrolls = 12
       static let defaultAddress = "timestamp.sectigo.com/qualified"
     }
 
@@ -29,12 +27,19 @@
       capture.name = "timestamp-settings"
       capture.lifetime = .keepAlways
       add(capture)
+    }
+  }
 
+  @MainActor
+  extension XCTestCase {
+    private enum SettingsNavigation {
+      static let maximumBackSteps = 8
+      static let maximumScrolls = 12
     }
 
-    private func openAppSettings(_ settings: XCUIApplication) {
+    internal func openAppSettings(_ settings: XCUIApplication) {
       if settings.navigationBars["RefineID"].exists { return }
-      for _ in .zero..<Navigation.maximumBackSteps {
+      for _ in .zero..<SettingsNavigation.maximumBackSteps {
         if settings.navigationBars["Settings"].exists { break }
         let back = settings.navigationBars.buttons.firstMatch
         guard back.exists else { break }
@@ -51,7 +56,7 @@
     }
 
     private func reveal(_ element: XCUIElement, in settings: XCUIApplication) {
-      for _ in .zero..<Navigation.maximumScrolls {
+      for _ in .zero..<SettingsNavigation.maximumScrolls {
         if element.exists, element.isHittable { return }
         settings.swipeUp()
       }

@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if os(iOS)
+#if os(iOS) && REFINEID_LOCAL_CARD
 
   import CardCore
   import SwiftUI
@@ -30,83 +30,82 @@
       static let rowVerticalPadding: CGFloat = 12
     }
 
-    /// The digits bound to the mode displayed by this prompt.
-    @Binding internal var entry: String
+    /// A change of family destroys the draft, scanner and pending submission together.
+    private struct SetupCredentialPrompt: View {
+      let kind: ContactlessCardKind
+      let isBusy: Bool
+      let onStart: (String, ContactlessCardKind) -> Void
 
-    /// Whether the entry is an organization card's PIN 1.
-    internal let organizationMode: Bool
+      private var organizationMode: Bool { kind == .organization }
 
-    /// Whether the hold can start right now.
-    internal let canStart: Bool
-
-    /// Starts the hold; the prompt is already dismissing.
-    internal let onStart: () -> Void
-
-    @State private var isScanning = false
-    @State private var scannerTorchEnabled = false
-    @FocusState private var isEntryFocused: Bool
-    @Environment(\.dismiss)
-    private var dismiss
-
-    /// What the field takes: a PIN 1 in organization mode, the printed
-    /// digits otherwise.
-    private var fieldName: String {
-      if organizationMode {
-        CredentialLabels.name(for: .pin1)
-      } else {
-        String(localized: "Card Access Number (CAN)")
+      private var canStart: Bool {
+        !isBusy && CardPriming.SetupEntry(digits: entry, kind: kind) != nil
       }
-    }
 
-    internal var body: some View {
-      GeometryReader { geometry in
-        ScrollView(.vertical) {
-          VStack(spacing: Layout.contentSpacing) {
-            if organizationMode {
-              Spacer(minLength: 0)
-              entryCard
-              startButton
-              Spacer(minLength: 0)
-            } else {
-              CardAccessNumberGuidanceView(
-                containerWidth: max(0, geometry.size.width - Layout.totalHorizontalPadding)
-              )
-              .padding(.top, Layout.contentSpacing)
-              entryCard
-              if canStart {
+      @State private var entry = ""
+      @State private var isScanning = false
+      @State private var scannerTorchEnabled = false
+      @FocusState private var isEntryFocused: Bool
+      @Environment(\.dismiss)
+      private var dismiss
+
+      /// What the field takes: a PIN 1 in organization mode, the printed
+      /// digits otherwise.
+      private var fieldName: String {
+        if organizationMode {
+          CredentialLabels.name(for: .pin1)
+        } else {
+          String(localized: "Card Access Number (CAN)")
+        }
+      }
+
+      var body: some View {
+        GeometryReader { geometry in
+          ScrollView(.vertical) {
+            VStack(spacing: Layout.contentSpacing) {
+              if organizationMode {
+                Spacer(minLength: 0)
+                entryCard
                 startButton
+                Spacer(minLength: 0)
+              } else {
+                CardAccessNumberGuidanceView(
+                  containerWidth: max(0, geometry.size.width - Layout.totalHorizontalPadding)
+                )
+                .padding(.top, Layout.contentSpacing)
+                entryCard
+                if canStart {
+                  startButton
+                }
+                Spacer(minLength: 0)
               }
-              Spacer(minLength: 0)
             }
+            .frame(minHeight: geometry.size.height)
+            .padding(.horizontal, Layout.horizontalPadding)
           }
-          .frame(minHeight: geometry.size.height)
-          .padding(.horizontal, Layout.horizontalPadding)
+          .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
-      }
-      .background(Color(.systemGroupedBackground).ignoresSafeArea())
-      .navigationTitle(String(localized: "Log in to website"))
-      .navigationBarTitleDisplayMode(.inline)
-      .onAppear {
-        isEntryFocused = true
-        entry = ""
-      }
-      .onValueChange(of: entry) { typed in
-        entry =
-          organizationMode
-          ? LimitedDigits.pin(typed)
-          : LimitedDigits.cardAccessNumber(typed)
-        guard
-          SetupAuthenticationFlow.shouldBeginHold(
-            entry: entry,
-            organizationMode: organizationMode
-          )
-        else {
-          return
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        .navigationTitle(String(localized: "Log in to website"))
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+          isEntryFocused = true
         }
-        start()
-      }
-      #if REFINEID_LOCAL_CARD
+        .onValueChange(of: entry) { typed in
+          entry =
+            organizationMode
+            ? LimitedDigits.pin(typed)
+            : LimitedDigits.cardAccessNumber(typed)
+          guard
+            SetupAuthenticationFlow.shouldBeginHold(
+              entry: entry,
+              organizationMode: organizationMode
+            )
+          else {
+            return
+          }
+          start()
+        }
         .sheet(isPresented: $isScanning) {
           ScannerSheet(
             torchEnabled: $scannerTorchEnabled,
@@ -115,74 +114,70 @@
             entry = digits
           }
         }
-      #endif
-    }
+      }
 
-    private var entryCard: some View {
-      entryRow
-        .padding(.horizontal, Layout.rowHorizontalPadding)
-        .padding(.vertical, Layout.rowVerticalPadding)
-        .background(
-          Color(.systemBackground),
-          in: RoundedRectangle(cornerRadius: Layout.cardCornerRadius)
-        )
-    }
+      private var entryCard: some View {
+        entryRow
+          .padding(.horizontal, Layout.rowHorizontalPadding)
+          .padding(.vertical, Layout.rowVerticalPadding)
+          .background(
+            Color(.systemBackground),
+            in: RoundedRectangle(cornerRadius: Layout.cardCornerRadius)
+          )
+      }
 
-    private var entryRow: some View {
-      HStack {
-        PersonRowLabel.cardIcon(
-          systemName: "person.text.rectangle",
-          lit: canStart
-        )
-        CredentialSecretField(
-          name: fieldName,
-          text: $entry,
-          revealIdentifier: "cardAccessNumberReveal"
-        ) {
-          SecureField(fieldName, text: $entry)
-            .font(.body)
-            .keyboardType(.numberPad)
-            .textContentType(.oneTimeCode)
-            .focused($isEntryFocused)
-            .accessibilityLabel(Text(verbatim: fieldName))
-            .accessibilityIdentifier("cardAccessNumberField")
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(Layout.minimumScale)
-        #if REFINEID_LOCAL_CARD
+      private var entryRow: some View {
+        HStack {
+          PersonRowLabel.cardIcon(
+            systemName: "person.text.rectangle",
+            lit: canStart
+          )
+          CredentialSecretField(
+            name: fieldName,
+            text: $entry,
+            revealIdentifier: "cardAccessNumberReveal"
+          ) {
+            SecureField(fieldName, text: $entry)
+              .font(.body)
+              .keyboardType(.numberPad)
+              .textContentType(.oneTimeCode)
+              .focused($isEntryFocused)
+              .accessibilityLabel(Text(verbatim: fieldName))
+              .accessibilityIdentifier("cardAccessNumberField")
+          }
+          .lineLimit(1)
+          .minimumScaleFactor(Layout.minimumScale)
           if !organizationMode {
             canScanButton
           }
-        #endif
+        }
+        .buttonStyle(.borderless)
       }
-      .buttonStyle(.borderless)
-    }
 
-    private var startButton: some View {
-      Button {
-        start()
-      } label: {
-        Label(
-          String(localized: "Read Identity Card"),
-          systemImage: "person.badge.key.fill"
-        )
-        .font(.body.weight(.semibold))
-        .foregroundStyle(.white)
-        .frame(maxWidth: .infinity)
-        .frame(height: Layout.buttonHeight)
-        .background(
-          canStart
-            ? Color.accentColor : Color.secondary.opacity(Layout.disabledActionOpacity),
-          in: Capsule()
-        )
-        .contentShape(Capsule())
+      private var startButton: some View {
+        Button {
+          start()
+        } label: {
+          Label(
+            String(localized: "Read Identity Card"),
+            systemImage: "person.badge.key.fill"
+          )
+          .font(.body.weight(.semibold))
+          .foregroundStyle(.white)
+          .frame(maxWidth: .infinity)
+          .frame(height: Layout.buttonHeight)
+          .background(
+            canStart
+              ? Color.accentColor : Color.secondary.opacity(Layout.disabledActionOpacity),
+            in: Capsule()
+          )
+          .contentShape(Capsule())
+        }
+        .buttonStyle(.borderless)
+        .disabled(!canStart)
+        .accessibilityIdentifier("primeStartButton")
       }
-      .buttonStyle(.borderless)
-      .disabled(!canStart)
-      .accessibilityIdentifier("primeStartButton")
-    }
 
-    #if REFINEID_LOCAL_CARD
       @ViewBuilder private var canScanButton: some View {
         if CardAccessNumberScanner.isAvailable {
           Button {
@@ -198,11 +193,27 @@
           .padding(Layout.canButtonOuterPadding)
         }
       }
-    #endif
 
-    private func start() {
-      dismiss()
-      onStart()
+      private func start() {
+        guard canStart, kind == OrganizationCardStore.kind() else {
+          entry = ""
+          return
+        }
+        dismiss()
+        onStart(entry, kind)
+        entry = ""
+      }
+    }
+
+    @Environment(\.phoneCardKind)
+    private var kind
+
+    internal let isBusy: Bool
+    internal let onStart: (String, ContactlessCardKind) -> Void
+
+    internal var body: some View {
+      SetupCredentialPrompt(kind: kind, isBusy: isBusy, onStart: onStart)
+        .id(kind)
     }
   }
 #endif

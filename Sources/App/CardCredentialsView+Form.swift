@@ -189,7 +189,7 @@ extension CardCredentialsView {
         #endif
       }
       #if os(iOS)
-        .onValueChange(of: organizationCardEnabled) { _ in
+        .onValueChange(of: phoneCardKind) { _ in
           if !hasReaderIdentity {
             flowDestination.wrappedValue = nil
             documentRoute = nil
@@ -297,14 +297,15 @@ extension CardCredentialsView {
         RappPairingView()
 
       case .authenticate:
-        SetupAuthenticationView(
-          entry: $cardAccessNumberEntry,
-          organizationMode: effectiveOrganizationCardEnabled,
-          canStart: canReadIdentityCard
-        ) {
-          isCardAccessNumberFieldFocused = false
-          connectIdentityCard()
-        }
+        #if REFINEID_LOCAL_CARD
+          SetupAuthenticationView(
+            isBusy: model.isConnecting || primingModel.isRunning,
+            onStart: connectIdentityCard
+          )
+          .onAppear(perform: clearEntries)
+        #else
+          EmptyView()
+        #endif
 
       case .signDocuments(let urls):
         DocumentSigningView(

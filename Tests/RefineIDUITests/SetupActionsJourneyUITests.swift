@@ -26,6 +26,53 @@
       super.tearDown()
     }
 
+    #if targetEnvironment(simulator) && FEATURE_ORGANIZATION_CARD
+      internal func testSwitchOffOrganizationCardWithLoginOpen() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = UITestApp.launchVirtualCard(scenario: "activated-nfc")
+        let login = app.buttons[UITestIdentifiers.setupAuthenticate]
+        XCTAssertTrue(login.waitForExistence(timeout: UITestApp.appearTimeout))
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.launchArguments = ["-AppleLanguages", "(en)"]
+        settings.launch()
+        defer { settings.terminate() }
+        openAppSettings(settings)
+        let toggle = settings.switches["Organization Card"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: UITestApp.appearTimeout))
+        let wasOn = toggle.value as? String == "1"
+        let knob = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        defer {
+          settings.activate()
+          if toggle.exists, (toggle.value as? String == "1") != wasOn {
+            knob.tap()
+          }
+        }
+        if !wasOn { knob.tap() }
+        XCTAssertEqual(toggle.value as? String, "1")
+        app.activate()
+        login.tap()
+        let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+        XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertTrue(field.label.contains("PIN 1"))
+        let reveal = app.buttons["cardAccessNumberReveal"]
+        focusAndType(field, value: "12", in: app)
+        XCTAssertTrue(reveal.isEnabled)
+        settings.activate()
+        knob.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        app.activate()
+        XCTAssertTrue(
+          field.wait(
+            for: \.label, toEqual: "Card Access Number (CAN)", timeout: UITestApp.appearTimeout))
+        XCTAssertFalse(app.buttons[UITestIdentifiers.primeStartButton].exists)
+        XCTAssertFalse(reveal.isEnabled)
+        focusAndType(field, value: "123456", in: app)
+        XCTAssertTrue(
+          app.staticTexts[UITestIdentifiers.identityStatus]
+            .waitForExistence(timeout: UITestApp.appearTimeout))
+      }
+    #endif
+
     internal func testOrganizationSettingSelectsTheSupportedCredential() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launch(

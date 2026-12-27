@@ -16,6 +16,10 @@
     @ObservedObject private var authorizationInbox = RappAuthorizationInbox.shared
     @ObservedObject private var webEidCoordinator = IOSWebEidCoordinator.shared
 
+    @AppStorage(OrganizationCardStore.key)
+    private var organizationCardEnabled = false
+
+    @State private var phoneCardKind = OrganizationCardStore.kind()
     @State private var enteredPin = ""
     @State private var selectedTravelDocument: DocumentID?
 
@@ -66,6 +70,11 @@
             }
         }
       }
+      // Settings can change while a destination covers the setup screen.
+      .environment(\.phoneCardKind, phoneCardKind)
+      .onValueChange(of: organizationCardEnabled) { _ in
+        phoneCardKind = OrganizationCardStore.kind()
+      }
       .onChange(of: DocumentRegistry.shared.soleReader) { _, _ in
         model.refresh()
       }
@@ -84,6 +93,7 @@
       }
       .onValueChange(of: scenePhase) { _ in
         if scenePhase == .active {
+          phoneCardKind = OrganizationCardStore.kind()
           model.refresh()
           PersistentTokenRegistry.shared.refreshPairing()
           #if os(iOS) && REFINEID_LOCAL_CARD
@@ -193,4 +203,7 @@
     }
   }
 
+  extension EnvironmentValues {
+    @Entry internal var phoneCardKind: ContactlessCardKind = .personal
+  }
 #endif

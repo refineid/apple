@@ -107,7 +107,10 @@ identity exists, the regular sections take over.
   on iPhone uses NFC without a CAN. The selected PIN opens PACE for a
   change and the PUK opens PACE for a reset. The form starts with FINEID
   bounds. The authenticated session checks the card's own limits before
-  a change. Switching card families dismisses the previous form.
+  a change. Switching card families dismisses the previous management
+  form. An open login prompt follows Settings on return to the app. It
+  discards the old entry and scanner before showing CAN or PIN 1. Only
+  the kind shown at entry can start the hold.
 - **Card access number (CAN).** Personal setup binds the number to the
   chip identified on the secure channel. After upgrading from an unbound
   credential, repeat setup once. See [CAN custody](pin-and-credentials.md#card-access-number-can-and-card-families).

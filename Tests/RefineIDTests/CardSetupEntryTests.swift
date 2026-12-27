@@ -19,6 +19,18 @@
         })
     }
 
+    @Test(arguments: [ContactlessCardKind.personal, .organization])
+    internal func switchingKindsRejectsAnOpenPrompt(displayed: ContactlessCardKind) {
+      let digits = Self.digits(count: CardAccessNumber.digitCount)
+      let other: ContactlessCardKind = displayed == .personal ? .organization : .personal
+      let stale = CardPriming.SetupEntry(
+        digits: digits, displayedKind: displayed, selectedKind: other)
+      let current = CardPriming.SetupEntry(
+        digits: digits, displayedKind: displayed, selectedKind: displayed)
+      #expect(stale == nil)
+      #expect(current?.kind == displayed)
+    }
+
     @Test
     internal func personalEntryCannotBecomePin1() throws {
       let accepted = CardPriming.SetupEntry(

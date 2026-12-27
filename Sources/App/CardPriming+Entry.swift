@@ -33,6 +33,14 @@
         Mirror(self, children: [])
       }
 
+      /// Digits from a dismissed prompt must never change credential roles.
+      internal init?(
+        digits: String, displayedKind: ContactlessCardKind, selectedKind: ContactlessCardKind
+      ) {
+        guard displayedKind == selectedKind else { return nil }
+        self.init(digits: digits, kind: displayedKind)
+      }
+
       internal init?(digits: String, kind: ContactlessCardKind) {
         switch kind {
         case .personal:
