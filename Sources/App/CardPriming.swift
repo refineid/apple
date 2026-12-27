@@ -173,20 +173,9 @@
       guard entry.kind == OrganizationCardStore.kind() else {
         return Self.failure(NearFieldCardSession.Failure.dismissed)
       }
-      // Marked BEFORE the slot opens: `ctkd` asks the extension for a
-      // token the moment the card arrives, and a mark written after that
-      // would lose the race. The mark makes the extension publish
-      // without taking a card session, leaving the card to this flow.
+      // Publish the kind first. NearFieldCardSession marks the field
+      // exactly once before it asks the system for the slot.
       ContactlessCardKindStore.save(entry.kind)
-      let marked = PrimeStore.markRegistrationField()
-      guard marked == errSecSuccess else {
-        #if DEBUG
-          DevErrorLog.report("setup: registration mark not stored, status \(marked)", source: .app)
-        #endif
-        return Self.failure(Self.storeFailure(marked))
-      }
-      defer { PrimeStore.clearRegistrationField() }
-
       OperationPhaseTrace.begin()
       let session: NearFieldCardSession
       do {
@@ -205,11 +194,6 @@
       // holder can actually see.
       let sheet = session.meter(.setup)
 
-      // The sound belongs to the panel, and only to the panel. It starts
-      // here because the card is now live in a slot the holder is being
-      // shown, and it is answered below while that panel is still up: a
-      // tone that outlives the sheet is a tone about nothing.
-      await CardPrimingFeedback.startWorking()
       let outcome = await Self.hold(
         session: session,
         sheet: sheet,
@@ -220,9 +204,6 @@
     }
 
     /// Everything done with the card live and the panel up.
-    ///
-    /// Split from `prime` so the sound has exactly one place to start
-    /// and one place to be answered, both inside the panel's lifetime.
     private static func hold(
       session: NearFieldCardSession,
       sheet: NearFieldSheet,

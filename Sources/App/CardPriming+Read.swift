@@ -13,15 +13,14 @@
     /// proved.
     internal typealias StorePersonalIdentity = (Identity, PersonalCardAccessNumber) throws -> Void
 
-    /// Reads everything the later signature must not have to read.
+    /// Reads the identity and any available signing leaf.
     ///
     /// Runs on the card queue inside the field's exclusive session. The
     /// entry's selected kind controls which credential opens PACE; a card
     /// refusal cannot reinterpret a CAN as PIN 1 or a PIN 1 as CAN.
-    /// `store` receives a personal card's identity as soon as it is read
-    /// and checked, so the token extension's mint, already waiting in this
-    /// field, finds the prime while the hold reads the counters and any
-    /// root.
+    /// The app stores the personal identity before probing the remaining
+    /// counters. It approves publication to the token extension after
+    /// the secured read returns.
     internal static func read(
       _ execution: HoldExecution,
       store: @escaping StorePersonalIdentity

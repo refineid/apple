@@ -40,12 +40,18 @@ internal final class FileSystemCardChannel: CardChannel, @unchecked Sendable {
   /// Every command the card received.
   internal private(set) var commandCount = 0
 
-  internal var readChunkLength: ReadChunkLength {
-    .plain
-  }
+  /// File contents returned, excluding transport and status bytes.
+  internal private(set) var fileBytesRead = 0
+
+  internal let readChunkLength: ReadChunkLength
 
   /// A card holding each file's content under its identifier.
-  internal init(files: [(FileIdentifier, Data)]) {
+  internal convenience init(files: [(FileIdentifier, Data)]) {
+    self.init(files: files, readChunkLength: .plain)
+  }
+
+  internal init(files: [(FileIdentifier, Data)], readChunkLength: ReadChunkLength) {
+    self.readChunkLength = readChunkLength
     self.files = Dictionary(uniqueKeysWithValues: files.map { ($0.0.value, $0.1) })
   }
 
@@ -99,6 +105,7 @@ internal final class FileSystemCardChannel: CardChannel, @unchecked Sendable {
     let length = requested == 0 ? Self.maximumShortExpectedLength : requested
     let start = min(offset, content.count)
     let end = min(start + length, content.count)
+    fileBytesRead += end - start
     return content.subdata(in: start..<end) + Self.status(.success)
   }
 }

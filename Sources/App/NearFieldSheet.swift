@@ -51,10 +51,10 @@ internal final class NearFieldSheet: @unchecked Sendable {
     self.draw = draw
   }
 
-  /// What the sheet says while the holder looks for the spot: the meter
-  /// of `operation` with no step reached.
+  /// The setup view already shows placement beside its illustration.
   internal static func opening(_ operation: NearFieldOperation) -> String {
-    NearFieldMeter(operation).text
+    if operation == .setup { return NearFieldMeter(operation).text }
+    return operation.title + NearFieldMeter.lineBreak + NearFieldMeter.placement
   }
 
   /// `step` runs now and every step before it is done.

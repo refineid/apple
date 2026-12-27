@@ -30,11 +30,33 @@ extension SmartCardChannel {
   /// Reader response budget accommodating progressive CAN-PACE delays and on-card crypto.
   internal static let readerResponseSeconds = 60
 
-  private static var appTraceSink: TraceSink {
+  internal init(nearField card: TKSmartCard, waits: ResponseWait) {
+    self.init(
+      card,
+      policy: Self.waitPolicy(for: waits),
+      trace: Self.appTraceSink(inField: true)
+    )
+  }
+
+  internal init(_ smartCard: TKSmartCard) {
+    let waits = Self.defaultWait(forSlotNamed: smartCard.slot.name)
+    self.init(
+      smartCard,
+      policy: Self.waitPolicy(for: waits),
+      trace: Self.appTraceSink(inField: false)
+    )
+  }
+
+  /// Only an owned NFC hold guarantees a flush when the system sheet ends.
+  private static func appTraceSink(inField: Bool) -> TraceSink {
     #if DEBUG
       TraceSink(
         exchange: { record in
-          AppTrace.append(record.line)
+          if inField {
+            ExtensionTrace.record(record.line)
+          } else {
+            AppTrace.append(record.line)
+          }
         },
         trace: nil,
         error: nil
@@ -42,21 +64,6 @@ extension SmartCardChannel {
     #else
       .silent
     #endif
-  }
-
-  internal init(_ smartCard: TKSmartCard, waits: ResponseWait) {
-    self.init(
-      smartCard,
-      policy: Self.waitPolicy(for: waits),
-      trace: Self.appTraceSink
-    )
-  }
-
-  internal init(_ smartCard: TKSmartCard) {
-    self.init(
-      smartCard,
-      waits: Self.defaultWait(forSlotNamed: smartCard.slot.name)
-    )
   }
 
   /// Determines the appropriate wait policy for a given smart card slot name.

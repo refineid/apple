@@ -167,13 +167,7 @@ internal enum TravelDocumentReader {
       let session: NearFieldCardSession
       do {
         session = try await NearFieldCardSession.open(
-          message: String(localized: "Hold your passport or ID card against the phone."),
-          onPromptNeeded: {
-            Task { @MainActor in
-              UISoundLibrary.play(named: "Handoff-EncoreInfinitum")
-            }
-          }
-        )
+          message: String(localized: "Hold your passport or ID card against the phone."))
       } catch NearFieldCardSession.Failure.dismissed {
         throw .communicationInterrupted
       } catch {

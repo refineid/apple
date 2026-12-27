@@ -280,7 +280,7 @@ extension CardMaintenance {
   /// and this session's process holds none until the card is asked.
   /// Best effort: a card without those files still signs, and the
   /// walk reports the missing anchor instead of partial evidence.
-  private static func cacheCardAuthorities(
+  internal static func cacheCardAuthorities(
     for leaf: Data,
     operations: CardOperations
   ) {

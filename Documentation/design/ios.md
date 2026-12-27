@@ -123,9 +123,23 @@ identity exists, the regular sections take over.
 
 ## The NFC sheet
 
-Every operation on the phone's own antenna draws one progress meter in the
-system NFC sheet's message in two lines: the operation's name, then one ball
-per step (blue once reached, white while waiting, red for the failed step):
+The iPhone shows where to place the card before detection. Setup keeps
+the picture and placement text above the sheet. Other card operations
+put the instruction on the sheet itself.
+
+CryptoTokenKit slot changes wake the waiter immediately. A 100 ms poll
+covers missed notifications and the existing 20 second timeout bounds
+the wait. Only a valid card in a new session triggers one short click and
+a haptic tap. A reused RAPP session never repeats the detection cue.
+Setup and RAPP keep separate success and failure sounds.
+
+The session marks the registration field once before requesting the slot.
+The mark stays in place through token publication so the extension can
+observe setup approval before the app releases the card.
+
+During the read, the sheet asks the holder to keep still. Operations
+using a PIN or PUK keep their title visible. The progress markers turn
+blue as each step starts and red on failure.
 
 | Operation | Name | Steps |
 |---|---|---|
@@ -142,10 +156,33 @@ per step (blue once reached, white while waiting, red for the failed step):
   balls on the second line during setup.
 - **Warm field:** Between RAPP operations the sheet keeps the last meter
   until the next operation draws its own ([rapp.md](rapp.md)).
-- **Hold instruction:** Behind the system NFC sheet, the specimen card photo
-  fills the top edge to edge with `"Read the identity card by holding it
-  against the back of the phone where the picture shows."` overlaid below
-  the sheet's footprint.
+
+## NFC setup reads
+
+Personal setup opens PACE, reads the authentication leaf, checks live
+activation and usability, and binds the card serials. It keeps the issuer
+for the system token and the eligible signing leaf for RAPP. This lets a
+paired device discover signing without a second tap. Android's personal
+NFC setup can store the authentication leaf alone. Apple also needs the
+signing leaf to report availability before a paired device requests it.
+
+A matching issuer in the process cache saves one file read. Setup leaves
+the optional root to document signing, which fetches it on a cache miss
+before authorizing the signature. A card root supplies chain material only.
+The trusted list still determines signer trust. A missing issuer or a
+card without a root file saves no root payload. Organization setup already
+omits the root.
+
+For a FINEID root of N bytes, this removes two selects and ceil(N / 128)
+successful READ BINARY exchanges on the standard path. A 1,024-byte root
+therefore costs ten exchanges. EstEID has no such root file. The synthetic
+card tests count file bytes and commands, excluding PACE and iOS token
+registration. Time those phases separately on hardware.
+
+In development builds, each NFC exchange records its existing redacted
+diagnostic line in memory. A phase message or the end of the hold flushes
+pending lines to the shared Keychain item. This keeps a Keychain read and
+rewrite out of each exchange. Release builds omit the trace.
 
 ## Activation screen and Settings
 

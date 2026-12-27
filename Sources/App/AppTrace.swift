@@ -13,14 +13,11 @@
 /// a priming failure and a mint failure cannot be read against each
 /// other.
 ///
-/// The same rule as ``TokenLog``: Debug and Profile only. TestFlight and
-/// Release define no `DEBUG`, so the call compiles to nothing and the
-/// `@autoclosure` line is never built. That matters here more than it
-/// reads - this is called once per APDU, and ``CardExchangeTrace/line``
-/// would otherwise format a string for every exchange of a shipped
-/// login before discarding it.
+/// Only development builds write diagnostics. During a live NFC hold,
+/// the channel records exchange lines in memory until the next message
+/// or the end of the hold.
 internal enum AppTrace {
-  /// Appends one complete Debug trace line to the shared trace.
+  /// Appends a Debug trace line and flushes pending exchange records.
   internal static func append(_ line: @autoclosure () -> String) {
     #if DEBUG
       ExtensionTrace.append(line())

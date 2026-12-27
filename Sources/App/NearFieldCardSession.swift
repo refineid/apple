@@ -43,9 +43,8 @@
   ///
   /// `@unchecked Sendable` is the deliberate bridge across CryptoTokenKit:
   /// the slot and the card are not `Sendable`, they are stored once at
-  /// init and never reassigned, and the one place two threads could touch
-  /// the slot at the same time -- the arrival watch -- keeps it behind a
-  /// lock.
+  /// init and never reassigned. The observer only signals a change. The
+  /// waiter alone creates the live card.
   internal final class NearFieldCardSession: @unchecked Sendable {
     /// Why a hold never reached a live card.
     internal enum Failure: Error, Equatable {
@@ -65,54 +64,6 @@
       /// The system would not give this app an NFC slot at all.
       case slotRefused
     }
-
-    /// The slot, and the card once it arrives, behind a lock.
-    ///
-    /// The state observer is `@Sendable` and runs on whatever queue
-    /// CryptoTokenKit chooses, while the polling task reads the same
-    /// values; neither `TKSmartCardSlot` nor `TKSmartCard` is `Sendable`,
-    /// so both live in here and are touched only under the lock.
-    private final class Arrival: @unchecked Sendable {
-      private let lock = NSLock()
-      private let slot: TKSmartCardSlot
-      private var card: TKSmartCard?
-
-      init(slot: TKSmartCardSlot) {
-        self.slot = slot
-      }
-
-      /// The card, taken from the slot the first time the slot reports a
-      /// valid one, and the same card on every later call.
-      func take() -> TKSmartCard? {
-        lock.lock()
-        defer { lock.unlock() }
-        if card == nil, slot.state == .validCard {
-          card = slot.makeSmartCard()
-        }
-        return card
-      }
-    }
-
-    /// How a wait for the card ended.
-    private enum Arrived {
-      /// A live card is in the slot.
-      case arrived(TKSmartCard)
-
-      /// The holder closed the sheet.
-      case dismissed
-
-      /// The wait ran out with the sheet still up.
-      case neverArrived
-    }
-
-    /// How many times the slot is polled for a card before giving up.
-    private static let arrivalPollLimit: Int = 200
-
-    /// Wait between two looks at the slot.
-    private static let arrivalPollInterval: Duration = .milliseconds(100)
-
-    /// Number of arrival poll cycles before notifying that a prompt is needed.
-    private static let promptPollThreshold: Int = 5
 
     /// The card in the slot, reachable only inside its session.
     private let card: TKSmartCard
@@ -154,41 +105,31 @@
       slot.state == .missing
     }
 
-    /// Whether the user had to be prompted because the card was not already in place.
-    internal let wasPrompted: Bool
-
     private init(
       session: TKSmartCardSlotNFCSession,
       slot: TKSmartCardSlot,
-      card: TKSmartCard,
-      wasPrompted: Bool
+      card: TKSmartCard
     ) {
       self.session = session
       self.slot = slot
       self.card = card
-      self.wasPrompted = wasPrompted
     }
 
     /// Opens the system NFC slot and waits for a live card in it, the
-    /// sheet showing the meter of `operation` with no step reached.
+    /// sheet showing the opening guidance for this operation.
     ///
     /// The returned session owns the sheet until ``end()``.
     internal static func open(showing operation: NearFieldOperation) async throws
       -> NearFieldCardSession
     {
-      try await open(message: NearFieldSheet.opening(operation), onPromptNeeded: nil)
+      try await open(message: NearFieldSheet.opening(operation))
     }
 
-    /// Opens the system NFC slot and waits for a live card in it, invoking
-    /// `onPromptNeeded` if the card is not already resting under the device.
-    internal static func open(
-      message: String,
-      onPromptNeeded: (@Sendable () -> Void)?
-    ) async throws -> NearFieldCardSession {
-      #if DEBUG
-        HolderTrace.say("NearFieldCardSession.open: opening slot with message '\(message)'")
-      #endif
+    /// Only a live card can trigger the positioning cue.
+    internal static func open(message: String) async throws -> NearFieldCardSession {
       guard WebEidCancellation.acquisition?.isCancelled != true else { throw CancellationError() }
+      // Set this before opening the slot so the token extension leaves
+      // the live channel to the app for the duration of this hold.
       let marked = PrimeStore.markRegistrationField()
       guard marked == errSecSuccess else {
         throw StorageFailure.isOutOfSpace(marked) ? StorageFailure.outOfSpace : Failure.slotRefused
@@ -217,93 +158,58 @@
             "NearFieldCardSession.open: slot '\(openedName)' opened, waiting for card"
           )
         #endif
-        let (arrived, prompted) = await Self.waitForCard(
-          in: openedSlot,
-          named: openedName,
-          from: manager,
-          onPromptNeeded: onPromptNeeded
-        )
-        return try Self.resolveArrival(
-          arrived,
-          prompted: prompted,
-          session: opened,
-          slot: openedSlot
-        )
+        do {
+          let live = try await Self.waitForCard(in: openedSlot, named: openedName, from: manager)
+          let result = Self(session: opened, slot: openedSlot, card: live)
+          try await MainActor.run {
+            guard !Task.isCancelled, WebEidCancellation.acquisition?.isCancelled != true else {
+              throw Failure.dismissed
+            }
+            guard !result.isMissing else { throw Failure.dismissed }
+            guard result.holdsValidCard, result.card.isValid else { throw Failure.cardNeverArrived }
+            CardPrimingFeedback.detected()
+          }
+          return result
+        } catch {
+          opened.end()
+          throw error
+        }
       } catch {
         PrimeStore.clearRegistrationField()
         throw error
       }
     }
 
-    private static func resolveArrival(
-      _ arrived: Arrived,
-      prompted: Bool,
-      session: TKSmartCardSlotNFCSession,
-      slot: TKSmartCardSlot
-    ) throws -> NearFieldCardSession {
-      switch arrived {
-      case .arrived(let live):
-        return Self(session: session, slot: slot, card: live, wasPrompted: prompted)
-
-      case .dismissed:
-        session.end()
-        throw Failure.dismissed
-
-      case .neverArrived:
-        session.end()
-        throw Failure.cardNeverArrived
-      }
-    }
-
-    /// Waits for the slot to hold a valid card, or gives up.
-    ///
-    /// Both arrival mechanisms are needed. The state observer reports the
-    /// card the instant the slot validates it, which is as early as it
-    /// can be known; the poll covers a transition that lands before the
-    /// observer is installed, and a slot that reaches `validCard` without
-    /// ever notifying.
-    ///
-    /// The poll also watches for the slot leaving the manager, which is
-    /// what a dismissed sheet looks like from here: `ctkd` takes the slot
-    /// away with the panel, and nothing else tells us. Without that check
-    /// a holder who cancels waits out the entire arrival budget -- twenty
-    /// seconds of a flow that is already over, with its sound still
-    /// running.
     private static func waitForCard(
       in openedSlot: TKSmartCardSlot,
       named slotName: String,
-      from manager: TKSmartCardSlotManager,
-      onPromptNeeded: (@Sendable () -> Void)?
-    ) async -> (Arrived, Bool) {
-      let arrival = Arrival(slot: openedSlot)
+      from manager: TKSmartCardSlotManager
+    ) async throws -> TKSmartCard {
+      var live: TKSmartCard?
+      let changes = NearFieldArrival()
       let observation = openedSlot.observe(\.state, options: [.initial, .new]) { slot, _ in
         #if DEBUG
           HolderTrace.say("waitForCard: slot state \(slot.state.traceName)")
         #endif
-        _ = arrival.take()
+        changes.signal()
       }
       defer { observation.invalidate() }
-      var cardPrompted = false
-      for attempt in 1...Self.arrivalPollLimit {
-        if WebEidCancellation.acquisition?.isCancelled == true {
-          return (.dismissed, cardPrompted)
+      let state = await changes.wait {
+        if WebEidCancellation.acquisition?.isCancelled == true { return .dismissed }
+        guard openedSlot.state != .missing, manager.slotNames.contains(slotName) else {
+          return .dismissed
         }
-        if let found = arrival.take() {
-          return (.arrived(found), cardPrompted)
+        if openedSlot.state == .validCard, let detected = openedSlot.makeSmartCard() {
+          live = detected
+          return .detected
         }
-        guard manager.slotNames.contains(slotName) else {
-          return (.dismissed, cardPrompted)
-        }
-        if attempt == Self.promptPollThreshold, !cardPrompted {
-          cardPrompted = true
-          onPromptNeeded?()
-        }
-        try? await Task.sleep(for: Self.arrivalPollInterval)
+        return .waiting
       }
-      if let found = arrival.take() {
-        return (.arrived(found), cardPrompted)
-      }
-      return (.neverArrived, cardPrompted)
+      guard state != .dismissed, !Task.isCancelled,
+        WebEidCancellation.acquisition?.isCancelled != true
+      else { throw Failure.dismissed }
+      guard state == .detected, let live else { throw Failure.cardNeverArrived }
+      return live
     }
 
     /// Replaces the line of text on the system sheet.
@@ -327,6 +233,9 @@
     internal func end() {
       PrimeStore.clearRegistrationField()
       session.end()
+      #if DEBUG
+        ExtensionTrace.flush()
+      #endif
     }
 
     /// Runs `body` inside the card's exclusive session, near-field budget.
@@ -341,12 +250,12 @@
       waits: SmartCardChannel.ResponseWait,
       _ body: (SmartCardChannel) throws -> Value
     ) throws -> Value {
-      try SmartCardChannel(card, waits: waits).withSession(body)
+      try SmartCardChannel(nearField: card, waits: waits).withSession(body)
     }
 
     /// The card's exclusive session, open until its owner ends it.
     internal func openCardSession() throws -> SmartCardChannel.OpenSession {
-      try SmartCardChannel(card, waits: .nearField).openSession()
+      try SmartCardChannel(nearField: card, waits: .nearField).openSession()
     }
 
     deinit {

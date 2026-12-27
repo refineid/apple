@@ -77,11 +77,30 @@ internal struct NearFieldMeterTests {
     #expect(NearFieldOperation.cardStatus.title == NearFieldOperation.setup.title)
   }
 
-  @Test("The opening meter is the operation's name, then every ball white")
+  @Test("Setup opens with the name and white markers beside the placement picture")
   internal func openingMeter() {
     let operation = NearFieldOperation.setup
     let white = Array(repeating: NearFieldMeter.waiting, count: operation.steps.count)
     #expect(NearFieldSheet.opening(operation) == Self.message(white, operation))
+  }
+
+  @Test("Placement, detection and completion are distinct across card operations")
+  internal func guidanceTracksTheCard() {
+    for operation in NearFieldOperation.allCases {
+      let opening = NearFieldSheet.opening(operation)
+      if operation != .setup { #expect(opening.contains(NearFieldMeter.placement)) }
+      #expect(!opening.contains(NearFieldMeter.detected))
+      var meter = NearFieldMeter(operation)
+      meter.reach(.secureChannel)
+      #expect(meter.text.contains(NearFieldMeter.holdStill))
+      #expect(!meter.text.contains(NearFieldMeter.placement))
+      var failed = meter
+      failed.fail(at: nil)
+      #expect(!failed.text.contains(NearFieldMeter.holdStill))
+      meter.finish()
+      #expect(!meter.text.contains(NearFieldMeter.holdStill))
+      #expect(meter.text.contains(operation.title))
+    }
   }
 
   @Test("A step reached and every step before it are blue")
@@ -89,14 +108,14 @@ internal struct NearFieldMeterTests {
     var meter = NearFieldMeter(.authentication)
     meter.reach(.secureChannel)
     #expect(meter.states == [.done, .running, .waiting, .waiting, .waiting])
+    let markers = [
+      NearFieldMeter.reached, NearFieldMeter.reached,
+      NearFieldMeter.waiting, NearFieldMeter.waiting, NearFieldMeter.waiting,
+    ]
     #expect(
       meter.text
-        == Self.message(
-          [
-            NearFieldMeter.reached, NearFieldMeter.reached,
-            NearFieldMeter.waiting, NearFieldMeter.waiting, NearFieldMeter.waiting,
-          ],
-          .authentication))
+        == NearFieldOperation.authentication.title + NearFieldMeter.lineBreak
+        + NearFieldMeter.holdStill + NearFieldMeter.textGap + Self.row(markers))
     meter.advance()
     #expect(meter.states == [.done, .done, .running, .waiting, .waiting])
     meter.reach(.found)
@@ -165,7 +184,7 @@ internal struct NearFieldMeterTests {
     meter.reach(.secureChannel)
     #expect(
       meter.recoveryText(remainingSeconds: Self.countdownSeconds)
-        == NearFieldOperation.setup.title + NearFieldMeter.lineBreak + meter.markers
+        == NearFieldMeter.detected + NearFieldMeter.lineBreak + meter.markers
         + NearFieldMeter.textGap + "\(Self.countdownSeconds)s")
     #expect(meter.recoveryText(remainingSeconds: .zero) == meter.text)
   }

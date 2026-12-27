@@ -32,17 +32,9 @@
       self.session = session
     }
 
-    /// Opens the slot with the sheet saying `message`, and waits for the
-    /// card; a card not already on the phone is asked for with a sound.
+    /// A reused field skips acquisition and its positioning cue.
     internal static func open(message: String) async throws -> LiveNearField {
-      let opened = try await NearFieldCardSession.open(
-        message: message,
-        onPromptNeeded: {
-          Task { @MainActor in
-            UISoundLibrary.play(named: "Handoff-EncoreInfinitum")
-          }
-        }
-      )
+      let opened = try await NearFieldCardSession.open(message: message)
       return LiveNearField(session: opened)
     }
 
