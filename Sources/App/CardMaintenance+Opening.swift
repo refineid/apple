@@ -191,9 +191,7 @@ extension CardMaintenance {
       #if FEATURE_CONTACTLESS
         let matchingPrime = PrimeStore.selectedIdentity
         let prefersEstonian2018 = matchingPrime?.cardNumbering == .estonian2018
-        if !prefersEstonian2018 {
-          try? CardOperations(channel: channel).selectMainFile()
-        }
+        // The standard PACE path selects the main file to read EF.CardAccess.
         return canOpenedOperations(
           over: channel,
           cardAccessNumber: opener.cardAccessNumber,

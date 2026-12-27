@@ -19,6 +19,21 @@ extension CardOperations {
   /// Both FINEID PINs have positive activation evidence in this session.
   public var activationConfirmed: Bool { referenceMemo.activatedNumbering != nil }
 
+  /// Rereading a leaf on one uninterrupted secure channel adds no evidence.
+  ///
+  /// Only the bytes belong here. Check publication and PIN policy separately.
+  /// A plain reader or a new channel always starts with a live read.
+  public func sessionCertificate(_ slot: CertificateSlot) throws -> Data {
+    guard let secure = channel as? SecureMessagingChannel, channelPin == nil else {
+      return try readCertificate(slot)
+    }
+    guard !secure.failed else { throw SecureMessagingChannel.Failure.desynchronized }
+    if let leaf = referenceMemo.certificates[slot] { return leaf }
+    let leaf = try readCertificate(slot)
+    referenceMemo.certificates[slot] = leaf
+    return leaf
+  }
+
   /// Checks the live insertion without transmitting any credentials.
   ///
   /// The caller supplies the authentication leaf it just read. A signing
@@ -36,7 +51,7 @@ extension CardOperations {
     }
     let leaf: Data?
     if numbering == .citizen, authenticationCertificate == nil {
-      leaf = try readCertificate(.authentication)
+      leaf = try sessionCertificate(.authentication)
     } else {
       leaf = authenticationCertificate
     }

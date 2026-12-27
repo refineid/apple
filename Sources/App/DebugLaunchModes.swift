@@ -100,7 +100,7 @@
     internal static func report(for mode: DebugLaunchMode) -> DebugModeReport {
       switch mode {
       case .activationProbe, .bleOfferRemoteReader, .blePairWithOffer, .bleSpike, .browseProbe,
-        .ctkSignProbe, .listenProbe, .managementProbe, .signDocument,
+        .ctkSignProbe, .listenProbe, .managementProbe, .nfcReadCheck, .signDocument,
         .offerRemoteReader, .openSafari, .pairWithOffer, .prime, .remoteSignProbe:
         DebugModeReport(
           lines: [mode.rawValue + ": needs a live scene; it is run from the window instead"],

@@ -11,6 +11,21 @@ Mac. The Mac withdraws the phone offer when it detects the local card.
 The pairing survives. A signature started on one device cannot continue
 on the other under the original authorization.
 
+## Certificate lifetime on a serving phone
+
+[DocumentRegistry](../../Sources/App/DocumentRegistry+Certificates.swift)
+resolves one certificate inventory for a RAPP read, status or signing offer.
+A selected phone card reads through its device-only Keychain record. An
+attached reader owns its inventory only for the current unambiguous
+insertion. A reader miss never selects the stored phone card. A late read
+from a previous insertion cannot repopulate the inventory, even if the
+same card returns. See [NFC exchanges](nfc-reads.md).
+
+The inventory carries the authentication and signing leaves separately.
+A missing, invalid or duplicate signing leaf leaves authentication intact.
+The relay owns offer withdrawal and expiry. The operation must still
+obtain the live evidence required by its profile before using any PIN.
+
 ## What CardCore implements
 
 [`IdentityDocument`](../../CardCore/Sources/CardCore/IdentityDocument.swift)

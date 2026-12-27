@@ -19,6 +19,19 @@ import Testing
 /// response can actually carry.
 @Suite
 internal struct SecureMessagedReadTests {
+  private final class Observer: CardReadObserver {
+    var readChunkLength: ReadChunkLength { .plain }
+    var seen: [CommandApdu] = []
+
+    func completedRead(_ command: CommandApdu, count _: Int, status _: StatusWord) {
+      seen.append(command)
+    }
+
+    func transmit(_: Data) -> Data {
+      WireHex.data("9000")
+    }
+  }
+
   /// An arbitrary AES-256 Kenc for these exchanges.
   private static let encryptionKeyHex = """
     000102030405060708090A0B0C0D0E0F\
@@ -109,6 +122,19 @@ internal struct SecureMessagedReadTests {
   }
 
   @Test
+  internal func observerSeesOnlyFileAndStatusQueries() throws {
+    let observer = Observer()
+    let operations = CardOperations(channel: observer)
+    try operations.selectCardApplication()
+    _ = try operations.probeRetryCounter(role: .pin1)
+    #expect(
+      observer.seen == [
+        .selectApplication(.fineidApplication),
+        .readRetryCounter(role: .pin1, references: .citizen),
+      ])
+  }
+
+  @Test
   internal func contactReadAsksForTheCommandsItAlwaysHas() throws {
     // The contact path takes the default chunk length and must not move
     // a byte: 128 per READ BINARY, offsets 0, 128, 256, and a short
@@ -131,12 +157,8 @@ internal struct SecureMessagedReadTests {
   }
 
   @Test
-  internal func secureMessagedReadAsksForTheSameLengthsInsideTheEnvelope() throws {
-    // The same read over the protected transport: the enclosed commands
-    // are the plain ones, with the class bits set and each Le carried in
-    // DO'97'. Two full chunks, then exactly the 44 bytes the DER header
-    // says are left - never a fourth command, which the card would
-    // reject as an exhausted script.
+  internal func cappedProtectedReplyContinuesFromReturnedBytes() throws {
+    // The card returns 128 of the requested 172 bytes. Resume at 256.
     let card = Self.card(responses: [
       Self.success(""),
       Self.success(""),
@@ -159,23 +181,17 @@ internal struct SecureMessagedReadTests {
     )
     let chunkLe = WireHex.data(Self.chunkExpectedLengthHex).first
     let finalLe = WireHex.data(Self.finalExpectedLengthHex).first
-    #expect(card.receivedExpectedLengths == [nil, nil, chunkLe, chunkLe, finalLe])
+    let remainingLe = WireHex.data("AC").first
+    #expect(card.receivedExpectedLengths == [nil, nil, chunkLe, remainingLe, finalLe])
   }
 
   @Test
   internal func multiChunkSecureMessagedCertificateAssemblesWhole() throws {
-    // The bug this guards: every chunk but the last comes back full, so
-    // the read runs to the DER-declared end instead of stopping at the
-    // first chunk and handing back a truncated certificate. The card
-    // trims any answer that does not fit one protected response, so a
-    // chunk the envelope could not carry would end this read 172 bytes
-    // early.
     let card = Self.card(responses: [
       Self.success(""),
       Self.success(""),
       Self.success(Self.certificateChunkHex(index: 0)),
-      Self.success(Self.certificateChunkHex(index: 1)),
-      Self.success(Self.certificateChunkHex(index: 2)),
+      Self.success(Self.certificateChunkHex(index: 1) + Self.certificateChunkHex(index: 2)),
     ])
     let operations = CardOperations(channel: try Self.channel(over: card))
 
@@ -183,6 +199,45 @@ internal struct SecureMessagedReadTests {
 
     #expect(read == WireHex.data(Self.certificateHex))
     #expect(read.count == Self.certificateLength)
+    #expect(card.receivedExpectedLengths == [nil, nil, 0x80, 0xAC])
+  }
+
+  @Test
+  internal func onlyAnUninterruptedSecureSessionReusesTheLeaf() throws {
+    func opened(_ leaf: String) throws -> (CardOperations, SecureMessagingMirrorCard) {
+      let card = Self.card(responses: [Self.success(""), Self.success(""), Self.success(leaf)])
+      return (CardOperations(channel: try Self.channel(over: card)), card)
+    }
+    let first = "3002ABCD"
+    let replacement = "3002EFAB"
+    let (operations, card) = try opened(first)
+    let copy = operations
+    #expect(try operations.sessionCertificate(.authentication) == WireHex.data(first))
+    #expect(try copy.sessionCertificate(.authentication) == WireHex.data(first))
+    #expect(card.receivedCommands.count == 3)
+    let (next, _) = try opened(replacement)
+    #expect(try next.sessionCertificate(.authentication) == WireHex.data(replacement))
+    // The failed exchange poisons this channel even for a known leaf.
+    #expect(throws: (any Error).self) { try operations.sessionCertificate(.qualifiedSignature) }
+    #expect(throws: SecureMessagingChannel.Failure.desynchronized) {
+      try operations.sessionCertificate(.authentication)
+    }
+  }
+
+  @Test
+  internal func plainReaderCannotReapplyAnEarlierLeaf() throws {
+    let channel = ScriptedChannel(
+      ["3002ABCD", "3002EFAB"].flatMap { leaf in
+        [
+          ("00A4040C0CA000000063504B43532D3135", Self.successHex),
+          ("00A4020C024331", Self.successHex),
+          ("00B0000080", leaf + Self.successHex),
+        ]
+      })
+    let operations = CardOperations(channel: channel)
+    #expect(try operations.sessionCertificate(.authentication) == WireHex.data("3002ABCD"))
+    #expect(try operations.sessionCertificate(.authentication) == WireHex.data("3002EFAB"))
+    #expect(channel.isExhausted)
   }
 
   @Test
@@ -192,6 +247,7 @@ internal struct SecureMessagedReadTests {
     // is still at least a whole secure-messaged chunk, which is the
     // property the read above depends on. Raise the chunk past what the
     // envelope carries and this fails.
+    let fullProtectedChunk = 223
     let asked = ExpectedResponseLength.maximum
     let overlong = Self.success(String(repeating: "5A", count: asked))
     let card = Self.card(responses: [overlong])
@@ -199,7 +255,7 @@ internal struct SecureMessagedReadTests {
     let command = CommandApdu.readBinary(
       offset: try #require(ReadOffset(value: 0)),
       expectedLength: try #require(
-        ExpectedResponseLength(count: ReadChunkLength.secureMessaged.count)
+        ExpectedResponseLength(count: fullProtectedChunk)
       )
     )
 
@@ -207,6 +263,6 @@ internal struct SecureMessagedReadTests {
 
     let honoured = response.count - ResponseApdu.statusWordLength
     #expect(honoured < asked)
-    #expect(honoured >= ReadChunkLength.secureMessaged.count)
+    #expect(honoured >= fullProtectedChunk)
   }
 }

@@ -52,6 +52,9 @@
     /// Changes and restores both PINs over a named physical transport.
     case managementProbe = "--management-probe"
 
+    /// Time NFC certificate checks using a personal card already set up.
+    case nfcReadCheck = "--nfc-read-check"
+
     /// Make a pairing offer and print it, then wait for the peer.
     ///
     /// The requester's half of a pairing driven from a cable: it prints
@@ -136,7 +139,8 @@
 
       case .activationProbe, .bleOfferRemoteReader, .blePairWithOffer, .browseProbe,
         .ctkSignProbe, .listenProbe, .managementProbe,
-        .offerRemoteReader, .openSafari, .pairWithOffer, .prime, .remoteIdentityProbe,
+        .nfcReadCheck, .offerRemoteReader, .openSafari, .pairWithOffer, .prime,
+        .remoteIdentityProbe,
         .remoteSignProbe, .signDocument:
         // CoreNFC and CTK system sheets need a live window / scene.
         true
@@ -151,7 +155,7 @@
       switch self {
       case .activationProbe, .bleOfferRemoteReader, .blePairWithOffer, .bleSpike, .browseProbe,
         .ctkSignProbe, .diagnostics, .forgetCan, .listenProbe, .offerRemoteReader,
-        .openSafari, .paceCheck, .prime, .remoteIdentityProbe, .remoteSignProbe,
+        .nfcReadCheck, .openSafari, .paceCheck, .prime, .remoteIdentityProbe, .remoteSignProbe,
         .resetCardState, .tokenPublishProbe, .trace:
         false
 

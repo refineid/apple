@@ -334,8 +334,8 @@
       let cachedCertData = allowCache ? cachedCertificate(params: params) : nil
       let readFromCard: Data? = {
         guard cachedCertData == nil else { return nil }
-        return (try? operations.readCertificate(params.slot))
-          ?? (try? operations.readCertificate(
+        return (try? operations.sessionCertificate(params.slot))
+          ?? (try? operations.sessionCertificate(
             params.slot == .qualifiedSignature
               ? .secondQualifiedSignature : .secondAuthentication
           ))

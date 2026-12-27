@@ -60,11 +60,17 @@
     /// was open, so it is named as itself rather than folded into
     /// the generic unread-card sentence.
     private static func readPersonal(
-      channel: SmartCardChannel,
+      channel underlying: SmartCardChannel,
       entered: CardAccessNumber,
       execution: HoldExecution,
       store: @escaping StorePersonalIdentity
     ) throws -> HoldRead {
+      #if DEBUG
+        let timing = DebugLaunchModes.selected() == .prime ? DebugNfcReadCheck(underlying) : nil
+        let channel: any CardChannel = timing ?? underlying
+      #else
+        let channel = underlying
+      #endif
       let prefersEstonian2018 = AnswerToReset.indicatesEstonian2018(
         bytes: execution.session.answerToReset
       )
@@ -75,6 +81,9 @@
         sheet: execution.sheet,
         isRecovery: execution.isRecovery)
       OperationPhaseTrace.mark("priming-pace-done")
+      #if DEBUG
+        timing?.report(.pace)
+      #endif
       let payload: Payload
       do {
         payload = try Self.readSecuredPayload(
@@ -91,6 +100,9 @@
         throw Failure.communicationInterrupted
       }
       OperationPhaseTrace.mark("priming-secured-read-done")
+      #if DEBUG
+        timing?.report(.read)
+      #endif
       return HoldRead(
         instance: payload.identity.instance,
         credentialReport: payload.credentialReport)
@@ -98,15 +110,12 @@
 
     /// Runs PACE against the card, managing recovery feedback and error translation.
     private static func establishPace(
-      channel: SmartCardChannel,
+      channel: any CardChannel,
       accessNumber: CardAccessNumber,
       prefersEstonian2018: Bool,
       sheet: NearFieldSheet,
       isRecovery: Bool
     ) throws -> PersonalCardAccessNumber.Session {
-      if !prefersEstonian2018 {
-        try? CardOperations(channel: channel).selectMainFile()
-      }
       if isRecovery {
         sheet.startRecovery()
       }

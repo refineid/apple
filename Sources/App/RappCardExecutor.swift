@@ -225,11 +225,18 @@
       cardAccessNumber: String?,
       observeSigning: (@Sendable (CardPriming.SigningEvidence) -> Void)?
     ) async -> Outcome {
-      await withCard(cardAccessNumber: cardAccessNumber, operation: .identity) {
+      // Reuse bytes only on the captured reader route. Publication still
+      // depends on live activation, PIN status and the same insertion.
+      let route = RappCardRoute.current
+      let selected = await MainActor.run { () -> Data? in
+        guard route.usesReader, observeSigning == nil else { return nil }
+        return DocumentRegistry.shared.servedDocument(on: route)?.certificates.auth?.leafDER
+      }
+      return await withCard(cardAccessNumber: cardAccessNumber, operation: .identity) {
         operations in
         guard
-          let cert = (try? operations.readCertificate(.authentication))
-            ?? (try? operations.readCertificate(.secondAuthentication)),
+          let cert = selected ?? (try? operations.sessionCertificate(.authentication))
+            ?? (try? operations.sessionCertificate(.secondAuthentication)),
           operations.canPublishCertificate(.authentication, leaf: cert)
         else {
           return .refusedBeforeCredentialTransmit(.certificateUnavailable)

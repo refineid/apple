@@ -16,6 +16,9 @@ public enum BinaryReadFailure: Equatable, Sendable {
   /// violation; the accumulated data cannot be trusted.
   case oversizedChunk
 
+  /// The protected file ended before its declared DER length.
+  case truncatedObject
+
   /// The card answered something other than success or end-of-file.
   case unexpectedStatus(StatusWord)
 }

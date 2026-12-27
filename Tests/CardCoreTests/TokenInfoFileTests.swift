@@ -23,6 +23,19 @@ internal struct TokenInfoFileTests {
   }
 
   @Test
+  internal func prefixRequiresTheWholeSerialInsideTheDeclaredSequence() throws {
+    let full = WireHex.data("30810D02010004021234040411223344")
+    let serial = try #require(TokenInfoFile.serial(fromContent: full))
+    #expect(TokenInfoFile.prefixContainsSerial(full.prefix(10), expected: serial))
+    #expect(!TokenInfoFile.prefixContainsSerial(full.prefix(9), expected: serial))
+    #expect(
+      !TokenInfoFile.prefixContainsSerial(WireHex.data("300602010004021234"), expected: serial))
+    #expect(
+      !TokenInfoFile.prefixContainsSerial(WireHex.data("300702010004021235"), expected: serial))
+    #expect(!TokenInfoFile.prefixContainsSerial(WireHex.data("3082"), expected: serial))
+  }
+
+  @Test
   internal func refusesMalformedStructures() {
     // Not a SEQUENCE.
     #expect(TokenInfoFile.serial(fromContent: WireHex.data("0401AA")) == nil)

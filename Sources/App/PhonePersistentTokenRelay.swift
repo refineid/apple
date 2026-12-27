@@ -43,8 +43,9 @@
     internal let unlockGate = CustodianUnlockGate<ServedSession.Turn>(
       lockState: ProtectedDataLockState())
     private var unlockObservers: [any NSObjectProtocol] = []
-    /// What this phone knows of the reader card it serves.
-    internal var readerCard = ReaderCard()
+    /// Reject a late read and retire pending offers on every availability change.
+    internal var cardEpoch = UUID()
+    internal var readerPreparation: Task<Void, Never>?
     internal var signingExpiry: Task<Void, Never>?
     internal var refusedSigningLeaf: RappCertificateFingerprint?
     /// What each open session was last told in `card.status`.

@@ -173,11 +173,13 @@ The trusted list still determines signer trust. A missing issuer or a
 card without a root file saves no root payload. Organization setup already
 omits the root.
 
-For a FINEID root of N bytes, this removes two selects and ceil(N / 128)
-successful READ BINARY exchanges on the standard path. A 1,024-byte root
-therefore costs ten exchanges. EstEID has no such root file. The synthetic
-card tests count file bytes and commands, excluding PACE and iOS token
-registration. Time those phases separately on hardware.
+A protected file read starts at 128 bytes. Once the DER header declares
+the file size, subsequent reads request up to 223 bytes and stop at its
+exact end. A 1,066-byte certificate needs six reads instead of nine.
+The optional 1,024-byte root costs two selects and six reads when needed.
+A size refusal falls back to 128 for the rest of that file. Plain reads
+and reads to EOF stay at 128. See [the NFC exchange guide](nfc-reads.md)
+for the commands, measurements and cache lifetimes.
 
 In development builds, each NFC exchange records its existing redacted
 diagnostic line in memory. A phase message or the end of the hold flushes

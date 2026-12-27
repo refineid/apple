@@ -24,22 +24,6 @@
   /// The custodian's word on its card (RAPP v26.12.26 §8.4).
   @MainActor
   extension PhonePersistentTokenRelay {
-    /// What this phone knows of the reader card it serves.
-    internal struct ReaderCard {
-      internal var owner: DocumentRegistry.SoleReader?
-      /// The card's authentication certificate, once read; nil while no
-      /// reader card is present.
-      internal var certificate: Data?
-      internal var signing: CardPriming.SigningEvidence?
-      /// The preparation and certificate read under way, so a second
-      /// request waits for it instead of queueing another read.
-      internal var preparation: Task<Void, Never>?
-      /// Changes whenever the reader card arrives or leaves, so a
-      /// certificate read from an earlier card is never taken for the
-      /// current one.
-      internal var epoch = UUID()
-    }
-
     /// The qualified leaf and card selected together on one uninterrupted offer.
     internal struct SigningOffer: Equatable, Sendable {
       internal let epoch: UUID
@@ -77,19 +61,17 @@
     internal var servedCardFingerprint: RappCertificateFingerprint? {
       let route = DocumentRegistry.shared.sessionRoute
       guard route.isCurrent else { return nil }
-      if case .reader(let choice) = route {
-        guard readerCard.owner == choice else { return nil }
-        return readerCard.certificate.flatMap(RappCertificateFingerprint.init(certificate:))
-      }
-      guard UIApplication.shared.isProtectedDataAvailable else {
+      if !route.usesReader, !UIApplication.shared.isProtectedDataAvailable {
         return primedFingerprintWhileLocked
       }
-      let primed = (PhoneCardPrime.current?.authenticationCertificate)
-        .flatMap(RappCertificateFingerprint.init(certificate:))
-      if primedFingerprintWhileLocked != primed {
-        primedFingerprintWhileLocked = primed
+      let document = DocumentRegistry.shared.servedDocument(on: route)
+      let fingerprint = document?.certificates.auth.flatMap { auth in
+        RappCertificateFingerprint(certificate: auth.leafDER)
       }
-      return primed
+      if !route.usesReader, primedFingerprintWhileLocked != fingerprint {
+        primedFingerprintWhileLocked = fingerprint
+      }
+      return fingerprint
     }
 
     /// The primed card's fingerprint as last read with protected data
@@ -129,38 +111,30 @@
     }
 
     internal var signingOffer: SigningOffer? {
-      guard let authentication = servedCardFingerprint,
-        signingAvailability(for: authentication) == .available
-      else { return nil }
-      let der =
-        DocumentRegistry.shared.sessionRoute.usesReader
-        ? readerCard.signing?.certificate : PhoneCardPrime.current?.signatureCertificate
-      guard let der, let signing = RappCertificateFingerprint(certificate: der),
-        let leaf = CertBundle(leafDER: der, issuerDER: nil, role: .qualifiedSignature),
-        leaf.isCurrent(at: Date())
+      let registry = DocumentRegistry.shared
+      guard let document = registry.servedDocument(on: registry.sessionRoute),
+        let auth = document.certificates.auth,
+        let authentication = RappCertificateFingerprint(certificate: auth.leafDER),
+        refusedSigningLeaf != authentication,
+        let leaf = document.certificates.signing.first, leaf.isCurrent(at: Date()),
+        let signing = RappCertificateFingerprint(certificate: leaf.leafDER)
       else { return nil }
       return SigningOffer(
-        epoch: readerCard.epoch, authentication: authentication,
-        signing: signing, der: der, expires: leaf.validity.upperBound)
+        epoch: cardEpoch, authentication: authentication,
+        signing: signing, der: leaf.leafDER, expires: leaf.validity.upperBound)
     }
 
     private func signingAvailability(for fingerprint: RappCertificateFingerprint)
       -> RappCardStatus.Signing
     {
-      if refusedSigningLeaf == fingerprint { return .unavailable }
-      if DocumentRegistry.shared.sessionRoute.usesReader {
-        return .assessed(readerCard.signing?.check, certificate: readerCard.signing?.certificate)
-      }
-      guard UIApplication.shared.isProtectedDataAvailable, let prime = PhoneCardPrime.current,
-        RappCertificateFingerprint(certificate: prime.authenticationCertificate) == fingerprint
+      let registry = DocumentRegistry.shared
+      guard refusedSigningLeaf != fingerprint,
+        let document = registry.servedDocument(on: registry.sessionRoute),
+        let auth = document.certificates.auth,
+        RappCertificateFingerprint(certificate: auth.leafDER) == fingerprint
       else { return .unavailable }
-      switch prime {
-      case .personal(let identity):
-        return .assessed(identity.signingCheck, certificate: identity.signatureCertDER)
-      case .organization:
-        // CardPriming.storeOrganization stores a leaf only after live publication.
-        return .assessed(.eligible, certificate: prime.signatureCertificate)
-      }
+      return .assessed(
+        document.signingCheck, certificate: document.certificates.signing.first?.leafDER)
     }
 
     internal func withdrawSigning(_ offer: SigningOffer) {
@@ -216,13 +190,8 @@
     /// card the phone holds now, and a PIN 1 held for another card ends
     /// (§11 item 2).
     internal func cardAvailabilityChanged() {
-      readerCard.epoch = UUID()
+      cardEpoch = UUID()
       refusedSigningLeaf = nil
-      if readerCard.owner != DocumentRegistry.shared.soleReader {
-        readerCard.owner = nil
-        readerCard.certificate = nil
-        readerCard.signing = nil
-      }
       HeldPin1.shared.keep(onlyFor: servedCardFingerprint)
       reportCardStatus()
       if DocumentRegistry.shared.sessionRoute.usesReader {
@@ -243,12 +212,12 @@
     internal func prepareReaderCard() {
       let route = DocumentRegistry.shared.sessionRoute
       guard !sessions.isEmpty, case .reader(let choice) = route, route.isCurrent,
-        readerCard.preparation == nil
+        readerPreparation == nil
       else { return }
-      let epoch = readerCard.epoch
-      readerCard.preparation = Task {
+      let epoch = cardEpoch
+      readerPreparation = Task {
         await RappReaderSessionHolder.shared.prepare(choice)
-        if readerCard.owner != choice, route.isCurrent {
+        if route.isCurrent, DocumentRegistry.shared.servedDocument(on: route) == nil {
           let evidence = OSAllocatedUnfairLock<CardPriming.SigningEvidence?>(initialState: nil)
           let outcome = await RappCardRoute.$current.withValue(route) {
             await RappCardExecutor.readCertificate(
@@ -260,8 +229,8 @@
               certificate, signing: evidence.withLock { $0 }, epoch: epoch, choice: choice)
           }
         }
-        readerCard.preparation = nil
-        if epoch != readerCard.epoch {
+        readerPreparation = nil
+        if epoch != cardEpoch {
           prepareReaderCard()
         }
       }
@@ -275,10 +244,11 @@
       epoch: UUID,
       choice: DocumentRegistry.SoleReader
     ) {
-      guard epoch == readerCard.epoch, DocumentRegistry.shared.accepts(choice) else { return }
-      readerCard.owner = choice
-      readerCard.certificate = certificate
-      readerCard.signing = signing
+      guard epoch == cardEpoch,
+        let document = DocumentRegistry.ServedDocument(
+          authentication: certificate, signing: signing?.certificate, check: signing?.check)
+      else { return }
+      DocumentRegistry.shared.remember(document, for: choice)
       reportCardStatus()
     }
   }

@@ -9,6 +9,10 @@
 
   /// What the dispatcher asks of the card, and what it answers without one.
   extension RappPhoneProxyDispatcher {
+    @MainActor private static var selectedAuthentication: Data? {
+      DocumentRegistry.shared.servedDocument(on: RappCardRoute.current)?.certificates.auth?.leafDER
+    }
+
     internal func executeSafeRead(
       operationID: RappOperationIdentifier,
       operation: RappOperationDriver.Operation,
@@ -46,7 +50,7 @@
     ) async {
       let isReader = RappCardRoute.current.usesReader
 
-      if !isReader, let cachedDER = PhoneCardPrime.current?.authenticationCertificate {
+      if !isReader, let cachedDER = await Self.selectedAuthentication {
         await completeCertificate(
           operationID: operationID, der: cachedDER, coordinator: coordinator)
         return
@@ -229,16 +233,13 @@
       }
     }
 
-    /// Resolve the reader card on every identity request.
-    ///
-    /// A reader card can change during a phone session. Only the phone's
-    /// contactless setup has a checked stored leaf.
+    /// Reuse the current inventory, or ask the holder on a cache miss.
     private func readIdentity(
       operationID: RappOperationIdentifier,
       coordinator: RappConnectionCoordinator
     ) async {
       let isReader = RappCardRoute.current.usesReader
-      if !isReader, let der = PhoneCardPrime.current?.authenticationCertificate {
+      if !isReader, let der = await Self.selectedAuthentication {
         await completeIdentity(der, operationID: operationID, coordinator: coordinator)
         return
       }
