@@ -1208,7 +1208,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Telefonen kunde inte läsa signeringscertifikatet."
+            "value" : "Telefonen kunde inte läsa underskriftscertifikatet."
           }
         }
       }
