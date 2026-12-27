@@ -101,10 +101,14 @@
 
     /// Demo mode on, a document from the editor, and off again.
     internal func testDemoModeShowsCardAndEditorSuppliesDocument() {
-      let app = UITestApp.launch(arguments: ["--hide-diagnostics"])
+      let app = UITestApp.launch()
       defer { app.terminate() }
       app.activate()
-      let window = openStatusWindow(app)
+      // This journey needs the demo banner, so the debug window also shows its version.
+      let window = app.windows.matching(
+        NSPredicate(format: "title == 'RefineID' OR title BEGINSWITH 'RefineID - '")
+      ).firstMatch
+      XCTAssertTrue(window.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(
         app.descendants(matching: .any)[UITestIdentifiers.demoModeNotice].firstMatch
           .waitForExistence(timeout: Self.absentWaitSeconds),
