@@ -89,14 +89,23 @@
 
     private func selectScenario(_ name: String, in app: XCUIApplication) {
       chooseViewCommand("Edit Virtual Card…", in: app)
+      choosePreset(name, in: app)
+      app.buttons[UITestIdentifiers.virtualCardApply].firstMatch.click()
+    }
+
+    /// macOS can expose the selected option's identifier on the closed picker.
+    private func choosePreset(_ name: String, in app: XCUIApplication) {
       let elements = app.descendants(matching: .any)
-      let picker = elements[UITestIdentifiers.virtualCardScenario].firstMatch
+      let picker = elements.matching(
+        NSPredicate(
+          format: "identifier == %@ OR identifier BEGINSWITH %@",
+          UITestIdentifiers.virtualCardScenario, "virtualCardScenarioOption.")
+      ).firstMatch
       XCTAssertTrue(picker.waitForExistence(timeout: UITestApp.appearTimeout))
       picker.click()
       let choice = elements["virtualCardScenarioOption.\(name)"].firstMatch
       XCTAssertTrue(choice.waitForExistence(timeout: UITestApp.appearTimeout))
       choice.click()
-      elements[UITestIdentifiers.virtualCardApply].firstMatch.click()
     }
 
     /// Demo mode on, a document from the editor, and off again.
@@ -123,17 +132,7 @@
       XCTAssertTrue(
         editor.waitForExistence(timeout: UITestApp.appearTimeout),
         "the card editor did not open")
-      let scenario = app.descendants(matching: .any)[UITestIdentifiers.virtualCardScenario]
-        .firstMatch
-      XCTAssertTrue(
-        scenario.waitForExistence(timeout: UITestApp.appearTimeout),
-        "no scenario picker in the card editor")
-      scenario.click()
-      let activatedOption = app.descendants(matching: .any)[
-        "virtualCardScenarioOption.activated-reader"
-      ].firstMatch
-      XCTAssertTrue(activatedOption.waitForExistence(timeout: UITestApp.appearTimeout))
-      activatedOption.click()
+      choosePreset("activated-reader", in: app)
       let pending = app.buttons[UITestIdentifiers.virtualCardSigningPending].firstMatch
       XCTAssertTrue(pending.waitForExistence(timeout: UITestApp.appearTimeout))
       pending.click()
