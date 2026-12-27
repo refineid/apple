@@ -37,12 +37,31 @@ with a personal card read.
 3. For setup, read EF.4331. Use the authentication certificate date and
    the card's credential status and change records to decide activation.
    An unavailable identity is never treated as a successful read.
-4. Read EF.TokenInfo (5032) to bind the full chip serial. The printed
-   number is for display. Read EF.4336 on an issuer cache miss. An eligible
-   signing key adds EF.4332. Defer the root to document signing.
+4. With a Finnish citizen card, read EF.4332 if the same activation
+   check established signing eligibility. Then read EF.TokenInfo (5032)
+   for the full chip serial and printed number. Read EF.4336 on an
+   issuer cache miss. Defer the root to document signing.
 5. Store the identity and collect recovery status. Register the token.
    No PIN is presented in personal setup. A VERIFY status query has no
    PIN data. GET DATA reads credential attributes without sending a PIN.
+
+## Reading two certificates
+
+The CAN channel opens once. The initial SELECT confirms the application
+before the first certificate read. Only a successful selection followed
+by known reads on that same secure channel permits skipping an implicit
+application select. Changing directories, a raw command, a channel error
+or a key change clears that evidence. Each certificate needs its own
+file selection. Keep the two PIN status checks between certificates so
+a card ineligible for signing never pays for a signing certificate read.
+
+For a short protected reply, 256 bytes minus the 18 bytes for the data
+objects leave room for fourteen complete 16-byte blocks. One byte is
+required for padding. A 223-byte read therefore fits in one response.
+A FINEID certificate can start at this size. The DER header bounds all
+following requests. A length refusal retries that offset at 128 bytes.
+A positive short reply contributes its actual bytes. A truncated object
+is never returned as complete.
 
 ## Measuring a development phone
 

@@ -19,6 +19,7 @@ extension SecureMessagingChannel {
     else {
       throw Failure.malformedResponse
     }
+    pkcs15Selected = false
     encryptionKey = keys.encryptionKey
     macKey = keys.macKey
     sendSequenceCounter = keys.initialSendSequenceCounter
@@ -27,6 +28,7 @@ extension SecureMessagingChannel {
   /// Marks this secure-messaging channel desynchronized so all subsequent
   /// exchanges fail-stop without reaching the card.
   public func poison() {
+    pkcs15Selected = false
     failed = true
   }
 }

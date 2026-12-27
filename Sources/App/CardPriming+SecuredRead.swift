@@ -97,7 +97,7 @@
     ) throws -> Payload {
       sheet.reach(.certificate)
       var identity = try Self.readIdentity(operations: operations)
-      identity.signing = SigningEvidence(operations: operations)
+      if identity.signing == nil { identity.signing = SigningEvidence(operations: operations) }
       sheet.reach(.stored)
       try store(identity)
       let credentialReport = try? operations.probeCredentials()
@@ -124,6 +124,17 @@
       #if os(iOS)
         OperationPhaseTrace.mark("priming-read-activation-ok")
       #endif
+      // Collect both citizen leaves before any issuer lookup can leave the
+      // eID application. Activation established the live PIN 2 eligibility.
+      let signing: SigningEvidence?
+      if operations.resolvedNumbering == .citizen {
+        signing = SigningEvidence(operations: operations)
+        #if os(iOS)
+          OperationPhaseTrace.mark("priming-read-signing-ok")
+        #endif
+      } else {
+        signing = nil
+      }
       let serials = try operations.readCardIdentitySerials()
       #if os(iOS)
         OperationPhaseTrace.mark("priming-read-serials-ok")
@@ -140,6 +151,7 @@
       return Identity(
         instance: instance,
         certificate: certificate,
+        signing: signing,
         issuer: issuer,
         chipSerial: serials.chipSerial,
         printedSerial: serials.printedSerial,

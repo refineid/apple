@@ -6,7 +6,7 @@ import Foundation
 /// A pure state machine that reads the currently selected EF in bounded
 /// chunks, mirroring the reference implementation's loop.
 ///
-/// Two modes. `.toEndOfFile` reads until a short chunk, an empty chunk,
+/// `.toEndOfFile` reads until a short chunk, an empty chunk,
 /// an end-of-file status, or the aggregate cap. Reading a short chunk as
 /// the end of the file is only honest while the transport can carry a
 /// full chunk home, so the chunk length is not a constant here but a
@@ -20,6 +20,8 @@ import Foundation
 /// certificate (whose DER is shorter than the padded EF) must be read to
 /// its exact size or it comes back truncated.
 ///
+/// A protected FINEID certificate can fill the first reply. Its first
+/// chunk already contains the header that determines the last read.
 /// The assembler performs no I/O. `nextStep` says what to do; every
 /// `transmit` response is fed back through `accept(_:)`. This keeps the
 /// continuation logic fully testable without a card and lets the
@@ -32,9 +34,12 @@ public struct BinaryReadAssembler: Equatable, Sendable {
 
     /// Read exactly the single DER object at offset zero.
     case singleDerObject
+
+    /// A FINEID certificate file can start with one full protected chunk.
+    case certificate
   }
 
-  /// Only a complete DER header permits larger protected reads.
+  /// A size refusal limits the remainder of this file to standard reads.
   private enum Continuation: Equatable, Sendable {
     case unframed
     case standard
@@ -93,13 +98,16 @@ public struct BinaryReadAssembler: Equatable, Sendable {
     expectedLength: Int? = nil,
     chunkLength: ReadChunkLength = .plain
   ) {
-    if let expectedLength, expectedLength >= 1 {
+    if mode == .toEndOfFile, let expectedLength, expectedLength >= 1 {
       self.cap = min(expectedLength, Self.maximumTotalLength)
     } else {
       self.cap = Self.maximumTotalLength
     }
     self.mode = mode
     self.chunkLength = chunkLength
+    if mode == .certificate, chunkLength == .secureMessaged {
+      continuation = .larger
+    }
     self.collected = Data()
     self.offset = 0
   }
@@ -138,6 +146,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
     if endOfFile,
       response.payload.isEmpty,
       collected.isEmpty,
+      !(mode == .certificate && chunkLength == .secureMessaged),
       !retriedEndOfFile,
       want < ExpectedResponseLength.maximum
     {
@@ -151,8 +160,8 @@ public struct BinaryReadAssembler: Equatable, Sendable {
       return
     }
     collected.append(response.payload)
+    if offset == 0 { tightenCapForDerObject() }
     offset += response.payload.count
-    tightenCapForDerObject()
     guard terminal == nil else { return }
 
     finishChunk(response, requested: want, larger: larger)
@@ -160,7 +169,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
 
   private mutating func finishChunk(_ response: ResponseApdu, requested want: Int, larger: Bool) {
     let endOfFile = response.statusWord == .endOfFile
-    if mode == .singleDerObject, offset >= cap {
+    if mode != .toEndOfFile, offset >= cap {
       terminal = .complete(collected.prefix(cap))
       return
     }
@@ -182,7 +191,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
   /// In DER mode, once the object header has arrived, sets the cap to
   /// the object's declared total so the final chunk is sized exactly.
   private mutating func tightenCapForDerObject() {
-    guard mode == .singleDerObject, continuation == .unframed, cap == Self.maximumTotalLength else {
+    guard mode != .toEndOfFile, cap == Self.maximumTotalLength else {
       return
     }
     if let total = DerObjectLength.total(of: collected), total >= 1 {
@@ -191,7 +200,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
         return
       }
       cap = total
-      if chunkLength == .secureMessaged { continuation = .larger }
+      if chunkLength == .secureMessaged, continuation == .unframed { continuation = .larger }
     } else if chunkLength == .secureMessaged, !collected.isEmpty {
       terminal = .failed(.truncatedObject)
     }

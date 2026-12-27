@@ -50,6 +50,12 @@ extension CardOperations {
       )
     }
     let numbering = try resolveCredentialReferences()
+    if numbering == .citizen, channelPin == nil, channel is SecureMessagingChannel,
+      !canReadSelectedApplication
+    {
+      // A signing search can finish in DF.ESIGN even when no leaf exists.
+      try selectPkcs15Application()
+    }
     let chipSerial = try readChipSerial()
     if numbering == .estonian2025 {
       let documentNumber = try readEstonian2025DocumentNumber()

@@ -153,7 +153,7 @@ internal struct BinaryReadAssemblerTests {
   }
 
   @Test
-  internal func protectedReadFinishesInSixCommandsInsteadOfNine() {
+  internal func genericProtectedObjectStartsWithStandardHeaderRead() {
     var read = BinaryReadAssembler(mode: .singleDerObject, chunkLength: .secureMessaged)
     let header = derChunk(declaredLength: 1_066)
     #expect(read.nextStep == .transmit(expectedRead("000080")))
@@ -267,49 +267,5 @@ internal struct BinaryReadAssemblerTests {
       return
     }
     #expect(content.count == declaredLength)
-  }
-
-  private func derChunk(declaredLength: Int) -> String {
-    let headerLength = 4
-    let contentLength = declaredLength - headerLength
-    let header = String(format: "3082%04X", contentLength)
-    return header
-      + String(
-        repeating: "AB",
-        count: ReadChunkLength.plain.count - headerLength
-      )
-  }
-
-  private func response(payloadHex: String) -> ResponseApdu {
-    guard let response = ResponseApdu(raw: WireHex.data(payloadHex + "9000")) else {
-      preconditionFailure("invalid response vector")
-    }
-    return response
-  }
-
-  private func expectedRead(offset: Int, expectedLength: Int) -> CommandApdu {
-    guard
-      let readOffset = ReadOffset(value: UInt16(offset)),
-      let length = ExpectedResponseLength(count: expectedLength)
-    else {
-      preconditionFailure("invalid expected-read vector")
-    }
-    return CommandApdu.readBinary(offset: readOffset, expectedLength: length)
-  }
-
-  private func expectedRead(_ offsetAndLengthHex: String) -> CommandApdu {
-    let raw = WireHex.data("00B0" + offsetAndLengthHex)
-    let bytes = Array(raw)
-    guard
-      let offset = ReadOffset(
-        value: UInt16(bytes[2]) << 8 | UInt16(bytes[3])
-      ),
-      let length = ExpectedResponseLength(
-        count: bytes[4] == 0 ? ExpectedResponseLength.maximum : Int(bytes[4])
-      )
-    else {
-      preconditionFailure("invalid expected-read vector")
-    }
-    return CommandApdu.readBinary(offset: offset, expectedLength: length)
   }
 }
