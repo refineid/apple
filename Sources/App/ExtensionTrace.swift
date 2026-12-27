@@ -140,8 +140,7 @@
     /// The contactless path has about two seconds of field for a whole
     /// signature, and a keychain round trip per APDU spends it on the wrong
     /// thing. Lines recorded this way reach the item at the next
-    /// ``append(_:)``, ``flush()`` or ``read()`` -- all of which happen once
-    /// the operation that produced them has ended.
+    /// ``append(_:)``, ``flush()`` or ``read()``.
     internal static func record(_ line: String) {
       guard Self.isRecording else { return }
       Self.pending.record(Self.stamped(line))

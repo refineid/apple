@@ -233,6 +233,9 @@
     internal func end() {
       PrimeStore.clearRegistrationField()
       session.end()
+      #if DEBUG
+        ExtensionTrace.flush()
+      #endif
     }
 
     /// Runs `body` inside the card's exclusive session, near-field budget.
@@ -247,12 +250,12 @@
       waits: SmartCardChannel.ResponseWait,
       _ body: (SmartCardChannel) throws -> Value
     ) throws -> Value {
-      try SmartCardChannel(card, waits: waits).withSession(body)
+      try SmartCardChannel(nearField: card, waits: waits).withSession(body)
     }
 
     /// The card's exclusive session, open until its owner ends it.
     internal func openCardSession() throws -> SmartCardChannel.OpenSession {
-      try SmartCardChannel(card, waits: .nearField).openSession()
+      try SmartCardChannel(nearField: card, waits: .nearField).openSession()
     }
 
     deinit {

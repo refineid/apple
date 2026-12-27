@@ -179,6 +179,11 @@ therefore costs ten exchanges. EstEID has no such root file. The synthetic
 card tests count file bytes and commands, excluding PACE and iOS token
 registration. Time those phases separately on hardware.
 
+In development builds, each NFC exchange records its existing redacted
+diagnostic line in memory. A phase message or the end of the hold flushes
+pending lines to the shared Keychain item. This keeps a Keychain read and
+rewrite out of each exchange. Release builds omit the trace.
+
 ## Activation screen and Settings
 
 - **Activation navigation:** Activation is exited only through the custom
