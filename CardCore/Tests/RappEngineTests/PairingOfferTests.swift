@@ -61,6 +61,10 @@ internal struct PairingOfferTests {
       _ = try PairingOffer.decode(try WireValue.map(map).encoded())
     }
     map["pairing_secret"] = .bytes(filler(0x02, OfferLimit.offerIdentifierSize))
+    #expect(throws: PairingOfferError.unsupportedVersion) {
+      _ = try PairingOffer.decode(try WireValue.map(map).encoded())
+    }
+    map["version"] = wireVersionValue
     #expect(throws: PairingOfferError.unknownField) {
       _ = try PairingOffer.decode(try WireValue.map(map).encoded())
     }
