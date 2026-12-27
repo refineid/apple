@@ -4,8 +4,9 @@
 #if DEBUG && (os(iOS) || os(macOS)) && REFINEID_REMOTE_CARD
 
   import CardCore
-  import CryptoKit
   import Foundation
+  import RappEngine
+  import Security
 
   /// Asks the paired phone for one browser-authentication signature.
   ///
@@ -21,11 +22,6 @@
     /// What a second is, where the elapsed line wants milliseconds.
     private static let millisecondsPerSecond = 1_000
 
-    /// A digest of the size the algorithm expects, from local bytes.
-    private static var digest: Data {
-      Data(SHA384.hash(data: Data("refineid remote sign probe".utf8)))
-    }
-
     // MARK: Static Functions
 
     /// Runs one signature over the relay and reports what came back.
@@ -38,18 +34,25 @@
         #else
           let displayContext = "iOS CryptoTokenKit"
         #endif
-        let response = try RappPersistentRequesterClient().perform(
+        let (pairing, leaf) = try RappPersistentRequesterClient.readIdentity()
+        let parameters = WebEidCrypto.authParameters(for: leaf.keyProfile)
+        let bytes = Data("refineid remote sign probe".utf8)
+        guard let digest = parameters.hashFunction.digest(bytes),
+          let algorithm = RappOperationDriver.SignatureAlgorithm(parameters.cardAlgorithm),
+          let certificate = SecCertificateCreateWithData(nil, leaf.leafDER as CFData),
+          let key = SecCertificateCopyKey(certificate)
+        else { throw RappRequesterClientError.protocolFailure }
+        let client = RappPersistentRequesterClient(pairing: pairing, authentication: leaf)
+        let response = try client.perform(
           .browserAuthentication(
             displayContext: displayContext,
-            keyProfile: .ecdsaP384,
-            algorithm: .ecdsaSHA384,
-            digest: digest
-          )
-        )
-        guard case .signature(let signature) = response else {
-          lines.append("FAIL: answered something other than a signature")
-          return DebugModeReport(lines: lines, succeeded: false)
-        }
+            keyProfile: RappOperationDriver.KeyProfile(leaf.keyProfile),
+            algorithm: algorithm, digest: digest))
+        guard case .signature(let signature) = response,
+          WebEidCrypto.verifyRawSignature(
+            signature, overDigest: digest, hashFunction: parameters.hashFunction,
+            profile: leaf.keyProfile, publicKey: key)
+        else { throw RappRequesterClientError.unexpectedResult }
         lines.append("signature: \(signature.count) bytes")
         lines.append(elapsedLine(since: started))
         return DebugModeReport(lines: lines, succeeded: !signature.isEmpty)

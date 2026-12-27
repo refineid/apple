@@ -93,8 +93,9 @@ Card choice, the PIN window and travel tabs use the insertion ID.
 Travel data stays in the travel workflow. Dismissal invalidates pending
 results even when no reader was attached at the start of an NFC scan.
 
-On macOS the local reader owns the retry report, initial PIN 2 warning
-and automatic window state for each live identity publication. Switching
+The local reader owns the retry report and initial PIN 2 warning for
+each live identity publication. On macOS it also owns the automatic
+window state. Switching
 cards changes the displayed report. A withdrawal, activation event or new
 insertion retires that association. A recovered local handle has separate
 state. Probe replies and management outcomes are bound before suspension.
@@ -179,7 +180,16 @@ is on, a paired phone becomes eligible only after a complete local scan
 finds no card. A busy or unreadable local insertion blocks phone use.
 See the [hardware verification record](rapp.md#hardware-verification-on-2026-12-26).
 The Mac token extension requires a verified app handoff.
-The iOS token extension still has a separate stream client.
+On iPad the containing app may be suspended while Safari runs. Its token
+extension owns a single stream session for the request. Both platforms
+use `RappHeldRequesterSession.performBound` and the same authentication
+leaf check. The extension requires the selected pairing, the token's
+current authentication certificate and its exact key profile. Discovery
+can initially report absence while the phone reads its card. The first
+confirmed leaf must match. Withdrawal after confirmation or a different
+leaf ends the request even if the original card returns. The request
+deadline includes discovery. A peer revocation takes effect before the
+waiting caller receives its session failure.
 
 On iPad, Safari can stay in front for Web eID authentication with a
 single published phone token. The Safari extension has no access to the
@@ -325,6 +335,13 @@ unavailable. Activation has its own prerequisites. The document exposes
 card again before an operation can spend an attempt.
 
 ### Unpublished iOS reader cards
+
+Both platforms associate token publications with the slot reported by
+CryptoTokenKit. The iPhone and iPad require one unambiguous reader
+selection for a reader form. A new publication gets a new retry owner
+even on an unchanged insertion. PIN management, signing and Web eID
+discard credential input when the selection changes. A result from the
+built-in antenna cannot replace an attached reader's retry report.
 
 The fallback holder lookup uses the same publication check as RAPP.
 Two generations of Thales citizen cards share an ATR. The reader needs

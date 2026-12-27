@@ -9,9 +9,8 @@ import Security
 
 #if os(iOS)
   internal struct SafariPhoneLogin {
-    internal let certificate: SecCertificate
+    internal let authentication: CertBundle
     internal let publicKey: SecKey
-    internal let profile: CardKeyProfile
     internal let pairing: PersistentTokenPairing
 
     internal func webSignature(
@@ -36,10 +35,10 @@ import Security
       algorithm: RappOperationDriver.SignatureAlgorithm,
       lease: WebEidFreshPinLease
     ) throws -> Data {
-      let der = SecCertificateCopyData(certificate) as Data
+      let der = authentication.leafDER
+      let profile = authentication.keyProfile
       let store = WebEidFreshPinLeaseStore.shared
-      guard let auth = CertBundle(leafDER: der, issuerDER: nil, role: .authentication),
-        auth.isCurrent(at: Date()), auth.keyProfile == profile,
+      guard authentication.isCurrent(at: Date()),
         request.algorithm == WebEidCrypto.authParameters(for: profile).cardAlgorithm,
         let fingerprint = RappCertificateFingerprint(certificate: der),
         let login = store.claimRemoteLogin(
@@ -51,8 +50,7 @@ import Security
         origin: login.origin.value, certificate: fingerprint,
         nonceHash: login.nonceHash)
       let client = RappPersistentRequesterClient(
-        policy: .offeredIdentity,
-        pairing: pairing, webLogin: lease)
+        pairing: pairing, authentication: authentication, webLogin: lease)
       let response = try client.perform(
         .webEidAuthentication(
           binding: binding,

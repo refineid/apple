@@ -116,9 +116,7 @@
       accessNumber: CardAccessNumber,
       _ work: @escaping @Sendable (CardOperations) -> Answer?
     ) async -> Answer? {
-      guard let manager = TKSmartCardSlotManager.default,
-        let carried = await targetReaderCards(in: manager).first
-      else {
+      guard let carried = await targetReaderCard() else {
         return nil
       }
       return await withCheckedContinuation { continuation in

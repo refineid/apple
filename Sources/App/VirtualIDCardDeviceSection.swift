@@ -80,6 +80,7 @@
               ? "checkmark.circle.fill"
               : "circle")
         }
+        .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("virtualCardSigningPending")

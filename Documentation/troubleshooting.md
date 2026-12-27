@@ -200,7 +200,7 @@ certificate request entirely, so reloading the page cannot recover.
 even with `kSecUseAuthenticationUISkip` and wake `ctkd` to show the "Ready
 to Scan" sheet. Status and diagnostics must observe published tokens
 passively via `TKTokenWatcher` and query only a specific live token by
-`tokenIdentifier` (`PublishedIdentityName.name(ofTokenIdentifier:)`). Note
+`tokenIdentifier` (`PublishedIdentityName.identity(ofTokenIdentifier:)`). Note
 also that `SecIdentitySetPreferred` is unavailable on iOS and
 `registerSmartCard` offers no domain or bundle filter.
 

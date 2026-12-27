@@ -6,6 +6,13 @@
   import Foundation
 
   extension DocumentSigningView {
+    internal struct Input {
+      internal let inputID = UUID()
+      internal let name: String
+      internal let data: Data
+      internal let isPDF: Bool
+    }
+
     internal static func shouldMarkLocalInitialPin2(
       usesRappSigning: Bool,
       error: Error
@@ -38,6 +45,13 @@
       }
       let product = try await AsicSigner.sign(objects, access: access)
       return SignedDocument(product)
+    }
+
+    internal func text(
+      _ key: StaticString,
+      _ fallback: String.LocalizationValue
+    ) -> String {
+      String(localized: key, defaultValue: fallback, table: "DocumentSigning")
     }
   }
 

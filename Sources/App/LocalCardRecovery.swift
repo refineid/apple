@@ -60,25 +60,23 @@
         && CardTypeIdentification.identify(answerToReset: answer) != nil
     }
 
-    private static func availableSlot(_ watcher: TKTokenWatcher) async -> TKSmartCardSlot? {
-      guard let manager = TKSmartCardSlotManager.default else { return nil }
-      var occupied: [TKSmartCardSlot] = []
-      for name in manager.slotNames {
-        guard let slot = await manager.getSlot(withName: name) else { return nil }
-        if slot.state != .empty { occupied.append(slot) }
-      }
+    private static func unclaimed(
+      _ choice: DocumentRegistry.SoleReader, watcher: TKTokenWatcher
+    ) -> Bool {
+      let registry = DocumentRegistry.shared
       let claimed = Set(watcher.tokenIDs.compactMap { watcher.tokenInfo(forTokenID: $0)?.slotName })
-      guard !Task.isCancelled, let slot = occupied.first,
-        slot.state == .validCard, let answer = slot.atr?.bytes,
-        eligible(readerNames: occupied.map(\.name), claimed: claimed, answer: answer)
-      else { return nil }
-      return slot
+      guard !Task.isCancelled, registry.accepts(choice),
+        let insertion = registry.insertions.values.first, insertion.documentID == choice.document,
+        let answer = insertion.observation.answerToReset
+      else { return false }
+      return eligible(readerNames: [insertion.slotName], claimed: claimed, answer: answer)
     }
 
     internal static func read(using watcher: TKTokenWatcher) async -> LocalCardRecovery? {
-      guard let slot = await availableSlot(watcher), let inserted = slot.makeSmartCard() else {
-        return nil
-      }
+      let registry = DocumentRegistry.shared
+      guard let choice = registry.soleReader, unclaimed(choice, watcher: watcher),
+        let inserted = registry.candidate(for: choice.document)?.card
+      else { return nil }
       let channel = SmartCardChannel(inserted)
       let cancellable = RecoveryChannel(channel)
       let line: String? = await withTaskCancellationHandler {
@@ -90,8 +88,7 @@
       } onCancel: {
         cancellable.cancel()
       }
-      guard let line, await availableSlot(watcher)?.name == slot.name,
-        !Task.isCancelled, inserted.isValid
+      guard let line, unclaimed(choice, watcher: watcher), inserted.isValid
       else { return nil }
       return LocalCardRecovery(card: inserted, holder: line)
     }

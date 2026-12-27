@@ -64,7 +64,7 @@ internal final class CardCredentialsModel: ObservableObject {
     failure = nil
     hasVerifiedCardStatus = false
     pinLengths = nil
-    CredentialRetryHealth.shared.clear()
+    CredentialRetryHealth.shared.clearIfUnbound()
     defer { isConnecting = false }
     let result = await CardMaintenance.connectionSnapshot(
       cardAccessNumber: cardAccessNumber, readsPinLengths: true)
@@ -116,7 +116,7 @@ internal final class CardCredentialsModel: ObservableObject {
   internal func invalidateCardStatus() {
     hasVerifiedCardStatus = false
     pinLengths = nil
-    CredentialRetryHealth.shared.clear()
+    CredentialRetryHealth.shared.clearIfUnbound()
   }
 
   /// Refreshes what is stored.

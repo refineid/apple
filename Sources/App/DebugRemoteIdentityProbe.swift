@@ -24,11 +24,7 @@
 
       let started = Date()
       do {
-        let response = try RappPersistentRequesterClient().perform(.readAuthenticationCertificate)
-        guard case .authenticationCertificate(let der) = response else {
-          lines.append("FAIL: answered something other than a certificate")
-          return DebugModeReport(lines: lines, succeeded: false)
-        }
+        let der = try RappPersistentRequesterClient.readIdentity().authentication.leafDER
         lines.append("certificate: \(der.count) bytes")
         lines.append(Self.holderLine(der))
         lines.append(Self.elapsedLine(since: started))

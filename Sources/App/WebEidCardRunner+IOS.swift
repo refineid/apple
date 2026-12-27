@@ -25,7 +25,7 @@
       cardAccessNumber: String?,
       shouldContinue: @escaping @Sendable () -> Bool
     ) async -> Result<WebEidResponsePayload, WebEidCardFailure> {
-      guard !Task.isCancelled, shouldContinue() else {
+      guard !Task.isCancelled, shouldContinue(), await CardRequest.acceptsResult else {
         return .failure(.cardError)
       }
       OrganizationCardStore.synchronize()
@@ -66,18 +66,18 @@
         return .failure(.cardError)
       }
 
-      let failedStep = Self.failedStepResolver(for: operation)
       let answer = await CardMaintenance.onCard(
         transport: transport,
         opener: opener,
         operation: operation,
-        failedStep: failedStep
+        failedStep: Self.failedStepResolver(for: operation)
       ) { operations in
         Self.runInSession(operations, command: command, pin: pin, shouldContinue: shouldContinue)
       }
       if case .failure(.pin2RequiresChangeBeforeSigning)? = answer {
         await CardRequest.reportInitialPin2()
       }
+      guard await CardRequest.acceptsResult else { return .failure(.noCard) }
       return answer ?? .failure(.noCard)
     }
 

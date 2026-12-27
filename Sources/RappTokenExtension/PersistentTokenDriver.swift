@@ -18,9 +18,8 @@ internal final class PersistentTokenDriver: TKTokenDriver,
 {
   private final class PersistentToken: TKToken, TKTokenDelegate {
     private static let logger = Logger(subsystem: "fi.refineid.ReFineID", category: "rapp-token")
-    fileprivate let certificate: SecCertificate
+    fileprivate let authentication: CertBundle
     fileprivate let publicKey: SecKey
-    fileprivate let profile: CardKeyProfile
     /// The pairing the identity was offered for; its keys are read from
     /// the device vault only when this extension dials the phone.
     fileprivate let pairing: PersistentTokenPairing
@@ -35,13 +34,12 @@ internal final class PersistentTokenDriver: TKTokenDriver,
       guard
         let parsedCertificate = SecCertificateCreateWithData(nil, item.data as CFData),
         let parsedPublicKey = SecCertificateCopyKey(parsedCertificate),
-        let resolvedProfile = CardKeyProfile.resolve(fromPublicKey: parsedPublicKey)
+        let leaf = CertBundle(leafDER: item.data, issuerDER: nil, role: .authentication)
       else {
         throw TKError(.corruptedData)
       }
-      self.certificate = parsedCertificate
+      authentication = leaf
       self.publicKey = parsedPublicKey
-      self.profile = resolvedProfile
       guard let named = PersistentTokenPairing(configurationData: configuration.configurationData)
       else {
         #if DEBUG
@@ -109,14 +107,14 @@ internal final class PersistentTokenDriver: TKTokenDriver,
         && (keyObjectID as? String) == PersistentTokenIdentity.keyObjectID
         && SigningAlgorithmResolver.advertises(
           algorithm,
-          profile: persistentToken.profile
+          profile: persistentToken.authentication.keyProfile
         )
       #if DEBUG
         print(
           """
           [PersistentTokenDriver] supports: op=\(operation.rawValue) \
           algo=\(SigningAlgorithmResolver.describe(algorithm)) \
-          profile=\(String(describing: persistentToken.profile)) -> \(supported)
+          profile=\(String(describing: persistentToken.authentication.keyProfile)) -> \(supported)
           """
         )
         fflush(stdout)
@@ -135,7 +133,7 @@ internal final class PersistentTokenDriver: TKTokenDriver,
         let request = SigningAlgorithmResolver.resolve(
           algorithm,
           input: dataToSign,
-          profile: persistentToken.profile
+          profile: persistentToken.authentication.keyProfile
         ),
         let relayAlgorithm = RappOperationDriver.SignatureAlgorithm(request.algorithm)
       else {
@@ -144,8 +142,8 @@ internal final class PersistentTokenDriver: TKTokenDriver,
       #if os(iOS)
         do {
           let login = SafariPhoneLogin(
-            certificate: persistentToken.certificate, publicKey: persistentToken.publicKey,
-            profile: persistentToken.profile, pairing: persistentToken.pairing)
+            authentication: persistentToken.authentication,
+            publicKey: persistentToken.publicKey, pairing: persistentToken.pairing)
           if let signed = try login.webSignature(request, relayAlgorithm) { return signed }
         } catch { throw mapErrorToTKError(error) }
       #endif
@@ -183,7 +181,7 @@ internal final class PersistentTokenDriver: TKTokenDriver,
           )
         #endif
         let response = try perform(
-          keyProfile: RappOperationDriver.KeyProfile(persistentToken.profile),
+          keyProfile: RappOperationDriver.KeyProfile(persistentToken.authentication.keyProfile),
           algorithm: algorithm,
           digest: request.digest
         )
@@ -229,7 +227,7 @@ internal final class PersistentTokenDriver: TKTokenDriver,
       #if os(macOS)
         guard
           let fingerprint = RappCertificateFingerprint(
-            certificate: SecCertificateCopyData(persistentToken.certificate) as Data),
+            certificate: persistentToken.authentication.leafDER),
           let handoff = RappHeldSessionHandoff.Request(
             pairID: persistentToken.pairing.pairID, fingerprint: fingerprint,
             keyProfile: keyProfile,
@@ -246,7 +244,7 @@ internal final class PersistentTokenDriver: TKTokenDriver,
         }
       #else
         return try RappPersistentRequesterClient(
-          policy: .offeredIdentity, pairing: persistentToken.pairing
+          pairing: persistentToken.pairing, authentication: persistentToken.authentication
         ).perform(
           .browserAuthentication(
             displayContext: "iOS CryptoTokenKit", keyProfile: keyProfile,

@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
+import Foundation
 
 /// Counter details belong to one local publication, or one recovered handle.
 @MainActor
 internal final class LocalRetryState {
+  #if os(iOS)
+    internal let revision = UUID()
+  #endif
   internal let publication: PublishedCardSlot?
   internal var opened = false
   internal var certificates: DocumentCertificates?

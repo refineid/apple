@@ -155,9 +155,7 @@ internal final class CredentialRetryHealth: ObservableObject {
   /// never color the key for a card that is no longer present.
   internal func refreshFromReader() {
     let request = CardRequest()
-    #if os(macOS)
-      guard !DemoMode.shared.isActive, let owner, request.retries === owner else { return }
-    #endif
+    guard !DemoMode.shared.isActive, let owner, request.retries === owner else { return }
     cancelReaderRefresh()
     apply(nil)
     let generation = refreshGeneration
@@ -172,12 +170,8 @@ internal final class CredentialRetryHealth: ObservableObject {
       else { return }
       readerRefresh = nil
       guard request.isCurrent else { return }
-      #if os(macOS)
-        receive(freshReport, from: owner)
-        readerProbeFailed = freshReport == nil
-      #else
-        apply(freshReport)
-      #endif
+      receive(freshReport, from: owner)
+      readerProbeFailed = freshReport == nil
     }
   }
 
@@ -186,7 +180,7 @@ internal final class CredentialRetryHealth: ObservableObject {
   /// A locked result is the card's semantic zero; every other non-counter
   /// outcome makes the status unavailable rather than inviting a guess.
   internal func update(_ report: CredentialProbeReport?) {
-    select(nil)
+    guard owner == nil else { return }
     cancelReaderRefresh()
     apply(report)
   }
@@ -203,6 +197,7 @@ internal final class CredentialRetryHealth: ObservableObject {
   }
 
   internal func markPin2RequiresChangeBeforeSigning() {
+    guard owner == nil else { return }
     pin2RequiresChangeBeforeSigning = true
   }
 

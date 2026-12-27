@@ -130,14 +130,14 @@
     internal var needsScene: Bool {
       switch self {
       case .bleSpike, .diagnostics, .forgetCan, .localNetworkProbe, .paceCheck,
-        .resetCardState, .selectPair, .signDocument, .signProbe, .tokenPublishProbe,
+        .resetCardState, .selectPair, .signProbe, .tokenPublishProbe,
         .trace:
         false
 
       case .activationProbe, .bleOfferRemoteReader, .blePairWithOffer, .browseProbe,
         .ctkSignProbe, .listenProbe, .managementProbe,
         .offerRemoteReader, .openSafari, .pairWithOffer, .prime, .remoteIdentityProbe,
-        .remoteSignProbe:
+        .remoteSignProbe, .signDocument:
         // CoreNFC and CTK system sheets need a live window / scene.
         true
       }

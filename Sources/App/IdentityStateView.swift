@@ -302,19 +302,13 @@
           holder = nil
           return
         }
-        let tokenIDs = Array(model.ownedTokenIDs)
         await selection.reload()
+        guard !Task.isCancelled else { return }
         if let borrowed = borrowedHolderLine {
           holder = borrowed
           return
         }
-        guard selection.cards.isEmpty else {
-          holder = selection.cards.first?.holderLine
-          return
-        }
-        holder = await Task.detached(priority: .utility) {
-          PublishedIdentityName.current(tokenIDs: tokenIDs)
-        }.value
+        holder = selection.selectedCard?.holderLine
 
       case .cardWithoutIdentity, .noCard:
         selection.show([])

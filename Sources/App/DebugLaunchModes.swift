@@ -100,7 +100,7 @@
     internal static func report(for mode: DebugLaunchMode) -> DebugModeReport {
       switch mode {
       case .activationProbe, .bleOfferRemoteReader, .blePairWithOffer, .bleSpike, .browseProbe,
-        .ctkSignProbe, .listenProbe, .managementProbe,
+        .ctkSignProbe, .listenProbe, .managementProbe, .signDocument,
         .offerRemoteReader, .openSafari, .pairWithOffer, .prime, .remoteSignProbe:
         DebugModeReport(
           lines: [mode.rawValue + ": needs a live scene; it is run from the window instead"],
@@ -136,7 +136,7 @@
             succeeded: false)
         #endif
 
-      case .paceCheck, .resetCardState, .signDocument, .signProbe, .tokenPublishProbe, .trace:
+      case .paceCheck, .resetCardState, .signProbe, .tokenPublishProbe, .trace:
         Self.probeReport(for: mode)
       }
     }
@@ -191,9 +191,6 @@
       case .resetCardState:
         DebugModeReport(lines: DebugCardStateReset.perform(), succeeded: true)
 
-      case .signDocument:
-        Self.documentSignatureReport()
-
       case .signProbe:
         Self.signProbeReport()
 
@@ -207,9 +204,9 @@
 
     /// Signs a document with the card; a Mac-only mode, because it
     /// drives a reader.
-    private static func documentSignatureReport() -> DebugModeReport {
+    internal static func documentSignatureReport() async -> DebugModeReport {
       #if os(macOS)
-        return DebugDocumentSignature.report(
+        return await DebugDocumentSignature.report(
           path: Self.pathValue(after: .signDocument)
         )
       #else

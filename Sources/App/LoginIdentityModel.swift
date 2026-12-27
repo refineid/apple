@@ -166,16 +166,7 @@
         generation += 1
         listedIdentities = nextOwned
       }
-      DocumentRegistry.shared.publish(
-        listed.compactMap { identifier in
-          guard
-            ActivationTokenIdentity.isEvent(tokenID: identifier)
-              || (nextOwned.contains(identifier)
-                && CardTokenNamespace.isPublishedCardIdentity(tokenIdentifier: identifier)),
-            let name = watcher.tokenInfo(forTokenID: identifier)?.slotName, !name.isEmpty
-          else { return nil }
-          return PublishedCardSlot(tokenID: identifier, slotName: name)
-        })
+      DocumentRegistry.shared.publish(PublishedCardSlot.snapshot(listed, from: watcher))
       #if DEBUG
         Self.log.info(
           "refresh: \(listed.count) listed, ready \(self.isReady)"

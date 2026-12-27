@@ -150,6 +150,8 @@
         notifyResponse: { notifyCount += 1 },
         executor: { _, _, transport, _, _ in
           #expect(transport == .nearField)
+          let bound = await MainActor.run { CardRequest.current?.isCurrent == true }
+          #expect(bound)
           return .success(expectedPayload)
         }
       )

@@ -22,11 +22,51 @@
     private static let temporaryPin1Key = "REFINEID_MANAGEMENT_TEMP_PIN1"
     private static let temporaryPin2Key = "REFINEID_MANAGEMENT_TEMP_PIN2"
 
+    #if os(macOS)
+      /// Debug scenes have no status view to populate the selection.
+      @MainActor
+      internal static func readerRequest() async -> CardRequest? {
+        let presence = CardPresence.shared
+        let registry = DocumentRegistry.shared
+        let deadline = ContinuousClock.now.advanced(by: ActivationWatch.settleLimit)
+        let poll = Duration.milliseconds(100)
+        var original: DocumentRegistry.SoleReader?
+        while !Task.isCancelled, ContinuousClock.now < deadline {
+          LoginIdentityModel.shared.refresh()
+          if let original, !registry.accepts(original) { return nil }
+          if presence.hasCompletedInitialScan, let reader = registry.soleReader {
+            original = reader
+            if !registry.publishedIDs.isEmpty {
+              await CardSelection.shared.reload()
+              let request = CardRequest()
+              guard registry.accepts(reader), request.isCurrent,
+                CardSelection.shared.requestDocument == reader.document, request.retries != nil
+              else { return nil }
+              return request
+            }
+          }
+          try? await Task.sleep(for: poll)
+        }
+        return nil
+      }
+    #endif
+
     internal static func run() async -> Bool {
       guard let configuration = configuration() else {
         DebugConsole.emit("management probe: transport and PIN environment are required")
         return false
       }
+      #if os(macOS)
+        guard let request = await readerRequest() else { return false }
+      #else
+        let request = await CardRequest(transport: configuration.transport)
+      #endif
+      return await CardRequest.$current.withValue(request) {
+        await run(configuration)
+      }
+    }
+
+    private static func run(_ configuration: Configuration) async -> Bool {
       DebugConsole.emit(
         "=== card management probe (\(configuration.transport.rawValue)) ==="
       )
