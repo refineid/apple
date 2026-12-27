@@ -40,15 +40,21 @@
         let toggle = settings.switches["Organization Card"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: UITestApp.appearTimeout))
         let wasOn = toggle.value as? String == "1"
-        let knob = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+        func setOrganizationCard(_ enabled: Bool) {
+          let knob = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
+          knob.tap()
+          let changed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", enabled ? "1" : "0"), object: toggle)
+          XCTAssertEqual(
+            XCTWaiter.wait(for: [changed], timeout: UITestApp.appearTimeout), .completed)
+        }
         defer {
           settings.activate()
           if toggle.exists, (toggle.value as? String == "1") != wasOn {
-            knob.tap()
+            setOrganizationCard(wasOn)
           }
         }
-        if !wasOn { knob.tap() }
-        XCTAssertEqual(toggle.value as? String, "1")
+        if !wasOn { setOrganizationCard(true) }
         app.activate()
         login.tap()
         let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
@@ -58,8 +64,8 @@
         focusAndType(field, value: "12", in: app)
         XCTAssertTrue(reveal.isEnabled)
         settings.activate()
-        knob.tap()
-        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertTrue(toggle.waitForExistence(timeout: UITestApp.appearTimeout))
+        setOrganizationCard(false)
         app.activate()
         XCTAssertTrue(
           field.wait(

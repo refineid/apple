@@ -46,13 +46,13 @@
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
 			<key>Title</key>
-			<string>Stamp</string>
+			<string>Signature</string>
 		</dict>
 		<dict>
 			<key>Type</key>
 			<string>PSToggleSwitchSpecifier</string>
 			<key>Title</key>
-			<string>Stamp</string>
+			<string>Stamp document</string>
 			<key>Key</key>
 			<string>stamp</string>
 			<key>DefaultValue</key>

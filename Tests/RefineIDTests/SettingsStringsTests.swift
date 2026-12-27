@@ -150,25 +150,29 @@
           "Qualified Time Stamping Authority": "Qualified Time Stamping Authority",
           "Card": "Card",
           "Organization Card": "Organization Card",
-          "Stamp": "Stamp",
+          "Signature": "Signature",
+          "Stamp document": "Stamp document",
         ],
         "fi": [
           "Qualified Time Stamping Authority": "Hyväksytty aikaleimavarmentaja",
           "Card": "Kortti",
           "Organization Card": "Organisaatiokortti",
-          "Stamp": "Leima",
+          "Signature": "Allekirjoitus",
+          "Stamp document": "Leima asiakirjaan",
         ],
         "sv": [
           "Qualified Time Stamping Authority": "Kvalificerad tidsstämplingsauktoritet",
           "Card": "Kort",
           "Organization Card": "Organisationskort",
-          "Stamp": "Stämpel",
+          "Signature": "Underskrift",
+          "Stamp document": "Stämpla dokumentet",
         ],
         "et": [
           "Qualified Time Stamping Authority": "Kvalifitseeritud ajatempliteenuse osutaja",
           "Card": "Kaart",
           "Organization Card": "Organisatsioonikaart",
-          "Stamp": "Tempel",
+          "Signature": "Allkiri",
+          "Stamp document": "Tempel dokumendile",
         ],
       ]
       for (language, row) in expected {
@@ -210,6 +214,10 @@
         specifiers.first { $0["Key"] as? String == StampStore.key })
       #expect(specifiers.filter { $0["Key"] as? String == StampStore.key }.count == 1)
       #expect(stampToggle["DefaultValue"] as? Bool == false)
+      #expect(stampToggle["Title"] as? String == "Stamp document")
+      let stampGroup = specifiers.prefix { $0["Key"] as? String != StampStore.key }.last
+      #expect(stampGroup?["Type"] as? String == "PSGroupSpecifier")
+      #expect(stampGroup?["Title"] as? String == "Signature")
     }
   }
 
