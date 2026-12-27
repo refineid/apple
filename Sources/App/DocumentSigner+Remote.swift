@@ -86,7 +86,7 @@ extension DocumentSigner {
     ///
     /// For a package, `documentName` is the package's own name and
     /// `containedFiles` the names of the files it holds, in container order
-    /// (RAPP v26.12.26 §9.3); empty for a single document.
+    /// (RAPP v26.12.27 §9.3); empty for a single document.
     internal static func remoteQualifiedSignature(
       phone: RemoteDocumentReader.Selection,
       documentName: String,

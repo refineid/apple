@@ -5,7 +5,7 @@ import Testing
 
 @testable import RappEngine
 
-/// Invariants of the RAPP v26.12.26 formal model, read off the tables the
+/// Invariants of the RAPP v26.12.27 formal model, read off the tables the
 /// engine carries.
 @Suite("RAPP state invariants")
 internal struct StateInvariantTests {

@@ -24,14 +24,15 @@
     internal static func executeOrganizationSign(
       _ params: SignParameters,
       on plain: CardOperations,
-      context: RappNearFieldSessionHolder.Context,
+      context route: RappNearFieldSessionHolder.Context,
       observer: Pin1ProbeObserver?
     ) -> Outcome {
+      let context = route.requiring { params.cancellation?.isCancelled != true }
       // PIN-PACE would take a try before we could match the live leaf.
-      guard params.qualified || params.expectedLeaf == nil, OrganizationCardSupport.isEnabled else {
-        return .refusedBeforeCredentialTransmit(.cardUnavailable)
-      }
-      guard case .organization(let prime)? = PhoneCardPrime.current else {
+      guard params.signingOffer?.deferred == nil,
+        params.qualified || params.expectedLeaf == nil, OrganizationCardSupport.isEnabled,
+        case .organization(let prime)? = PhoneCardPrime.current
+      else {
         return .refusedBeforeCredentialTransmit(.cardUnavailable)
       }
       guard matchesOffer(params, prime: prime) else {

@@ -16,8 +16,46 @@ public enum CertificatePublication: Equatable, Sendable {
 }
 
 extension CardOperations {
+  /// The live observation for one document.
+  ///
+  /// A transport error must leave the registered signing capability intact.
+  public enum QualifiedDiscovery: Equatable, Sendable {
+    case differentCard
+    case restricted
+    case initialPin2
+    case certificate(Data)
+  }
+
   /// Both FINEID PINs have positive activation evidence in this session.
   public var activationConfirmed: Bool { referenceMemo.activatedNumbering != nil }
+
+  /// Evidence permitting a PIN-free signing file check for an activated card.
+  ///
+  /// The signing certificate still needs validation. An unknown first-use
+  /// flag never permits discovery. A blocked PIN overrides a change request.
+  public func signingReadiness() throws -> PrimedIdentity.SigningCheck {
+    guard let numbering = resolvedNumbering else { return .unavailable }
+    if numbering.isEstonian {
+      guard PinStatus.isUsable(try probeRetryCounter(role: .pin2), numbering: numbering)
+      else { return .unavailable }
+      if numbering == .estonian2025 {
+        switch try readPinChangeRecord(role: .pin2) {
+        case .unchanged:
+          return .initialPin2
+        case .unreadable:
+          return .unavailable
+        case .changed:
+          break
+        }
+      }
+      return .onDemand
+    }
+    guard referenceMemo.activatedNumbering == numbering,
+      let probe = probedRetryCounter(role: .pin2),
+      PinStatus.isUsable(probe, numbering: numbering)
+    else { return .unavailable }
+    return .onDemand
+  }
 
   /// Rereading a leaf on one uninterrupted secure channel adds no evidence.
   ///
@@ -85,16 +123,7 @@ extension CardOperations {
   /// in the session. EstEID authentication
   /// says nothing about first-use signing restrictions, so check those here.
   public func readSigningCertificateForActivatedCard() -> Data? {
-    guard let numbering = resolvedNumbering else { return nil }
-    if numbering.isEstonian {
-      guard (try? estonianPublication(for: .qualifiedSignature, numbering: numbering)) == .ready
-      else { return nil }
-    } else {
-      guard referenceMemo.activatedNumbering == numbering,
-        let probe = probedRetryCounter(role: .pin2),
-        PinStatus.isUsable(probe, numbering: numbering)
-      else { return nil }
-    }
+    guard (try? signingReadiness()) == .onDemand else { return nil }
     return (try? readCertificate(.qualifiedSignature))
       ?? (try? readCertificate(.secondQualifiedSignature))
   }
@@ -141,5 +170,51 @@ extension CardOperations {
   ) throws -> CertificatePublication {
     let probe = try probeRetryCounter(role: role)
     return PinStatus.isUsable(probe, numbering: numbering) ? .ready : .unavailable
+  }
+
+  /// A deferred read never presents a credential.
+  ///
+  /// Verify the exact authentication leaf before inspecting the signing key.
+  public func discoverSigningCertificate(
+    authentication: Data, numbering: CredentialReferenceSet
+  ) throws -> QualifiedDiscovery {
+    guard numbering != .organization,
+      try sessionCertificate(.authentication) == authentication,
+      try resolveCredentialReferences() == numbering
+    else { return .differentCard }
+    guard
+      try certificatePublication(
+        for: .authentication, authenticationCertificate: authentication
+      ) == .ready
+    else { return .restricted }
+    switch try signingReadiness() {
+    case .onDemand:
+      break
+    case .initialPin2:
+      return .initialPin2
+    case .eligible, .unavailable:
+      return .restricted
+    }
+    do {
+      let leaf = try firstSigningLeaf()
+      return leaf == authentication ? .restricted : .certificate(leaf)
+    } catch CardOperationError.selectRejected(.fileNotFound) {
+      return .restricted
+    } catch CardOperationError.readFailed(let failure) {
+      switch failure {
+      case .emptyFile, .objectTooLarge, .oversizedChunk, .truncatedObject:
+        return .restricted
+      case .unexpectedStatus:
+        throw CardOperationError.readFailed(failure)
+      }
+    }
+  }
+
+  private func firstSigningLeaf() throws -> Data {
+    do {
+      return try sessionCertificate(.qualifiedSignature)
+    } catch CardOperationError.selectRejected(.fileNotFound) {
+      return try sessionCertificate(.secondQualifiedSignature)
+    }
   }
 }

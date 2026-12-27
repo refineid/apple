@@ -53,6 +53,7 @@
     /// of the session `owner`; true once the app is active, false when the
     /// limit passed or the session ended first.
     internal func summon(requester: String, owner: UUID) async -> Bool {
+      guard WebEidCancellation.acquisition?.isCancelled != true else { return false }
       guard UIApplication.shared.applicationState != .active else { return true }
       let ticket = UUID()
       post(ticket, requester: requester)

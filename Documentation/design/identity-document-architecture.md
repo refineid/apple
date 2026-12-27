@@ -40,7 +40,7 @@ separate steps.
 [Open the architecture overview](diagrams/full-architecture-uml.svg)
 
 - **One catalog**. Views and browser bridges ask `DocumentRegistry` for eligible documents and sources. The registry owns distinct `IdentityDocument` values. Each document identifies one or more local or remote sources. Store typed reader IDs in the value so the registry can resolve live readers without embedding hardware or network sessions.
-- **Credential custody enforced by the type system (RAPP v26.12.26)**:
+- **Credential custody enforced by the type system (RAPP v26.12.27)**:
   - **`LocalDocumentReader`** (wired USB readers and iPhone CoreNFC) accepts local credentials and an explicit `SignatureAlgorithm` (`authenticate(card, algorithm, digest, pin1)`, `sign(card, cert, algorithm, digest, pin2)`, `changePin / unblockPin(card, ...)`, `readTravelDocument(card, can)`), and owns a private `SmartCardAdapter`. The adapter enumerates zero or more `SmartCardAdapterSlot` values. Each slot opens at most one active `CardChannel` for its current insertion through CryptoTokenKit, PC/SC, or CoreNFC. Closing the session, removing the card or replacing it invalidates that channel. The channel carries card commands within that session. Carrying `SignatureAlgorithm` explicitly preserves the distinction between PKCS#1 v1.5, RSA-PSS, and ECDSA (`RappEngine/Operation/SignatureAlgorithm.swift`, RAPP §9).
   - **`RemoteDocumentReader`** (paired RAPP phone) **accepts zero PIN, PUK, or CAN parameters**: it exposes only credential-free remote requests carrying the explicit algorithm and RAPP authorization context (`requestAuthentication(card, displayContext, algorithm, digest)` for authentication and `requestSignature(card, cert, algorithm, items: [(DocumentToSign, Data)])` pairing each document with its digest for single or ordered batch document signing per `CardOperation.swift`), and the custodian phone displays that context, collects credentials, and runs its own `LocalDocumentReader` and `SmartCardAdapter`.
 - **Two distinct contactless PACE unseal credential classes (`DocumentCapabilities.unsealCredential`)**:
@@ -299,7 +299,7 @@ The browser bridges discover documents through `DocumentRegistry` and resolve th
    - Website JS (`web-eid.js`) -> Safari Web eID Extension / Chrome & Firefox Native Host -> `DocumentRegistry`.
    - Checks `canAuthenticate` or `canSign` for the requested operation, requires a matching certificate and carries the requested `SignatureAlgorithm` compatible with the chosen `CertBundle.keyProfile`.
    - **Fresh-PIN custody rule (`WebEidCardRunner` / `WebEidTokenSignPolicy`)**: Web eID operations **never** reuse a PIN 1 cached for CryptoTokenKit mTLS; every local Web eID ceremony collects a fresh PIN bound to its single-use lease. For remote authentication, the phone checks the [Web eID request](rapp.md#security-and-credential-boundaries), requires a fresh PIN 1 and verifies the live leaf before spending it. The entry cannot fill the mTLS cache.
-   - **Distinct authorization contexts (RAPP v26.12.26 `CardOperation.context`)**:
+   - **Distinct authorization contexts (RAPP v26.12.27 `CardOperation.context`)**:
      - **Authentication (`browserAuthenticate`)**: supplies the browser-validated website `origin` to `RemoteDocumentReader.requestAuthentication(card, displayContext, algorithm, digest)` (or prompts locally via `LocalDocumentReader`).
      - **Web signing (`signDocument` / `batchSignDocuments`)**: supplies the document label(s) and digest(s) `[(DocumentToSign, Data)]` to `RemoteDocumentReader.requestSignature(...)` (RAPP signing carries document context rather than website origin; for raw-hash Web eID signing without a filename, the host constructs a labeled `DocumentToSign` descriptor from the validated request).
 
@@ -441,7 +441,7 @@ holder details or credentials.
 
 Remote travel reads require a future wire operation. Follow
 [refineid/core#89](https://github.com/refineid/core/issues/89) for the
-protocol and conformance work. RAPP v26.12.26 keeps travel reads local.
+protocol and conformance work. RAPP v26.12.27 keeps travel reads local.
 
 Compare each Swift path with [Core's document operation model](https://github.com/refineid/core/blob/main/Documentation/architecture/document-operations.md).
 On macOS, `DocumentRegistry.resolveLocal` binds the form to an activation

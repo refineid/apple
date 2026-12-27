@@ -9,7 +9,7 @@ extension RappOperationBridge {
   /// The operation has the card and its prerequisite reads are done.
   ///
   /// An action that needs a PIN gives `awaitUserApproval`; a read asks the
-  /// holder nothing and gives `executeSafeRead` (RAPP v26.12.26 §8.2 items 3
+  /// holder nothing and gives `executeSafeRead` (RAPP v26.12.27 §8.2 items 3
   /// and 6). An operation past its deadline is cancelled instead, with
   /// the result to send. `nowMs` is the continuous clock.
   public func prerequisitesComplete(operationId: RappOperationIdentifier, nowMs: UInt64) throws
@@ -147,6 +147,36 @@ extension RappOperationBridge {
       throw RappBindingError.InvalidInput
     }
     return try complete(operationId: operationId, result: .identity(identity))
+  }
+
+  /// Advance a live signing read.
+  ///
+  /// Check the exact read before opening the field and again when accepting
+  /// its result. A timer may already have expired this operation, even if the
+  /// platform has yet to process the corresponding notification.
+  public func advanceSigningRead(
+    operationId: RappOperationIdentifier, nowMs: UInt64, certificate: Data?
+  ) throws -> (action: RappBridgeAction, accepted: Bool) {
+    try locked {
+      guard !closed, case .proxy(var engine) = side, let live = engine.live,
+        live.operationIdentifier == operationId, live.stage == .executingSafeRead,
+        live.request.operation == .readCertificate(kind: .signature)
+      else { return (.noAction, false) }
+      if let expiry = try engine.expireDue(
+        nowMilliseconds: nowMs, maximumLifetimeMilliseconds: maximumLifetimeMilliseconds)
+      {
+        side = .proxy(engine)
+        return (action(for: expiry), false)
+      }
+      guard let certificate else { return (.noAction, true) }
+      let result = try engine.finishCompleted(
+        operationIdentifier: operationId,
+        result: .completed(operationIdentifier: operationId, result: .certificate(certificate)))
+      side = .proxy(engine)
+      let response = action(for: result)
+      guard case .sendFrame = response else { return (response, false) }
+      return (response, true)
+    }
   }
 
   /// Answers a certificate read.

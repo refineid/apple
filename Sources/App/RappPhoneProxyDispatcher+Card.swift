@@ -26,15 +26,7 @@
         await readIdentity(operationID: operationID, coordinator: coordinator)
 
       case .readSignatureCertificate:
-        selectedSigningOffer = await MainActor.run {
-          RappCardRoute.current.isCurrent ? PhonePersistentTokenRelay.shared.signingOffer : nil
-        }
-        guard let selectedSigningOffer else {
-          try? await coordinator.cardError(operationID: operationID)
-          return
-        }
-        await completeCertificate(
-          operationID: operationID, der: selectedSigningOffer.der, coordinator: coordinator)
+        await readQualifiedLeaf(operationID: operationID, coordinator: coordinator)
 
       case .readAuthenticationCertificate:
         await fulfillCertificateRead(operationID: operationID, coordinator: coordinator)
@@ -56,7 +48,9 @@
         return
       }
 
-      guard await holderReady(operationID: operationID, coordinator: coordinator) else {
+      guard
+        await holderReady(operationID: operationID, coordinator: coordinator, reportsProgress: true)
+      else {
         try? await coordinator.cardError(operationID: operationID)
         return
       }
@@ -83,7 +77,7 @@
     }
 
     /// Runs the one approved card command; a PIN the card refused is asked
-    /// for again on the phone while the retry floor allows (RAPP v26.12.26
+    /// for again on the phone while the retry floor allows (RAPP v26.12.27
     /// §10.2), and the requester learns only the outcome.
     internal func executeCardCommand(
       operationID: RappOperationIdentifier,
@@ -91,7 +85,9 @@
       coordinator: RappConnectionCoordinator
     ) async {
       OperationPhaseTrace.begin()
-      guard await holderReady(operationID: operationID, coordinator: coordinator) else {
+      guard
+        await holderReady(operationID: operationID, coordinator: coordinator, reportsProgress: true)
+      else {
         try? await coordinator.cardError(operationID: operationID)
         return
       }
@@ -156,7 +152,8 @@
         guard let pin1 = pin1ByOperation.removeValue(forKey: operationID) else { return nil }
         guard
           operation.kind == .browserAuthenticate
-            || (pin1.isFreshEntry && operation.certificate != nil && webLogins[operationID] != nil)
+            || (pin1.isFreshEntry && operation.certificate != nil
+              && credentialCancellations[operationID] != nil)
         else { return nil }
         let startingEpoch = HeldPin1.shared.epoch
         let authOutcome = await RappCardExecutor.browserAuthentication(
@@ -166,7 +163,7 @@
             keyProfile: keyProfile,
             algorithm: algorithm,
             digest: operation.digest, expectedLeaf: operation.certificate,
-            cancellation: webLogins[operationID])
+            cancellation: credentialCancellations[operationID])
         )
         HeldPin1.shared.settle(
           authOutcome.pin1Settlement(spending: pin1, for: operation.kind),
@@ -176,9 +173,9 @@
 
       case .signDocument:
         guard let pin2 = pin2ByOperation.removeValue(forKey: operationID),
-          let selectedSigningOffer,
+          let selectedSigningOffer, let token = credentialCancellations[operationID],
           await MainActor.run(body: {
-            PhonePersistentTokenRelay.shared.signingOffer == selectedSigningOffer
+            PhonePersistentTokenRelay.shared.accepts(selectedSigningOffer)
           })
         else {
           return nil
@@ -187,7 +184,8 @@
           RappCardExecutor.SignParameters(
             cardAccessNumber: accessNumber, pin: .pin2(pin2),
             keyProfile: keyProfile, algorithm: algorithm, digest: operation.digest,
-            expectedLeaf: selectedSigningOffer.signing))
+            expectedLeaf: selectedSigningOffer.signing, cancellation: token,
+            signingOffer: selectedSigningOffer))
 
       case .inspectCard, .readIdentity, .readAuthenticationCertificate,
         .readSignatureCertificate, .batchSignDocuments:
@@ -199,7 +197,9 @@
       operationID: RappOperationIdentifier,
       coordinator: RappConnectionCoordinator
     ) async {
-      guard await holderReady(operationID: operationID, coordinator: coordinator) else {
+      guard
+        await holderReady(operationID: operationID, coordinator: coordinator, reportsProgress: true)
+      else {
         try? await coordinator.cardError(operationID: operationID)
         return
       }
@@ -243,7 +243,9 @@
         await completeIdentity(der, operationID: operationID, coordinator: coordinator)
         return
       }
-      guard await holderReady(operationID: operationID, coordinator: coordinator) else {
+      guard
+        await holderReady(operationID: operationID, coordinator: coordinator, reportsProgress: true)
+      else {
         try? await coordinator.cardError(operationID: operationID)
         return
       }
@@ -288,9 +290,10 @@
     /// `card_wait_ended` when it went unanswered. A reader card, an app in
     /// the foreground, or a warm near field under its system sheet, needs
     /// nothing.
-    private func holderReady(
+    internal func holderReady(
       operationID: RappOperationIdentifier,
-      coordinator: RappConnectionCoordinator
+      coordinator: RappConnectionCoordinator,
+      reportsProgress: Bool
     ) async -> Bool {
       let (isReader, app) = await MainActor.run {
         (
@@ -313,18 +316,22 @@
         HolderTrace.say(
           session: traceOrdinal, "card wanted in the background: summoning the holder")
       #endif
-      try? await coordinator.reportProgress(operationID: operationID, event: .waitingForCard)
+      if reportsProgress {
+        try? await coordinator.reportProgress(operationID: operationID, event: .waitingForCard)
+      }
       guard await HolderSummons.shared.summon(requester: requesterName, owner: session) else {
         #if DEBUG
           DevErrorLog.report("holder not summoned in time: card error", source: .app)
         #endif
-        try? await coordinator.reportProgress(operationID: operationID, event: .cardWaitEnded)
+        if reportsProgress {
+          try? await coordinator.reportProgress(operationID: operationID, event: .cardWaitEnded)
+        }
         return false
       }
       return true
     }
 
-    private func resolvedCardAccessNumber(isReader: Bool) -> String? {
+    internal func resolvedCardAccessNumber(isReader: Bool) -> String? {
       guard !isReader, OrganizationCardStore.kind() == .personal else { return nil }
       return PrimeStore.selectedIdentity?.can
     }

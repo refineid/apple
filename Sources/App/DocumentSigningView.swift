@@ -98,6 +98,7 @@
       }
       .task(id: inputs.isEmpty) {
         guard !inputs.isEmpty, !DemoMode.shared.isActive else { return }
+        DocumentSigner.prepareRemoteSigning()
         await TrustedListStore.shared.refreshIfNeeded()
       }
       .onAppear {

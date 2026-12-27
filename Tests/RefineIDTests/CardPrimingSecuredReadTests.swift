@@ -58,15 +58,15 @@
       }
 
       @Test
-      internal func setupStoresOnlyTheFirstAvailableSigningLeaf() throws {
+      internal func webSetupDefersBothSigningFiles() throws {
         ChainMaterialCache.shared.reset()
         defer { ChainMaterialCache.shared.reset() }
         let card = Self.card(try CardAuthorityChainFixtures.make())
 
         let (payload, _) = try Self.prime(card)
 
-        #expect(payload.identity.signing?.certificate == payload.identity.certificate)
-        #expect(card.filesRead.contains(FileIdentifier.signatureCertificate.value))
+        #expect(payload.identity.signingCheck == .onDemand)
+        #expect(!card.filesRead.contains(FileIdentifier.signatureCertificate.value))
         #expect(!card.filesRead.contains(FileIdentifier.secondSignatureCertificate.value))
       }
 
@@ -77,8 +77,7 @@
         let chain = try CardAuthorityChainFixtures.make()
         let (payload, _) = try Self.prime(Self.card(chain, signing: false))
         #expect(payload.identity.certificate == chain.leaf)
-        #expect(payload.identity.signing?.certificate == nil)
-        #expect(payload.identity.signing?.check == .unavailable)
+        #expect(payload.identity.signingCheck == .onDemand)
       }
 
       @Test
@@ -95,7 +94,6 @@
         #expect(
           readBeforeStore == [
             FileIdentifier.authCertificate.value,
-            FileIdentifier.signatureCertificate.value,
             FileIdentifier.tokenInfo.value,
             FileIdentifier.issuingCertificate.value,
           ])
@@ -135,23 +133,52 @@
         #expect(
           card.filesRead == [
             FileIdentifier.authCertificate.value,
-            FileIdentifier.signatureCertificate.value,
             FileIdentifier.tokenInfo.value,
           ])
       }
 
       @Test
-      internal func signingReadsTheQualifiedCertificateOnlyWhenNoneIsCached() throws {
+      internal func discoveryReadsOnlyForTheSelectedCard() throws {
+        let chain = try CardAuthorityChainFixtures.make()
+        let other = Self.card(chain)
+        let mismatch = try CardOperations(channel: other).discoverSigningCertificate(
+          authentication: chain.issuing, numbering: .citizen)
+        #expect(mismatch == .differentCard)
+        #expect(other.filesRead == [FileIdentifier.authCertificate.value])
+
+        let duplicate = Self.card(chain)
+        let refused = try CardOperations(channel: duplicate).discoverSigningCertificate(
+          authentication: chain.leaf, numbering: .citizen)
+        #expect(refused == .restricted)
+        let correct = FileSystemCardChannel(files: [
+          (.authCertificate, chain.leaf), (.signatureCertificate, chain.issuing),
+        ])
+        let result = try CardOperations(channel: correct).discoverSigningCertificate(
+          authentication: chain.leaf, numbering: .citizen)
+        #expect(result == .certificate(chain.issuing))
+        #expect(
+          correct.filesRead == [
+            FileIdentifier.authCertificate.value, FileIdentifier.signatureCertificate.value,
+          ])
+        let missing = Self.card(chain, signing: false)
+        let unavailable = try CardOperations(channel: missing).discoverSigningCertificate(
+          authentication: chain.leaf, numbering: .citizen)
+        #expect(unavailable == .restricted)
+      }
+
+      @Test
+      internal func eachDocumentReadsTheLiveQualifiedCertificate() throws {
         let chain = try CardAuthorityChainFixtures.make()
         let card = Self.card(chain)
         let operations = CardOperations(channel: card)
-
-        let read = CardMaintenance.qualifiedCertificate(cached: nil, operations: operations)
-        let cached = CardMaintenance.qualifiedCertificate(cached: read, operations: operations)
-
-        #expect(read == chain.leaf)
-        #expect(cached == chain.leaf)
-        #expect(card.filesRead == [FileIdentifier.signatureCertificate.value])
+        let first = CardMaintenance.qualifiedCertificate(operations: operations)
+        let second = CardMaintenance.qualifiedCertificate(operations: operations)
+        #expect(first == chain.leaf)
+        #expect(second == chain.leaf)
+        #expect(
+          card.filesRead == [
+            FileIdentifier.signatureCertificate.value, FileIdentifier.signatureCertificate.value,
+          ])
       }
     }
   }

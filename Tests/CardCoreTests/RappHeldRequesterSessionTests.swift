@@ -123,6 +123,27 @@
       #expect(state.cardBinding == authentication)
     }
 
+    @Test
+    internal func deferredDiscoveryExpiresWhenTheOfferChanges() throws {
+      let certificate = Data("synthetic authentication certificate".utf8)
+      let card = RappCardPresence.present(
+        try #require(RappCertificateFingerprint(certificate: certificate)))
+      var state = RappHeldRequesterSession.State()
+      let deferred = RappCardStatus(card: card, reader: .absent, signing: .onDemand)
+      state.observe(deferred)
+      let signing = try #require(state.signingBinding)
+      let authentication = try #require(state.cardBinding)
+      state.observe(deferred)
+      #expect(state.signingBinding == signing)
+      state.observe(RappCardStatus(card: card, reader: .absent, signing: .available))
+      #expect(state.signingBinding != signing)
+      state.observe(deferred)
+      #expect(state.signingBinding != signing)
+      state.observe(RappCardStatus(card: card, reader: .absent, signing: .unavailable))
+      #expect(state.signingBinding == nil)
+      #expect(state.cardBinding == authentication)
+    }
+
     @Test("Cancellation during selection closes the session without arming a response")
     internal func cancelledSelectionCannotDispatch() async throws {
       let session = RappHeldRequesterSession(pair: try Self.requester()) { _ in

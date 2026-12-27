@@ -206,7 +206,7 @@ extension OperationBodyTests {
   }
 
   /// A progress event this version does not define is malformed, never
-  /// ignored (RAPP v26.12.26 §10.1 item 4).
+  /// ignored (RAPP v26.12.27 §10.1 item 4).
   @Test("An unknown progress event fails the message")
   internal func unknownProgressEventIsRefused() throws {
     let corpus = try Self.corpus()
@@ -237,6 +237,10 @@ extension OperationBodyTests {
       (
         "card-status-present-no-reader",
         RappCardStatus(card: .present(fingerprint), reader: .absent, signing: .unavailable)
+      ),
+      (
+        "card-status-on-demand",
+        RappCardStatus(card: .present(fingerprint), reader: .absent, signing: .onDemand)
       ),
       (
         "card-status-pin2-change-required",
@@ -271,6 +275,7 @@ extension OperationBodyTests {
       "card-status-missing-signing",
       "card-status-unknown-signing",
       "card-status-absent-can-sign",
+      "card-status-absent-on-demand",
       "card-status-absent-pin2-change",
     ]
     for name in names {

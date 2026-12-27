@@ -9,8 +9,9 @@
 |---|---|---|
 | Show a saved identity | The selected Keychain generation | None |
 | RAPP identity and certificate discovery | DocumentRegistry resolves the selected source | An external reader also checks publication on the current insertion |
-| Set up a personal card | One new secure channel | Read identity, activation evidence, serials, missing issuer and eligible signing leaf |
+| Set up a personal card | One new secure channel | Read identity, activation evidence, serials and a missing issuer |
 | Web eID login | Selected authentication fingerprint | Compare the live authentication leaf before PIN 1, check activation and retries, then verify and sign |
+| First paired document | Personal NFC registration with usable PIN 2 evidence | Match the live authentication leaf. Check the qualified certificate before requesting PIN 2 |
 | RAPP document signing | Current signing offer | Check the selected signing leaf, live eligibility and retry policy before PIN 2 |
 | Another document on the same personal card channel | Leaves read in that session | Recheck policy and authorize each signature separately |
 
@@ -21,7 +22,7 @@ expiry or withdrawal of signing eligibility changes what the card can
 do even if the certificate bytes stay identical.
 
 See [document sources](document-sources.md), [RAPP](rapp.md) and
-[the wire contract](../protocol/rapp-v26.12.26.md) sections 8.4 and 9.
+[the wire contract](../protocol/rapp-v26.12.27.md) sections 8.4 and 9.
 The scope below is a Finnish personal card. An organization card uses
 the requested credential for PACE. Its authorization cannot be measured
 with a personal card read.
@@ -37,23 +38,40 @@ with a personal card read.
 3. For setup, read EF.4331. Use the authentication certificate date and
    the card's credential status and change records to decide activation.
    An unavailable identity is never treated as a successful read.
-4. With a Finnish citizen card, read EF.4332 if the same activation
-   check established signing eligibility. Then read EF.TokenInfo (5032)
-   for the full chip serial and printed number. Read EF.4336 on an
-   issuer cache miss. Defer the root to document signing.
+4. Read EF.TokenInfo (5032) to bind the full chip serial. The printed
+   number is for display. Read EF.4336 on an issuer cache miss. Leave the
+   signing leaf and root for the first document. Positive PIN 2 evidence
+   allows later discovery without claiming that the leaf exists.
 5. Store the identity and collect recovery status. Register the token.
    No PIN is presented in personal setup. A VERIFY status query has no
    PIN data. GET DATA reads credential attributes without sending a PIN.
 
-## Reading two certificates
+## When the signing certificate is needed
 
-The CAN channel opens once. The initial SELECT confirms the application
-before the first certificate read. Only a successful selection followed
-by known reads on that same secure channel permits skipping an implicit
-application select. Changing directories, a raw command, a channel error
-or a key change clears that evidence. Each certificate needs its own
-file selection. Keep the two PIN status checks between certificates so
-a card ineligible for signing never pays for a signing certificate read.
+With a cached issuer, a 1,066-byte authentication certificate and a
+905-byte TokenInfo, the expected setup comprises 26 exchanges.
+
+| Calls | Purpose |
+|---|---|
+| 1 through 9 | Select MF and CardAccess, read parameters, start PACE, exchange four messages and select the eID application |
+| 10 through 15 | Select EF.4331 and read all five chunks |
+| 16 through 19 | Read the status and change record for each PIN. Both contribute to activation even for PIN 1 login |
+| 20 through 25 | Select EF.5032 and read TokenInfo |
+| 26 | Read PUK attributes for recovery. No PUK is submitted |
+
+This is a budget for one layout. File selection fallbacks, different file
+lengths or a missing issuer change the count. One development trace spent
+about 950 ms on a reselect, two signing file selections and six chunks
+of EF.4332. Deferring the entire group includes the reselect. Counting the
+reselect as an additional saving would count one exchange twice.
+
+A paired request for the first document can need a card tap. The phone
+checks the registered authentication leaf and PIN 2 eligibility, then
+reads the signing leaf on that same channel. Only a successful selection
+and known reads permit skipping another application select. A directory
+change, raw command, error or key change invalidates that evidence.
+Expiry, a different registration or a lost continuous offer invalidates
+the selected leaf. The signature operation checks the live card again.
 
 For a short protected reply, 256 bytes minus the 18 bytes for the data
 objects leave room for fourteen complete 16-byte blocks. One byte is
@@ -71,7 +89,7 @@ devicectl with console output. Leave credentials on the phone.
 
 - `--prime` repeats setup including storage and registration.
 - `--nfc-read-check` compares the stored identity, the serial and the
-  authentication and signing leaves on one new channel. It stops before
+  authentication leaf and any registered signing leaf on one new channel. It stops before
   any PIN, signature or registration. The two serial measurements are
   experiments. Normal login does not perform both.
 

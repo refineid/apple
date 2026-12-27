@@ -7,7 +7,7 @@
   import RappEngine
 
   /// One authenticated RAPP session the phone serves: one stream
-  /// connection or one Bluetooth link (RAPP v26.12.26 §8.3).
+  /// connection or one Bluetooth link (RAPP v26.12.27 §8.3).
   ///
   /// Every session runs apart from the others: its own coordinator and
   /// dispatcher, its own ordered frame delivery, liveness, close and
@@ -82,6 +82,7 @@
     /// Frames enter the coordinator in arrival order through this bounded
     /// chain.
     private let frameDelivery = OrderedDelivery(capacity: OrderedDelivery.relayFrameCapacity)
+    private let statusDelivery = OrderedDelivery(capacity: OrderedDelivery.relayFrameCapacity)
     /// The operations that hold or wait for the card, or whose steps still
     /// run.
     private var runs: [RappOperationIdentifier: Run] = [:]
@@ -169,6 +170,19 @@
       report(self, .frameOverrun)
     }
 
+    /// A withdrawal must reach this requester before a replacement offer.
+    internal func sendStatus(_ status: RappCardStatus) {
+      guard !hasEnded else { return }
+      let delivered = statusDelivery.deliver { [coordinator] in
+        do {
+          try await coordinator.reportCardStatus(status)
+        } catch {
+          await coordinator.close()
+        }
+      }
+      if !delivered { report(self, .frameOverrun) }
+    }
+
     private func receive(_ event: RappConnectionCoordinator.Event) {
       #if DEBUG
         HolderTrace.say(session: traceOrdinal, "session event \(eventCaseName(event))")
@@ -229,7 +243,9 @@
       let previous = stepTail
       stepTail = Task {
         await previous?.value
-        await RappCardRoute.$current.withValue(route) { await body() }
+        if runs[operationID]?.isOver == false {
+          await RappCardRoute.$current.withValue(route) { await body() }
+        }
         runs[operationID]?.stepsRunning -= 1
         settle(operationID)
       }
@@ -261,6 +277,7 @@
     /// its own summons goes.
     private func ended() {
       hasEnded = true
+      statusDelivery.reset()
       HolderSummons.shared.cancel(owner: identifier)
       for operationID in Array(runs.keys) {
         operationOver(operationID)

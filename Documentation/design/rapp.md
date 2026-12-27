@@ -6,9 +6,9 @@ CryptoTokenKit topology, keychain custody, and UI/runtime invariants on
 iPhone, iPad, and macOS. Wire formats, cryptography, and protocol rules
 live in the vendored specs—do not duplicate them here:
 
-- Wire & lifecycle spec: [rapp-v26.12.26.md](../protocol/rapp-v26.12.26.md)
+- Wire & lifecycle spec: [rapp-v26.12.27.md](../protocol/rapp-v26.12.27.md)
 - Transport & discovery hierarchy: [rapp-transport-and-discovery-hierarchy.md](../protocol/rapp-transport-and-discovery-hierarchy.md)
-- Formal state machine: [rapp-state-machine.md](../protocol/rapp-state-machine.md) and `Documentation/protocol/rapp-state-machine-v26.12.26.yaml`
+- Formal state machine: [rapp-state-machine.md](../protocol/rapp-state-machine.md) and `Documentation/protocol/rapp-state-machine-v26.12.27.yaml`
 
 ## Protocol authority and conformance gate
 
@@ -17,12 +17,12 @@ and CryptoKit only, no Rust FFI or generated artifacts). Tests hold it
 directly to the vendored protocol documents and all six conformance vector
 files under `Documentation/rapp-conformance/`:
 
-- `rapp-v26.12.26.json` (CPace KC2, Noise XXpsk3/KK, pairing offers, busy responses and malformed envelopes)
-- `rapp-operation-v26.12.26.json` (pairing, session, liveness, card status, operations, batch signing, progress, results and errors)
-- `rapp-routing-v26.12.26.json` (session routing preambles, discovery hints and rejection of withdrawal hints during discovery)
-- `rapp-withdrawal-v26.12.26.json` (service withdrawal)
-- `rapp-ble-sar-v26.12.26.json` (BLE GATT 6-byte SAR framing)
-- `rapp-lifecycle-v26.12.26.json` (requester/custodian lifecycle transitions against `rapp-state-machine-v26.12.26.yaml`)
+- `rapp-v26.12.27.json` (CPace KC2, Noise XXpsk3/KK, pairing offers, busy responses and malformed envelopes)
+- `rapp-operation-v26.12.27.json` (pairing, session, liveness, card status, operations, batch signing, progress, results and errors)
+- `rapp-routing-v26.12.27.json` (session routing preambles, discovery hints and rejection of withdrawal hints during discovery)
+- `rapp-withdrawal-v26.12.27.json` (service withdrawal)
+- `rapp-ble-sar-v26.12.27.json` (BLE GATT 6-byte SAR framing)
+- `rapp-lifecycle-v26.12.27.json` (requester/custodian lifecycle transitions against `rapp-state-machine-v26.12.27.yaml`)
 
 Workflow for any protocol change: update the spec and YAML state model in
 `refineid/core`, regenerate the vectors, re-vendor the full set here, and
@@ -89,7 +89,7 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
   trusted requester to classify operations because a TLS token receives
   an opaque digest. Revoke a pairing if the requester is compromised.
   The Apple implementation requires matching wire versions on both peers.
-- **Known protocol gap (`organization` cards):** RAPP v26.12.26 §9.1
+- **Known protocol gap (`organization` cards):** RAPP v26.12.27 §9.1
   `read_identity` carries no `card_kind` field, so an Apple requester cannot
   distinguish a remote organization card from a personal card by metadata
   alone.
@@ -102,7 +102,7 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
 
 - **Pair record format:** `[26, 12, 12]`
   (`CardCore/Sources/RappEngine/Storage/PairRecordFormat.swift`). Per RAPP
-  v26.12.26 §4.6 item 2, revoking a pairing with no open session destroys the
+  v26.12.27 §4.6 item 2, revoking a pairing with no open session destroys the
   pair record and its static private key immediately—no tombstone or
   revocation backlog is kept. When a session is open, best-effort
   `pairing_revoked` closes it before destroying the record.
@@ -210,7 +210,7 @@ work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
 
 ### Private card departure signaling (`card.status`)
 
-Per RAPP v26.12.26 §8.4 and hierarchy spec §4, card insertion/removal never
+Per RAPP v26.12.27 §8.4 and hierarchy spec §4, card insertion/removal never
 changes mDNS advertisements or BLE broadcast payloads:
 
 - **Ephemeral discovery:** Random `refineid-<8 hex>` Bonjour instance name
@@ -223,8 +223,16 @@ changes mDNS advertisements or BLE broadcast payloads:
   or zeros) on session establishment and on every card, reader or signing
   availability change across all open sessions. While locked, `primedFingerprintWhileLocked` preserves the last
   primed NFC card's fingerprint.
-- Only `available` allows the requester to read a signing certificate.
-  A confirmed `pin2_change_required` shows the existing PIN 2 change
+- An available signing leaf can be selected on a confirmed session.
+  An activated personal NFC registration with usable PIN 2 evidence can
+  instead report `on_demand`. The requester may check that leaf only
+  after a document has been chosen for signing. The phone matches the
+  registered authentication leaf and profile, checks eligibility, and
+  reads the qualified file without submitting a PIN. A cancelled read
+  grants nothing. An unavailable or duplicate leaf withdraws signing.
+  Selection belongs to the requesting session. It cannot authorize
+  another pairing or survive a change of offer, card or session.
+- A confirmed `pin2_change_required` shows the existing PIN 2 change
   instruction. Other restrictions hide signing quietly. The qualified
   leaf expires independently of the identity and never receives a grace
   period. The phone matches the selected leaf again before signing.
@@ -328,7 +336,7 @@ The [Mac window](macos.md) offers the switch when a local card is absent.
 
 ## Verification suites
 
-- `StateConformanceTests` — bidirectional check against `rapp-state-machine-v26.12.26.yaml`.
+- `StateConformanceTests` — bidirectional check against `rapp-state-machine-v26.12.27.yaml`.
 - `RappConformanceCorpusTests`, `OperationBodyTests`, `BleSarTests`, `LifecycleTests` — byte-for-byte replay of all 6 JSON vector files.
 - `RappIntegrationTests*` (including `+Revocation`), `RemoteIdentityOfferTests`, `CardStatusReportsTests`, `IdentityLineTests`, `RappShippingConfigurationTests`, `NetworkContractTests`.
 

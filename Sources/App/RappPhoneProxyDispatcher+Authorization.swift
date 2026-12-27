@@ -7,7 +7,7 @@
   import Foundation
   import RappEngine
 
-  /// The PIN an operation needs, taken on the phone (RAPP v26.12.26 §8.2
+  /// The PIN an operation needs, taken on the phone (RAPP v26.12.27 §8.2
   /// item 3): from memory for a browser authentication whose PIN 1 the phone
   /// holds, else from a prompt, which is the holder's consent.
   extension RappPhoneProxyDispatcher {
@@ -33,10 +33,13 @@
       case .signDocument, .batchSignDocuments:
         guard let selectedSigningOffer else { return false }
         return await MainActor.run {
-          PhonePersistentTokenRelay.shared.signingOffer == selectedSigningOffer
+          PhonePersistentTokenRelay.shared.accepts(selectedSigningOffer)
         }
       case .readSignatureCertificate:
-        return await MainActor.run { PhonePersistentTokenRelay.shared.signingOffer != nil }
+        return await MainActor.run {
+          let relay = PhonePersistentTokenRelay.shared
+          return relay.signingOffer != nil || relay.deferredSigning != nil
+        }
       case .inspectCard, .readIdentity, .readAuthenticationCertificate, .browserAuthenticate,
         .webEidAuthenticate:
         return true
@@ -48,9 +51,13 @@
       operation: RappOperationDriver.Operation,
       coordinator: RappConnectionCoordinator
     ) async {
+      guard !sessionEnded else { return }
+      if operation.kind == .webEidAuthenticate || operation.kind == .signDocument
+        || operation.kind == .batchSignDocuments
+      {
+        credentialCancellations[operationID] = WebEidCancellation()
+      }
       if operation.kind == .webEidAuthenticate {
-        guard !sessionEnded else { return }
-        webLogins[operationID] = WebEidCancellation()
         guard let expected = operation.certificate,
           await MainActor.run(body: {
             PhonePersistentTokenRelay.shared.servedCardFingerprint == expected
@@ -201,7 +208,8 @@
         guard operation.kind == .browserAuthenticate || operation.kind == .webEidAuthenticate else {
           return false
         }
-        guard operation.kind != .webEidAuthenticate || webLogins[operationID] != nil else {
+        guard operation.kind != .webEidAuthenticate || credentialCancellations[operationID] != nil
+        else {
           return false
         }
         pin1ByOperation[operationID] = .enteredPin1(pin1)

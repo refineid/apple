@@ -27,7 +27,12 @@
       guard parameters.qualified, parameters.expectedLeaf != nil else {
         return .refusedBeforeCredentialTransmit(.certificateUnavailable)
       }
-      return await sign(parameters, observer: nil)
+      guard let token = parameters.cancellation, !token.isCancelled else {
+        return .refusedBeforeCredentialTransmit(.cardUnavailable)
+      }
+      return await WebEidCancellation.$acquisition.withValue(token) {
+        await sign(parameters, observer: nil)
+      }
     }
 
     private static func sign(
@@ -52,7 +57,32 @@
       context: RappNearFieldSessionHolder.Context?,
       observer: Pin1ProbeObserver?
     ) -> Outcome {
-      let usePrime = params.permitsPersonalPrime && context?.source == .nearField
+      guard params.cancellation?.isCancelled != true else {
+        return .refusedBeforeCredentialTransmit(.cardUnavailable)
+      }
+      let liveContext: RappNearFieldSessionHolder.Context?
+      if let offer = params.signingOffer, let deferred = offer.deferred {
+        guard params.qualified, let context, context.source == .nearField,
+          context.permits(), offer.stillSelected,
+          (try? operations.sessionCertificate(.authentication))
+            == deferred.registration.certificate,
+          (try? operations.resolveCredentialReferences()) == deferred.registration.numbering
+        else { return .refusedBeforeCredentialTransmit(.cardUnavailable) }
+        liveContext = context.requiring { offer.stillSelected }
+      } else {
+        liveContext = context
+      }
+      return signOnCurrentCard(
+        params, with: operations, liveContext: liveContext, observer: observer)
+    }
+
+    private static func signOnCurrentCard(
+      _ params: SignParameters,
+      with operations: CardOperations,
+      liveContext: RappNearFieldSessionHolder.Context?,
+      observer: Pin1ProbeObserver?
+    ) -> Outcome {
+      let usePrime = params.permitsPersonalPrime && liveContext?.source == .nearField
       guard
         let identity = identity(params: params, operations: operations, allowCache: usePrime),
         params.expectedLeaf == nil
@@ -64,7 +94,7 @@
       observer?.recordCard(identity.certificateDER)
 
       if let refusal = checkRetryFloor(
-        params, operations: operations, context: context, observer: observer)
+        params, operations: operations, context: liveContext, observer: observer)
       {
         return refusal
       }
@@ -78,21 +108,24 @@
       if let verificationOutcome = verifyCredential(
         params.pin, cancellation: params.cancellation,
         operations: operations,
-        context: context
+        context: liveContext
       ) {
         if params.role == .pin1, case .rejected = verificationOutcome {
           observer?.clearHeld()
         }
         return verificationOutcome
       }
-      context?.markRoleProbed(params.role)
+      liveContext?.markRoleProbed(params.role)
 
-      guard context?.permits() != false else { return .completionAmbiguous }
-      return computeAndVerifySignature(
+      guard params.cancellation?.isCancelled != true, liveContext?.permits() != false else {
+        return .completionAmbiguous
+      }
+      let result = computeAndVerifySignature(
         operations: operations,
         identity: identity,
         qualified: params.qualified
       )
+      return liveContext?.permits() != false ? result : .completionAmbiguous
     }
 
     private static func checkRetryFloor(
@@ -134,7 +167,7 @@
       do {
         probe = try operations.probeRetryCounter(role: role)
       } catch {
-        return (.noInformation, .retryFloor(role, .refuseUnreadable))
+        return (.noInformation, .cardUnavailable)
       }
       switch PinAdmission(
         probe: probe,
@@ -169,7 +202,7 @@
         verifyRolePin1(entry, cancellation: cancellation, operations: operations, context: context)
 
       case .pin2(let entry):
-        verifyRolePin2(entry, operations: operations, context: context)
+        verifyRolePin2(entry, cancellation: cancellation, operations: operations, context: context)
       }
     }
 
@@ -200,6 +233,7 @@
 
     private static func verifyRolePin2(
       _ entry: Pin2Entry,
+      cancellation: WebEidCancellation?,
       operations: CardOperations,
       context: RappNearFieldSessionHolder.Context?
     ) -> Outcome? {
@@ -207,7 +241,8 @@
       if let context, context.isNegativePin(fingerprint) {
         return .refusedBeforeCredentialTransmit(.invalidCredential(.pin2))
       }
-      let outcome = verifyPin2(entry.issue(), with: operations, context: context)
+      let outcome = verifyPin2(
+        entry.issue(), with: operations, cancellation: cancellation, context: context)
       if case .rejected = outcome {
         context?.recordNegativePin(fingerprint, .pin2)
       }
@@ -233,7 +268,7 @@
             expectedSignatureLength: identity.request.expectedSignatureLength
           )
         // Verified locally in its DER form; the wire carries the card's
-        // raw value (RAPP v26.12.26 §9.2).
+        // raw value (RAPP v26.12.27 §9.2).
         guard
           let verifiable = identity.request.wireSignature(from: raw),
           identity.request.isSatisfied(by: verifiable, from: identity.publicKey)
@@ -280,11 +315,12 @@
     private static func verifyPin2(
       _ pin: consuming Pin2,
       with operations: CardOperations,
+      cancellation: WebEidCancellation?,
       context: RappNearFieldSessionHolder.Context?
     ) -> Outcome? {
       do {
         try operations.verifyPin2(pin.consumeForSingleTransmission()) {
-          context?.permits() != false
+          cancellation?.isCancelled == false && context?.permits() != false
         }
         return nil
       } catch is CancellationError {

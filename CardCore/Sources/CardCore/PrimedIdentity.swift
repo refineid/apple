@@ -44,6 +44,8 @@ public struct PrimedIdentity: Codable, Equatable, Sendable {
   public enum SigningCheck: String, Codable, Sendable {
     /// The qualified leaf passed the publication checks.
     case eligible = "eligible"
+    /// The activated personal card can be queried after document selection.
+    case onDemand = "onDemand"
     /// The initial PIN 2 needs changing.
     case initialPin2 = "initialPin2"
     /// No usable signing leaf was found.

@@ -5,7 +5,7 @@ import Foundation
 
 extension ProxyOperationEngine {
   /// The `card.status` message the custodian sends after `session.ready`
-  /// and on every change (RAPP v26.12.26 §8.4).
+  /// and on every change (RAPP v26.12.27 §8.4).
   internal static func reportCardStatus(_ status: RappCardStatus) -> TypedMessage {
     .cardStatus(status)
   }
@@ -112,7 +112,9 @@ extension ProxyOperationEngine {
     nowMilliseconds: UInt64, maximumLifetimeMilliseconds: UInt64
   ) throws -> ProxyDispatch? {
     guard let operation = live,
-      operation.stage == .requested || operation.stage == .awaitingConsent,
+      operation.stage == .requested || operation.stage == .awaitingConsent
+        || (operation.stage == .executingSafeRead
+          && operation.request.operation == .readCertificate(kind: .signature)),
       operation.isExpired(
         nowMilliseconds: nowMilliseconds,
         maximumLifetimeMilliseconds: maximumLifetimeMilliseconds)
