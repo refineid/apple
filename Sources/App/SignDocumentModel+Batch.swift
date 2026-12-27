@@ -165,9 +165,7 @@
       {
         fail(message: message)
       }
-      if let first = documents.first {
-        focus(on: first)
-      }
+      removeSavedSources(written)
     }
 
     internal func signAll(

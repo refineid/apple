@@ -290,6 +290,8 @@
       #expect(outcomes.count == 2)
       #expect(outcomes.first?.hasPrefix("First.pdf: ") == true)
       #expect(scene.signing.failure?.contains("First.pdf") == true)
+      #expect(scene.signing.queued == [first])
+      #expect(scene.signing.pending == first)
       #expect(!scene.signing.working)
     }
 
@@ -317,6 +319,7 @@
       #expect(try FileManager.default.contentsOfDirectory(atPath: output.path).isEmpty)
       #expect(scene.signing.batchOutcomes.isEmpty)
       #expect(scene.signing.failure == nil)
+      #expect(scene.signing.queued == scene.sources)
     }
 
     /// A document whose failure went with the card is still reported.

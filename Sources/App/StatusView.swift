@@ -124,10 +124,11 @@
         react(to: .noCard)
       }
       .onChange(of: signingRouteBlocked) { _, blocked in
-        let canClear =
-          blocked && !StatusDocumentControls.defaultOffersVerification
-          && !signing.working && !signing.readingStamp
-        if canClear { signing.clear() }
+        // A phone can change readers while the holder is choosing files.
+        // Only the card evidence belongs to the old route.
+        guard blocked, !signing.working else { return }
+        signing.cardRemoved()
+        accessNumber = ""
       }
       .modifier(safariExtensionObserver)
       .onDisappear(perform: handleDisappear)
@@ -140,6 +141,7 @@
         signing: signing, format: $format, offersSigning: documentControls.offersSigning,
         onChoose: choose, onAccept: accept
       )
+      .disabled(!signing.canEditQueue)
       .padding(Self.readySpacing)
       .overlay { panelOutline }
     }
@@ -149,7 +151,9 @@
       if controls.offersSigning {
         StatusSignatureSection(
           signing: signing, format: $format, accessNumber: $accessNumber,
-          target: selection.target)
+          target: selection.target
+        )
+        .disabled(!signing.canEditQueue)
       }
       if !controls.actions.isEmpty {
         StatusActionBar(
@@ -231,8 +235,8 @@
     /// would otherwise leave PAdES chosen for a set that cannot take
     /// it, and the card would be asked before the spreadsheet refused.
     private func accept(_ urls: [URL]) -> Bool {
-      guard !urls.isEmpty, !signingUnavailable || documentControls.offersVerification
-      else { return false }
+      // The chooser can outlive the card that opened the drop area.
+      guard !urls.isEmpty, signing.canEditQueue else { return false }
       signing.accept(urls)
       format = Self.sharedFormat(for: signing.queued)
       return true
@@ -302,7 +306,7 @@
           )
         }
         retryHealth.reprobeIfSelected(request.retries)
-        if signing.lastActionSignedSomething {
+        if !separately, signing.lastActionSignedSomething {
           signing.clearQueue()
         }
       }

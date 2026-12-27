@@ -46,6 +46,39 @@
       XCTAssertFalse(management.exists)
     }
 
+    /// Losing signing permission or the reader must not discard the holder's files.
+    internal func testDocumentPileSurvivesSigningLossAndReturn() {
+      let app = UITestApp.launch(arguments: [
+        "--virtual-card", "activated-reader", "--seed-document-pile", "--hide-diagnostics",
+      ])
+      defer { app.terminate() }
+      let window = openStatusWindow(app)
+      let sign = window.buttons[UITestIdentifiers.signDocument].firstMatch
+      let files = ["Agreement.pdf", "Annex one.odt", "Figures.png", "Schedule.csv"]
+      func checkFiles() {
+        for file in files {
+          XCTAssertTrue(window.staticTexts[file].firstMatch.exists, "Missing \(file)")
+        }
+      }
+
+      XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
+      checkFiles()
+      selectScenario("estonian-initial-pin2-reader", in: app)
+      let notice = window.descendants(matching: .any)["pin2ChangeRequiredNotice"].firstMatch
+      XCTAssertTrue(notice.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(sign.exists)
+      checkFiles()
+      selectScenario("absent", in: app)
+      let remote = window.descendants(matching: .any)[UITestIdentifiers.remoteUseSwitch].firstMatch
+      XCTAssertTrue(remote.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(sign.exists)
+      checkFiles()
+      selectScenario("activated-reader", in: app)
+      XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
+      checkFiles()
+      XCTAssertFalse(app.secureTextFields.firstMatch.exists)
+    }
+
     private func chooseViewCommand(_ title: String, in app: XCUIApplication) {
       let view = app.menuBars.menuBarItems["View"].firstMatch
       view.click()
@@ -56,14 +89,23 @@
 
     private func selectScenario(_ name: String, in app: XCUIApplication) {
       chooseViewCommand("Edit Virtual Card…", in: app)
+      choosePreset(name, in: app)
+      app.buttons[UITestIdentifiers.virtualCardApply].firstMatch.click()
+    }
+
+    /// macOS can expose the selected option's identifier on the closed picker.
+    private func choosePreset(_ name: String, in app: XCUIApplication) {
       let elements = app.descendants(matching: .any)
-      let picker = elements[UITestIdentifiers.virtualCardScenario].firstMatch
+      let picker = elements.matching(
+        NSPredicate(
+          format: "identifier == %@ OR identifier BEGINSWITH %@",
+          UITestIdentifiers.virtualCardScenario, "virtualCardScenarioOption.")
+      ).firstMatch
       XCTAssertTrue(picker.waitForExistence(timeout: UITestApp.appearTimeout))
       picker.click()
       let choice = elements["virtualCardScenarioOption.\(name)"].firstMatch
       XCTAssertTrue(choice.waitForExistence(timeout: UITestApp.appearTimeout))
       choice.click()
-      elements[UITestIdentifiers.virtualCardApply].firstMatch.click()
     }
 
     /// Demo mode on, a document from the editor, and off again.
@@ -71,7 +113,11 @@
       let app = UITestApp.launch()
       defer { app.terminate() }
       app.activate()
-      let window = openStatusWindow(app)
+      // This journey needs the demo banner, so the debug window also shows its version.
+      let window = app.windows.matching(
+        NSPredicate(format: "title == 'RefineID' OR title BEGINSWITH 'RefineID - '")
+      ).firstMatch
+      XCTAssertTrue(window.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(
         app.descendants(matching: .any)[UITestIdentifiers.demoModeNotice].firstMatch
           .waitForExistence(timeout: Self.absentWaitSeconds),
@@ -86,17 +132,7 @@
       XCTAssertTrue(
         editor.waitForExistence(timeout: UITestApp.appearTimeout),
         "the card editor did not open")
-      let scenario = app.descendants(matching: .any)[UITestIdentifiers.virtualCardScenario]
-        .firstMatch
-      XCTAssertTrue(
-        scenario.waitForExistence(timeout: UITestApp.appearTimeout),
-        "no scenario picker in the card editor")
-      scenario.click()
-      let activatedOption = app.descendants(matching: .any)[
-        "virtualCardScenarioOption.activated-reader"
-      ].firstMatch
-      XCTAssertTrue(activatedOption.waitForExistence(timeout: UITestApp.appearTimeout))
-      activatedOption.click()
+      choosePreset("activated-reader", in: app)
       let pending = app.buttons[UITestIdentifiers.virtualCardSigningPending].firstMatch
       XCTAssertTrue(pending.waitForExistence(timeout: UITestApp.appearTimeout))
       pending.click()
