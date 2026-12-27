@@ -369,6 +369,11 @@ public struct CardOperations {
       )
       joined.append(response.payload)
     }
+    let observer =
+      channel as? any CardReadObserver ?? (channel as? SecureMessagingChannel)?.readObserver
+    if let observer, command.isFileOrStatusRead {
+      observer.completedRead(command, count: joined.count, status: response.statusWord)
+    }
     return ResponseApdu(payload: joined, statusWord: response.statusWord)
   }
 

@@ -34,6 +34,7 @@ internal final class DocumentRegistry {
   @ObservationIgnored internal var appliedGeneration = 0
   @ObservationIgnored internal var catalogChanged: (() -> Void)?
   internal let reader = LocalDocumentReader()
+  @ObservationIgnored internal var servedReader: (owner: SoleReader, document: ServedDocument)?
   #if REFINEID_REMOTE_CARD
     internal var phone: RemoteDocumentReader?
   #endif
@@ -109,7 +110,10 @@ internal final class DocumentRegistry {
     let grouped = Dictionary(grouping: valid, by: \.slotName)
     let next = grouped.compactMapValues { $0.count == 1 ? $0.first : nil }
     let choice = resolvedSoleReader(next, inventory: inventory)
-    if choice != soleReader { soleReader = choice }
+    if choice != soleReader {
+      servedReader = nil
+      soleReader = choice
+    }
     let priorRoute = routeMonitor.permits(sessionRoute) ? sessionRoute : .unavailable
     let route = priorRoute.resolving(priority: priority, choice: choice)
     routeMonitor.publish(route)

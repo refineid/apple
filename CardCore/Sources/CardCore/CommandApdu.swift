@@ -40,6 +40,23 @@ public struct CommandApdu: Equatable, Sendable {
   /// The wire bytes handed to the transport.
   public let encoded: Data
 
+  /// Only read commands whose parameters describe a file or a status query.
+  internal var isFileOrStatusRead: Bool {
+    guard let instruction = encoded.dropFirst().first else { return false }
+    switch instruction {
+    case Iso7816Values.insSelect, Iso7816Values.insReadBinary, Iso7816Values.insGetData,
+      Iso7816Values.insGetResponse:
+      return true
+
+    case Iso7816Values.insVerify:
+      let header = SecureMessagingChannel.headerLength
+      return encoded.count == header || (encoded.count == header + 1 && encoded.last == 0)
+
+    default:
+      return false
+    }
+  }
+
   /// SELECT by application identifier, first occurrence, no FCI
   /// requested: `00 A4 04 0C Lc AID` (FINEID S1 v4.2; ISO 7816-4
   /// §11.1.1).

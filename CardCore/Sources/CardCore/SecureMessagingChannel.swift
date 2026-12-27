@@ -95,6 +95,9 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
     .secureMessaged
   }
 
+  /// A diagnostic transport can relate a file read to its protected exchanges.
+  internal var readObserver: (any CardReadObserver)? { plainChannel as? any CardReadObserver }
+
   /// The transport underneath, which sees only protected APDUs.
   private let plainChannel: any CardChannel
 

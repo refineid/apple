@@ -1,6 +1,8 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
+
 /// Session-scoped memory of the credential reference numbering the card
 /// answered to, so one resolution serves every later command.
 ///
@@ -35,6 +37,9 @@ internal final class CredentialReferenceMemo: ~Sendable {
 
   /// The IAS-ECC root AID that answered on an EstEID 2018 card (Cosmo v8 or Cosmo X).
   internal var estonian2018Aid: ApplicationIdentifier?
+
+  /// Immutable certificate bytes observed on this exact protected channel.
+  internal var certificates: [CertificateSlot: Data] = [:]
 
   /// Live PKCS#15 certificate paths discovered from EF.OD / EF.CD / EF.PrKD, once per session.
   internal var discoveredCertificatePaths: [CertificateSlot: [FileIdentifier]] = [:]

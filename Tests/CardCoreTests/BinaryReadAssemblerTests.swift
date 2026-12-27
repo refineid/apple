@@ -153,6 +153,62 @@ internal struct BinaryReadAssemblerTests {
   }
 
   @Test
+  internal func protectedReadFinishesInSixCommandsInsteadOfNine() {
+    var read = BinaryReadAssembler(mode: .singleDerObject, chunkLength: .secureMessaged)
+    let header = derChunk(declaredLength: 1_066)
+    #expect(read.nextStep == .transmit(expectedRead("000080")))
+    read.accept(response(payloadHex: header))
+    for offset in [128, 351, 574, 797] {
+      #expect(read.nextStep == .transmit(expectedRead(offset: offset, expectedLength: 223)))
+      read.accept(response(payloadHex: String(repeating: "CD", count: 223)))
+    }
+    #expect(read.nextStep == .transmit(expectedRead(offset: 1_020, expectedLength: 46)))
+    read.accept(response(payloadHex: String(repeating: "CD", count: 46)))
+    #expect(read.nextStep == .complete(WireHex.data(header + String(repeating: "CD", count: 938))))
+  }
+
+  @Test(arguments: ["6700", "6C80", "6282", "9000"])
+  internal func protectedLengthRefusalFallsBackAtSameOffsetOnce(status: String) throws {
+    var read = BinaryReadAssembler(mode: .singleDerObject, chunkLength: .secureMessaged)
+    read.accept(response(payloadHex: derChunk(declaredLength: 600)))
+    #expect(read.nextStep == .transmit(expectedRead("0080DF")))
+    read.accept(try #require(ResponseApdu(raw: WireHex.data(status))))
+    #expect(read.nextStep == .transmit(expectedRead("008080")))
+    read.accept(response(payloadHex: String(repeating: "AB", count: 128)))
+    #expect(read.nextStep == .transmit(expectedRead("010080")))
+    read.accept(try #require(ResponseApdu(raw: WireHex.data("6700"))))
+    #expect(read.nextStep == .failed(.unexpectedStatus(.wrongLength)))
+  }
+
+  @Test
+  internal func protectedReadNeverRetriesAccessFailureOrCompletesPartialData() throws {
+    var read = BinaryReadAssembler(mode: .singleDerObject, chunkLength: .secureMessaged)
+    read.accept(response(payloadHex: derChunk(declaredLength: 600)))
+    var truncated = read
+    let refusal = try #require(ResponseApdu(raw: WireHex.data("6982")))
+    read.accept(refusal)
+    #expect(read.nextStep == .failed(.unexpectedStatus(refusal.statusWord)))
+    truncated.accept(response(payloadHex: "AB"))
+    #expect(truncated.nextStep == .transmit(expectedRead("008180")))
+    truncated.accept(response(payloadHex: ""))
+    #expect(truncated.nextStep == .failed(.truncatedObject))
+  }
+
+  @Test
+  internal func protectedReadRejectsAnIncompleteHeader() {
+    var read = BinaryReadAssembler(mode: .singleDerObject, chunkLength: .secureMessaged)
+    read.accept(response(payloadHex: "308201"))
+    #expect(read.nextStep == .failed(.truncatedObject))
+  }
+
+  @Test
+  internal func unframedProtectedReadsKeepTheInitialLimit() {
+    var read = BinaryReadAssembler(chunkLength: .secureMessaged)
+    read.accept(response(payloadHex: derChunk(declaredLength: 600)))
+    #expect(read.nextStep == .transmit(expectedRead("008080")))
+  }
+
+  @Test
   internal func singleDerObjectTrimsTrailingPadding() {
     // The first chunk already contains the whole short DER object plus
     // padding; the read returns exactly the object.

@@ -34,6 +34,13 @@ public struct BinaryReadAssembler: Equatable, Sendable {
     case singleDerObject
   }
 
+  /// Only a complete DER header permits larger protected reads.
+  private enum Continuation: Equatable, Sendable {
+    case unframed
+    case standard
+    case larger
+  }
+
   /// The largest complete file direct READ BINARY can address.
   public static let maximumTotalLength = ReadOffset.maximumAddressableLength
 
@@ -42,19 +49,23 @@ public struct BinaryReadAssembler: Equatable, Sendable {
   private var collected: Data
   private var offset: Int
   private var cap: Int
+  private var continuation = Continuation.unframed
   private var retriedEndOfFile = false
   private var useMaximumLengthOnce = false
   private var terminal: BinaryReadStep?
+
+  private var requestedCount: Int {
+    if useMaximumLengthOnce { return ExpectedResponseLength.maximum }
+    let limit = continuation == .larger ? ReadChunkLength.secureMessagingCeiling : chunkLength.count
+    return min(cap - offset, limit)
+  }
 
   /// The next thing to do: transmit, or a terminal completion/failure.
   public var nextStep: BinaryReadStep {
     if let terminal {
       return terminal
     }
-    let want =
-      useMaximumLengthOnce
-      ? ExpectedResponseLength.maximum
-      : min(cap - offset, chunkLength.count)
+    let want = requestedCount
     guard
       let offsetUInt16 = UInt16(exactly: offset),
       let readOffset = ReadOffset(value: offsetUInt16),
@@ -93,11 +104,29 @@ public struct BinaryReadAssembler: Equatable, Sendable {
     self.offset = 0
   }
 
+  /// A size refusal may be retried only for a larger, read-only request.
+  private static func refusedLength(_ status: StatusWord) -> Bool {
+    switch status {
+    case .wrongLength, .wrongExpectedLength, .endOfFile, .success:
+      true
+
+    default:
+      false
+    }
+  }
+
   /// Feeds the response to the outstanding `transmit` step.
   ///
   /// Responses arriving after a terminal step are ignored.
   public mutating func accept(_ response: ResponseApdu) {
     guard terminal == nil else { return }
+    let want = requestedCount
+    let larger = continuation == .larger && want > chunkLength.count
+    if larger, response.payload.isEmpty, Self.refusedLength(response.statusWord) {
+      // Retry the same offset once at the original size, and stay there.
+      continuation = .standard
+      return
+    }
     let endOfFile = response.statusWord == .endOfFile
     guard response.statusWord == .success || endOfFile else {
       terminal = .failed(.unexpectedStatus(response.statusWord))
@@ -106,7 +135,6 @@ public struct BinaryReadAssembler: Equatable, Sendable {
     let wasRetry = useMaximumLengthOnce
     useMaximumLengthOnce = false
     let remainingCap = cap - offset
-    let want = wasRetry ? ExpectedResponseLength.maximum : min(remainingCap, chunkLength.count)
     if endOfFile,
       response.payload.isEmpty,
       collected.isEmpty,
@@ -127,11 +155,25 @@ public struct BinaryReadAssembler: Equatable, Sendable {
     tightenCapForDerObject()
     guard terminal == nil else { return }
 
+    finishChunk(response, requested: want, larger: larger)
+  }
+
+  private mutating func finishChunk(_ response: ResponseApdu, requested want: Int, larger: Bool) {
+    let endOfFile = response.statusWord == .endOfFile
     if mode == .singleDerObject, offset >= cap {
       terminal = .complete(collected.prefix(cap))
       return
     }
     let shortChunk = response.payload.count < want
+    if larger, shortChunk, !endOfFile {
+      // Keep returned bytes and continue from their actual end.
+      continuation = .standard
+      return
+    }
+    if continuation != .unframed, shortChunk || endOfFile {
+      terminal = .failed(.truncatedObject)
+      return
+    }
     if response.payload.isEmpty || shortChunk || endOfFile || offset >= cap {
       terminal = collected.isEmpty ? .failed(.emptyFile) : .complete(collected)
     }
@@ -140,7 +182,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
   /// In DER mode, once the object header has arrived, sets the cap to
   /// the object's declared total so the final chunk is sized exactly.
   private mutating func tightenCapForDerObject() {
-    guard mode == .singleDerObject, cap == Self.maximumTotalLength else {
+    guard mode == .singleDerObject, continuation == .unframed, cap == Self.maximumTotalLength else {
       return
     }
     if let total = DerObjectLength.total(of: collected), total >= 1 {
@@ -149,6 +191,9 @@ public struct BinaryReadAssembler: Equatable, Sendable {
         return
       }
       cap = total
+      if chunkLength == .secureMessaged { continuation = .larger }
+    } else if chunkLength == .secureMessaged, !collected.isEmpty {
+      terminal = .failed(.truncatedObject)
     }
   }
 }

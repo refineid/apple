@@ -46,6 +46,28 @@ public enum TokenInfoFile {
     return ChipSerial(value: renderSerial(fields[1].value))
   }
 
+  /// Whether this bounded prefix contains the entire expected serial field.
+  ///
+  /// A measurement of the first read only. It cannot validate the remaining
+  /// file, establish a new identity, or replace a certificate fingerprint.
+  public static func prefixContainsSerial(_ prefix: Data, expected: ChipSerial) -> Bool {
+    guard prefix.first == Iso7816Values.derSequenceTag,
+      let total = DerObjectLength.total(of: prefix), total <= BinaryReadAssembler.maximumTotalLength
+    else { return false }
+    let bytes = Array(prefix.prefix(total))
+    let fixedHeader = 2
+    let size = bytes[1]
+    let lengthOctets =
+      size & Iso7816Values.derLongFormMask != 0
+      ? Int(size & Iso7816Values.derLengthCountMask) : 0
+    guard let version = try? DerTlvRecord.record(in: bytes, at: fixedHeader + lengthOctets),
+      version.record.tag == Iso7816Values.derIntegerTag, !version.record.value.isEmpty,
+      let serial = try? DerTlvRecord.record(in: bytes, at: version.end),
+      serial.record.tag == Iso7816Values.derOctetStringTag, !serial.record.value.isEmpty
+    else { return false }
+    return ChipSerial(value: renderSerial(serial.record.value)) == expected
+  }
+
   /// What the card calls itself: its manufacturer and its label, as far
   /// as it offers them, or nil when it offers neither.
   ///

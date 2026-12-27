@@ -124,8 +124,8 @@
           DebugConsole.finish(succeeded: false)
         #endif
 
-      case .prime:
-        DebugConsole.finish(succeeded: await Self.prime())
+      case .nfcReadCheck, .prime:
+        DebugConsole.finish(succeeded: await Self.runCardRead(mode))
 
       case .bleSpike, .diagnostics, .forgetCan, .localNetworkProbe, .paceCheck,
         .resetCardState, .selectPair, .signProbe,
@@ -242,6 +242,13 @@
           continuation.resume(returning: work())
         }
       }
+    }
+
+    private static func runCardRead(_ mode: DebugLaunchMode) async -> Bool {
+      #if REFINEID_LOCAL_CARD && os(iOS)
+        if mode == .nfcReadCheck { return await DebugNfcReadCheck.run() }
+      #endif
+      return await Self.prime()
     }
 
     /// Runs the card priming flow with no interface but the system sheet.

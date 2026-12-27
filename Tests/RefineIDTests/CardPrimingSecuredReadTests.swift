@@ -109,7 +109,9 @@
         #expect(signingCard.filesRead == [FileIdentifier.rootCertificate.value])
         #expect(signingCard.fileBytesRead == chain.root.count)
         let chunk = signingCard.readChunkLength.count
-        let chunks = (chain.root.count + chunk - 1) / chunk
+        let remaining = max(0, chain.root.count - chunk)
+        let continuation = 223
+        let chunks = 1 + (remaining + continuation - 1) / continuation
         let selectMainAndRoot = 2
         #expect(signingCard.commandCount == selectMainAndRoot + chunks)
         #expect(ChainMaterialCache.shared.rootCertificate == chain.root)
