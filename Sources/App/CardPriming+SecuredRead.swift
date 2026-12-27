@@ -83,7 +83,7 @@
     }
 
     /// Reads the identity behind the established secure channel, stores
-    /// it, then reads the counters and learns any missing root.
+    /// it, then reads the counters for recovery.
     ///
     /// `sheet` reaches the certificate step before the identity read and
     /// the stored step before the store; a throw leaves the step it broke
@@ -101,7 +101,6 @@
       sheet.reach(.stored)
       try store(identity)
       let credentialReport = try? operations.probeCredentials()
-      Self.cacheRoot(above: identity.issuer, operations: operations)
       return Payload(identity: identity, credentialReport: credentialReport)
     }
 
@@ -146,14 +145,6 @@
         printedSerial: serials.printedSerial,
         cardNumbering: operations.resolvedNumbering,
         activationCheck: activationCheck)
-    }
-
-    /// Reads the card's root only when no cached root issued `issuer`.
-    private static func cacheRoot(above issuer: Data?, operations: CardOperations) {
-      guard let issuer else { return }
-      ChainMaterialCache.shared.cacheRoot(
-        above: issuer,
-        cardRoot: { try? operations.readCertificate(.root) })
     }
 
     /// Store only identities admitted by the same live check as the token driver.

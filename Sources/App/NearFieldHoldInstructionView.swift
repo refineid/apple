@@ -26,18 +26,12 @@
 
           Spacer(minLength: NearFieldHoldLayout.spacerMinLength)
 
-          Text(
-            String(
-              localized: """
-                Hold the identity card flat against the top back of the iPhone, where the \
-                picture shows, and keep it still until reading finishes.
-                """)
-          )
-          .font(.body)
-          .foregroundStyle(.primary)
-          .multilineTextAlignment(.center)
-          .minimumScaleFactor(NearFieldHoldLayout.minimumTextScale)
-          .padding(.horizontal, NearFieldHoldLayout.textHorizontalPadding)
+          Text(NearFieldMeter.placement)
+            .font(.body)
+            .foregroundStyle(.primary)
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(NearFieldHoldLayout.minimumTextScale)
+            .padding(.horizontal, NearFieldHoldLayout.textHorizontalPadding)
 
           Spacer(minLength: NearFieldHoldLayout.spacerMinLength)
 

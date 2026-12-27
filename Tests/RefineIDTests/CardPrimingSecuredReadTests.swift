@@ -40,7 +40,7 @@
           files.append((.signatureCertificate, chain.leaf))
           files.append((.secondSignatureCertificate, chain.leaf))
         }
-        return FileSystemCardChannel(files: files)
+        return FileSystemCardChannel(files: files, readChunkLength: .secureMessaged)
       }
 
       /// Runs the secured reads and records the files read before the store.
@@ -82,7 +82,7 @@
       }
 
       @Test
-      internal func identityIsStoredBeforeTheCountersAndRootAreRead() throws {
+      internal func setupLeavesTheRootForSigning() throws {
         ChainMaterialCache.shared.reset()
         defer { ChainMaterialCache.shared.reset() }
         let chain = try CardAuthorityChainFixtures.make()
@@ -99,7 +99,24 @@
             FileIdentifier.issuingCertificate.value,
             FileIdentifier.signatureCertificate.value,
           ])
-        #expect(card.filesRead == readBeforeStore + [FileIdentifier.rootCertificate.value])
+        #expect(card.filesRead == readBeforeStore)
+        #expect(ChainMaterialCache.shared.rootCertificate == nil)
+        #expect(payload.credentialReport != nil)
+
+        let signingCard = Self.card(chain)
+        let operations = CardOperations(channel: signingCard)
+        CardMaintenance.cacheCardAuthorities(for: chain.leaf, operations: operations)
+        #expect(signingCard.filesRead == [FileIdentifier.rootCertificate.value])
+        #expect(signingCard.fileBytesRead == chain.root.count)
+        let chunk = signingCard.readChunkLength.count
+        let chunks = (chain.root.count + chunk - 1) / chunk
+        let selectMainAndRoot = 2
+        #expect(signingCard.commandCount == selectMainAndRoot + chunks)
+        #expect(ChainMaterialCache.shared.rootCertificate == chain.root)
+
+        let afterFirstRead = signingCard.commandCount
+        CardMaintenance.cacheCardAuthorities(for: chain.leaf, operations: operations)
+        #expect(signingCard.commandCount == afterFirstRead)
       }
 
       @Test
@@ -107,11 +124,14 @@
         ChainMaterialCache.shared.reset()
         defer { ChainMaterialCache.shared.reset() }
         let chain = try CardAuthorityChainFixtures.make()
-        _ = try Self.prime(Self.card(chain))
+        let cold = Self.card(chain)
+        _ = try Self.prime(cold)
         let card = Self.card(chain)
 
         _ = try Self.prime(card)
 
+        #expect(cold.fileBytesRead - card.fileBytesRead == chain.issuing.count)
+        #expect(cold.commandCount > card.commandCount)
         #expect(
           card.filesRead == [
             FileIdentifier.authCertificate.value,

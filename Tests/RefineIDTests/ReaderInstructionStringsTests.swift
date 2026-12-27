@@ -100,27 +100,31 @@ internal struct ReaderInstructionStringsTests {
 
   @Test
   internal func nearFieldHoldInstructionMatchesInEveryLanguage() throws {
+    let strings = try Self.catalog()
     try Self.expectTranslations(
-      for: """
-        Hold the identity card flat against the top back of the iPhone, where the \
-        picture shows, and keep it still until reading finishes.
-        """,
+      for: "Hold the card flat against the top of your iPhone's back.",
       [
-        "fi": """
-        Pidä henkilökortti tukevasti iPhonen takapinnan yläosaa vasten kuvan \
-        osoittamassa kohdassa ja pidä se paikallaan, kunnes luku on valmis.
-        """,
-        "sv": """
-        Håll identitetskortet plant mot övre delen av iPhones baksida där bilden \
-        visar, och håll det stilla tills läsningen är klar.
-        """,
-        "et": """
-        Hoia ID-kaarti lamedalt iPhone'i tagakülje ülaosa vastas pildil näidatud \
-        kohas ja hoia seda paigal, kuni lugemine lõpeb.
-        """,
+        "fi": "Pidä korttia iPhonen takaosan yläreunaa vasten.",
+        "sv": "Håll kortet plant högst upp på baksidan av din iPhone.",
+        "et": "Hoia kaarti iPhone’i tagakülje ülaosa vastas.",
       ],
-      in: try Self.catalog()
-    )
+      in: strings)
+    try Self.expectTranslations(
+      for: "Card detected. Hold still.",
+      [
+        "fi": "Kortti löytyi. Pidä paikallaan.",
+        "sv": "Kortet hittades. Håll stilla.",
+        "et": "Kaart leitud. Hoia paigal.",
+      ],
+      in: strings)
+    try Self.expectTranslations(
+      for: "Hold still.",
+      [
+        "fi": "Pidä paikallaan.",
+        "sv": "Håll stilla.",
+        "et": "Hoia paigal.",
+      ],
+      in: strings)
   }
 
   @Test

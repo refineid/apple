@@ -41,6 +41,18 @@ internal struct NearFieldMeter: Equatable, Sendable {
     String(localized: "The card could not be read. Hold it still and try again.")
   }
 
+  internal static var placement: String {
+    String(localized: "Hold the card flat against the top of your iPhone's back.")
+  }
+
+  internal static var detected: String {
+    String(localized: "Card detected. Hold still.")
+  }
+
+  internal static var holdStill: String {
+    String(localized: "Hold still.")
+  }
+
   /// The operation drawn.
   internal let operation: NearFieldOperation
 
@@ -52,9 +64,19 @@ internal struct NearFieldMeter: Equatable, Sendable {
     states.map(Self.marker).joined(separator: Self.markerGap)
   }
 
-  /// The whole message: the operation's name, then the balls.
+  /// Keep the operation visible when the card will use a PIN or PUK.
+  ///
+  /// During a read the most useful information is when to stop moving.
   internal var text: String {
-    operation.title + Self.lineBreak + markers
+    guard states.first == .done, states.contains(.running), !hasBroken else {
+      return operation.title + Self.lineBreak + markers
+    }
+    switch operation {
+    case .setup, .identity, .cardStatus:
+      return Self.detected + Self.lineBreak + markers
+    case .activation, .authentication, .signature, .changePin1, .changePin2, .resetPin1, .resetPin2:
+      return operation.title + Self.lineBreak + Self.holdStill + Self.textGap + markers
+    }
   }
 
   /// The first step not yet done; nil when every step is.

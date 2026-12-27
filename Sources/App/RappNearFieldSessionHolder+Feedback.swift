@@ -18,17 +18,13 @@
         trace(event)
       #endif
       switch event {
-      case .operationStarted:
-        onMain { CardPrimingFeedback.startWorking() }
-
       case .operationFinished(let succeeded):
         onMain { CardPrimingFeedback.report(succeeded: succeeded) }
 
       case .ended:
         OperationPhaseTrace.mark("session-ended")
-        onMain { CardPrimingFeedback.stopWorking() }
 
-      case .notOpened, .opened, .reused:
+      case .notOpened, .opened, .operationStarted, .reused:
         break
       }
     }
