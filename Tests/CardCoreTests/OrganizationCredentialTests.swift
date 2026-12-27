@@ -13,18 +13,13 @@ import Testing
 /// specification §4.1.6-4.1.7).
 @Suite
 internal struct OrganizationCredentialTests {
-  /// A command's wire form, as the script spells it.
-  private static func hex(_ command: CommandApdu) -> String {
-    command.encoded.map { String(format: "%02X", $0) }.joined()
-  }
-
   @Test
   internal func verifyPin1SendsTheBareTypedBlock() throws {
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.organization) + [("002000030431323334", "9000")]
+    let channel = try TypedScriptedChannel(
+      activated: .organization, [(.verify(.organizationPinAuth, .pin1), .status(.success))]
     )
     let operations = CardOperations(channel: channel)
-    guard let pin = Pin1(digits: "1234") else {
+    guard let pin = Pin1(digits: FineidTestVector.Entry.pin1.rawValue) else {
       Issue.record("valid PIN failed to construct")
       return
     }
@@ -34,13 +29,14 @@ internal struct OrganizationCredentialTests {
 
   @Test
   internal func changePin1SendsBothBlocksBare() throws {
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.organization) + [("00240003083132333434333231", "9000")]
+    let channel = try TypedScriptedChannel(
+      activated: .organization,
+      [(.change(.organizationPinAuth, current: .pin1, new: .changedPin1), .status(.success))]
     )
     let operations = CardOperations(channel: channel)
     guard
-      let current = Pin1(digits: "1234"),
-      let new = Pin1(digits: "4321")
+      let current = Pin1(digits: FineidTestVector.Entry.pin1.rawValue),
+      let new = Pin1(digits: FineidTestVector.Entry.changedPin1.rawValue)
     else {
       Issue.record("valid PIN failed to construct")
       return
@@ -57,16 +53,17 @@ internal struct OrganizationCredentialTests {
   internal func unblockRunsTheTwoCommandSequence() throws {
     // VERIFY of the unblock credential as its own object, then RESET
     // RETRY COUNTER with P1 02 carrying only the new PIN.
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.organization) + [
-        ("00200012083132333435363738", "9000"),
-        ("002C02030434333231", "9000"),
+    let channel = try TypedScriptedChannel(
+      activated: .organization,
+      [
+        (.verify(.organizationPuk, .puk), .status(.success)),
+        (.resetAfterPukVerification(.organizationPinAuth, new: .changedPin1), .status(.success)),
       ]
     )
     let operations = CardOperations(channel: channel)
     guard
-      let puk = Puk(digits: "12345678"),
-      let new = Pin1(digits: "4321")
+      let puk = Puk(digits: FineidTestVector.Entry.puk.rawValue),
+      let new = Pin1(digits: FineidTestVector.Entry.changedPin1.rawValue)
     else {
       Issue.record("valid credential failed to construct")
       return
@@ -83,14 +80,15 @@ internal struct OrganizationCredentialTests {
   internal func unblockStopsWhenTheCodeIsRefused() throws {
     // A refused code ends the flow before the reset: the exhausted
     // script proves no second command went out.
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.organization) + [("00200012083132333435363738", "63C2")]
+    let remaining = try #require(RetryCount(attemptsRemaining: RetryCount.lowAttemptCeiling + 1))
+    let channel = try TypedScriptedChannel(
+      activated: .organization,
+      [(.verify(.organizationPuk, .puk), .status(.pinIncorrect(remaining: remaining)))]
     )
     let operations = CardOperations(channel: channel)
-    let two = try #require(RetryCount(attemptsRemaining: 2))
     guard
-      let puk = Puk(digits: "12345678"),
-      let new = Pin1(digits: "4321")
+      let puk = Puk(digits: FineidTestVector.Entry.puk.rawValue),
+      let new = Pin1(digits: FineidTestVector.Entry.changedPin1.rawValue)
     else {
       Issue.record("valid credential failed to construct")
       return
@@ -103,7 +101,7 @@ internal struct OrganizationCredentialTests {
       )
       Issue.record("expected pinRejected")
     } catch let error as CardOperationError {
-      #expect(error == .pinRejected(remaining: two))
+      #expect(error == .pinRejected(remaining: remaining))
     } catch {
       Issue.record("unexpected error type")
     }
@@ -112,18 +110,22 @@ internal struct OrganizationCredentialTests {
 
   @Test
   internal func unblockPin2TargetsThePinSigObject() throws {
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.organization) + [
-        (Self.hex(.selectFile(.mainFile, selectionP1: Iso7816Values.selectByFileIdP1)), "9000"),
-        (Self.hex(.selectApplication(.esignDirectory)), "9000"),
-        ("00200012083132333435363738", "9000"),
-        ("002C020406363534333231", "9000"),
+    let channel = try TypedScriptedChannel(
+      activated: .organization,
+      [
+        (
+          .command(.selectFile(.mainFile, selectionP1: Iso7816Values.selectByFileIdP1)),
+          .status(.success)
+        ),
+        (.command(.selectApplication(.esignDirectory)), .status(.success)),
+        (.verify(.organizationPuk, .puk), .status(.success)),
+        (.resetAfterPukVerification(.organizationPinSig, new: .changedPin2), .status(.success)),
       ]
     )
     let operations = CardOperations(channel: channel)
     guard
-      let puk = Puk(digits: "12345678"),
-      let new = Pin2(digits: "654321")
+      let puk = Puk(digits: FineidTestVector.Entry.puk.rawValue),
+      let new = Pin2(digits: FineidTestVector.Entry.changedPin2.rawValue)
     else {
       Issue.record("valid credential failed to construct")
       return
@@ -140,11 +142,11 @@ internal struct OrganizationCredentialTests {
   internal func twelveDigitPin1IsSentUnpadded() throws {
     // The organization card takes PIN 1 at 4-12 digits, like the
     // citizen card; the block is the twelve typed digits, Lc twelve.
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.organization) + [("002000030C313233343536373839303132", "9000")]
+    let channel = try TypedScriptedChannel(
+      activated: .organization, [(.verify(.organizationPinAuth, .longestPin), .status(.success))]
     )
     let operations = CardOperations(channel: channel)
-    guard let pin = Pin1(digits: "123456789012") else {
+    guard let pin = Pin1(digits: FineidTestVector.Entry.longestPin.rawValue) else {
       Issue.record("valid PIN failed to construct")
       return
     }
@@ -155,11 +157,11 @@ internal struct OrganizationCredentialTests {
   @Test
   internal func twelveDigitPin2IsSentUnpadded() throws {
     // PIN 2 at 4-12 digits, under the PIN SIG reference.
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.organization) + [("002000040C313233343536373839303132", "9000")]
+    let channel = try TypedScriptedChannel(
+      activated: .organization, [(.verify(.organizationPinSig, .longestPin), .status(.success))]
     )
     let operations = CardOperations(channel: channel)
-    guard let pin = Pin2(digits: "123456789012") else {
+    guard let pin = Pin2(digits: FineidTestVector.Entry.longestPin.rawValue) else {
       Issue.record("valid PIN failed to construct")
       return
     }

@@ -266,7 +266,7 @@ extension Token {
           throw TokenError.activationRequired(candidate.submission)
         }
         RefusedUnseal.shared.record(
-          fingerprint: CardCredentialStore.fingerprint(canDigits: candidate.digits),
+          fingerprint: candidate.number.refusalFingerprint,
           answerToReset: answerToReset)
         TokenLog.error(
           "readIdentity: transport failed (\(error)); latched against immediate retry")
@@ -319,7 +319,7 @@ extension Token {
     ) -> [CardCanOffer.Candidate] {
       candidates.filter { candidate in
         !RefusedUnseal.shared.isRefused(
-          fingerprint: CardCredentialStore.fingerprint(canDigits: candidate.digits),
+          fingerprint: candidate.number.refusalFingerprint,
           answerToReset: answerToReset)
       }
     }

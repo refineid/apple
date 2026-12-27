@@ -72,6 +72,8 @@ internal struct CardCredentialsView: View {
     @ObservedObject internal var demoMode = DemoMode.shared
   #endif
   @State internal var cardAccessNumberEntry = ""
+  /// Kept only for the follow-up activation or recovery of the same personal card.
+  @State internal var setupAccessNumber: CardAccessNumber?
 
   @State internal var entryKindChangePending = false
   @State internal var registrationReset = false
@@ -306,6 +308,7 @@ internal struct CardCredentialsView: View {
         #if os(iOS)
           signingURLs = []
         #endif
+        setupAccessNumber = nil
         transition(.destinationDismissed)
       }
     )

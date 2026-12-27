@@ -83,6 +83,14 @@ extension CardCredentialsView {
     return CardCredentialStore.accessNumberForOperation()
   }
 
+  #if os(iOS)
+    /// A hold that led to activation or recovery takes priority over an older saved card.
+    internal var managementNumber: CardAccessNumber? {
+      guard cardSelection.kind == .personal else { return nil }
+      return setupAccessNumber ?? managementCardAccessNumber.flatMap(CardAccessNumber.init(digits:))
+    }
+  #endif
+
   /// The one thing the screen is showing.
   internal var mode: ScreenMode {
     if let activeHoldKind {

@@ -17,9 +17,6 @@
         needs: CardActivationNeeds,
         pinLengths: CardPinLengths)
 
-      /// No card access number is stored, so PACE cannot be run.
-      case cardAccessNumberMissing
-
       /// The hold lost its card session after the card had been
       /// found: an exchange went unanswered inside the field.
       /// Distinct from a card that never arrived and from the

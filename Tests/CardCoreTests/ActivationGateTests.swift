@@ -28,8 +28,9 @@ internal struct ActivationGateTests {
 
   private static func attempt(_ operation: Operation, on card: CardOperations) throws {
     let lengths = CardPinLengths.notListed(numbering: .citizen)
-    guard let first = Pin1(digits: "1234"), let second = Pin2(digits: "123456"),
-      let code = Puk(digits: "12345678")
+    guard let first = Pin1(digits: FineidTestVector.Entry.pin1.rawValue),
+      let second = Pin2(digits: FineidTestVector.Entry.sixDigits.rawValue),
+      let code = Puk(digits: FineidTestVector.Entry.puk.rawValue)
     else { throw InvalidFixture() }
     switch operation {
     case .verifyFirst:
@@ -39,13 +40,17 @@ internal struct ActivationGateTests {
       try card.verifyPin2(second.consumeForSingleTransmission())
 
     case .changeFirst:
-      guard let new = Pin1(digits: "4321") else { throw InvalidFixture() }
+      guard let new = Pin1(digits: FineidTestVector.Entry.changedPin1.rawValue) else {
+        throw InvalidFixture()
+      }
       try card.changePin1(
         current: first.consumeForSingleTransmission(), new: new.consumeForSingleTransmission(),
         lengths: lengths)
 
     case .changeSecond:
-      guard let new = Pin2(digits: "654321") else { throw InvalidFixture() }
+      guard let new = Pin2(digits: FineidTestVector.Entry.changedPin2.rawValue) else {
+        throw InvalidFixture()
+      }
       try card.changePin2(
         current: second.consumeForSingleTransmission(), new: new.consumeForSingleTransmission(),
         lengths: lengths)
@@ -68,10 +73,10 @@ internal struct ActivationGateTests {
     }
   }
 
-  private static func record(_ role: CredentialRole, changed: Bool) -> (Data, Data) {
+  private static func record(_ role: CredentialRole, changed: Bool) -> (CommandApdu, ResponseApdu) {
     (
-      CommandApdu.readCredentialAttributes(role: role, references: .citizen).encoded,
-      Fixture.response(Fixture.pinChangedFlagResponse(changed: changed), status: .success)
+      CommandApdu.readCredentialAttributes(role: role, references: .citizen),
+      ResponseApdu(payload: Fixture.pinChangedFlagResponse(changed: changed), statusWord: .success)
     )
   }
 
@@ -79,7 +84,7 @@ internal struct ActivationGateTests {
   internal func aPukChannelSpendsEachActivationTargetOnceAcrossCopies() throws {
     let needs = CardActivationNeeds(pin1: true, pin2: true)
     let operations = CardOperations(
-      channel: TypedScriptedChannel([]), openedWith: .puk, reset: .activation(needs))
+      channel: TypedScriptedChannel(exchanges: []), openedWith: .puk, reset: .activation(needs))
     let copy = operations
     for role in [CredentialRole.pin1, .pin2] {
       try operations.requirePinUpdate(
@@ -93,15 +98,15 @@ internal struct ActivationGateTests {
 
   @Test(arguments: [false, true])
   internal func aPartlySpentPin2IsStillAtIssuance(firstChanged: Bool) throws {
-    let counter = CommandApdu.readRetryCounter(role: .pin2, references: .citizen).encoded
+    let counter = CommandApdu.readRetryCounter(role: .pin2, references: .citizen)
     let spent = try Fixture.remaining(RetryCount.pristineAllowance - 1)
     for operation in Operation.allCases {
       var script = [
-        (counter, Fixture.status(spent)),
+        (counter, ResponseApdu.status(spent)),
         Self.record(.pin1, changed: firstChanged),
       ]
       if firstChanged { script.append(Self.record(.pin2, changed: false)) }
-      let channel = TypedScriptedChannel(script)
+      let channel = TypedScriptedChannel(exchanges: script)
       let card = CardOperations(channel: channel, numbering: .citizen)
       _ = try card.probeRetryCounter(role: .pin2)
       #expect(throws: ActivationGateError.activationRequired) {
@@ -113,10 +118,12 @@ internal struct ActivationGateTests {
 
   @Test
   internal func normalPinCannotBePassedAsAnActivationCode() {
-    let channel = TypedScriptedChannel([])
+    let channel = TypedScriptedChannel(exchanges: [])
     let card = CardOperations(channel: channel, numbering: .citizen)
     #expect(throws: CardOperationError.pinLengthRefused(.pin1)) {
-      guard let first = Pin1(digits: "1234"), let new = Pin1(digits: "4321") else {
+      guard let first = Pin1(digits: FineidTestVector.Entry.pin1.rawValue),
+        let new = Pin1(digits: FineidTestVector.Entry.changedPin1.rawValue)
+      else {
         throw InvalidFixture()
       }
       try card.changePin1(
@@ -129,7 +136,7 @@ internal struct ActivationGateTests {
   @Test
   internal func aBlockedPin1StopsPin2PaceBeforeGeneralAuthenticate() throws {
     var configuration = try PaceEstablishmentTests.organizationCardConfiguration(pin: .pin2)
-    configuration.otherPinStatusHex = "6983"
+    configuration.otherPinStatus = .authenticationBlocked
     let card = SyntheticPaceCard(configuration)
     #expect(throws: ActivationGateError.activationRequired) {
       guard let pin = Pin2(digits: PaceEstablishmentTests.organizationPinDigits) else {
@@ -143,10 +150,10 @@ internal struct ActivationGateTests {
 
   @Test
   internal func anInterruptedChangeProbeNeverTriggersFallbackOrVerify() {
-    let channel = TypedScriptedChannel([
+    let channel = TypedScriptedChannel(exchanges: [
       (
-        CommandApdu.readCredentialAttributes(role: .pin1, references: .citizen).encoded,
-        Fixture.status(.securityNotSatisfied)
+        CommandApdu.readCredentialAttributes(role: .pin1, references: .citizen),
+        ResponseApdu.status(.securityNotSatisfied)
       )
     ])
     let card = CardOperations(channel: channel, numbering: .citizen)

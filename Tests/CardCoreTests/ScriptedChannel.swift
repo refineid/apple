@@ -28,31 +28,18 @@ internal final class ScriptedChannel: CardChannel {
     script.isEmpty
   }
 
-  internal init(_ script: [(String, String)]) {
-    self.script = script.map { entry in
-      (request: WireHex.data(entry.0), response: WireHex.data(entry.1))
-    }
+  /// Exact wire vectors are needed for credential-bearing commands and transport tests.
+  internal init(wire: [(Data, Data)]) {
+    script = wire
   }
 
-  /// Positive evidence of completed activation, before any credential bytes.
-  internal static func activated(_ numbering: CredentialReferenceSet) -> [(String, String)] {
-    let resolution =
-      numbering == .citizen
-      ? [("0020001100", "63C5")] : [("0020001100", "6A88"), ("0020000300", "63C5")]
-    let attributes = [CredentialRole.pin1, .pin2].map { role in
-      let query = CommandApdu.readCredentialAttributes(role: role, references: numbering)
-      let flag = EstonianEidTestFixture.pinChangedFlagResponse(changed: true)
-      return (
-        query.encoded.map { String(format: "%02X", $0) }.joined(),
-        flag.map { String(format: "%02X", $0) }.joined() + "9000"
-      )
-    }
-    return resolution + attributes
+  internal convenience init(_ script: [(String, String)]) {
+    self.init(wire: script.map { (WireHex.data($0.0), WireHex.data($0.1)) })
   }
 
   internal func transmit(_ payload: Data) throws -> Data {
     guard let next = script.first, next.request == payload else {
-      Issue.record("unexpected transmit: \(payload.count) bytes")
+      Issue.record("Unexpected card command")
       throw UnexpectedRequest()
     }
     script.removeFirst()

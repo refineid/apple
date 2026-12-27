@@ -4,13 +4,21 @@
 import CardCore
 import SwiftUI
 
+#if REFINEID_LOCAL_CARD && os(iOS)
+  import CryptoTokenKit
+#endif
+
 extension CardCredentialsView {
   // MARK: Functions
 
   /// Reads the persistent registration state, on the platform that has it.
   internal func refreshRegistration() {
     #if REFINEID_LOCAL_CARD && os(iOS)
-      isRegistered = CardRegistrationSections.hasRegisteredIdentity
+      // A token registration without a stored prime cannot sign.
+      isRegistered =
+        PhoneCardPrime.isStored
+        && TKSmartCardTokenRegistrationManager.default.registeredSmartCardTokens
+          .contains { CardTokenNamespace.owns(tokenIdentifier: $0) }
       hasPrimedEstonianCard =
         DocumentRegistry.shared.savedPersonalRegistration?.numbering.isEstonian == true
     #endif
@@ -101,6 +109,7 @@ extension CardCredentialsView {
 
   /// Activation succeeded on the card; updates state and dismisses the form.
   internal func activationSucceeded() {
+    setupAccessNumber = nil
     activation = nil
     activationNeeds = nil
     activationPinLengths = nil
@@ -142,12 +151,11 @@ extension CardCredentialsView {
 
   #if REFINEID_LOCAL_CARD && os(iOS)
     /// Only a personal setup can supply a CAN for the activation form.
-    internal func connectIdentityCard(digits: String, displayedKind: ContactlessCardKind) {
+    internal func connectIdentityCard(_ entry: CardPriming.SetupEntry) {
       guard !model.isConnecting, !primingModel.isRunning,
-        let entry = CardPriming.SetupEntry(
-          digits: digits, displayedKind: displayedKind, selectedKind: OrganizationCardStore.kind())
+        entry.matches(OrganizationCardStore.kind())
       else { return }
-      cardAccessNumberEntry = entry.kind == .personal ? digits : ""
+      clearEntries()
       if flowState != .home {
         flowState = .home
       }
@@ -164,33 +172,27 @@ extension CardCredentialsView {
       model.clearFailure()
       model.invalidateCardStatus()
       Task { @MainActor in
-        let succeeded = await CardRegistrationSections.registerIdentity(
-          entry: entry,
-          model: primingModel,
-          markRegistered: {
-            isRegistered = true
-          })
+        await primingModel.prime(entry: entry)
         model.refresh()
-        finishIdentitySetup(succeeded: succeeded)
+        finishIdentitySetup(entry: entry)
       }
     }
-  #endif
 
-  /// Routes the one hold's outcome, reading what the card said.
-  @MainActor
-  internal func finishIdentitySetup(succeeded: Bool) {
-    #if REFINEID_LOCAL_CARD && os(iOS)
-      retryHealth.update(primingModel.credentialReport)
-      if primingModel.cardKind == .organization || (succeeded && !isDemonstration) {
-        // An organization PIN never survives its hold. A successful
-        // personal setup now has a chip-bound credential for future operations.
-        cardAccessNumberEntry = ""
+    /// Only the typed personal credential can continue to activation or recovery.
+    private func finishIdentitySetup(entry: CardPriming.SetupEntry) {
+      guard entry.matches(OrganizationCardStore.kind()) else {
+        transition(.classificationFailed)
+        return
       }
+      let registered = primingModel.lastRunResult == .succeeded
+      if registered { isRegistered = true }
+      retryHealth.update(primingModel.credentialReport)
       if retryHealth.recovery != nil {
+        setupAccessNumber = entry.personalAccessNumber()
         transition(.classificationRecoveryRequired)
         return
       }
-      guard !succeeded else {
+      if registered {
         transition(.classificationActivated)
         finishBrowserRegistration(succeeded: true)
         return
@@ -203,15 +205,7 @@ extension CardCredentialsView {
         isCorrectingCardAccessNumber = true
 
       case .activationRequired(let activation, let needs, let pinLengths):
-        guard
-          isDemonstration || primingModel.cardKind == .organization
-            || isCardAccessNumberEntryComplete
-        else {
-          cardAccessNumberEntry = ""
-          isCardAccessNumberFieldFocused = true
-          transition(.classificationFailed)
-          return
-        }
+        setupAccessNumber = entry.personalAccessNumber()
         self.activation = activation
         activationNeeds = needs
         activationPinLengths = pinLengths
@@ -221,8 +215,8 @@ extension CardCredentialsView {
         cardAccessNumberEntry = ""
         transition(.classificationFailed)
       }
-    #endif
-  }
+    }
+  #endif
 
   /// A live reader identity opens management directly: its card is already present.
   internal func openCardManagement() {
@@ -244,6 +238,7 @@ extension CardCredentialsView {
 
   /// Empties the field once it has nothing left to describe.
   internal func clearEntries() {
+    setupAccessNumber = nil
     cardAccessNumberEntry = ""
     isCardAccessNumberFieldFocused = false
   }

@@ -121,7 +121,7 @@
       let limits = role.map { PinEntryLimits(session.pinLengths, role: $0) }
       let needsCan =
         selectedTransport == .nearField && session.requiresCardAccessNumberEntry
-      let canValid = !needsCan || CardAccessNumber(digits: enteredCan) != nil
+      let canValid = !needsCan || enteredCan.utf8.count == CardAccessNumber.digitCount
       let pinValid = limits.map { $0.accepts(enteredPin) } ?? true
 
       return Form {
@@ -270,7 +270,11 @@
         return
       }
       let submittedPin = role != nil ? enteredPin : nil
-      let submittedCan = needsCan ? enteredCan : nil
+      let submittedCan = needsCan ? CardAccessNumber(digits: enteredCan) : nil
+      guard !needsCan || submittedCan != nil else {
+        clearSecrets()
+        return
+      }
       clearSecrets()
       coordinator.submit(
         pin: submittedPin,

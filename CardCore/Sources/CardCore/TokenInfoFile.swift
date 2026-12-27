@@ -16,21 +16,126 @@ import Foundation
 /// card knows, instead of the same "identity card recognized" for every
 /// card ever made. Both are optional and neither is trusted for
 /// anything: they are shown, never matched on.
-public enum TokenInfoFile {
-  /// Retain the octets, since ASCII and binary serials can render identically.
-  internal struct SerialField: Codable, Equatable, Sendable, CustomReflectable {
-    fileprivate let value: Data
-
-    internal var chip: ChipSerial? {
-      guard !value.isEmpty, value.count <= TokenInfoFile.serialWindow else { return nil }
-      return ChipSerial(value: TokenInfoFile.renderSerial(value))
-    }
-
-    internal var customMirror: Mirror { Mirror(self, children: []) }
+public struct TokenInfoFile {
+  private enum StoredSerialKey: CodingKey {
+    case value
   }
 
-  /// Window known to contain the complete serial of supported FINEID cards.
-  public static let serialWindow = 32
+  /// A reversible encoding that distinguishes identical display strings.
+  private enum SerialNumber: Equatable, Sendable {
+    case printable(ChipSerial)
+    case packed(ChipSerial)
+
+    var chip: ChipSerial {
+      switch self {
+      case .printable(let number), .packed(let number):
+        number
+      }
+    }
+
+    init?(octets: Data) {
+      if octets.allSatisfy({ TokenInfoFile.printableAscii.contains($0) }) {
+        guard let text = String(bytes: octets, encoding: .utf8),
+          let number = ChipSerial(value: text)
+        else { return nil }
+        self = .printable(number)
+      } else {
+        guard let number = ChipSerial(value: TokenInfoFile.hexEncode(octets)) else { return nil }
+        self = .packed(number)
+      }
+    }
+  }
+
+  /// Only a complete, validated serial can survive the card or storage boundary.
+  ///
+  /// A complete field preserves the distinction between ASCII and packed serials.
+  internal struct SerialField: Codable, Equatable, Sendable, CustomReflectable {
+    private let value: SerialNumber
+
+    internal var chip: ChipSerial { value.chip }
+
+    internal var customMirror: Mirror { Mirror(self, children: []) }
+
+    private init?(octets: Data) {
+      guard octets.count <= TokenInfoFile.serialWindow,
+        let number = SerialNumber(octets: octets)
+      else { return nil }
+      value = number
+    }
+
+    internal init(from decoder: Decoder) throws {
+      let record = try decoder.container(keyedBy: StoredSerialKey.self)
+      let octets = try record.decode(Data.self, forKey: .value)
+      guard let field = Self(octets: octets) else {
+        throw DecodingError.dataCorruptedError(
+          forKey: .value, in: record, debugDescription: "Invalid stored chip serial")
+      }
+      self = field
+    }
+
+    /// Require the entire declared object when a read reports EOF.
+    internal init?(reply: ResponseApdu) {
+      guard reply.payload.count <= TokenInfoFile.serialWindow else { return nil }
+      switch reply.statusWord {
+      case .success:
+        break
+      case .endOfFile:
+        guard let total = DerObjectLength.total(of: reply.payload), total <= reply.payload.count
+        else { return nil }
+      default:
+        return nil
+      }
+      self.init(unvalidatedTokenInfo: reply.payload)
+    }
+
+    /// Setup may have assembled a longer object after a short first window.
+    internal init?(unvalidatedTokenInfo prefix: Data) {
+      guard prefix.first == DerValues.tagSequence,
+        let range = DerObjectLength.contentRange(of: prefix, encoding: .canonical),
+        range.upperBound <= BinaryReadAssembler.maximumTotalLength
+      else { return nil }
+
+      // Only the two leading fields are needed. Never let a following file
+      // or padding supply a serial byte missing from the declared sequence.
+      let fields = Data(prefix.prefix(range.upperBound).dropFirst(range.lowerBound))
+      var reader = DerReader(fields)
+      guard let version = reader.next(), version.tag == DerValues.tagInteger,
+        let number = reader.next(), number.tag == DerValues.tagOctetString,
+        number.content.count <= TokenInfoFile.serialWindow
+      else { return nil }
+
+      // Re-encoding as unsigned also rejects a negative, a redundant sign
+      // octet or a non-minimal length. Core accepts up to a UInt32 version.
+      let magnitude = fields[version.content].drop { $0 == 0 }
+      let octets = Data(fields[number.content])
+      guard magnitude.count <= MemoryLayout<UInt32>.size,
+        fields[version.raw] == DerEncoder.unsignedInteger(magnitude),
+        fields[number.raw] == DerEncoder.octetString(octets)
+      else { return nil }
+      self.init(octets: octets)
+    }
+
+    /// Keep the stored schema and derive the chip again when decoding.
+    internal func encode(to encoder: Encoder) throws {
+      var record = encoder.container(keyedBy: StoredSerialKey.self)
+      switch value {
+      case .printable(let number):
+        try record.encode(Data(number.value.utf8), forKey: .value)
+      case .packed(let number):
+        guard let bytes = Data(strictHexadecimal: number.value) else {
+          throw EncodingError.invalidValue(
+            self, .init(codingPath: encoder.codingPath, debugDescription: "Invalid packed serial"))
+        }
+        try record.encode(bytes, forKey: .value)
+      }
+    }
+  }
+
+  /// First READ BINARY length measured on FINEID.
+  ///
+  /// Longer layouts continue at this offset.
+  /// See Documentation/design/nfc-reads.md, "Display, recognition and authorization".
+  internal static let serialWindow = 32
 
   /// Current-card serials use this printable ASCII range.
   private static let printableAscii = UInt8(ascii: " ")...UInt8(ascii: "~")
@@ -43,74 +148,23 @@ public enum TokenInfoFile {
 
   private static let minimumFieldCount = 2
 
-  /// Parses the serial, or nil when the outer SEQUENCE, the leading
-  /// INTEGER, or the serial octet string is missing or malformed.
-  public static func serial(fromContent content: Data) -> ChipSerial? {
+  /// The rendered serial of a complete TokenInfo file, including legacy cards.
+  public let serial: ChipSerial
+
+  /// Validate the complete object before handing its serial to a caller.
+  public init?(content: Data) {
     guard
       let outer = try? DerTlvRecord.sequence(in: content),
       let sequence = outer.first,
       sequence.tag == Iso7816Values.derSequenceTag,
       let fields = try? DerTlvRecord.sequence(in: sequence.value),
-      fields.count >= Self.minimumFieldCount,
-      fields[0].tag == Iso7816Values.derIntegerTag,
-      fields[1].tag == Iso7816Values.derOctetStringTag,
-      !fields[1].value.isEmpty
+      let version = fields.first, version.tag == Iso7816Values.derIntegerTag,
+      let number = fields.dropFirst().first, number.tag == Iso7816Values.derOctetStringTag,
+      let field = SerialNumber(octets: number.value)
     else {
       return nil
     }
-    return ChipSerial(value: renderSerial(fields[1].value))
-  }
-
-  /// Whether this bounded prefix contains the entire expected serial field.
-  ///
-  /// A measurement of the first read only. It cannot validate the remaining
-  /// file, establish a new identity, or replace a certificate fingerprint.
-  public static func prefixContainsSerial(_ prefix: Data, expected: ChipSerial) -> Bool {
-    serialField(in: prefix)?.chip == expected
-  }
-
-  /// Read the complete serial from a single successful reply.
-  ///
-  /// An explicit EOF must also contain the entire advertised object.
-  internal static func serialField(in reply: ResponseApdu) -> SerialField? {
-    guard reply.payload.count <= serialWindow else { return nil }
-    switch reply.statusWord {
-    case .success:
-      break
-    case .endOfFile:
-      guard let total = DerObjectLength.total(of: reply.payload), total <= reply.payload.count
-      else { return nil }
-    default:
-      return nil
-    }
-    return serialField(in: reply.payload)
-  }
-
-  /// A complete serial must fit inside both the advertised object and the reply.
-  internal static func serialField(in prefix: Data) -> SerialField? {
-    guard prefix.first == DerValues.tagSequence,
-      let range = DerObjectLength.contentRange(of: prefix, encoding: .canonical),
-      range.upperBound <= BinaryReadAssembler.maximumTotalLength
-    else { return nil }
-
-    // Only the two leading fields are needed. Never let a following file
-    // or padding supply a serial byte missing from the declared sequence.
-    let fields = Data(prefix.prefix(range.upperBound).dropFirst(range.lowerBound))
-    var reader = DerReader(fields)
-    guard let version = reader.next(), version.tag == DerValues.tagInteger,
-      let serial = reader.next(), serial.tag == DerValues.tagOctetString,
-      !serial.content.isEmpty, serial.content.count <= serialWindow
-    else { return nil }
-
-    // Re-encoding as unsigned also rejects a negative, a redundant sign
-    // octet or a non-minimal length. Core accepts up to a UInt32 version.
-    let magnitude = fields[version.content].drop { $0 == 0 }
-    let octets = Data(fields[serial.content])
-    guard magnitude.count <= MemoryLayout<UInt32>.size,
-      fields[version.raw] == DerEncoder.unsignedInteger(magnitude),
-      fields[serial.raw] == DerEncoder.octetString(octets)
-    else { return nil }
-    return SerialField(value: octets)
+    serial = field.chip
   }
 
   /// What the card calls itself: its manufacturer and its label, as far
@@ -153,21 +207,5 @@ public enum TokenInfoFile {
       rendered.append(Self.hexDigits[Int(byte) & Int(Iso7816Values.lowNibbleMask)])
     }
     return rendered
-  }
-
-  /// Current cards store printable ASCII directly; legacy cards store
-  /// binary/BCD bytes whose hexadecimal form is the stable serial.
-  ///
-  /// This mirrors `render_token_serial` in the Rust core. Keeping the raw
-  /// hex for a current card can accidentally produce an all-decimal string,
-  /// which then looks like neither supported generation and prevents the
-  /// card from receiving a CryptoTokenKit identifier.
-  private static func renderSerial(_ data: Data) -> String {
-    if data.allSatisfy({ byte in Self.printableAscii.contains(byte) }),
-      let printable = String(data: data, encoding: .utf8)
-    {
-      return printable
-    }
-    return hexEncode(data)
   }
 }

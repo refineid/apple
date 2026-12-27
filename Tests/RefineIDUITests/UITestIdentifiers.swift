@@ -11,7 +11,6 @@
 ///
 /// Each constant must match the `.accessibilityIdentifier(...)` of the
 /// same spelling in `Sources/App/CardCredentialsView.swift`,
-/// `Sources/App/CardRegistrationSections.swift`,
 /// `Sources/App/DiagnosticsView.swift`, the setup actions and the
 /// setup authentication prompt under `Sources/App/`, the
 /// card-management sections under `Sources/App/`, the Mac PIN codes
@@ -84,7 +83,6 @@ internal enum UITestIdentifiers {
   internal static let primeStartButton = "primeStartButton"
 
   /// The minting action after its last attempt failed.
-  internal static let primeFailed = "primeFailed"
 
   /// The main window's route into PIN management.
   internal static let pinCodesButton = "pinCodesButton"

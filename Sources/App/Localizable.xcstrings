@@ -9673,28 +9673,6 @@
         }
       }
     },
-    "Store the card access number first, then try again.": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salvesta esmalt kaardi juurdepääsunumber ja proovi uuesti."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tallenna ensin kortin pääsykoodi ja yritä uudelleen."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Spara först kortets åtkomstkod och försök igen."
-          }
-        }
-      }
-    },
     "Stored": {
       "extractionState": "manual",
       "localizations": {

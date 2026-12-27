@@ -36,7 +36,7 @@ extension CardMaintenance {
   internal static func activate(
     request: ActivationRequest,
     transport: Transport,
-    cardAccessNumber: String?
+    cardAccessNumber: CardAccessNumber?
   ) async -> ActivationExecution? {
     guard CardRequest.acceptsResult else { return nil }
     if DemoMode.shared.isActive {
@@ -77,7 +77,7 @@ extension CardMaintenance {
   /// opened by its card access number.
   private static func activationOpener(
     request: ActivationRequest,
-    cardAccessNumber: String?
+    cardAccessNumber: CardAccessNumber?
   ) -> CardOpener<ActivationExecution?> {
     switch request.scheme {
     case .activationCodeIsPuk:

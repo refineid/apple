@@ -240,7 +240,7 @@ internal enum CardMaintenance {
 
   internal static func selectedOperations(
     over channel: SmartCardChannel,
-    cardAccessNumber: String?
+    cardAccessNumber: CardAccessNumber?
   ) -> CardOperations? {
     let opener = CardOpener<Never>.cardAccessNumber(cardAccessNumber)
     guard case .opened(let operations) = openedOperations(over: channel, opener: opener) else {

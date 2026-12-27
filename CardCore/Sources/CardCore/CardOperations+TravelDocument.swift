@@ -204,7 +204,7 @@ extension CardOperations {
     case .success:
       return
 
-    case .fileNotFound, .other(TravelDocumentValues.swIncorrectParameters):
+    case .fileNotFound, .other(Iso7816Values.swIncorrectParameters):
       throw CardOperationError.travelDocumentNotPresent
 
     default:

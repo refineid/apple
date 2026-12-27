@@ -194,6 +194,7 @@ extension CardCredentialsView {
             flowDestination.wrappedValue = nil
             documentRoute = nil
           }
+          setupAccessNumber = nil
           entryKindChangePending = !cardAccessNumberEntry.isEmpty
           cardAccessNumberEntry = ""
           model.invalidateCardStatus()
@@ -258,6 +259,7 @@ extension CardCredentialsView {
           for: CardCredentialStore.cardAccessNumberDidInvalidate)
       ) { _ in
         model.refresh()
+        setupAccessNumber = nil
         cardAccessNumberEntry = ""
         activation = nil
         activationNeeds = nil
@@ -332,7 +334,7 @@ extension CardCredentialsView {
           CardManagementView(
             readerCardIsPresent: false,
             activationRequired: true,
-            cardAccessNumber: managementCardAccessNumber,
+            cardAccessNumber: managementNumber,
             activation: activation,
             activationNeeds: activationNeeds,
             pinLengths: activationPinLengths,
@@ -362,7 +364,7 @@ extension CardCredentialsView {
         CardManagementView(
           readerCardIsPresent: hasReaderIdentity,
           activationRequired: false,
-          cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber,
+          cardAccessNumber: hasReaderIdentity ? nil : managementNumber,
           activation: nil,
           activationNeeds: nil,
           pinLengths: managementLengths,

@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if os(macOS)
+#if REFINEID_LOCAL_CARD
   import Foundation
   import Testing
 
@@ -20,15 +20,12 @@
     }
 
     @Test(arguments: [ContactlessCardKind.personal, .organization])
-    internal func switchingKindsRejectsAnOpenPrompt(displayed: ContactlessCardKind) {
+    internal func switchingKindsRejectsAnOpenPrompt(displayed: ContactlessCardKind) throws {
       let digits = Self.digits(count: CardAccessNumber.digitCount)
       let other: ContactlessCardKind = displayed == .personal ? .organization : .personal
-      let stale = CardPriming.SetupEntry(
-        digits: digits, displayedKind: displayed, selectedKind: other)
-      let current = CardPriming.SetupEntry(
-        digits: digits, displayedKind: displayed, selectedKind: displayed)
-      #expect(stale == nil)
-      #expect(current?.kind == displayed)
+      let entry = try #require(CardPriming.SetupEntry(digits: digits, kind: displayed))
+      #expect(!entry.matches(other))
+      #expect(entry.matches(displayed))
     }
 
     @Test

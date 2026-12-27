@@ -13,6 +13,15 @@
   /// over whatever opens next.
   @MainActor
   internal final class SetupActionsJourneyUITests: XCTestCase {
+    /// Accessibility values reported by the Organization Card switch in Settings.
+    private enum CardSetting: String {
+      case personal = "0"
+      case organization = "1"
+    }
+
+    /// Fixed input for the activated NFC scenario on the virtual citizen card.
+    private static let virtualCardNumber = "123456"
+
     override internal func setUp() {
       super.setUp()
       continueAfterFailure = false
@@ -40,14 +49,14 @@
         openAppSettings(settings)
         let toggle = settings.switches["Organization Card"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: UITestApp.appearTimeout))
-        let wasOn = toggle.value as? String == "1"
+        let original = try XCTUnwrap((toggle.value as? String).flatMap(CardSetting.init(rawValue:)))
         defer {
           settings.activate()
-          if toggle.exists, (toggle.value as? String == "1") != wasOn {
-            setOrganizationCard(wasOn, toggle: toggle)
+          if toggle.exists, toggle.value as? String != original.rawValue {
+            setOrganizationCard(original, toggle: toggle)
           }
         }
-        if wasOn { setOrganizationCard(false, toggle: toggle) }
+        if original == .organization { setOrganizationCard(.personal, toggle: toggle) }
         app.activate()
         login.tap()
         let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
@@ -55,23 +64,24 @@
         assertSetupPrompt(in: app, field: field, organization: false)
         attachScreenshot(app.screenshot(), named: "01-personal-setup")
         let reveal = app.buttons["cardAccessNumberReveal"]
-        // Change once with an empty field, then discard drafts in both directions.
-        for (index, enabled) in [true, false, true, false].enumerated() {
-          if index > 0 {
-            focusAndType(field, value: "12", in: app)
+        func switchKind(_ selection: CardSetting, withDraft: Bool) {
+          if withDraft {
+            focusAndType(field, value: String(Self.virtualCardNumber.dropLast()), in: app)
             XCTAssertTrue(reveal.isEnabled)
           }
           settings.activate()
           XCTAssertTrue(toggle.waitForExistence(timeout: UITestApp.appearTimeout))
-          setOrganizationCard(enabled, toggle: toggle)
+          setOrganizationCard(selection, toggle: toggle)
           app.activate()
-          assertSetupPrompt(in: app, field: field, organization: enabled)
+          assertSetupPrompt(in: app, field: field, organization: selection == .organization)
           XCTAssertFalse(reveal.isEnabled)
-          if index == 0 {
-            attachScreenshot(app.screenshot(), named: "02-organization-setup")
-          }
         }
-        focusAndType(field, value: "123456", in: app)
+        switchKind(.organization, withDraft: false)
+        attachScreenshot(app.screenshot(), named: "02-organization-setup")
+        switchKind(.personal, withDraft: true)
+        switchKind(.organization, withDraft: true)
+        switchKind(.personal, withDraft: true)
+        focusAndType(field, value: Self.virtualCardNumber, in: app)
         XCTAssertTrue(
           app.staticTexts[UITestIdentifiers.identityStatus]
             .waitForExistence(timeout: UITestApp.appearTimeout))
@@ -88,11 +98,14 @@
         XCTAssertEqual(app.buttons[UITestIdentifiers.primeStartButton].exists, organization)
       }
 
-      private func setOrganizationCard(_ enabled: Bool, toggle: XCUIElement) {
-        let knob = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
-        knob.tap()
+      private func setOrganizationCard(_ selection: CardSetting, toggle: XCUIElement) {
+        // Settings exposes the labelled row as a switch. Its child owns the tap.
+        let control = toggle.switches.firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: UITestApp.appearTimeout))
+        control.tap()
         let changed = XCTNSPredicateExpectation(
-          predicate: NSPredicate(format: "value == %@", enabled ? "1" : "0"), object: toggle)
+          predicate: NSPredicate(format: "value == %@", selection.rawValue),
+          object: toggle)
         XCTAssertEqual(
           XCTWaiter.wait(for: [changed], timeout: UITestApp.appearTimeout), .completed)
       }
@@ -204,10 +217,10 @@
       XCTAssertTrue(
         field.waitForExistence(timeout: UITestApp.appearTimeout),
         "authentication did not prompt for the CAN")
-      focusAndType(field, value: "123456", in: app)
+      focusAndType(field, value: Self.virtualCardNumber, in: app)
       XCTAssertTrue(
         app.staticTexts[UITestIdentifiers.identityStatus]
-          .waitForExistence(timeout: 60),
+          .waitForExistence(timeout: UITestApp.appearTimeout),
         "the hold registered no identity")
       XCTAssertTrue(app.buttons["phoneCardMenu"].waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.buttons["travelDocumentRow"].exists)

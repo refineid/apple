@@ -26,7 +26,7 @@ extension CardMaintenance {
   /// spends, and `refused` answers the operation when the card refuses it.
   internal struct CardOpener<Answer>: Sendable {
     /// The card access number offered, or nil for the one in memory.
-    internal let cardAccessNumber: String?
+    internal let cardAccessNumber: CardAccessNumber?
 
     /// The PIN the operation spends, offered to an organization card.
     internal let channelPin: ChannelPin?
@@ -36,17 +36,17 @@ extension CardMaintenance {
     internal let refused: (@Sendable (Outcome, CardOperations) -> Answer)?
 
     /// The card access number alone.
-    internal static func cardAccessNumber(_ digits: String?) -> Self {
-      Self(cardAccessNumber: digits, channelPin: nil, refused: nil)
+    internal static func cardAccessNumber(_ number: CardAccessNumber?) -> Self {
+      Self(cardAccessNumber: number, channelPin: nil, refused: nil)
     }
 
     /// The card access number, and `pin` for an organization card.
     internal static func pin(
       _ pin: ChannelPin,
-      cardAccessNumber digits: String?,
+      cardAccessNumber number: CardAccessNumber?,
       refused: @escaping @Sendable (Outcome, CardOperations) -> Answer
     ) -> Self {
-      Self(cardAccessNumber: digits, channelPin: pin, refused: refused)
+      Self(cardAccessNumber: number, channelPin: pin, refused: refused)
     }
   }
 
@@ -156,7 +156,7 @@ extension CardMaintenance {
   private static func openUnpinnedReaderChannel(
     over channel: any CardChannel,
     operations: CardOperations,
-    cardAccessNumber: String?
+    cardAccessNumber: CardAccessNumber?
   ) -> Opening {
     if operations.resolvedNumbering == .estonian2018 {
       do {
@@ -213,24 +213,21 @@ extension CardMaintenance {
 
   #if FEATURE_CONTACTLESS
     /// The card access number a citizen card on an antenna is opened with.
-    internal static func offeredAccessNumber(_ digits: String?) -> CardCanOffer.Candidate? {
-      if let digits, let number = CardAccessNumber(digits: digits) {
-        return CardCanOffer.Candidate(digits: digits, number: number)
-      }
-      return CardCredentialStore.cardAccessNumberCandidates().first
+    internal static func offeredAccessNumber(_ number: CardAccessNumber?) -> CardAccessNumber? {
+      number ?? CardCredentialStore.cardAccessNumberCandidates().first?.number
     }
 
     /// PACE with the card access number ``offeredAccessNumber(_:)`` names.
     private static func canOpenedOperations(
       over channel: any CardChannel,
-      cardAccessNumber: String?,
+      cardAccessNumber: CardAccessNumber?,
       prefersEstonian2018: Bool
     ) -> Opening {
       guard let offered = offeredAccessNumber(cardAccessNumber) else { return .unavailable }
       do {
         let (_, secureOperations) = try CardOperations.openCanSecureChannel(
           over: channel,
-          accessNumber: offered.number,
+          accessNumber: offered,
           prefersEstonian2018: prefersEstonian2018,
           diagnostic: nil
         )

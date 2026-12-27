@@ -11,6 +11,11 @@ import Testing
 /// per-card library, machine use only.
 @Suite(.serialized)
 internal struct CardCanOfferTests {
+  /// Distinct virtual reader submissions for replacement and expiry.
+  private static let firstNumber = "112233"
+  private static let secondNumber = "332211"
+  private static let replacementNumber = "223344"
+
   private static func cleanup() {
     CardCanOffer.withdraw()
     CardCanOffer.forgetEveryNumber()
@@ -24,22 +29,20 @@ internal struct CardCanOfferTests {
     #expect(status == errSecSuccess)
   }
 
-  #if !os(macOS)
-    private static func selectFixture() throws {
-      let chip = try #require(ChipSerial(value: "fixture"))
-      let account = CardCredentialStore.freshAccount(for: chip)
-      #expect(CardCredentialStore.write("111111", account: account) == errSecSuccess)
-      let selected = CardCredentialStore.write(
-        account, account: CardCredentialStore.selectionAccount)
-      #expect(selected == errSecSuccess)
-    }
-  #endif
+  private static func selectFixture() throws {
+    let chip = try #require(ChipSerial(value: "fixture"))
+    let account = CardCredentialStore.freshAccount(for: chip)
+    #expect(CardCredentialStore.write(Self.firstNumber, account: account) == errSecSuccess)
+    let selected = CardCredentialStore.write(
+      account, account: CardCredentialStore.selectionAccount)
+    #expect(selected == errSecSuccess)
+  }
 
   private static func fixtureIdentity(_ serial: String) throws -> PrimedIdentity {
     let chip = try #require(ChipSerial(value: serial))
     return try #require(
       PrimedIdentity(
-        can: "111111", certificate: Data([1]), issuer: nil, chipSerial: chip,
+        can: Self.firstNumber, certificate: Data([1]), issuer: nil, chipSerial: chip,
         activationCheck: .passed))
   }
 
@@ -103,32 +106,41 @@ internal struct CardCanOfferTests {
   }
 
   @Test
-  internal func aPendingOfferCannotOutliveItsPublisher() {
+  internal func aPendingOfferCannotOutliveItsPublisher() throws {
     Self.cleanup()
     defer { Self.cleanup() }
     let now = Date()
     do {
       let offer = ReaderCanOffer(slotName: "Transient", issued: now)
-      #expect(offer.publish(digits: "112233"))
+      let entry = try #require(CardAccessNumber(digits: Self.firstNumber))
+      #expect(offer.publish(entry))
     }
     #expect(ReaderCanOffer.take(slotName: "Transient", now: now) == nil)
   }
 
   @Test
-  internal func pendingOffersStayOnTheirReader() {
+  internal func pendingOffersStayOnTheirReader() throws {
     Self.cleanup()
     defer { Self.cleanup() }
     let now = Date()
     let first = ReaderCanOffer(slotName: "First", issued: now)
     let next = ReaderCanOffer(slotName: "First", issued: now)
     let second = ReaderCanOffer(slotName: "Second", issued: now)
-    #expect(first.publish(digits: "112233"))
+    let original = try #require(CardAccessNumber(digits: Self.firstNumber))
+    let other = try #require(CardAccessNumber(digits: Self.secondNumber))
+    let replacement = try #require(CardAccessNumber(digits: Self.replacementNumber))
+    #expect(first.publish(original))
     #expect(ReaderCanOffer.take(slotName: "Second", now: now) == nil)
-    #expect(second.publish(digits: "332211"))
-    #expect(next.publish(digits: "223344"))
+    #expect(second.publish(other))
+    #expect(next.publish(replacement))
     first.withdraw()
     CardCanOffer.forgetEveryNumber()
     let taken = ReaderCanOffer.take(slotName: "First", now: now)
+    let matchesReplacement =
+      taken?.number.refusalFingerprint == replacement.refusalFingerprint
+    #expect(matchesReplacement)
+    #expect(original.refusalFingerprint != replacement.refusalFingerprint)
+    #expect(Mirror(reflecting: replacement.refusalFingerprint).children.isEmpty)
     let token = taken.map { candidate in
       CardTokenNamespace.tokenPrefix + ActivationTokenIdentity.instanceID(for: candidate.submission)
     }
@@ -136,10 +148,29 @@ internal struct CardCanOfferTests {
     #expect(token != first.activationTokenID)
     #expect(ReaderCanOffer.take(slotName: "First", now: now) == nil)
     #expect(ReaderCanOffer.take(slotName: "Second", now: now.addingTimeInterval(121)) == nil)
-    #expect(second.publish(digits: "332211"))
+    #expect(second.publish(other))
     CardCanOffer.withdraw()
     #expect(ReaderCanOffer.take(slotName: "Second", now: now) == nil)
   }
+
+  #if os(macOS)
+    @Test
+    internal func selectionAndDuplicateLibraryEntriesProduceOneCandidate() throws {
+      Self.cleanup()
+      defer { Self.cleanup() }
+      try Self.selectFixture()
+      try Self.library(Self.firstNumber, chip: "selected")
+      try Self.library(Self.secondNumber, chip: "other")
+      try Self.library(Self.secondNumber, chip: "same-number")
+      let original = try #require(CardAccessNumber(digits: Self.firstNumber))
+      let other = try #require(CardAccessNumber(digits: Self.secondNumber))
+      let candidates = CardCredentialStore.cardAccessNumberCandidates()
+      let matches =
+        candidates.map(\.number.refusalFingerprint)
+        == [original.refusalFingerprint, other.refusalFingerprint]
+      #expect(matches)
+    }
+  #endif
 
   @Test
   internal func unboundEntriesAreIgnoredUntilExplicitCleanup() {
@@ -158,9 +189,10 @@ internal struct CardCanOfferTests {
   }
 
   @Test
-  internal func invalidOfferIsRefused() {
-    let offer = ReaderCanOffer(slotName: "Invalid")
-    #expect(!offer.publish(digits: "12345"))
+  internal func incompleteEntryCannotBecomeAnOffer() {
+    let incomplete = String(Self.firstNumber.dropLast())
+    let entry = CardAccessNumber(digits: incomplete)
+    #expect(entry == nil)
   }
 
   #if !os(macOS)
@@ -175,33 +207,28 @@ internal struct CardCanOfferTests {
       let unrelated = try Self.fixtureIdentity("other-chip")
       #expect(CardCredentialStore.isSelected(match))
       #expect(!CardCredentialStore.isSelected(unrelated))
-      try Self.library("222222", chip: "AA0000001")
-      try Self.library("333333", chip: "BB0000002")
+      try Self.library(Self.replacementNumber, chip: "AA0000001")
+      try Self.library(Self.secondNumber, chip: "BB0000002")
 
       let candidates = CardCredentialStore.cardAccessNumberCandidates()
       #expect(candidates.count == 1)
-      let expected = CardAccessNumber(digits: "111111")
+      let expected = CardAccessNumber(digits: Self.firstNumber)
       let matches =
-        candidates.first?.number.derivedPasswordKeyStore().bytes
-        == expected?.derivedPasswordKeyStore().bytes
+        candidates.first?.number.refusalFingerprint == expected?.refusalFingerprint
       #expect(matches)
     }
-  #endif
 
-  #if !os(macOS)
     /// Without a stored number there is nothing to try: the offer and
     /// the library alone open no card.
     @Test
     internal func candidatesAreEmptyWithoutAStoredNumber() throws {
       Self.cleanup()
       defer { Self.cleanup() }
-      try Self.library("333333", chip: "BD0000001")
+      try Self.library(Self.secondNumber, chip: "BD0000001")
 
       #expect(CardCredentialStore.cardAccessNumberCandidates().isEmpty)
     }
-  #endif
 
-  #if !os(macOS)
     /// Forgetting wipes the stored number but keeps the refusal marker,
     /// the offer, and the library: those are handoff state, not stored
     /// numbers.
@@ -214,8 +241,8 @@ internal struct CardCanOfferTests {
       let unrelated = try Self.fixtureIdentity("other-chip")
       #expect(CardCredentialStore.isSelected(match))
       #expect(!CardCredentialStore.isSelected(unrelated))
-      try Self.library("222222", chip: "AA0000001")
-      try Self.library("333333", chip: "BB0000002")
+      try Self.library(Self.replacementNumber, chip: "AA0000001")
+      try Self.library(Self.secondNumber, chip: "BB0000002")
       CardCanOffer.recordRefusal()
 
       CardCredentialStore.forgetEveryCardAccessNumber()

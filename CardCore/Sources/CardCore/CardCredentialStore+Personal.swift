@@ -18,10 +18,7 @@ extension CardCredentialStore {
 
   /// A machine-use lookup for card operations only.
   public static func accessNumberForOperation() -> String? {
-    guard let account = selectedAccount, let digits = read(account: account),
-      CardAccessNumber(digits: digits) != nil
-    else { return nil }
-    return digits
+    cardAccessNumber()?.storageValue
   }
 
   /// Stage each replacement under a new name, even for the same chip.

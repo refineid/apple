@@ -26,7 +26,7 @@
     /// Runs the active Web eID command against the card over `transport`.
     internal func submit(
       pin: String?,
-      cardAccessNumber: String?,
+      cardAccessNumber: CardAccessNumber?,
       transport: CardMaintenance.Transport
     ) {
       checkExternalCancellation()

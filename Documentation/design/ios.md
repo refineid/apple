@@ -118,6 +118,11 @@ identity exists, the regular sections take over.
   [DVV spare card on page 5](https://dvv.fi/documents/16079645/17326042/DVV%20Varmennepalveluhinnasto%202026.pdf/402d4c8d-34ca-bc6f-24df-11978f01e365?t=1773154017694#page=5)
   and omits the issuer and serial. The empty field and VoiceOver use the
   same credential name. Only the kind shown at entry can start the hold.
+  The prompt clears its text and passes one `CardPriming.SetupEntry`
+  containing either a validated CAN or a PIN 1 entry. A change of card
+  kind invalidates the submission. Only the personal case can provide
+  a number to the activation or recovery form. Dismissing that form
+  releases its setup number.
 - **Card access number (CAN).** Personal setup binds the number to the
   chip identified on the secure channel. After upgrading from an unbound
   credential, repeat setup once. See [CAN custody](pin-and-credentials.md#card-access-number-can-and-card-families).

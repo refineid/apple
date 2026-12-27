@@ -24,7 +24,7 @@
         WebEidCommand,
         String?,
         CardMaintenance.Transport,
-        String?,
+        CardAccessNumber?,
         @escaping @Sendable () -> Bool
       ) async -> Result<WebEidResponsePayload, WebEidCardFailure>
 

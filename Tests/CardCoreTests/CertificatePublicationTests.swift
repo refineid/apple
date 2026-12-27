@@ -23,10 +23,10 @@ internal struct CertificatePublicationTests {
     _ role: CredentialRole,
     numbering: CredentialReferenceSet,
     status: StatusWord
-  ) -> (Data, Data) {
+  ) -> (CommandApdu, ResponseApdu) {
     (
-      CommandApdu.readRetryCounter(role: role, references: numbering).encoded,
-      Fixture.status(status)
+      CommandApdu.readRetryCounter(role: role, references: numbering),
+      ResponseApdu.status(status)
     )
   }
 
@@ -34,12 +34,12 @@ internal struct CertificatePublicationTests {
     _ role: CredentialRole,
     numbering: CredentialReferenceSet,
     record: PinChangeRecord
-  ) -> (Data, Data) {
+  ) -> (CommandApdu, ResponseApdu) {
     let payload =
       record == .unreadable ? Data() : Fixture.pinChangedFlagResponse(changed: record == .changed)
     return (
-      CommandApdu.readCredentialAttributes(role: role, references: numbering).encoded,
-      Fixture.response(payload, status: .success)
+      CommandApdu.readCredentialAttributes(role: role, references: numbering),
+      ResponseApdu(payload: payload, statusWord: .success)
     )
   }
 
@@ -49,7 +49,7 @@ internal struct CertificatePublicationTests {
     first: (StatusWord, PinChangeRecord),
     second: (StatusWord, PinChangeRecord)
   ) throws -> CertificatePublication {
-    let channel = TypedScriptedChannel([
+    let channel = TypedScriptedChannel(exchanges: [
       counter(.pin1, numbering: .citizen, status: first.0),
       attributes(.pin1, numbering: .citizen, record: first.1),
       counter(.pin2, numbering: .citizen, status: second.0),
@@ -90,7 +90,7 @@ internal struct CertificatePublicationTests {
     let leaf = try Self.presetLeaf()
     let full = try Fixture.remaining(RetryCount.pristineAllowance)
     for record in [PinChangeRecord.unchanged, .unreadable, .changed] {
-      let channel = TypedScriptedChannel([
+      let channel = TypedScriptedChannel(exchanges: [
         Self.counter(.pin1, numbering: .citizen, status: full),
         Self.attributes(.pin1, numbering: .citizen, record: .changed),
         Self.counter(.pin2, numbering: .citizen, status: full),
@@ -105,7 +105,7 @@ internal struct CertificatePublicationTests {
   @Test
   internal func organizationSetupChecksBothPinsEvenAfterOpeningTheChannel() throws {
     for record in [PinChangeRecord.unchanged, .changed] {
-      let channel = TypedScriptedChannel([
+      let channel = TypedScriptedChannel(exchanges: [
         Self.counter(.pin1, numbering: .organization, status: .success),
         Self.attributes(.pin1, numbering: .organization, record: .changed),
         Self.counter(.pin2, numbering: .organization, status: .success),
@@ -176,11 +176,11 @@ internal struct CertificatePublicationTests {
     for status in [
       StatusWord.securityNotSatisfied, .smDataObjectsIncorrect, .staleSecureChannel,
     ] {
-      let channel = TypedScriptedChannel([
+      let channel = TypedScriptedChannel(exchanges: [
         Self.counter(.pin1, numbering: .citizen, status: .success),
         (
-          CommandApdu.readCredentialAttributes(role: .pin1, references: .citizen).encoded,
-          Fixture.status(status)
+          CommandApdu.readCredentialAttributes(role: .pin1, references: .citizen),
+          ResponseApdu.status(status)
         ),
       ])
       let operations = CardOperations(channel: channel, numbering: .citizen)
@@ -192,7 +192,7 @@ internal struct CertificatePublicationTests {
   @Test
   internal func unknownSchemeOrRetryStateDoesNotOfferActivation() throws {
     let leaf = try Self.presetLeaf()
-    let channel = TypedScriptedChannel([
+    let channel = TypedScriptedChannel(exchanges: [
       Self.counter(.pin1, numbering: .citizen, status: .securityNotSatisfied)
     ])
     let operations = CardOperations(channel: channel, numbering: .citizen)
@@ -216,7 +216,7 @@ internal struct CertificatePublicationTests {
       if record == .changed {
         script.append(Self.counter(.pin2, numbering: .estonian2025, status: .success))
       }
-      let channel = TypedScriptedChannel(script)
+      let channel = TypedScriptedChannel(exchanges: script)
       let operations = CardOperations(channel: channel, numbering: .estonian2025)
       let auth = try operations.certificatePublication(
         for: .authentication, authenticationCertificate: nil)

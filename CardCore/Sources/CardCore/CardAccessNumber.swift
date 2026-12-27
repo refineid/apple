@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CryptoKit
 import Foundation
 
 /// A syntactically valid, unclassified CAN entry.
@@ -29,6 +30,20 @@ import Foundation
 /// `Sources/RefineIDBrowserKit/Card/Pace.swift`, whose `establish` took the
 /// six digits as a bare `String` and validated them inline.
 public struct CardAccessNumber: Sendable, CustomReflectable {
+  /// Compares attempts for the short-lived reader refusal latch.
+  ///
+  /// This value must never be logged or persisted.
+  public struct RefusalFingerprint: Hashable, Sendable, CustomReflectable {
+    private let digest: SHA256.Digest
+
+    /// Keeps the digest out of diagnostics.
+    public var customMirror: Mirror { Mirror(self, children: []) }
+
+    fileprivate init(_ number: CardAccessNumber) {
+      digest = SHA256.hash(data: Data(number.store.bytes))
+    }
+  }
+
   /// The exact number of digits a card access number carries.
   public static let digitCount: Int = 6
 
@@ -43,6 +58,9 @@ public struct CardAccessNumber: Sendable, CustomReflectable {
 
   /// No digits in reflected values.
   public var customMirror: Mirror { Mirror(self, children: []) }
+
+  /// Correlates repeated attempts on the same antenna.
+  public var refusalFingerprint: RefusalFingerprint { RefusalFingerprint(self) }
 
   /// Restricted to the local credential boundary.
   internal var storageValue: String {

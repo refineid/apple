@@ -21,7 +21,7 @@ extension CardManagementModel {
         return usesOrganizationPACE
       }
     #endif
-    return offeredCardAccessNumber?.count == CardAccessNumber.digitCount
+    return offeredCardAccessNumber != nil
   }
 
   #if os(iOS)

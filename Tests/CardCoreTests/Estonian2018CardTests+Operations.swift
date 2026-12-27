@@ -11,7 +11,7 @@ extension Estonian2018CardTests {
   internal func estonian2018ChangesPins1And2() throws {
     let success = EstonianEidTestFixture.status(.success)
     let lengths = CardPinLengths.notListed(numbering: .estonian2018)
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (EstonianEidTestFixture.selectRoot2018, success),
       (
         EstonianEidTestFixture.changePin1Payload(
@@ -62,7 +62,7 @@ extension Estonian2018CardTests {
     let verifyPuk = EstonianEidTestFixture.verifyPukPayload(
       EstonianEidTestFixture.samplePuk, references: .estonian2018
     )
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (EstonianEidTestFixture.selectRoot2018, success),
       (verifyPuk, success),
       (
@@ -135,7 +135,7 @@ extension Estonian2018CardTests {
     let sigResponse = EstonianEidTestFixture.response(
       EstonianEidTestFixture.syntheticSignatureBytes, status: .success
     )
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (EstonianEidTestFixture.selectRoot2018, success),
       (
         EstonianEidTestFixture.verifyPin1Payload(
@@ -173,7 +173,7 @@ extension Estonian2018CardTests {
     let sigResponse = EstonianEidTestFixture.response(
       EstonianEidTestFixture.syntheticSignatureBytes, status: .success
     )
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (EstonianEidTestFixture.selectRoot2018, success),
       (EstonianEidTestFixture.selectQscd, success),
       (

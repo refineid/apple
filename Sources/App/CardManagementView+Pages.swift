@@ -11,7 +11,7 @@ extension CardManagementView {
   internal init(
     readerCardIsPresent: Bool,
     activationRequired: Bool,
-    cardAccessNumber: String?
+    cardAccessNumber: CardAccessNumber?
   ) {
     self.init(
       readerCardIsPresent: readerCardIsPresent,

@@ -357,10 +357,6 @@ internal enum TravelDocumentValues {
 
   // MARK: Status words
 
-  /// `6A86` "incorrect parameters P1-P2": EstEID 2025 answers SELECT eMRTD
-  /// with it right after PACE when the card has no eMRTD application.
-  internal static let swIncorrectParameters: UInt16 = 0x6A86
-
   // MARK: Image magic
 
   /// JPEG start-of-image marker.

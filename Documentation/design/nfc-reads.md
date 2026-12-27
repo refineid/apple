@@ -54,7 +54,16 @@ The iPhone can bind a Finnish personal card to the authentication leaf
 it read during setup. It retains the exact serial octets in the same
 protected Keychain record if the complete field fits in the first 32
 bytes of EF.TokenInfo. An ASCII serial and a binary serial can have the
-same printed representation. The comparison uses the original octets.
+same printed representation. The stored field keeps its original octets.
+Decoding checks them again and retains the encoding together with the
+validated chip serial. The two encodings stay distinct even when the
+display text matches.
+
+The first successful read hands its checked serial directly to setup.
+An explicit end-of-file response must include the complete declared
+object. If the serial crosses the read boundary, setup continues at the
+next offset and checks the complete file. It leaves the one-read login
+optimization disabled for that registration.
 
 For a fresh paired Web eID request, capture that registration before the
 PIN 1 prompt. On a newly opened CAN channel, select EF.5032 and read

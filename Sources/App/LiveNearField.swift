@@ -47,7 +47,8 @@
     ) -> CardOperations? {
       switch opening {
       case .cardAccessNumber(let digits):
-        let opener = CardMaintenance.CardOpener<Never>.cardAccessNumber(digits)
+        guard let number = CardAccessNumber(digits: digits) else { return nil }
+        let opener = CardMaintenance.CardOpener<Never>.cardAccessNumber(number)
         guard
           case .opened(let operations) = CardMaintenance.openedNearFieldOperations(
             over: channel, kind: .personal, opener: opener)

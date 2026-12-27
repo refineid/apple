@@ -1,9 +1,10 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
 import Testing
+
+@testable import CardCore
 
 /// Classification of the card's answers to credential updates, driven
 /// through `CardOperations` over a scripted channel: accept, count
@@ -17,14 +18,15 @@ import Testing
 internal struct CredentialUpdateClassificationTests {
   @Test
   internal func changeSucceedsOnSuccessStatus() throws {
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.citizen) + [
-        ("0024001118313233340000000000000000343332310000000000000000", "9000")
+    let channel = try TypedScriptedChannel(
+      activated: .citizen,
+      [
+        (.change(.citizenPin1, current: .pin1, new: .changedPin1), .status(.success))
       ])
     let operations = CardOperations(channel: channel)
     guard
-      let current = Pin1(digits: "1234"),
-      let new = Pin1(digits: "4321")
+      let current = Pin1(digits: FineidTestVector.Entry.pin1.rawValue),
+      let new = Pin1(digits: FineidTestVector.Entry.changedPin1.rawValue)
     else {
       Issue.record("valid PIN failed to construct")
       return
@@ -39,15 +41,19 @@ internal struct CredentialUpdateClassificationTests {
 
   @Test
   internal func changeRejectionCarriesTheRetryCounter() throws {
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.citizen) + [
-        ("0024001118313233340000000000000000343332310000000000000000", "63C2")
+    let remaining = try #require(RetryCount(attemptsRemaining: RetryCount.lowAttemptCeiling + 1))
+    let channel = try TypedScriptedChannel(
+      activated: .citizen,
+      [
+        (
+          .change(.citizenPin1, current: .pin1, new: .changedPin1),
+          .status(.pinIncorrect(remaining: remaining))
+        )
       ])
     let operations = CardOperations(channel: channel)
-    let two = try #require(RetryCount(attemptsRemaining: 2))
     guard
-      let current = Pin1(digits: "1234"),
-      let new = Pin1(digits: "4321")
+      let current = Pin1(digits: FineidTestVector.Entry.pin1.rawValue),
+      let new = Pin1(digits: FineidTestVector.Entry.changedPin1.rawValue)
     else {
       Issue.record("valid PIN failed to construct")
       return
@@ -60,7 +66,7 @@ internal struct CredentialUpdateClassificationTests {
       )
       Issue.record("expected pinRejected")
     } catch let error as CardOperationError {
-      #expect(error == .pinRejected(remaining: two))
+      #expect(error == .pinRejected(remaining: remaining))
     } catch {
       Issue.record("unexpected error type")
     }
@@ -68,15 +74,16 @@ internal struct CredentialUpdateClassificationTests {
   }
 
   @Test
-  internal func unblockAgainstABlockedPukThrowsBlocked() {
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.citizen) + [
-        ("002C001118313233343536373800000000343332310000000000000000", "6983")
+  internal func unblockAgainstABlockedPukThrowsBlocked() throws {
+    let channel = try TypedScriptedChannel(
+      activated: .citizen,
+      [
+        (.unblockCitizenPin1(new: .changedPin1), .status(.authenticationBlocked))
       ])
     let operations = CardOperations(channel: channel)
     guard
-      let puk = Puk(digits: "12345678"),
-      let new = Pin1(digits: "4321")
+      let puk = Puk(digits: FineidTestVector.Entry.puk.rawValue),
+      let new = Pin1(digits: FineidTestVector.Entry.changedPin1.rawValue)
     else {
       Issue.record("valid credential failed to construct")
       return
@@ -97,15 +104,16 @@ internal struct CredentialUpdateClassificationTests {
   }
 
   @Test
-  internal func unblockAgainstAnInvalidatedSlotThrowsInvalidated() {
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.citizen) + [
-        ("002C001118313233343536373800000000343332310000000000000000", "6984")
+  internal func unblockAgainstAnInvalidatedSlotThrowsInvalidated() throws {
+    let channel = try TypedScriptedChannel(
+      activated: .citizen,
+      [
+        (.unblockCitizenPin1(new: .changedPin1), .status(.referenceDataInvalidated))
       ])
     let operations = CardOperations(channel: channel)
     guard
-      let puk = Puk(digits: "12345678"),
-      let new = Pin1(digits: "4321")
+      let puk = Puk(digits: FineidTestVector.Entry.puk.rawValue),
+      let new = Pin1(digits: FineidTestVector.Entry.changedPin1.rawValue)
     else {
       Issue.record("valid credential failed to construct")
       return
@@ -126,15 +134,16 @@ internal struct CredentialUpdateClassificationTests {
   }
 
   @Test
-  internal func changeResidualStatusMapsToUpdateFailed() {
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.citizen) + [
-        ("0024008218313233343536000000000000363534333231000000000000", "6700")
+  internal func changeResidualStatusMapsToUpdateFailed() throws {
+    let channel = try TypedScriptedChannel(
+      activated: .citizen,
+      [
+        (.change(.citizenPin2, current: .sixDigits, new: .changedPin2), .status(.wrongLength))
       ])
     let operations = CardOperations(channel: channel)
     guard
-      let current = Pin2(digits: "123456"),
-      let new = Pin2(digits: "654321")
+      let current = Pin2(digits: FineidTestVector.Entry.sixDigits.rawValue),
+      let new = Pin2(digits: FineidTestVector.Entry.changedPin2.rawValue)
     else {
       Issue.record("valid PIN failed to construct")
       return
@@ -155,14 +164,15 @@ internal struct CredentialUpdateClassificationTests {
   }
 
   @Test
-  internal func verifyPin2MapsInvalidationAfterActivation() {
+  internal func verifyPin2MapsInvalidationAfterActivation() throws {
     // The card can invalidate a previously configured slot at VERIFY.
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.citizen) + [
-        ("002000820C313233343536000000000000", "6984")
+    let channel = try TypedScriptedChannel(
+      activated: .citizen,
+      [
+        (.verify(.citizenPin2, .sixDigits), .status(.referenceDataInvalidated))
       ])
     let operations = CardOperations(channel: channel)
-    guard let pin = Pin2(digits: "123456") else {
+    guard let pin = Pin2(digits: FineidTestVector.Entry.sixDigits.rawValue) else {
       Issue.record("valid PIN failed to construct")
       return
     }

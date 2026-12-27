@@ -14,7 +14,7 @@
       let pin2: String
       let temporaryPin1: String
       let temporaryPin2: String
-      let can: String?
+      let can: CardAccessNumber?
     }
 
     private static let pin1Key = "REFINEID_MANAGEMENT_PIN1"
@@ -131,7 +131,7 @@
         pin2: pin2,
         temporaryPin1: temporaryPin1,
         temporaryPin2: temporaryPin2,
-        can: CardCredentialStore.accessNumberForOperation()
+        can: CardCredentialStore.cardAccessNumber()
       )
     }
 
@@ -143,7 +143,7 @@
 
     private static func diagnoseActivationClassification(
       transport: CardMaintenance.Transport,
-      can: String?
+      can: CardAccessNumber?
     ) async {
       let lines = await CardMaintenance.onCard(
         transport: transport,
@@ -175,7 +175,7 @@
       current: String,
       temporary: String,
       transport: CardMaintenance.Transport,
-      can: String?
+      can: CardAccessNumber?
     ) async -> Bool {
       let changed = await CardMaintenance.changePin1(
         current: current,
@@ -199,7 +199,7 @@
       current: String,
       temporary: String,
       transport: CardMaintenance.Transport,
-      can: String?
+      can: CardAccessNumber?
     ) async -> Bool {
       let changed = await CardMaintenance.changePin2(
         current: current,

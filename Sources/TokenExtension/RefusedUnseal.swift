@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CardCore
 import Foundation
 
 #if FEATURE_CONTACTLESS
@@ -14,7 +15,7 @@ import Foundation
   /// antenna the reader blinks and serves nobody, and a dual reader's
   /// contact slot queues behind it. One failed attempt per number and
   /// card is enough. The number is remembered as the opaque fingerprint
-  /// `CardCredentialStore` derives, never as digits, and the latch expires
+  /// the validated access number derives. The latch expires
   /// on its own so a transient radio fault does not demand a new number:
   /// entering one clears it immediately, waiting out the holdoff clears
   /// it too.
@@ -34,12 +35,14 @@ import Foundation
     private static let retryHoldoff: Duration = .seconds(retryHoldoffSeconds)
 
     private let lock = NSLock()
-    private var fingerprint: Data?
+    private var fingerprint: CardAccessNumber.RefusalFingerprint?
     private var answerToReset: Data?
     private var refusedAt: ContinuousClock.Instant?
 
     /// Whether this exact number was just refused for this card.
-    internal func isRefused(fingerprint: Data, answerToReset: Data?) -> Bool {
+    internal func isRefused(fingerprint: CardAccessNumber.RefusalFingerprint, answerToReset: Data?)
+      -> Bool
+    {
       lock.lock()
       defer { lock.unlock() }
       guard let refusedAt,
@@ -52,7 +55,7 @@ import Foundation
     }
 
     /// Records a refusal the next offer must not repeat.
-    internal func record(fingerprint: Data, answerToReset: Data?) {
+    internal func record(fingerprint: CardAccessNumber.RefusalFingerprint, answerToReset: Data?) {
       lock.lock()
       self.fingerprint = fingerprint
       self.answerToReset = answerToReset
