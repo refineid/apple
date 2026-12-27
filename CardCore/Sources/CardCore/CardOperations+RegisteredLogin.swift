@@ -53,12 +53,17 @@ extension CardOperations {
     else { throw CardOperationError.tokenInfoMalformed }
   }
 
-  #if DEBUG
-    /// Measure the same read as login without producing a registration.
-    public func measuredTokenInfoSerial() throws -> ChipSerial {
-      try readSerialWindow().chip
-    }
-  #endif
+  /// Compare a second, timed read on the development probe's channel.
+  ///
+  /// Xcode can run the probe with an optimized CardCore. Require the
+  /// observer on the actual transport regardless of package build flags.
+  /// This comparison cannot create a registration or authorize a login.
+  public func measureTokenInfoSerial(against expected: ChipSerial) throws -> Bool {
+    guard let secure = channel as? SecureMessagingChannel, secure.readObserver != nil,
+      canReadSelectedApplication
+    else { throw CardOperationError.tokenInfoMalformed }
+    return try readSerialWindow().chip == expected
+  }
 
   private func readSerialWindow() throws -> TokenInfoFile.SerialField {
     guard let start = ReadOffset(value: .zero),

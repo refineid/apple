@@ -151,7 +151,7 @@
           (try? operations.authenticationLeaf(for: registration)) == prime.certDER
         else { return false }
         report(.login)
-        let complete = (try? operations.measuredTokenInfoSerial()) == prime.chipSerial
+        let complete = (try? operations.measureTokenInfoSerial(against: prime.chipSerial)) == true
         report(.prefix)
         DebugConsole.emit(complete ? "nfc-prefix matched" : "nfc-prefix unavailable")
         guard (try? operations.readChipSerial()) == prime.chipSerial else { return false }

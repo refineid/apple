@@ -7,6 +7,18 @@ import Testing
 @testable import CardCore
 
 extension SecureMessagingChannelTests {
+  private final class ObservedCard: CardReadObserver {
+    private let card: SecureMessagingMirrorCard
+    fileprivate private(set) var reads: [CommandApdu] = []
+    fileprivate var readChunkLength: ReadChunkLength { card.readChunkLength }
+
+    fileprivate init(_ card: SecureMessagingMirrorCard) { self.card = card }
+    fileprivate func transmit(_ payload: Data) throws -> Data { try card.transmit(payload) }
+    fileprivate func completedRead(_ command: CommandApdu, count _: Int, status _: StatusWord) {
+      reads.append(command)
+    }
+  }
+
   /// Check the selected file, operation, offset and length.
   ///
   /// A status query must have an empty credential field.
@@ -29,6 +41,31 @@ extension SecureMessagingChannelTests {
     #expect(card.receivedHeaders == parts.map(\.header))
     #expect(card.recoveredCommandData == parts.map(\.data))
     #expect(card.receivedExpectedLengths == parts.map(\.expectedLength))
+  }
+
+  @Test
+  internal func timedComparisonRequiresTheDiagnosticTransport() throws {
+    let fixture = try TokenInfoFixture()
+    let field = try #require(TokenInfoFile.SerialField(unvalidatedTokenInfo: fixture.minimal))
+    let window = fixture.full.prefix(TokenInfoFixture.observedReadLength)
+    let card = Self.registrationCard([
+      .selectedFile, ResponseApdu(payload: window, statusWord: .success),
+    ])
+    let ordinary = try Self.channel(over: card)
+    ordinary.pkcs15Selected = true
+    #expect(throws: CardOperationError.self) {
+      try CardOperations(channel: ordinary).measureTokenInfoSerial(against: field.chip)
+    }
+    #expect(card.receivedHeaders.isEmpty)
+
+    let observer = ObservedCard(card)
+    let observed = try Self.channel(over: observer)
+    observed.pkcs15Selected = true
+    let operations = CardOperations(channel: observed)
+    #expect(try operations.measureTokenInfoSerial(against: field.chip))
+    try Self.expectSerialRead(on: card)
+    #expect(!observer.reads.isEmpty)
+    #expect(!observed.freshCanSelection)
   }
 
   @Test
