@@ -57,7 +57,7 @@ extension Estonian2025CardTests {
   internal func estonian2025ProbeCredentialsAndActivationMatchThreeTryAllowance() throws {
     let three = try #require(RetryCount(attemptsRemaining: Self.estonianAllowance))
     let threeRemaining = try EstonianEidTestFixture.remaining(Self.estonianAllowance)
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (
         CommandApdu.readRetryCounter(role: .pin1, references: .citizen).encoded,
         EstonianEidTestFixture.status(.referenceDataNotFound)
@@ -111,7 +111,7 @@ extension Estonian2025CardTests {
       EstonianEidTestFixture.pinChangedFlagResponse(changed: false),
       status: .success
     )
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (
         CommandApdu.readRetryCounter(role: .pin1, references: .estonian2025).encoded,
         EstonianEidTestFixture.status(threeRemaining)
@@ -144,7 +144,7 @@ extension Estonian2025CardTests {
   @Test
   internal func unreadableFirstUseRecordStaysUnknownInTheProbeReport() throws {
     let remaining = try EstonianEidTestFixture.remaining(Self.estonianAllowance)
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (
         CommandApdu.readRetryCounter(role: .pin1, references: .estonian2025).encoded,
         EstonianEidTestFixture.status(remaining)
@@ -239,7 +239,7 @@ extension Estonian2025CardTests {
   internal func estonian2025ChangesPins1And2() throws {
     let success = EstonianEidTestFixture.status(.success)
     let lengths = CardPinLengths.notListed(numbering: .estonian2025)
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (
         EstonianEidTestFixture.changePin1Payload(
           current: EstonianEidTestFixture.samplePin1,
@@ -284,7 +284,7 @@ extension Estonian2025CardTests {
   internal func estonian2025UnblocksPins1And2InSingleCommand() throws {
     let success = EstonianEidTestFixture.status(.success)
     let lengths = CardPinLengths.notListed(numbering: .estonian2025)
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (
         EstonianEidTestFixture.unblockPin1Payload(
           puk: EstonianEidTestFixture.samplePuk,
@@ -327,7 +327,7 @@ extension Estonian2025CardTests {
 
   @Test
   internal func estonian2018DocumentNumberRethrowsSecurityNotSatisfiedImmediately() {
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (EstonianEidTestFixture.selectRoot2018, EstonianEidTestFixture.status(.success)),
       (
         EstonianEidTestFixture.selectEf(.estonianDocumentNumberTlv),

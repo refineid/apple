@@ -6,6 +6,12 @@ import Testing
 
 @testable import RefineIDTestHost
 
+#if os(iOS)
+  import CardCore
+  import Foundation
+  import SwiftUI
+#endif
+
 /// Tests the geometric calculations that center the instruction text in
 /// the visible gap between the card illustration and the system NFC sheet.
 @Suite
@@ -25,6 +31,27 @@ internal struct NearFieldHoldLayoutTests {
   private static let zeroScale: CGFloat = 0
   private static let unscaledText: CGFloat = 1
   private static let tolerance: CGFloat = 0.5
+
+  #if os(iOS)
+    /// Render the actual backing view without opening a Core NFC session.
+    @Test
+    @MainActor
+    internal func holdPictureMatchesSetupKind() throws {
+      let organization = try holdPicture(for: .organization)
+      let personal = try holdPicture(for: .personal)
+      Attachment.record(organization, named: "organization-hold.png")
+      Attachment.record(personal, named: "personal-hold.png")
+      #expect(organization != personal)
+    }
+
+    @MainActor
+    private func holdPicture(for kind: ContactlessCardKind) throws -> Data {
+      let view = NearFieldHoldInstructionView(kind: kind)
+        .frame(width: Self.iPhone15ProWidth, height: Self.iPhone15ProHeight)
+      let renderer = ImageRenderer(content: view)
+      return try #require(renderer.uiImage?.pngData())
+    }
+  #endif
 
   @Test("Card aspect ratio reflects the illustration dimensions")
   internal func cardAspectRatio() {

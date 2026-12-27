@@ -85,7 +85,12 @@
     /// (RAPP v26.12.27 §11 item 2).
     internal func prime(entry: CardPriming.SetupEntry) async {
       guard !isRunning else { return }
+      // Even if NFC becomes unavailable, a new attempt has no previous result.
       cardKind = entry.kind
+      lastRunResult = .notRun
+      failure = nil
+      refusal = nil
+      credentialReport = nil
       if DemoMode.shared.isActive {
         guard let entered = entry.personalAccessNumber() else {
           failVirtualRegistration(.transportFailure(.connectionLost))
@@ -100,10 +105,6 @@
       refresh()
       guard allowsNearField else { return }
       isRunning = true
-      lastRunResult = .notRun
-      failure = nil
-      refusal = nil
-      credentialReport = nil
       // The meter on the system NFC sheet carries progress; the holder
       // is looking at the card, not at this screen.
       let outcome = await CardSetupReadLoop.run(
@@ -158,16 +159,13 @@
     }
 
     /// Simulates only card/device effects; callers still use
-    /// ``prime(cardAccessNumber:)``.
+    /// ``prime(entry:)``.
     ///
     /// A hold proves the access number over PACE before anything else,
     /// so the virtual run connects with the entered digits first and
     /// only registers once the card has accepted them.
     private func primeVirtualCard(cardAccessNumber: CardAccessNumber) async {
       isRunning = true
-      lastRunResult = .notRun
-      failure = nil
-      refusal = nil
       defer { isRunning = false }
       guard await connectVirtualCard(cardAccessNumber: cardAccessNumber) else { return }
       guard routeVirtualActivation() else { return }

@@ -101,7 +101,7 @@ internal struct SecureMessagingChannelTests {
   }
 
   /// The channel under test, over the suite's keys.
-  internal static func channel(over card: SecureMessagingMirrorCard) throws
+  internal static func channel(over card: any CardChannel) throws
     -> SecureMessagingChannel
   {
     let keys = try #require(

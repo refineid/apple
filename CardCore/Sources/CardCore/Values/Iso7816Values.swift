@@ -211,6 +211,9 @@ internal enum Iso7816Values {
   /// SW `0x6A88`: referenced data not found.
   internal static let swReferenceDataNotFound: UInt16 = 0x6A88
 
+  /// ISO/IEC 7816-4 incorrect P1-P2, including unsupported VERIFY references.
+  internal static let swIncorrectParameters: UInt16 = 0x6A86
+
   /// SW `0x6B00`: wrong parameters P1-P2 (for example a READ BINARY offset past EOF).
   internal static let swWrongParametersP1P2: UInt16 = 0x6B00
 

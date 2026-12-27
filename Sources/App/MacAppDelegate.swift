@@ -38,6 +38,7 @@
     internal func applicationShouldTerminate(_ sender: NSApplication)
       -> NSApplication.TerminateReply
     {
+      guard !RefineIDApp.hostsUnitTests else { return .terminateNow }
       WebEidCoordinator.shared.cancelActiveRequest()
       #if REFINEID_REMOTE_CARD
         guard
@@ -54,6 +55,9 @@
     }
 
     internal func applicationDidFinishLaunching(_: Notification) {
+      // Even checking the launch reason opens the live Safari request folder.
+      // The windowless XCTest host must leave the app's services alone.
+      guard !RefineIDApp.hostsUnitTests else { return }
       let isWebEidLaunch = WebEidCoordinator.isWebEidLaunch
       let isSilentLaunch =
         isWebEidLaunch
@@ -74,6 +78,7 @@
     }
 
     internal func applicationWillTerminate(_: Notification) {
+      guard !RefineIDApp.hostsUnitTests else { return }
       CardIssueAttention.shared.stop()
     }
   }

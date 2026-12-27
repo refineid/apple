@@ -47,7 +47,7 @@ internal final class ReaderOfferPipe: Sendable {
   }
 
   /// Only the consumer that claimed the Keychain item may open the packet.
-  internal static func take(account: String) -> String? {
+  internal static func take(account: String) -> CardAccessNumber? {
     guard let secret = CardCredentialStore.readShared(account: account),
       let key = Data(base64Encoded: secret), key.count * UInt8.bitWidth == keySize.bitCount,
       let path = path(account: account), let handle = openPipe(path, mode: O_RDONLY),
@@ -63,7 +63,7 @@ internal final class ReaderOfferPipe: Sendable {
       let bytes = try? AES.GCM.open(
         box, using: SymmetricKey(data: key), authenticating: Data(account.utf8))
     else { return nil }
-    return String(data: bytes, encoding: .utf8)
+    return String(data: bytes, encoding: .utf8).flatMap(CardAccessNumber.init(digits:))
   }
 
   internal static func remove(account: String) {

@@ -101,9 +101,9 @@ internal struct PrimedIdentityTests {
 
   @Test
   internal func onlyAMatchingCitizenSerialCanSurviveRestoration() throws {
-    let field = try #require(
-      TokenInfoFile.serialField(in: WireHex.data("300702010004021234")))
-    let chip = try #require(field.chip)
+    let fixture = try TokenInfoFixture()
+    let field = try #require(TokenInfoFile.SerialField(unvalidatedTokenInfo: fixture.minimal))
+    let chip = field.chip
     for (profile, serial) in [
       (CredentialReferenceSet.citizen, chip), (.citizen, Self.sampleSerial), (.estonian2025, chip),
     ] {

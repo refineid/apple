@@ -7,6 +7,18 @@ import Testing
 @testable import CardCore
 
 extension SecureMessagingChannelTests {
+  private final class ObservedCard: CardReadObserver {
+    private let card: SecureMessagingMirrorCard
+    fileprivate private(set) var reads: [CommandApdu] = []
+    fileprivate var readChunkLength: ReadChunkLength { card.readChunkLength }
+
+    fileprivate init(_ card: SecureMessagingMirrorCard) { self.card = card }
+    fileprivate func transmit(_ payload: Data) throws -> Data { try card.transmit(payload) }
+    fileprivate func completedRead(_ command: CommandApdu, count _: Int, status _: StatusWord) {
+      reads.append(command)
+    }
+  }
+
   /// Check the selected file, operation, offset and length.
   ///
   /// A status query must have an empty credential field.
@@ -32,6 +44,31 @@ extension SecureMessagingChannelTests {
   }
 
   @Test
+  internal func timedComparisonRequiresTheDiagnosticTransport() throws {
+    let fixture = try TokenInfoFixture()
+    let field = try #require(TokenInfoFile.SerialField(unvalidatedTokenInfo: fixture.minimal))
+    let window = fixture.full.prefix(TokenInfoFixture.observedReadLength)
+    let card = Self.registrationCard([
+      .selectedFile, ResponseApdu(payload: window, statusWord: .success),
+    ])
+    let ordinary = try Self.channel(over: card)
+    ordinary.pkcs15Selected = true
+    #expect(throws: CardOperationError.self) {
+      try CardOperations(channel: ordinary).measureTokenInfoSerial(against: field.chip)
+    }
+    #expect(card.receivedHeaders.isEmpty)
+
+    let observer = ObservedCard(card)
+    let observed = try Self.channel(over: observer)
+    observed.pkcs15Selected = true
+    let operations = CardOperations(channel: observed)
+    #expect(try operations.measureTokenInfoSerial(against: field.chip))
+    try Self.expectSerialRead(on: card)
+    #expect(!observer.reads.isEmpty)
+    #expect(!observed.freshCanSelection)
+  }
+
+  @Test
   internal func recognitionDoesNotQueryCredentialsOrTheCertificate() throws {
     let fixture = try TokenInfoFixture()
     let serial = fixture.minimal
@@ -43,7 +80,7 @@ extension SecureMessagingChannelTests {
     secure.pkcs15Selected = true
     secure.freshCanSelection = true
     let operations = CardOperations(channel: secure)
-    let expected = try #require(TokenInfoFile.serialField(in: serial))
+    let expected = try #require(TokenInfoFile.SerialField(unvalidatedTokenInfo: serial))
     try operations.matchRegisteredSerial(expected)
     try Self.expectSerialRead(on: card)
     #expect(operations.resolvedNumbering == nil)
@@ -63,10 +100,13 @@ extension SecureMessagingChannelTests {
     secure.pkcs15Selected = true
     let operations = CardOperations(channel: secure, numbering: .citizen)
     _ = try operations.readTokenInfoChipSerial(for: .citizenSetup)
-    #expect(operations.referenceMemo.observedSerial == TokenInfoFile.serialField(in: window))
+    #expect(
+      operations.referenceMemo.observedSerial
+        == TokenInfoFile.SerialField(unvalidatedTokenInfo: window))
     try Self.expectSerialRead(on: card)
     #expect(
-      TokenInfoFile.serialField(in: ResponseApdu(payload: window, statusWord: .endOfFile)) == nil)
+      TokenInfoFile.SerialField(reply: ResponseApdu(payload: window, statusWord: .endOfFile)) == nil
+    )
   }
 
   @Test
@@ -106,7 +146,7 @@ extension SecureMessagingChannelTests {
     ])
     let secure = try Self.channel(over: card)
     let operations = CardOperations(channel: secure)
-    let expected = try #require(TokenInfoFile.serialField(in: serial))
+    let expected = try #require(TokenInfoFile.SerialField(unvalidatedTokenInfo: serial))
     #expect(throws: CardOperationError.self) { try operations.confirmRegisteredSerial(expected) }
     #expect(card.receivedHeaders.isEmpty)
     secure.pkcs15Selected = true
@@ -124,12 +164,12 @@ extension SecureMessagingChannelTests {
     let fixture = try TokenInfoFixture()
     let binary = DerEncoder.octetString(Data([UInt8.max]))
     let serial = DerEncoder.sequence([TokenInfoFixture.version, binary])
-    let rendered = try #require(TokenInfoFile.serial(fromContent: serial))
+    let rendered = try #require(TokenInfoFile(content: serial)?.serial)
     let ascii = DerEncoder.sequence([
       TokenInfoFixture.version, DerEncoder.octetString(Data(rendered.value.utf8)),
     ])
-    let expected = try #require(TokenInfoFile.serialField(in: serial))
-    #expect(TokenInfoFile.serial(fromContent: ascii) == expected.chip)
+    let expected = try #require(TokenInfoFile.SerialField(unvalidatedTokenInfo: serial))
+    #expect(TokenInfoFile(content: ascii)?.serial == expected.chip)
     let truncated = Data(serial.dropLast())
     let different = fixture.minimal
     for reply in [ascii, truncated, different, Data()] {

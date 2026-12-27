@@ -49,13 +49,30 @@ extension CardOperations {
   /// One protected selection and one bounded read with no retry.
   internal func matchRegisteredSerial(_ serial: TokenInfoFile.SerialField) throws {
     guard let secure = channel as? SecureMessagingChannel, secure.freshCanSelection,
-      canReadSelectedApplication, serial.chip != nil,
-      let start = ReadOffset(value: 0),
+      canReadSelectedApplication, try readSerialWindow() == serial
+    else { throw CardOperationError.tokenInfoMalformed }
+  }
+
+  /// Compare a second, timed read on the development probe's channel.
+  ///
+  /// Xcode can run the probe with an optimized CardCore. Require the
+  /// observer on the actual transport regardless of package build flags.
+  /// This comparison cannot create a registration or authorize a login.
+  public func measureTokenInfoSerial(against expected: ChipSerial) throws -> Bool {
+    guard let secure = channel as? SecureMessagingChannel, secure.readObserver != nil,
+      canReadSelectedApplication
+    else { throw CardOperationError.tokenInfoMalformed }
+    return try readSerialWindow().chip == expected
+  }
+
+  private func readSerialWindow() throws -> TokenInfoFile.SerialField {
+    guard let start = ReadOffset(value: .zero),
       let length = ExpectedResponseLength(count: TokenInfoFile.serialWindow),
       try transmit(.selectElementaryFile(.tokenInfo)).statusWord == .success
     else { throw CardOperationError.tokenInfoMalformed }
     let reply = try transmit(.readBinary(offset: start, expectedLength: length))
-    guard TokenInfoFile.serialField(in: reply) == serial
+    guard let field = TokenInfoFile.SerialField(reply: reply)
     else { throw CardOperationError.tokenInfoMalformed }
+    return field
   }
 }

@@ -51,7 +51,7 @@ internal struct Estonian2025CardTests {
   internal func pin2ProbeFirstStillResolvesEstonian2025ViaPin1() throws {
     let three = try #require(RetryCount(attemptsRemaining: Self.estonianAllowance))
     let threeRemaining = try EstonianEidTestFixture.remaining(Self.estonianAllowance)
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (
         CommandApdu.readRetryCounter(role: .pin1, references: .citizen).encoded,
         EstonianEidTestFixture.status(.referenceDataNotFound)
@@ -94,7 +94,7 @@ internal struct Estonian2025CardTests {
       offset: .zero, count: ExpectedResponseLength.maximum
     )
     let success = EstonianEidTestFixture.status(.success)
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (
         CommandApdu.readRetryCounter(role: .pin1, references: .citizen).encoded,
         EstonianEidTestFixture.status(.referenceDataNotFound)
@@ -157,7 +157,7 @@ internal struct Estonian2025CardTests {
       (signPath.encoded, success), (plainRead, signResponse),
       (EstonianEidTestFixture.selectApp, success),
     ])
-    let channel = TypedScriptedChannel(script)
+    let channel = ScriptedChannel(wire: script)
     let operations = CardOperations(channel: channel, numbering: .estonian2025)
     #expect(
       try operations.readCertificate(.authentication) == EstonianEidTestFixture.syntheticAuthCertDer
@@ -188,7 +188,7 @@ internal struct Estonian2025CardTests {
         EstonianEidTestFixture.response(EstonianEidTestFixture.estonian2025Aod(), status: .success)
       ),
     ])
-    let channel = TypedScriptedChannel(script)
+    let channel = ScriptedChannel(wire: script)
     let operations = CardOperations(channel: channel, numbering: .estonian2025)
     let lengths = try operations.readCardPinLengths()
     EstonianEidTestFixture.expectStandardEstonianPinLengths(lengths)
@@ -202,8 +202,10 @@ internal struct Estonian2025CardTests {
     let sigLength = try #require(
       ExpectedResponseLength(count: EstonianEidTestFixture.p384RawSignatureLength)
     )
-    let channel = TypedScriptedChannel(
-      try Self.estonian2025SigningScript(digest: digest, algorithm: algorithm, sigLength: sigLength)
+    let channel = ScriptedChannel(
+      wire:
+        try Self.estonian2025SigningScript(
+          digest: digest, algorithm: algorithm, sigLength: sigLength)
     )
     let operations = CardOperations(channel: channel, numbering: .estonian2025)
     guard

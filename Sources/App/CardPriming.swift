@@ -126,33 +126,6 @@
     /// must never land on the cooperative pool or the main thread.
     internal static let cardQueue = DispatchQueue(label: "fi.refineid.priming.card")
 
-    /// Primes the card the holder is about to present.
-    ///
-    /// Never throws: a prime is a thing a person is doing, and every way
-    /// it can fail is something they need to read rather than something a
-    /// caller needs to catch.
-    ///
-    /// One hold does the whole setup: PACE proves the offered access
-    /// number, which is committed immediately. The public certificate is
-    /// read behind it, and the identity is stored and registered once
-    /// verified and activated; the reads after the store cannot fail the hold.
-    ///
-    /// Primes the card the holder is about to present.
-    ///
-    /// This CAN-only entry point refuses organization mode.
-    internal static func prime(cardAccessNumber: String) async -> Outcome {
-      guard OrganizationCardStore.kind() == .personal else {
-        #if DEBUG
-          DevErrorLog.report("setup refused: CAN offered in organization mode", source: .app)
-        #endif
-        return Self.failure(Failure.pin1Unavailable)
-      }
-      guard let entry = SetupEntry(digits: cardAccessNumber, kind: .personal) else {
-        return Self.failure(Failure.cardAccessNumberMissing)
-      }
-      return await prime(entry: entry, isRecovery: false)
-    }
-
     /// Primes the card on the antenna from what the setup entry holds,
     /// optionally using extended recovery mode for throttled cards.
     ///
@@ -170,7 +143,7 @@
         return Self.failure(Failure.organizationUnsupported)
       }
       // A retry can outlive the prompt and a trip to Settings.
-      guard entry.kind == OrganizationCardStore.kind() else {
+      guard entry.matches(OrganizationCardStore.kind()) else {
         return Self.failure(NearFieldCardSession.Failure.dismissed)
       }
       // Publish the kind first. NearFieldCardSession marks the field

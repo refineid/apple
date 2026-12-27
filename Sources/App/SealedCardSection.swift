@@ -135,7 +135,9 @@
     /// Only a new event or a publication on this reader ends the wait.
     private func submit(_ digits: String) {
       CardPresence.shared.reconcileReaderInsertions()
-      guard submitted == nil, DocumentRegistry.shared.accepts(prompt) else { return }
+      guard submitted == nil, DocumentRegistry.shared.accepts(prompt),
+        let enteredNumber = CardAccessNumber(digits: digits)
+      else { return }
       number = ""
       submitted = Submission(
         prompt: prompt, occupied: CardPresence.shared.occupiedReaderSlotNames)
@@ -143,7 +145,7 @@
       let offer = ReaderCanOffer(slotName: target.slotName)
       Task {
         let offered = await Task.detached(priority: .utility) {
-          offer.publish(digits: digits)
+          offer.publish(enteredNumber)
         }.value
         if offered {
           for _ in 0..<Self.verdictPolls {
@@ -153,7 +155,7 @@
             if let document = registry.activationDocument(in: target.slotName),
               registry.activations[offer.activationTokenID]?.documentID == document
             {
-              ActivationWatch.shared.management.activationNumber = (document, digits)
+              ActivationWatch.shared.management.activationNumber = (document, .init(enteredNumber))
               break
             }
             if DocumentRegistry.shared.answered(target) { break }

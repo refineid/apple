@@ -22,7 +22,7 @@
       command: WebEidCommand,
       pin: String?,
       transport: CardMaintenance.Transport,
-      cardAccessNumber: String?,
+      cardAccessNumber number: CardAccessNumber?,
       shouldContinue: @escaping @Sendable () -> Bool
     ) async -> Result<WebEidResponsePayload, WebEidCardFailure> {
       guard !Task.isCancelled, shouldContinue(), await CardRequest.acceptsResult else {
@@ -40,14 +40,14 @@
         }
         opener =
           usesPinPace
-          ? .pin(.pin1(pin), cardAccessNumber: cardAccessNumber) { outcome, _ in
+          ? .pin(.pin1(pin), cardAccessNumber: number) { outcome, _ in
             .failure(Self.mapOutcomeFailure(outcome))
           }
-          : .cardAccessNumber(cardAccessNumber)
+          : .cardAccessNumber(number)
         operation = .authentication
 
       case .getSigningCertificate:
-        opener = .cardAccessNumber(cardAccessNumber)
+        opener = .cardAccessNumber(number)
         operation = .identity
 
       case .sign:
@@ -56,10 +56,10 @@
         }
         opener =
           usesPinPace
-          ? .pin(.pin2(pin), cardAccessNumber: cardAccessNumber) { outcome, _ in
+          ? .pin(.pin2(pin), cardAccessNumber: number) { outcome, _ in
             .failure(Self.mapOutcomeFailure(outcome))
           }
-          : .cardAccessNumber(cardAccessNumber)
+          : .cardAccessNumber(number)
         operation = .signature
 
       case .status:

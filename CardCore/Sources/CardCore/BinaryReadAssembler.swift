@@ -63,6 +63,9 @@ public struct BinaryReadAssembler: Equatable, Sendable {
   private var useMaximumLengthOnce = false
   private var terminal: BinaryReadStep?
 
+  /// The exact field that ended a first-window registration read.
+  internal private(set) var registrationSerial: TokenInfoFile.SerialField?
+
   private var requestedCount: Int {
     if useMaximumLengthOnce { return ExpectedResponseLength.maximum }
     if mode == .registrationSerial, offset == 0 { return TokenInfoFile.serialWindow }
@@ -176,8 +179,9 @@ public struct BinaryReadAssembler: Equatable, Sendable {
   private mutating func finishChunk(_ response: ResponseApdu, requested want: Int, larger: Bool) {
     let endOfFile = response.statusWord == .endOfFile
     if mode == .registrationSerial, offset == response.payload.count,
-      TokenInfoFile.serialField(in: response) != nil
+      let field = TokenInfoFile.SerialField(reply: response)
     {
+      registrationSerial = field
       terminal = .complete(collected)
       return
     }

@@ -10,23 +10,14 @@ extension CardCredentialStore {
   /// stored number cannot be selected for it: the driver tries the
   /// first, and a refusal wipes them all.
   public static func cardAccessNumberCandidates() -> [CardCanOffer.Candidate] {
+    let selected = cardAccessNumber().map { CardCanOffer.Candidate(number: $0, submission: UUID()) }
     #if os(macOS)
-      var strings: [String] = []
-      if let stored = accessNumberForOperation() {
-        strings.append(stored)
-      }
-      for candidate in CardCanOffer.candidates()
-      where !strings.contains(candidate.digits) {
-        strings.append(candidate.digits)
-      }
-      return strings.compactMap { digits in
-        CardAccessNumber(digits: digits).map { number in
-          CardCanOffer.Candidate(digits: digits, number: number)
-        }
-      }
+      let library = CardCanOffer.candidates()
+      guard let selected else { return library }
+      let active = selected.number.refusalFingerprint
+      return [selected] + library.filter { $0.number.refusalFingerprint != active }
     #else
-      guard let number = cardAccessNumber() else { return [] }
-      return [CardCanOffer.Candidate(digits: "", number: number)]
+      return selected.map { [$0] } ?? []
     #endif
   }
 

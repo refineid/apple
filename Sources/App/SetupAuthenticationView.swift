@@ -34,12 +34,12 @@
     private struct SetupCredentialPrompt: View {
       let kind: ContactlessCardKind
       let isBusy: Bool
-      let onStart: (String, ContactlessCardKind) -> Void
+      let onStart: (CardPriming.SetupEntry) -> Void
 
       private var organizationMode: Bool { kind == .organization }
 
       private var canStart: Bool {
-        !isBusy && CardPriming.SetupEntry(digits: entry, kind: kind) != nil
+        !isBusy && SetupAuthenticationFlow.canSubmit(digitCount: entry.utf8.count, kind: kind)
       }
 
       @State private var entry = ""
@@ -61,25 +61,22 @@
 
       var body: some View {
         GeometryReader { geometry in
+          let cardWidth = max(0, geometry.size.width - Layout.totalHorizontalPadding)
           ScrollView(.vertical) {
             VStack(spacing: Layout.contentSpacing) {
               if organizationMode {
-                Spacer(minLength: 0)
-                entryCard
-                startButton
-                Spacer(minLength: 0)
+                OrganizationCardIllustration()
+                  .frame(width: cardWidth)
               } else {
-                CardAccessNumberGuidanceView(
-                  containerWidth: max(0, geometry.size.width - Layout.totalHorizontalPadding)
-                )
-                .padding(.top, Layout.contentSpacing)
-                entryCard
-                if canStart {
-                  startButton
-                }
-                Spacer(minLength: 0)
+                CardAccessNumberGuidanceView(containerWidth: cardWidth)
               }
+              entryCard
+              if organizationMode || canStart {
+                startButton
+              }
+              Spacer(minLength: 0)
             }
+            .padding(.top, Layout.contentSpacing)
             .frame(minHeight: geometry.size.height)
             .padding(.horizontal, Layout.horizontalPadding)
           }
@@ -96,15 +93,9 @@
             organizationMode
             ? LimitedDigits.pin(typed)
             : LimitedDigits.cardAccessNumber(typed)
-          guard
-            SetupAuthenticationFlow.shouldBeginHold(
-              entry: entry,
-              organizationMode: organizationMode
-            )
-          else {
-            return
+          if let submitted = SetupAuthenticationFlow.automaticEntry(digits: entry, kind: kind) {
+            start(submitted)
           }
-          start()
         }
         .sheet(isPresented: $isScanning) {
           ScannerSheet(
@@ -137,7 +128,7 @@
             text: $entry,
             revealIdentifier: "cardAccessNumberReveal"
           ) {
-            SecureField(fieldName, text: $entry)
+            SecureField(fieldName, text: $entry, prompt: Text(verbatim: fieldName))
               .font(.body)
               .keyboardType(.numberPad)
               .textContentType(.oneTimeCode)
@@ -156,7 +147,8 @@
 
       private var startButton: some View {
         Button {
-          start()
+          guard let submitted = CardPriming.SetupEntry(digits: entry, kind: kind) else { return }
+          start(submitted)
         } label: {
           Label(
             String(localized: "Read Identity Card"),
@@ -194,26 +186,23 @@
         }
       }
 
-      private func start() {
-        guard canStart, kind == OrganizationCardStore.kind() else {
-          entry = ""
-          return
-        }
-        dismiss()
-        onStart(entry, kind)
+      private func start(_ submitted: CardPriming.SetupEntry) {
         entry = ""
+        guard !isBusy, submitted.matches(OrganizationCardStore.kind()) else { return }
+        dismiss()
+        onStart(submitted)
       }
     }
 
-    @Environment(\.phoneCardKind)
-    private var kind
+    @EnvironmentObject private var cardSelection: OrganizationCardStore.Selection
 
     internal let isBusy: Bool
-    internal let onStart: (String, ContactlessCardKind) -> Void
+    internal let onStart: (CardPriming.SetupEntry) -> Void
 
     internal var body: some View {
-      SetupCredentialPrompt(kind: kind, isBusy: isBusy, onStart: onStart)
-        .id(kind)
+      SetupCredentialPrompt(kind: cardSelection.kind, isBusy: isBusy, onStart: onStart)
+        .id(cardSelection.kind)
+        .onAppear { cardSelection.refresh() }
     }
   }
 #endif

@@ -38,11 +38,19 @@ internal struct CardCanOfferOpeningTests {
       }
     }
 
+    private static func expectNumber(_ actual: CardAccessNumber?, matches digits: String) throws {
+      let expected = try #require(CardAccessNumber(digits: digits))
+      let matches =
+        actual?.refusalFingerprint == expected.refusalFingerprint
+      #expect(matches)
+    }
+
     @Test
     @MainActor
     internal func aProvidedNumberNeverPopulatesTheEditor() {
       let model = CardManagementModel(
-        transport: .nearField, activationRequired: true, cardAccessNumber: Self.libraryDigits,
+        transport: .nearField, activationRequired: true,
+        cardAccessNumber: CardAccessNumber(digits: Self.libraryDigits),
         activation: nil, activationNeeds: nil, pinLengths: nil)
       #expect(model.cardAccessNumber.isEmpty)
       #expect(model.canContactCard)
@@ -51,12 +59,13 @@ internal struct CardCanOfferOpeningTests {
     #if os(macOS)
       @Test
       @MainActor
-      internal func activationCanReopenOnlyTheVerifiedInsertion() {
+      internal func activationCanReopenOnlyTheVerifiedInsertion() throws {
         let model = CardManagementModel(
-          transport: .reader, activationRequired: true, cardAccessNumber: "",
+          transport: .reader, activationRequired: true, cardAccessNumber: nil,
           activation: nil, activationNeeds: nil, pinLengths: nil)
         let document = DocumentID()
-        model.activationNumber = (document, Self.offeredDigits)
+        let number = try #require(CardAccessNumber(digits: Self.offeredDigits))
+        model.activationNumber = (document, .init(number))
         #expect(model.readerNumber(for: document) != nil)
         #expect(model.readerNumber(for: DocumentID()) == nil)
         model.cardRemoved()
@@ -69,7 +78,7 @@ internal struct CardCanOfferOpeningTests {
         defer { Self.cleanupOpening() }
         try Self.seedOpening(select: false)
 
-        #expect(CardMaintenance.offeredAccessNumber(nil)?.digits == Self.libraryDigits)
+        try Self.expectNumber(CardMaintenance.offeredAccessNumber(nil), matches: Self.libraryDigits)
       }
     #else
       @Test
@@ -78,12 +87,7 @@ internal struct CardCanOfferOpeningTests {
         defer { Self.cleanupOpening() }
         try Self.seedOpening(select: true)
 
-        let actual = CardMaintenance.offeredAccessNumber(nil)?.number
-        let expected = CardAccessNumber(digits: Self.libraryDigits)
-        let matches =
-          actual?.derivedPasswordKeyStore().bytes
-          == expected?.derivedPasswordKeyStore().bytes
-        #expect(matches)
+        try Self.expectNumber(CardMaintenance.offeredAccessNumber(nil), matches: Self.libraryDigits)
       }
     #endif
 
@@ -93,8 +97,23 @@ internal struct CardCanOfferOpeningTests {
       defer { Self.cleanupOpening() }
       try Self.seedOpening(select: true)
 
-      #expect(
-        CardMaintenance.offeredAccessNumber(Self.offeredDigits)?.digits == Self.offeredDigits)
+      let number = try #require(CardAccessNumber(digits: Self.offeredDigits))
+      try Self.expectNumber(
+        CardMaintenance.offeredAccessNumber(number), matches: Self.offeredDigits)
+    }
+
+    @Test
+    @MainActor
+    internal func replacingAnEditorOfferStopsTheOriginalReset() throws {
+      let model = CardManagementModel(
+        transport: .nearField, activationRequired: false, cardAccessNumber: nil,
+        activation: nil, activationNeeds: nil, pinLengths: nil)
+      model.cardAccessNumber = Self.offeredDigits
+      let original = try #require(model.currentOffer)
+      model.cardAccessNumber = ""
+      #expect(model.currentOffer == nil)
+      model.cardAccessNumber = Self.offeredDigits
+      #expect(model.currentOffer !== original)
     }
   #endif
 

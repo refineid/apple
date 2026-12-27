@@ -3,6 +3,7 @@
 
 #if os(iOS)
 
+  import CardCore
   import SwiftUI
 
   /// What the holder sees behind the system NFC sheet during a hold.
@@ -10,19 +11,17 @@
   /// The system NFC sheet covers the lower portion of the screen, while
   /// the card illustration fills the top edge to edge. The instruction
   /// sentence is centered in the visible gap between the card illustration
-  /// and the top of the system sheet. Shown for every hold, whatever
-  /// operation started it.
+  /// and the top of the system sheet.
   internal struct NearFieldHoldInstructionView: View {
+    internal let kind: ContactlessCardKind
+
     internal var body: some View {
       GeometryReader { geometry in
         let cardHeight = NearFieldHoldLayout.cardHeight(containerWidth: geometry.size.width)
 
         VStack(spacing: 0) {
-          Image(.specimenFinnishIdentityCard)
-            .resizable()
-            .scaledToFit()
+          illustration
             .frame(width: geometry.size.width, height: cardHeight, alignment: .top)
-            .accessibilityHidden(true)
 
           Spacer(minLength: NearFieldHoldLayout.spacerMinLength)
 
@@ -40,8 +39,21 @@
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
-      .ignoresSafeArea(edges: .top)
+      // Keep the organization card's printed title clear of the status bar.
+      .ignoresSafeArea(edges: kind == .personal ? .top : [])
       .background(Color(.systemGroupedBackground).ignoresSafeArea())
+    }
+
+    @ViewBuilder private var illustration: some View {
+      switch kind {
+      case .organization:
+        OrganizationCardIllustration()
+      case .personal:
+        Image(.specimenFinnishIdentityCard)
+          .resizable()
+          .scaledToFit()
+          .accessibilityHidden(true)
+      }
     }
   }
 #endif

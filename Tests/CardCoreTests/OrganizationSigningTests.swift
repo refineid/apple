@@ -1,9 +1,10 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
 import Testing
+
+@testable import CardCore
 
 /// The organization card's sign chain at the operations level: MSE:SET
 /// DST exactly as on the citizen card, then the host digest inline in
@@ -13,66 +14,88 @@ import Testing
 internal struct OrganizationSigningTests {
   @Test
   internal func qualifiedChainCarriesTheDigestInsidePsoCds() throws {
-    let digest = String(repeating: "AB", count: 32)
-    let firstSignaturePart = String(repeating: "11", count: 256)
-    let secondSignaturePart = String(repeating: "22", count: 128)
+    let digest = FineidTestVector.sha256Digest
+    let firstSignaturePart = FineidTestVector.rsa2048Signature
+    let secondSignaturePart = FineidTestVector.continuation
     // PIN2 verification resolves the numbering; the sign chain then
     // reuses it without a probe of its own. The qualified key is
     // local to DF.ESIGN, so its reference carries the local bit
     // (IAS-ECC v1.0.1 §4.4): 84 01 82. RSA-3072 answers 384 bytes
     // through the usual GET RESPONSE continuation.
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.organization) + [
-        ("0020000406363534333231", "9000"),
-        ("002241B606800142840182", "9000"),
-        ("002A9E9A20" + digest + "00", firstSignaturePart + "6180"),
-        ("00C0000080", secondSignaturePart + "9000"),
+    let channel = try TypedScriptedChannel(
+      activated: .organization,
+      [
+        (.verify(.organizationPinSig, .changedPin2), .status(.success)),
+        (
+          .command(
+            .selectSigningEnvironment(
+              algorithm: SigningAlgorithm(hash: .sha256, scheme: .rsaPkcs1),
+              keyReference: FineidTestVector.localQualifiedKey)), .status(.success)
+        ),
+        (
+          .command(.computeSignature(overDigest: digest)),
+          ResponseApdu(
+            payload: firstSignaturePart,
+            statusWord: .responseAvailable(count: FineidTestVector.continuationLength))
+        ),
+        (
+          .command(.getResponse(announcedCount: FineidTestVector.continuationLength)),
+          ResponseApdu(payload: secondSignaturePart, statusWord: .success)
+        ),
       ])
     let operations = CardOperations(channel: channel)
-    guard let pin = Pin2(digits: "654321") else {
+    guard let pin = Pin2(digits: FineidTestVector.Entry.changedPin2.rawValue) else {
       Issue.record("valid PIN failed to construct")
       return
     }
     try operations.verifyPin2(pin.consumeForSingleTransmission())
 
     let raw = try operations.computeQualifiedSignature(
-      overDigest: WireHex.data(digest),
+      overDigest: digest,
       algorithm: SigningAlgorithm(hash: .sha256, scheme: .rsaPkcs1),
       expectedSignatureLength: nil
     )
 
-    #expect(raw == WireHex.data(firstSignaturePart + secondSignaturePart))
-    #expect(raw.count == 384)
+    #expect(raw == firstSignaturePart + secondSignaturePart)
     #expect(channel.isExhausted)
   }
 
   @Test
   internal func citizenChainIsUnchangedWhenResolutionSaysCitizen() throws {
-    let digest = String(repeating: "AB", count: 32)
-    let signature = String(repeating: "11", count: 256)
+    let digest = FineidTestVector.sha256Digest
+    let signature = FineidTestVector.rsa2048Signature
     // A session resolved as citizen keeps the historical PSO:HASH +
     // empty PSO:CDS sequence byte for byte.
-    let channel = ScriptedChannel(
-      ScriptedChannel.activated(.citizen) + [
-        ("002000110C313233343536000000000000", "9000"),
-        ("002241B606800142840101", "9000"),
-        ("002A90A0229020" + digest, "9000"),
-        ("002A9E9A00", signature + "9000"),
+    let channel = try TypedScriptedChannel(
+      activated: .citizen,
+      [
+        (.verify(.citizenPin1, .sixDigits), .status(.success)),
+        (
+          .command(
+            .selectSigningEnvironment(
+              algorithm: SigningAlgorithm(hash: .sha256, scheme: .rsaPkcs1), key: .authentication)),
+          .status(.success)
+        ),
+        (.command(.loadExternalHash(digest)), .status(.success)),
+        (
+          .command(.computeSignatureOverLoadedHash()),
+          ResponseApdu(payload: signature, statusWord: .success)
+        ),
       ])
     let operations = CardOperations(channel: channel)
-    guard let pin = Pin1(digits: "123456") else {
+    guard let pin = Pin1(digits: FineidTestVector.Entry.sixDigits.rawValue) else {
       Issue.record("valid PIN failed to construct")
       return
     }
     try operations.verifyPin1(pin.consumeForSingleTransmission())
 
     let raw = try operations.computeAuthenticationSignature(
-      overDigest: WireHex.data(digest),
+      overDigest: digest,
       algorithm: SigningAlgorithm(hash: .sha256, scheme: .rsaPkcs1),
       expectedSignatureLength: nil
     )
 
-    #expect(raw == WireHex.data(signature))
+    #expect(raw == signature)
     #expect(channel.isExhausted)
   }
 
@@ -83,41 +106,55 @@ internal struct OrganizationSigningTests {
     // main file, MSE:SET under the local qualified key reference 82, and
     // one PSO:CDS with the digest inline -- no VERIFY of either form,
     // which the card refuses inside such a channel.
-    let digest = String(repeating: "CD", count: 32)
-    let signature = String(repeating: "33", count: 256)
-    let channel = ScriptedChannel([
-      ("00A4000C023F00", "9000"),
-      ("00A4040C06452E5349474E", "9000"),
-      ("002241B606800142840182", "9000"),
-      ("002A9E9A20" + digest + "00", signature + "9000"),
+    let digest = FineidTestVector.sha256Digest
+    let signature = FineidTestVector.rsa2048Signature
+    let channel = TypedScriptedChannel(exchanges: [
+      (.selectFile(.mainFile, selectionP1: Iso7816Values.selectByFileIdP1), .selectedFile),
+      (.selectApplication(.esignDirectory), .selectedFile),
+      (
+        .selectSigningEnvironment(
+          algorithm: SigningAlgorithm(hash: .sha256, scheme: .rsaPkcs1),
+          keyReference: FineidTestVector.localQualifiedKey), .status(.success)
+      ),
+      (
+        .computeSignature(overDigest: digest),
+        ResponseApdu(payload: signature, statusWord: .success)
+      ),
     ])
     let operations = CardOperations(channel: channel, openedWith: .pin2)
     try operations.selectEsignDirectory()
     let raw = try operations.computeQualifiedSignature(
-      overDigest: WireHex.data(digest),
+      overDigest: digest,
       algorithm: SigningAlgorithm(hash: .sha256, scheme: .rsaPkcs1),
       expectedSignatureLength: nil
     )
-    #expect(raw == WireHex.data(signature))
+    #expect(raw == signature)
     #expect(channel.isExhausted)
     #expect(operations.channelPin == .pin2)
   }
 
   @Test
   internal func aPin1ChannelSignsWithTheDigestInlineAndNoVerify() throws {
-    let digest = String(repeating: "AB", count: 32)
-    let signature = String(repeating: "44", count: 256)
-    let channel = ScriptedChannel([
-      ("002241B606800142840101", "9000"),
-      ("002A9E9A20" + digest + "00", signature + "9000"),
+    let digest = FineidTestVector.sha256Digest
+    let signature = FineidTestVector.rsa2048Signature
+    let channel = TypedScriptedChannel(exchanges: [
+      (
+        .selectSigningEnvironment(
+          algorithm: SigningAlgorithm(hash: .sha256, scheme: .rsaPkcs1), key: .authentication),
+        .status(.success)
+      ),
+      (
+        .computeSignature(overDigest: digest),
+        ResponseApdu(payload: signature, statusWord: .success)
+      ),
     ])
     let operations = CardOperations(channel: channel, openedWith: .pin1)
     let raw = try operations.computeAuthenticationSignature(
-      overDigest: WireHex.data(digest),
+      overDigest: digest,
       algorithm: SigningAlgorithm(hash: .sha256, scheme: .rsaPkcs1),
       expectedSignatureLength: nil
     )
-    #expect(raw == WireHex.data(signature))
+    #expect(raw == signature)
     #expect(channel.isExhausted)
   }
 }

@@ -15,23 +15,18 @@ import Security
 /// individual identifier before PACE, so the driver tries the first
 /// number, and a card that refuses it wipes the offer and the library.
 public enum CardCanOffer {
-  /// One validated candidate: the digits to spend and their parsed form.
+  /// One validated number tied to one submission.
   public struct Candidate: CustomReflectable {
     /// Correlates a manual submission with its activation result.
     public let submission: UUID
     /// Keeps the input and session identifier out of diagnostics.
     public var customMirror: Mirror { Mirror(self, children: []) }
 
-    /// The six digits, for spending and for remembering on success.
-    public let digits: String
-
-    /// The parsed form PACE spends.
+    /// The single credential used for PACE and refusal handling.
     public let number: CardAccessNumber
 
-    /// Groups validated digits with their parsed form.
-    public init(digits: String, number: CardAccessNumber, submission: UUID = UUID()) {
+    internal init(number: CardAccessNumber, submission: UUID) {
       self.submission = submission
-      self.digits = digits
       self.number = number
     }
   }
@@ -100,24 +95,17 @@ public enum CardCanOffer {
   /// Deduplicated and bounded: a household of cards mints within a few
   /// attempts, and a wrong number costs only the time its PACE takes.
   internal static func candidates() -> [Candidate] {
-    var seen = Set<String>()
+    var seen = Set<CardAccessNumber.RefusalFingerprint>()
     var selected: [Candidate] = []
-    for digits in libraryDigits() {
-      guard !seen.contains(digits), let number = CardAccessNumber(digits: digits) else {
-        continue
-      }
-      seen.insert(digits)
-      selected.append(Candidate(digits: digits, number: number))
+    for account in libraryAccounts() {
+      guard let digits = CardCredentialStore.readShared(account: account),
+        let number = CardAccessNumber(digits: digits),
+        seen.insert(number.refusalFingerprint).inserted
+      else { continue }
+      selected.append(Candidate(number: number, submission: UUID()))
       if selected.count == maximumCandidates { break }
     }
     return selected
-  }
-
-  /// The library numbers, in stable account order.
-  internal static func libraryDigits() -> [String] {
-    libraryAccounts().compactMap { account in
-      CardCredentialStore.readShared(account: account)
-    }
   }
 
   /// The library accounts holding stored numbers.

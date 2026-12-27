@@ -45,7 +45,7 @@ internal final class SyntheticPaceCard<Curve: PaceCurve>: CardChannel {
     internal var cardAccess: Data
 
     /// The status word MSE:Set AT answers, as hex.
-    internal var otherPinStatusHex: String = SyntheticPaceCardValues.successHex
+    internal var otherPinStatus: StatusWord = .success
     internal var authenticationTemplateStatusHex: String = SyntheticPaceCardValues.successHex
 
     /// The status word the last round answers when the terminal's token
@@ -232,7 +232,7 @@ internal final class SyntheticPaceCard<Curve: PaceCurve>: CardChannel {
         || (configuration.passwordReference == pin1 && password == Data([pin2]))
         || (configuration.passwordReference == pin2 && password == Data([pin1]))
       {
-        return WireHex.data(configuration.otherPinStatusHex)
+        return configuration.otherPinStatus.fixtureBytes
       }
       return WireHex.data(SyntheticPaceCardValues.incorrectDataHex)
     }

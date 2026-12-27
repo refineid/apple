@@ -11,18 +11,48 @@ import Testing
 internal final class TypedScriptedChannel: CardChannel {
   internal struct UnexpectedRequest: Error {}
 
-  private var script: [(request: Data, response: Data)]
+  private var script: [(request: FineidTestVector, response: ResponseApdu)]
 
   internal var readChunkLength: ReadChunkLength { .plain }
 
   internal var isExhausted: Bool { script.isEmpty }
 
-  internal init(_ script: [(Data, Data)]) {
-    self.script = script.map { pair in (request: pair.0, response: pair.1) }
+  internal init(exchanges: [(CommandApdu, ResponseApdu)]) {
+    script = exchanges.map { (.command($0.0), $0.1) }
   }
 
-  internal convenience init(exchanges: [(CommandApdu, ResponseApdu)]) {
-    self.init(exchanges.map { ($0.0.encoded, $0.1.fixtureBytes) })
+  /// Keep the activation proof and the commands that depend on it in one sequence.
+  internal convenience init(
+    activated numbering: CredentialReferenceSet, _ actions: [(FineidTestVector, ResponseApdu)]
+  ) throws {
+    try self.init(activated: numbering)
+    script.append(contentsOf: actions)
+  }
+
+  /// Discovery and read-only activation evidence precede any credential vector.
+  internal convenience init(activated numbering: CredentialReferenceSet) throws {
+    try #require(numbering == .citizen || numbering == .organization)
+    let card = VirtualIDCard.Scenario.activatedReader.snapshot.card
+    var evidence: [(CommandApdu, ResponseApdu)] = []
+    if numbering == .organization {
+      evidence.append(
+        (
+          .readRetryCounter(role: .pin1, references: .citizen), .status(.referenceDataNotFound)
+        ))
+    }
+    try evidence.append(
+      (
+        .readRetryCounter(role: .pin1, references: numbering), .pinStatus(card.pin1)
+      ))
+    evidence.append(
+      (
+        .readCredentialAttributes(role: .pin1, references: numbering), .pinChangeRecord(card.pin1)
+      ))
+    evidence.append(
+      (
+        .readCredentialAttributes(role: .pin2, references: numbering), .pinChangeRecord(card.pin2)
+      ))
+    self.init(exchanges: evidence)
   }
 
   /// An elementary file that fits in one plain response.
@@ -54,11 +84,11 @@ internal final class TypedScriptedChannel: CardChannel {
   }
 
   internal func transmit(_ payload: Data) throws -> Data {
-    guard let next = script.first, next.request == payload else {
-      Issue.record("unexpected transmit: \(payload.count) bytes")
+    guard let next = script.first, next.request.encoded == payload else {
+      Issue.record("Unexpected card command")
       throw UnexpectedRequest()
     }
     script.removeFirst()
-    return next.response
+    return next.response.fixtureBytes
   }
 }

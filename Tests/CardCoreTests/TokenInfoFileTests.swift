@@ -11,13 +11,13 @@ internal struct TokenInfoFileTests {
   @Test
   internal func parsesMinimalTokenInfo() throws {
     let fixture = try TokenInfoFixture()
-    #expect(TokenInfoFile.serial(fromContent: fixture.minimal) == fixture.chip)
+    #expect(TokenInfoFile(content: fixture.minimal)?.serial == fixture.chip)
   }
 
   @Test
   internal func parsesLongFormOuterLength() throws {
     let fixture = try TokenInfoFixture()
-    #expect(TokenInfoFile.serial(fromContent: fixture.full) == fixture.chip)
+    #expect(TokenInfoFile(content: fixture.full)?.serial == fixture.chip)
   }
 
   @Test
@@ -25,24 +25,28 @@ internal struct TokenInfoFileTests {
     let fixture = try TokenInfoFixture()
     let full = fixture.full
     let serial = fixture.chip
+    func matches(_ payload: Data) -> Bool {
+      let reply = ResponseApdu(payload: payload, statusWord: .success)
+      return TokenInfoFile.SerialField(reply: reply)?.chip == serial
+    }
     let complete = full.dropLast(TokenInfoFixture.label.count)
-    #expect(TokenInfoFile.prefixContainsSerial(complete, expected: serial))
+    #expect(matches(complete))
     for end in complete.indices {
-      #expect(!TokenInfoFile.prefixContainsSerial(complete.prefix(end), expected: serial))
+      #expect(!matches(complete.prefix(end)))
     }
     let missing = DerEncoder.sequence([TokenInfoFixture.version])
     let outside = missing + fixture.serialField
-    #expect(!TokenInfoFile.prefixContainsSerial(outside, expected: serial))
+    #expect(!matches(outside))
     let different = DerEncoder.sequence([
       TokenInfoFixture.version, DerEncoder.octetString(Data("OTHER".utf8)),
     ])
-    #expect(!TokenInfoFile.prefixContainsSerial(different, expected: serial))
+    #expect(!matches(different))
   }
 
   @Test
   internal func registrationCannotTurnPrematureEofIntoACompleteSerial() throws {
     let fixture = try TokenInfoFixture()
-    let prefix = fixture.full.prefix(TokenInfoFile.serialWindow)
+    let prefix = fixture.full.prefix(TokenInfoFixture.observedReadLength)
     for transport in [ReadChunkLength.plain, .secureMessaged] {
       for payload in [Data(), prefix] {
         var read = BinaryReadAssembler(mode: .registrationSerial, chunkLength: transport)
@@ -70,7 +74,48 @@ internal struct TokenInfoFileTests {
       DerEncoder.sequence([version, serial, oversized]),
       indefinite + version + serial,
     ] {
-      #expect(TokenInfoFile.serialField(in: file.prefix(TokenInfoFile.serialWindow)) == nil)
+      #expect(
+        TokenInfoFile.SerialField(
+          unvalidatedTokenInfo: file.prefix(TokenInfoFixture.observedReadLength)) == nil)
+    }
+  }
+
+  @Test
+  internal func refusedAndOversizedRepliesCannotSupplyASerial() throws {
+    let fixture = try TokenInfoFixture()
+    let refused = ResponseApdu(payload: fixture.minimal, statusWord: .securityNotSatisfied)
+    let oversized = ResponseApdu(payload: fixture.full, statusWord: .success)
+    #expect(TokenInfoFile.SerialField(reply: refused) == nil)
+    #expect(TokenInfoFile.SerialField(reply: oversized) == nil)
+  }
+
+  @Test
+  internal func packedSerialRoundTripsWithoutBecomingPrintedText() throws {
+    let binary = Data([UInt8.max])
+    let stored = try JSONEncoder().encode(["value": binary])
+    let field = try JSONDecoder().decode(TokenInfoFile.SerialField.self, from: stored)
+    let encoded = try JSONEncoder().encode(field)
+    let bytes = try JSONDecoder().decode([String: Data].self, from: encoded)
+    #expect(bytes["value"] == binary)
+    let ascii = try JSONEncoder().encode(["value": Data(field.chip.value.utf8)])
+    let other = try JSONDecoder().decode(TokenInfoFile.SerialField.self, from: ascii)
+    #expect(other.chip == field.chip)
+    #expect(field != other)
+  }
+
+  @Test
+  internal func decodingValidatesTheStoredOctets() throws {
+    let fixture = try TokenInfoFixture()
+    let field = try #require(TokenInfoFile.SerialField(unvalidatedTokenInfo: fixture.minimal))
+    let decoder = JSONDecoder()
+    let saved = try JSONEncoder().encode(field)
+    #expect(try decoder.decode(TokenInfoFile.SerialField.self, from: saved) == field)
+    let tooLong = Data(repeating: UInt8(ascii: "x"), count: TokenInfoFixture.observedReadLength + 1)
+    for invalid in [Data(), tooLong, Data(" ".utf8)] {
+      let record = try JSONEncoder().encode(["value": invalid])
+      #expect(throws: DecodingError.self) {
+        try decoder.decode(TokenInfoFile.SerialField.self, from: record)
+      }
     }
   }
 
@@ -83,7 +128,7 @@ internal struct TokenInfoFileTests {
       serial, fixture.minimal.dropLast(), DerEncoder.sequence([serial, version]),
       DerEncoder.sequence([version, DerEncoder.octetString(Data())]), Data(),
     ] {
-      #expect(TokenInfoFile.serial(fromContent: invalid) == nil)
+      #expect(TokenInfoFile(content: invalid)?.serial == nil)
     }
   }
 }

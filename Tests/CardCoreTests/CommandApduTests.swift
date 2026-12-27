@@ -22,15 +22,15 @@ internal struct CommandApduTests {
     // without consuming an attempt. P2 selects the credential.
     #expect(
       CommandApdu.readRetryCounter(role: .pin1, references: .citizen).encoded
-        == WireHex.data("0020001100")
+        == FineidTestVector.probe(.citizenPin1).encoded
     )
     #expect(
       CommandApdu.readRetryCounter(role: .pin2, references: .citizen).encoded
-        == WireHex.data("0020008200")
+        == FineidTestVector.probe(.citizenPin2).encoded
     )
     #expect(
       CommandApdu.readRetryCounter(role: .puk, references: .citizen).encoded
-        == WireHex.data("0020008300")
+        == FineidTestVector.probe(.citizenPuk).encoded
     )
   }
 
@@ -39,15 +39,15 @@ internal struct CommandApduTests {
     // FINEID S4-2 v4.0 §4.2: PIN AUTH 03, PIN SIG 04, PIN PUK 12.
     #expect(
       CommandApdu.readRetryCounter(role: .pin1, references: .organization).encoded
-        == WireHex.data("0020000300")
+        == FineidTestVector.probe(.organizationPinAuth).encoded
     )
     #expect(
       CommandApdu.readRetryCounter(role: .pin2, references: .organization).encoded
-        == WireHex.data("0020000400")
+        == FineidTestVector.probe(.organizationPinSig).encoded
     )
     #expect(
       CommandApdu.readRetryCounter(role: .puk, references: .organization).encoded
-        == WireHex.data("0020001200")
+        == FineidTestVector.probe(.organizationPuk).encoded
     )
   }
 
@@ -143,7 +143,7 @@ internal struct CommandApduTests {
   internal func verifyPin1MatchesTheWireVector() {
     // FINEID S1 v4.2 §3.5.2 example shape: 00 20 00 11 0C, then the
     // ASCII digits right-padded with zero bytes to twelve.
-    guard let pin = Pin1(digits: "123456") else {
+    guard let pin = Pin1(digits: FineidTestVector.Entry.sixDigits.rawValue) else {
       Issue.record("valid PIN failed to construct")
       return
     }
@@ -153,7 +153,7 @@ internal struct CommandApduTests {
     )
     #expect(
       command.intoTransportPayload()
-        == WireHex.data("002000110C313233343536000000000000")
+        == FineidTestVector.verify(.citizenPin1, .sixDigits).encoded
     )
   }
 }

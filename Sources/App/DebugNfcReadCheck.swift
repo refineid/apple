@@ -62,7 +62,8 @@
         return try await CardPriming.onCardQueue {
           try session.withCardSession { transport in
             let check = Self(transport)
-            let opener = CardMaintenance.CardOpener<Never>.cardAccessNumber(prime.can)
+            guard let number = CardAccessNumber(digits: prime.can) else { return false }
+            let opener = CardMaintenance.CardOpener<Never>.cardAccessNumber(number)
             sheet.reach(.secureChannel)
             guard
               case .opened(let operations) = CardMaintenance.openedNearFieldOperations(
@@ -150,13 +151,9 @@
           (try? operations.authenticationLeaf(for: registration)) == prime.certDER
         else { return false }
         report(.login)
-        let prefix = try? operations.readElementaryFile(
-          .tokenInfo, expectedLength: TokenInfoFile.serialWindow)
-        let complete = prefix.map { bytes in
-          TokenInfoFile.prefixContainsSerial(bytes, expected: prime.chipSerial)
-        }
+        let complete = (try? operations.measureTokenInfoSerial(against: prime.chipSerial)) == true
         report(.prefix)
-        DebugConsole.emit(complete == true ? "nfc-prefix matched" : "nfc-prefix unavailable")
+        DebugConsole.emit(complete ? "nfc-prefix matched" : "nfc-prefix unavailable")
         guard (try? operations.readChipSerial()) == prime.chipSerial else { return false }
         report(.chip)
       }

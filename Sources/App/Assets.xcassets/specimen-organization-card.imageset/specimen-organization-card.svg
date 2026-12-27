@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500" viewBox="0 0 800 500">
+  <defs>
+    <linearGradient id="plastic" x1="0%" y1="0%" x2="95%" y2="100%">
+      <stop stop-color="#f8fafc"/>
+      <stop offset=".43" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f0f4f6"/>
+    </linearGradient>
+    <linearGradient id="contact" x1="0%" y1="0%" x2="90%" y2="100%">
+      <stop stop-color="#cd9b50"/>
+      <stop offset=".21" stop-color="#f1cf88"/>
+      <stop offset=".48" stop-color="#ffebba"/>
+      <stop offset=".81" stop-color="#e0b56d"/>
+      <stop offset="1" stop-color="#f6da9c"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#plastic)" d="M0 0H800V500H0Z"/>
+  <path fill="#202830" d="M22 215L59 179V251Z"/>
+  <g stroke="#916937" stroke-width="2.4" stroke-linejoin="round">
+    <rect x="83" y="158" width="120" height="112" rx="18" fill="url(#contact)"/>
+    <path fill="none" d="M83 178H203M83 250H203M143 158V178M143 250V270
+      M127 178V250M83 202H127M83 226H127
+      M159 250V208Q159 202 165 202H203M159 226H203"/>
+  </g>
+</svg>

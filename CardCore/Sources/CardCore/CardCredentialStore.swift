@@ -1,7 +1,6 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CryptoKit
 import Foundation
 import Security
 
@@ -49,28 +48,6 @@ public enum CardCredentialStore {
     Contents(hasCardAccessNumber: selectedAccount.map(exists(account:)) ?? false)
   }
 
-  /// An opaque name for the stored number: equal when the number is,
-  /// never convertible back to digits.
-  ///
-  /// Lets the token driver remember "this exact number was refused by
-  /// this card" across offers without holding digits, which is what
-  /// stops a wrong number from being retried against the card for as
-  /// long as it rests on the antenna.
-  public static func cardAccessNumberFingerprint() -> Data? {
-    let digits = accessNumberForOperation().map { Data($0.utf8) }
-    guard let digits else { return nil }
-    return Data(SHA256.hash(data: digits))
-  }
-
-  /// The opaque fingerprint of one number, for refusal latching.
-  ///
-  /// Never convertible back to digits, which is what stops a wrong
-  /// number from being retried against the card for as long as it
-  /// rests on the antenna.
-  public static func fingerprint(canDigits: String) -> Data {
-    Data(SHA256.hash(data: Data(canDigits.utf8)))
-  }
-
   /// Withdraws the published number, and the configuration-store
   /// entry earlier versions published, which must not outlive them.
   public static func withdrawCardAccessNumberFromDriver() {
@@ -111,7 +88,8 @@ public enum CardCredentialStore {
   /// prompt in front of it would cost the holder an interruption on
   /// every card setup for very little.
   public static func cardAccessNumber() -> CardAccessNumber? {
-    accessNumberForOperation().flatMap(CardAccessNumber.init(digits:))
+    guard let account = selectedAccount, let digits = read(account: account) else { return nil }
+    return CardAccessNumber(digits: digits)
   }
 
   /// The keychain's own answer to "could the card access number be read
@@ -130,7 +108,7 @@ public enum CardCredentialStore {
   public static func cardAccessNumberReadStatus() -> OSStatus {
     #if DEBUG
       if TestCredentialEnvironment.isTestMode {
-        return accessNumberForOperation() != nil ? errSecSuccess : errSecItemNotFound
+        return cardAccessNumber() != nil ? errSecSuccess : errSecItemNotFound
       }
     #endif
     guard let account = selectedAccount else { return errSecItemNotFound }

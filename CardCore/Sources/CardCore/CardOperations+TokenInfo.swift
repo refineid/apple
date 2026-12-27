@@ -108,27 +108,25 @@ extension CardOperations {
       chunkLength: channel.readChunkLength
     )
     let content = try drive(&assembler)
-    if purpose == .citizenSetup {
-      // Only a complete field in the first window can bind a future tap.
-      // For a longer layout require the same strict field checks AND a
-      // complete object. A bad version cannot pass via the full parser.
-      guard let field = TokenInfoFile.serialField(in: content), let chip = field.chip else {
-        throw CardOperationError.tokenInfoMalformed
-      }
-      if content.count <= TokenInfoFile.serialWindow {
-        referenceMemo.observedSerial = field
-      } else if TokenInfoFile.serial(fromContent: content) != chip {
-        throw CardOperationError.tokenInfoMalformed
-      }
-      return chip
+    if let field = assembler.registrationSerial {
+      referenceMemo.observedSerial = field
+      return field.chip
     }
-    guard let serial = TokenInfoFile.serial(fromContent: content) else {
+
+    guard let file = TokenInfoFile(content: content) else {
       throw CardOperationError.tokenInfoMalformed
     }
-    if resolvedNumbering == .citizen, content.count >= TokenInfoFile.serialWindow {
-      let field = TokenInfoFile.serialField(in: content.prefix(TokenInfoFile.serialWindow))
-      if field?.chip == serial { referenceMemo.observedSerial = field }
+    if purpose == .citizenSetup {
+      // A longer layout can supply a chip only after both parsers agree.
+      // It cannot bind a future one-window login.
+      guard TokenInfoFile.SerialField(unvalidatedTokenInfo: content)?.chip == file.serial else {
+        throw CardOperationError.tokenInfoMalformed
+      }
+    } else if resolvedNumbering == .citizen, content.count >= TokenInfoFile.serialWindow {
+      let field = TokenInfoFile.SerialField(
+        unvalidatedTokenInfo: content.prefix(TokenInfoFile.serialWindow))
+      if field?.chip == file.serial { referenceMemo.observedSerial = field }
     }
-    return serial
+    return file.serial
   }
 }

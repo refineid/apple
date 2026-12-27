@@ -157,8 +157,16 @@ Keychain holds a fresh random key for that submission. The driver accepts
 one packet within two minutes and must claim the key before reading it.
 The app closes the pipe on withdrawal. Closing the last descriptor drops
 any unread packet. If the card needs activation, the driver uses the submission UUID in the empty activation token.
-Only a matching token lets the app keep the number
-in memory for that insertion and clears it on removal.
+Only a matching token lets the app keep the number in memory for that
+insertion. Removal clears it. A reader candidate carries one validated
+`CardAccessNumber` and its submission ID. PACE and the short-lived
+refusal fingerprint both use that same number. The fingerprint supports
+comparison only. Keep it out of logs and persistent storage.
+
+The management form gives each submitted CAN a distinct identity. When a
+holder resets both PINs, the second reset requires the original offer
+and transport. Replacing the entry invalidates the first offer even if the
+holder types the same digits again.
 
 ## Card Access Number (CAN) and card families
 

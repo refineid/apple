@@ -72,6 +72,8 @@ internal struct CardCredentialsView: View {
     @ObservedObject internal var demoMode = DemoMode.shared
   #endif
   @State internal var cardAccessNumberEntry = ""
+  /// Kept only for the follow-up activation or recovery of the same personal card.
+  @State internal var setupAccessNumber: CardAccessNumber?
 
   @State internal var entryKindChangePending = false
   @State internal var registrationReset = false
@@ -97,11 +99,10 @@ internal struct CardCredentialsView: View {
     @State internal var documentImportFailure: String?
     @State internal var isCorrectingCardAccessNumber = false
 
-    @Environment(\.phoneCardKind)
-    internal var phoneCardKind
+    @EnvironmentObject internal var cardSelection: OrganizationCardStore.Selection
 
     internal var effectiveOrganizationCardEnabled: Bool {
-      phoneCardKind == .organization
+      cardSelection.kind == .organization
     }
 
     /// The holder names read from the live reader tokens.
@@ -190,16 +191,17 @@ internal struct CardCredentialsView: View {
     identityHolder != nil
   }
 
-  /// Whether a card is being held against the phone right now.
+  /// The credential that opened this hold determines its picture.
   ///
-  /// Read from the model the parent owns, so it cannot be stranded by
-  /// the very views a hold hides.
-  internal var isHolding: Bool {
+  /// Only a running setup owns its card kind. Classification uses a CAN,
+  /// even if the previous setup ran with an organization card.
+  internal var activeHoldKind: ContactlessCardKind? {
     #if REFINEID_LOCAL_CARD && os(iOS)
-      return model.isConnecting || primingModel.isRunning || demoMode.isHolding
-    #else
-      return false
+      if primingModel.isRunning { return primingModel.cardKind }
+      if model.isConnecting { return .personal }
+      if demoMode.isHolding { return cardSelection.kind }
     #endif
+    return nil
   }
 
   /// Whether this device has an antenna to set an identity with.
@@ -306,6 +308,7 @@ internal struct CardCredentialsView: View {
         #if os(iOS)
           signingURLs = []
         #endif
+        setupAccessNumber = nil
         transition(.destinationDismissed)
       }
     )

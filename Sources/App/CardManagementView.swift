@@ -261,7 +261,7 @@ internal struct CardManagementView: View {
   internal init(
     readerCardIsPresent: Bool,
     activationRequired: Bool,
-    cardAccessNumber: String?,
+    cardAccessNumber: CardAccessNumber?,
     activation: ActivationClassification?,
     activationNeeds: CardActivationNeeds?,
     pinLengths: CardPinLengths?,
@@ -270,7 +270,7 @@ internal struct CardManagementView: View {
     startsWithReaderCard = readerCardIsPresent
     self.activationRequired = activationRequired
     let providesCardAccessNumber =
-      cardAccessNumber?.count == CardAccessNumber.digitCount
+      cardAccessNumber != nil
     let usesAntenna = providesCardAccessNumber || pinLengths?.numbering == .organization
     usesProvidedCardAccessNumber = providesCardAccessNumber
     self.onActivationSucceeded = onActivationSucceeded

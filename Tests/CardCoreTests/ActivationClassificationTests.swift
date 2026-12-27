@@ -91,10 +91,14 @@ internal struct ActivationClassificationTests {
   /// An organization card is classified from the numbering alone; no
   /// certificate is read.
   @Test
-  internal func anOrganizationCardIsClassifiedWithoutACertificateRead() {
-    let channel = ScriptedChannel([
-      ("0020001100", "6A88"),
-      ("0020000300", "63C0"),
+  internal func anOrganizationCardIsClassifiedWithoutACertificateRead() throws {
+    let blocked = try #require(RetryCount(attemptsRemaining: .zero))
+    let channel = TypedScriptedChannel(exchanges: [
+      (.readRetryCounter(role: .pin1, references: .citizen), .status(.referenceDataNotFound)),
+      (
+        .readRetryCounter(role: .pin1, references: .organization),
+        .status(.pinIncorrect(remaining: blocked))
+      ),
     ])
     let operations = CardOperations(channel: channel)
     #expect(operations.activationClassification() == .organization)

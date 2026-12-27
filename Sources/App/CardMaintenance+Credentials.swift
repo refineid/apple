@@ -34,7 +34,7 @@ extension CardMaintenance {
 
   internal static func snapshot(
     transport: Transport,
-    cardAccessNumber: String?
+    cardAccessNumber: CardAccessNumber?
   ) async -> Snapshot? {
     if await DemoMode.shared.isActive {
       return await DemoMode.shared.maintenanceSnapshot()
@@ -56,7 +56,7 @@ extension CardMaintenance {
   /// mutation paths so presenting identity remains independent of this status.
   internal static func credentialReport(
     transport: Transport,
-    cardAccessNumber: String?
+    cardAccessNumber: CardAccessNumber?
   ) async -> CredentialProbeReport? {
     if await DemoMode.shared.isActive {
       return await DemoMode.shared.credentialReport()
@@ -95,7 +95,7 @@ extension CardMaintenance {
     current: String,
     new: String,
     transport: Transport,
-    cardAccessNumber: String?
+    cardAccessNumber: CardAccessNumber?
   ) async -> MutationReport {
     guard CardRequest.acceptsResult else { return MutationReport(outcome: .noCard, snapshot: nil) }
     if DemoMode.shared.isActive {
@@ -131,7 +131,7 @@ extension CardMaintenance {
     current: String,
     new: String,
     transport: Transport,
-    cardAccessNumber: String?
+    cardAccessNumber: CardAccessNumber?
   ) async -> MutationReport {
     guard CardRequest.acceptsResult else { return MutationReport(outcome: .noCard, snapshot: nil) }
     if DemoMode.shared.isActive {
@@ -167,7 +167,7 @@ extension CardMaintenance {
     puk: String,
     new: String,
     transport: Transport,
-    cardAccessNumber: String?
+    cardAccessNumber: CardAccessNumber?
   ) async -> MutationReport {
     guard CardRequest.acceptsResult else { return MutationReport(outcome: .noCard, snapshot: nil) }
     if DemoMode.shared.isActive {
@@ -205,7 +205,7 @@ extension CardMaintenance {
     puk: String,
     new: String,
     transport: Transport,
-    cardAccessNumber: String?
+    cardAccessNumber: CardAccessNumber?
   ) async -> MutationReport {
     guard CardRequest.acceptsResult else { return MutationReport(outcome: .noCard, snapshot: nil) }
     if DemoMode.shared.isActive {
@@ -246,7 +246,7 @@ extension CardMaintenance {
   private static func withFloor(
     _ floor: CredentialFloor,
     transport: Transport,
-    cardAccessNumber: String?,
+    cardAccessNumber: CardAccessNumber?,
     operation: NearFieldOperation,
     _ mutation: @escaping @Sendable (CardOperations, CardPinLengths) -> Outcome
   ) async -> MutationReport {

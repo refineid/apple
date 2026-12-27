@@ -68,11 +68,13 @@ extension CardMaintenance {
     cardAccessNumber: String?,
     contentBuilder: @escaping @Sendable (Data) -> Data
   ) async -> QualifiedAnswer {
+    let number = cardAccessNumber.flatMap(CardAccessNumber.init(digits:))
+    if cardAccessNumber != nil, number == nil { return .refused(.invalidEntry) }
     let observer = DocumentSigner.phaseObserver
     DocumentSigner.report(.readingCard)
     let result = await onCard(
       transport: transport,
-      opener: .pin(.pin2Entry(pin2), cardAccessNumber: cardAccessNumber) { outcome, _ in
+      opener: .pin(.pin2Entry(pin2), cardAccessNumber: number) { outcome, _ in
         .refused(outcome)
       },
       operation: .signature,

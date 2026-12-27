@@ -108,9 +108,6 @@
       case Failure.activationRequired:
         String(localized: "Activate this card first, then try setup again.")
 
-      case Failure.cardAccessNumberMissing:
-        String(localized: "Store the card access number first, then try again.")
-
       case Failure.communicationInterrupted, Failure.organizationUnsupported,
         Failure.secureChannelTimedOut:
         // Answered by transportSummary above.

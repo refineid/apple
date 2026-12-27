@@ -11,7 +11,7 @@
     ///
     /// Reflection never exposes the credential, and neither kind can be
     /// reinterpreted as the other after a card response or setting change.
-    internal enum SetupCredential: Sendable {
+    private enum SetupCredential: Sendable {
       case personal(CardAccessNumber)
       case organization(Pin1Entry)
     }
@@ -33,14 +33,6 @@
         Mirror(self, children: [])
       }
 
-      /// Digits from a dismissed prompt must never change credential roles.
-      internal init?(
-        digits: String, displayedKind: ContactlessCardKind, selectedKind: ContactlessCardKind
-      ) {
-        guard displayedKind == selectedKind else { return nil }
-        self.init(digits: digits, kind: displayedKind)
-      }
-
       internal init?(digits: String, kind: ContactlessCardKind) {
         switch kind {
         case .personal:
@@ -50,6 +42,11 @@
           guard let pin = Pin1Entry(digits: digits) else { return nil }
           credential = .organization(pin)
         }
+      }
+
+      /// A selection change revokes a pending submission without reinterpreting it.
+      internal func matches(_ selection: ContactlessCardKind) -> Bool {
+        kind == selection
       }
 
       internal func personalAccessNumber() -> CardAccessNumber? {

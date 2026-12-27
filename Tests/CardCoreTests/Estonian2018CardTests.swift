@@ -16,7 +16,7 @@ internal struct Estonian2018CardTests {
   internal func applicationSelectFallsBackToCosmoV8AndCosmoX() throws {
     let success = EstonianEidTestFixture.status(.success)
     let missing = EstonianEidTestFixture.status(.fileNotFound)
-    let cosmoV8 = TypedScriptedChannel([
+    let cosmoV8 = ScriptedChannel(wire: [
       (EstonianEidTestFixture.selectApp, missing),
       (CommandApdu.selectApplication(.estonian2018Application).encoded, success),
     ])
@@ -26,7 +26,7 @@ internal struct Estonian2018CardTests {
     #expect(opsV8.pristineRetryAllowance == Self.estonianAllowance)
     #expect(cosmoV8.isExhausted)
 
-    let cosmoX = TypedScriptedChannel([
+    let cosmoX = ScriptedChannel(wire: [
       (EstonianEidTestFixture.selectApp, missing),
       (CommandApdu.selectApplication(.estonian2018Application).encoded, missing),
       (CommandApdu.selectApplication(.estonian2018V2Application).encoded, success),
@@ -50,7 +50,7 @@ internal struct Estonian2018CardTests {
     let signResponse = EstonianEidTestFixture.response(
       EstonianEidTestFixture.syntheticSignCertDer, status: .success
     )
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (EstonianEidTestFixture.selectRoot2018, success),
       (EstonianEidTestFixture.selectAwp, success),
       (EstonianEidTestFixture.selectEf(.estonian2018AuthCertificate), missing),
@@ -94,7 +94,7 @@ internal struct Estonian2018CardTests {
     let capRead = try EstonianEidTestFixture.readBinary(
       offset: .zero, count: DocumentNumber.probeReadCap
     )
-    let d003Channel = TypedScriptedChannel([
+    let d003Channel = ScriptedChannel(wire: [
       (EstonianEidTestFixture.selectRoot2018, success),
       (EstonianEidTestFixture.selectEf(.estonianDocumentNumberTlv), success),
       (plainRead, EstonianEidTestFixture.response(tlvPayload, status: .success)),
@@ -106,7 +106,7 @@ internal struct Estonian2018CardTests {
     #expect(serials.printedSerial.value == EstonianEidTestFixture.syntheticDocNumber2018)
     #expect(d003Channel.isExhausted)
 
-    let fallbackChannel = TypedScriptedChannel([
+    let fallbackChannel = ScriptedChannel(wire: [
       (EstonianEidTestFixture.selectRoot2018, success),
       (EstonianEidTestFixture.selectEf(.estonianDocumentNumberTlv), missing),
       (EstonianEidTestFixture.selectByFid(.estonianDocumentNumberTlv), missing),
@@ -129,7 +129,7 @@ internal struct Estonian2018CardTests {
     let threeStatus = EstonianEidTestFixture.status(
       try EstonianEidTestFixture.remaining(Self.estonianAllowance)
     )
-    let channel = TypedScriptedChannel([
+    let channel = ScriptedChannel(wire: [
       (EstonianEidTestFixture.selectRoot2018, success),
       (CommandApdu.readRetryCounter(role: .pin1, references: .estonian2018).encoded, threeStatus),
       (EstonianEidTestFixture.selectRoot2018, success),

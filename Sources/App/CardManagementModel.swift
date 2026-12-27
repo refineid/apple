@@ -29,7 +29,7 @@ internal final class CardManagementModel: ObservableObject {
   @Published internal var notice: String?
 
   #if os(macOS) && FEATURE_CONTACTLESS
-    internal var activationNumber: (document: DocumentID, digits: String)?
+    internal var activationNumber: (document: DocumentID, offer: AccessNumberOffer)?
   #endif
 
   private let activationRequired: Bool
@@ -60,8 +60,14 @@ internal final class CardManagementModel: ObservableObject {
     }
   }
 
-  internal let providedNumber: String?
-  @Published internal var cardAccessNumber = ""
+  internal let providedNumber: AccessNumberOffer?
+  internal private(set) var editorNumber: AccessNumberOffer?
+  @Published internal var cardAccessNumber = "" {
+    didSet {
+      guard oldValue != cardAccessNumber else { return }
+      editorNumber = CardAccessNumber(digits: cardAccessNumber).map(AccessNumberOffer.init)
+    }
+  }
   internal let availableTransports = CardMaintenance.availableTransports
 
   internal var unreadableCardMessage: String {
@@ -75,7 +81,7 @@ internal final class CardManagementModel: ObservableObject {
   internal init(
     transport: CardMaintenance.Transport?,
     activationRequired: Bool,
-    cardAccessNumber: String?,
+    cardAccessNumber: CardAccessNumber?,
     activation: ActivationClassification?,
     activationNeeds: CardActivationNeeds?,
     pinLengths: CardPinLengths?
@@ -97,9 +103,7 @@ internal final class CardManagementModel: ObservableObject {
     } else {
       offersActivation = activationRequired
     }
-    self.providedNumber = cardAccessNumber.flatMap { digits in
-      CardAccessNumber(digits: digits) != nil ? digits : nil
-    }
+    self.providedNumber = cardAccessNumber.map(AccessNumberOffer.init)
     #if DEBUG
       DebugConsole.emit(
         "card-management: initialized activationRequired=\(activationRequired) "

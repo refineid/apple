@@ -53,13 +53,12 @@ public struct ReaderCanOffer: Sendable {
     guard parts.count == metadataFieldCount, let issued = TimeInterval(parts[0]),
       let identifier = UUID(uuidString: String(parts[1])),
       (0..<lifetime).contains(now.timeIntervalSince1970 - issued),
-      let digits = ReaderOfferPipe.take(account: key),
-      let number = CardAccessNumber(digits: digits)
+      let number = ReaderOfferPipe.take(account: key)
     else {
       discard(key)
       return nil
     }
-    return CardCanOffer.Candidate(digits: digits, number: number, submission: identifier)
+    return CardCanOffer.Candidate(number: number, submission: identifier)
   }
 
   internal static func withdrawAll() {
@@ -86,10 +85,8 @@ public struct ReaderCanOffer: Sendable {
   }
 
   /// Replaces any older request on just this antenna.
-  public func publish(digits: String) -> Bool {
-    guard let number = CardAccessNumber(digits: digits),
-      let separator = account.firstIndex(of: ":")
-    else { return false }
+  public func publish(_ number: CardAccessNumber) -> Bool {
+    guard let separator = account.firstIndex(of: ":") else { return false }
     let reader = String(account[...separator])
     for key in CardCanOffer.accounts(prefix: reader, suffix: "") {
       Self.discard(key)

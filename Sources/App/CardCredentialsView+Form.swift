@@ -95,8 +95,8 @@ extension CardCredentialsView {
           setupActionsScreen
         } else if mode == .remoteOnly {
           remoteReaderScreen
-        } else if mode == .holding {
-          NearFieldHoldInstructionView()
+        } else if case .holding(let kind) = mode {
+          NearFieldHoldInstructionView(kind: kind)
         } else {
           modeForm
         }
@@ -106,7 +106,7 @@ extension CardCredentialsView {
     }
     #if os(iOS)
       .toolbar {
-        if offersNearField, mode != .holding {
+        if offersNearField, activeHoldKind == nil {
           ToolbarItem(placement: .topBarTrailing) {
             Menu("Card", systemImage: "ellipsis.circle") {
               Button("Travel Document", systemImage: "person.text.rectangle") {
@@ -145,12 +145,12 @@ extension CardCredentialsView {
       #if os(iOS)
         navigationModeContent
       #else
-        if mode != .holding {
+        if activeHoldKind == nil {
           managementSection
         }
       #endif
       identityArea
-      if let failure = model.failure, mode != .holding {
+      if let failure = model.failure, activeHoldKind == nil {
         Section {
           CredentialOutcomeText(message: failure, tone: .failure)
         }
@@ -189,11 +189,12 @@ extension CardCredentialsView {
         #endif
       }
       #if os(iOS)
-        .onValueChange(of: phoneCardKind) { _ in
+        .onValueChange(of: cardSelection.kind) { _ in
           if !hasReaderIdentity {
             flowDestination.wrappedValue = nil
             documentRoute = nil
           }
+          setupAccessNumber = nil
           entryKindChangePending = !cardAccessNumberEntry.isEmpty
           cardAccessNumberEntry = ""
           model.invalidateCardStatus()
@@ -258,6 +259,7 @@ extension CardCredentialsView {
           for: CardCredentialStore.cardAccessNumberDidInvalidate)
       ) { _ in
         model.refresh()
+        setupAccessNumber = nil
         cardAccessNumberEntry = ""
         activation = nil
         activationNeeds = nil
@@ -332,7 +334,7 @@ extension CardCredentialsView {
           CardManagementView(
             readerCardIsPresent: false,
             activationRequired: true,
-            cardAccessNumber: managementCardAccessNumber,
+            cardAccessNumber: managementNumber,
             activation: activation,
             activationNeeds: activationNeeds,
             pinLengths: activationPinLengths,
@@ -362,7 +364,7 @@ extension CardCredentialsView {
         CardManagementView(
           readerCardIsPresent: hasReaderIdentity,
           activationRequired: false,
-          cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber,
+          cardAccessNumber: hasReaderIdentity ? nil : managementNumber,
           activation: nil,
           activationNeeds: nil,
           pinLengths: managementLengths,

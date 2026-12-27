@@ -19,7 +19,7 @@ extension CardManagementModel {
 
   private func resetPair(puk: String, newPin1: String, newPin2: String) async -> Bool {
     let originalTransport = transport
-    let number = offeredCardAccessNumber
+    let offer = currentOffer
     working = true
     failure = nil
     notice = nil
@@ -27,7 +27,7 @@ extension CardManagementModel {
       puk: puk,
       new: newPin1,
       transport: transport,
-      cardAccessNumber: offeredCardAccessNumber
+      cardAccessNumber: offer?.number
     )
     guard CardRequest.acceptsMutation(first.snapshot) else {
       working = false
@@ -39,7 +39,7 @@ extension CardManagementModel {
       await finishMutation(first.snapshot)
       return false
     }
-    guard originalTransport == transport, number == offeredCardAccessNumber, canContactCard else {
+    guard originalTransport == transport, offer === currentOffer, canContactCard else {
       working = false
       failure = unreadableCardMessage
       await finishMutation(first.snapshot)
@@ -49,7 +49,7 @@ extension CardManagementModel {
       puk: puk,
       new: newPin2,
       transport: transport,
-      cardAccessNumber: offeredCardAccessNumber
+      cardAccessNumber: offer?.number
     )
     working = false
     guard CardRequest.acceptsMutation(second.snapshot) else { return false }
