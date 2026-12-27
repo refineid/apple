@@ -3,8 +3,8 @@
 
 import Foundation
 
-/// The progress meter drawn inside the system NFC sheet: the operation's
-/// name on the first line, one ball per step on the second.
+/// The system NFC sheet separates the status from the progress row
+/// with one empty line.
 ///
 /// The sheet is where the holder is looking -- the card is against the
 /// phone and the app is behind Apple's own panel -- and the panel takes
@@ -32,8 +32,11 @@ internal struct NearFieldMeter: Equatable, Sendable {
   /// Space between the row and the seconds of a security delay.
   internal static let textGap = "  "
 
-  /// Between the operation's name and the row.
+  /// Separate the operation name from its guidance.
   internal static let lineBreak = "\n"
+
+  /// Leave one empty line above the progress row.
+  private static let markerBreak = "\n\n"
 
   /// What the sheet says when an operation for a paired computer ended
   /// without the card's result.
@@ -68,14 +71,18 @@ internal struct NearFieldMeter: Equatable, Sendable {
   ///
   /// During a read the most useful information is when to stop moving.
   internal var text: String {
+    status + Self.markerBreak + markers
+  }
+
+  private var status: String {
     guard states.first == .done, states.contains(.running), !hasBroken else {
-      return operation.title + Self.lineBreak + markers
+      return operation.title
     }
     switch operation {
     case .setup, .identity, .cardStatus:
-      return Self.detected + Self.lineBreak + markers
+      return Self.detected
     case .activation, .authentication, .signature, .changePin1, .changePin2, .resetPin1, .resetPin2:
-      return operation.title + Self.lineBreak + Self.holdStill + Self.textGap + markers
+      return operation.title + Self.lineBreak + Self.holdStill
     }
   }
 

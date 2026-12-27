@@ -138,8 +138,9 @@ The mark stays in place through token publication so the extension can
 observe setup approval before the app releases the card.
 
 During the read, the sheet asks the holder to keep still. Operations
-using a PIN or PUK keep their title visible. The progress markers turn
-blue as each step starts and red on failure.
+using a PIN or PUK keep their title visible. Leave one empty line between
+the status and the progress row. Markers turn blue as each step starts
+and red on failure.
 
 | Operation | Name | Steps |
 |---|---|---|
@@ -153,7 +154,7 @@ blue as each step starts and red on failure.
 
 - **Errors & security delay:** A failed step turns red (replaced by the
   error sentence where one exists); anti-tamper delay seconds follow the
-  balls on the second line during setup.
+  markers on the same row during setup.
 - **Warm field:** Between RAPP operations the sheet keeps the last meter
   until the next operation draws its own ([rapp.md](rapp.md)).
 

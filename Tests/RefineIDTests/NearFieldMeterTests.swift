@@ -40,7 +40,7 @@ internal struct NearFieldMeterTests {
 
   /// The whole message for `markers` and `operation`.
   private static func message(_ markers: [String], _ operation: NearFieldOperation) -> String {
-    operation.title + NearFieldMeter.lineBreak + Self.row(markers)
+    operation.title + "\n\n" + Self.row(markers)
   }
 
   @Test("Each operation has its steps in the order they happen")
@@ -93,13 +93,15 @@ internal struct NearFieldMeterTests {
       var meter = NearFieldMeter(operation)
       meter.reach(.secureChannel)
       #expect(meter.text.contains(NearFieldMeter.holdStill))
+      #expect(meter.text.hasSuffix("\n\n" + meter.markers))
       #expect(!meter.text.contains(NearFieldMeter.placement))
       var failed = meter
       failed.fail(at: nil)
       #expect(!failed.text.contains(NearFieldMeter.holdStill))
+      #expect(failed.text == operation.title + "\n\n" + failed.markers)
       meter.finish()
       #expect(!meter.text.contains(NearFieldMeter.holdStill))
-      #expect(meter.text.contains(operation.title))
+      #expect(meter.text == operation.title + "\n\n" + meter.markers)
     }
   }
 
@@ -115,7 +117,7 @@ internal struct NearFieldMeterTests {
     #expect(
       meter.text
         == NearFieldOperation.authentication.title + NearFieldMeter.lineBreak
-        + NearFieldMeter.holdStill + NearFieldMeter.textGap + Self.row(markers))
+        + NearFieldMeter.holdStill + "\n\n" + Self.row(markers))
     meter.advance()
     #expect(meter.states == [.done, .done, .running, .waiting, .waiting])
     meter.reach(.found)
@@ -184,7 +186,7 @@ internal struct NearFieldMeterTests {
     meter.reach(.secureChannel)
     #expect(
       meter.recoveryText(remainingSeconds: Self.countdownSeconds)
-        == NearFieldMeter.detected + NearFieldMeter.lineBreak + meter.markers
+        == NearFieldMeter.detected + "\n\n" + meter.markers
         + NearFieldMeter.textGap + "\(Self.countdownSeconds)s")
     #expect(meter.recoveryText(remainingSeconds: .zero) == meter.text)
   }
