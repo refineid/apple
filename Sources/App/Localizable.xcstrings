@@ -11199,6 +11199,28 @@
         }
       }
     },
+    "Update RefineID on both devices.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uuenda RefineID-d mõlemas seadmes."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Päivitä RefineID molemmissa laitteissa."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uppdatera RefineID på båda enheterna."
+          }
+        }
+      }
+    },
     "Updating trusted lists…": {
       "localizations": {
         "et": {

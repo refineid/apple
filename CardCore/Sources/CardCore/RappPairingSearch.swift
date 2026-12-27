@@ -74,6 +74,8 @@
       case notAccepted
       /// Custodians in pairing mode were found, and none could be reached.
       case unreachable
+      /// Only an incompatible RAPP version was identified.
+      case versionMismatch
     }
 
     /// One externally visible event of the search.
@@ -133,6 +135,8 @@
     /// Whether CPace ran with any custodian, or one answered busy: a search
     /// that ends then reports the code not accepted.
     internal var triedOrBusy = false
+    /// An unauthenticated offer cannot preempt another phone or identify it.
+    internal var sawVersionMismatch = false
     /// Whether any pairing connection opened.
     internal var anyOpened = false
     /// How the connections that could not be opened failed.
@@ -158,6 +162,7 @@
     /// connection and served no offer is not in pairing mode, while one
     /// that could not be reached says nothing of it.
     internal var noneTriedReason: CloseReason {
+      if sawVersionMismatch { return .versionMismatch }
       if anyOpened || openFailures.isEmpty {
         return .noneInPairingMode
       }

@@ -40,6 +40,8 @@ public enum RappBindingError: Error, Equatable, Hashable, LocalizedError, Sendab
   /// with ``rappPairingBusyRetryAfterMs(_:)`` and reported to
   /// ``RappPairingCandidates/busy(retryAfterMs:nowMonotonicMs:remoteUseAvailable:)``.
   case CustodianBusy
+  /// A bootstrap answer identified another wire version.
+  case VersionMismatch
 
   /// The case name, for a caller that logs or displays the failure.
   public var errorDescription: String? {

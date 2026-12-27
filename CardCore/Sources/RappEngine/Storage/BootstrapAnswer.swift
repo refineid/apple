@@ -52,12 +52,18 @@ internal enum BootstrapAnswer: Sendable {
   /// Checks that `map` has no field outside `allowed`, and takes and checks
   /// the scheme and version both bootstrap answers carry.
   internal static func takeHeader(_ map: inout [String: WireValue], allowed: [String]) throws {
-    guard map.keys.allSatisfy(allowed.contains) else { throw PairingOfferError.unknownField }
     guard try offerTakeText(&map, schemeField) == offerSchemeName else {
       throw PairingOfferError.wrongScheme
     }
-    guard try offerTakeValue(&map, versionField) == wireVersionValue else {
-      throw PairingOfferError.unsupportedVersion
-    }
+    let version = try offerTakeValue(&map, versionField)
+    guard case .array(let parts) = version, case .array(let expected) = wireVersionValue,
+      parts.count == expected.count,
+      parts.allSatisfy({ part in
+        guard case .unsigned(let number) = part else { return false }
+        return UInt16(exactly: number) != nil
+      })
+    else { throw PairingOfferError.wrongType }
+    guard version == wireVersionValue else { throw PairingOfferError.unsupportedVersion }
+    guard map.keys.allSatisfy(allowed.contains) else { throw PairingOfferError.unknownField }
   }
 }

@@ -116,6 +116,8 @@ public final class RappPairingBridge: @unchecked Sendable {
     do {
       _ = try cpacePasswordString(pairingCode)
       answer = try BootstrapAnswer.decode(bootstrap, transportProfile: transportProfile)
+    } catch PairingOfferError.unsupportedVersion {
+      throw RappBindingError.VersionMismatch
     } catch {
       throw RappBindingError.InvalidInput
     }

@@ -7,7 +7,7 @@ import Testing
 @testable import CardCore
 
 #if canImport(RappEngine)
-  import RappEngine
+  @testable import RappEngine
 
   /// A phone that cannot admit an attempt answers busy, and the requester
   /// asks it again after its wait, quietly, within the connection limit
@@ -204,6 +204,36 @@ import Testing
       #expect(Self.pairID(events) != nil, "\(events)")
       #expect(dialler.dialled.map(\.endpoint) == ["right", "right"])
       _ = await right.close()
+    }
+
+    @Test("Only well-formed incompatible versions suggest an update")
+    internal func incompatibleBootstrap() async throws {
+      let testID = UUID().uuidString
+      defer { Self.clean(testID, sides: []) }
+      var map = try BootstrapAnswer.decodeMap(Self.busyAnswer(wait: Self.busyWait))
+      let current = RappNoise.wireVersion
+      map[BootstrapAnswer.versionField] = .array([
+        .unsigned(current.year + 1), .unsigned(current.month), .unsigned(current.day),
+      ])
+      map["other_field"] = .boolean(true)
+      let frame = try WireValue.map(map).encoded()
+      let dialler = Dialler([
+        "other": [{ RappTestPairingLink(servedOffer: frame, dropAfter: nil) }]
+      ])
+      let search = try Self.search(
+        testID: testID, code: Self.typedCode, dial: { dialler.dial($0) })
+      await search.found("other")
+      await search.endDiscovery()
+      #expect(
+        await Self.outcome(of: search) == [
+          .declined(.offerRejected), .closed(.versionMismatch),
+        ])
+      map[BootstrapAnswer.versionField] = .array([.text("unknown")])
+      let malformed = try WireValue.map(map).encoded()
+      #expect(throws: PairingOfferError.wrongType) {
+        try BootstrapAnswer.decode(
+          malformed, transportProfile: RappIntegrationFixtures.transportProfile)
+      }
     }
 
     @Test("An offer refused before CPace is no try: none in pairing mode")
