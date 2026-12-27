@@ -46,6 +46,39 @@
       XCTAssertFalse(management.exists)
     }
 
+    /// Losing signing permission or the reader must not discard the holder's files.
+    internal func testDocumentPileSurvivesSigningLossAndReturn() {
+      let app = UITestApp.launch(arguments: [
+        "--virtual-card", "activated-reader", "--seed-document-pile", "--hide-diagnostics",
+      ])
+      defer { app.terminate() }
+      let window = openStatusWindow(app)
+      let sign = window.buttons[UITestIdentifiers.signDocument].firstMatch
+      let files = ["Agreement.pdf", "Annex one.odt", "Figures.png", "Schedule.csv"]
+      func checkFiles() {
+        for file in files {
+          XCTAssertTrue(window.staticTexts[file].firstMatch.exists, "Missing \(file)")
+        }
+      }
+
+      XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
+      checkFiles()
+      selectScenario("estonian-initial-pin2-reader", in: app)
+      let notice = window.descendants(matching: .any)["pin2ChangeRequiredNotice"].firstMatch
+      XCTAssertTrue(notice.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(sign.exists)
+      checkFiles()
+      selectScenario("absent", in: app)
+      let remote = window.descendants(matching: .any)[UITestIdentifiers.remoteUseSwitch].firstMatch
+      XCTAssertTrue(remote.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(sign.exists)
+      checkFiles()
+      selectScenario("activated-reader", in: app)
+      XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
+      checkFiles()
+      XCTAssertFalse(app.secureTextFields.firstMatch.exists)
+    }
+
     private func chooseViewCommand(_ title: String, in app: XCUIApplication) {
       let view = app.menuBars.menuBarItems["View"].firstMatch
       view.click()
@@ -68,7 +101,7 @@
 
     /// Demo mode on, a document from the editor, and off again.
     internal func testDemoModeShowsCardAndEditorSuppliesDocument() {
-      let app = UITestApp.launch()
+      let app = UITestApp.launch(arguments: ["--hide-diagnostics"])
       defer { app.terminate() }
       app.activate()
       let window = openStatusWindow(app)

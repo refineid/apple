@@ -77,6 +77,9 @@
     /// completes.
     internal private(set) var lastActionSignedSomething = false
 
+    /// Only a signature or stamp read in progress can pause editing.
+    internal var canEditQueue: Bool { !working && !readingStamp }
+
     /// Adds documents to the pile, ignoring ones already in it.
     ///
     /// Dropping again piles onto what is there rather than replacing
@@ -107,6 +110,12 @@
     internal func clearQueue() {
       queued = []
       pending = nil
+    }
+
+    /// A separate PDF can still need signing after its neighbours were saved.
+    internal func removeSavedSources(_ written: Set<URL>) {
+      queued.removeAll { written.contains($0) }
+      pending = queued.first
     }
 
     /// Takes one document out of the pile.

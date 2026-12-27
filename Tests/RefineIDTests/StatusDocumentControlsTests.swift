@@ -188,6 +188,42 @@
       #expect(!read.allowsSigning(cardReady: false))
     }
 
+    /// A phone can briefly withdraw signing while the same holder stays visible.
+    @Test
+    @MainActor
+    internal func changingReaderKeepsThePileButRequiresFreshSigningReadiness() {
+      let model = SignDocumentModel()
+      let files = ["One.pdf", "Two.pdf", "Three.pdf"].map { name in
+        URL.temporaryDirectory.appendingPathComponent(name)
+      }
+      model.accept(Array(files.prefix(2)))
+      model.focus(on: files[1])
+      model.cardRemoved()
+      #expect(model.queued == Array(files.prefix(2)))
+      #expect(model.pending == files[1])
+      #expect(model.canEditQueue)
+      for verification in [false, true] {
+        let paused = StatusDocumentControls(
+          availability: .ready, queued: model.queued, signing: false, readingCard: false,
+          failureShown: false, offersVerification: verification, signingAvailable: false
+        )
+        #expect(paused.showsDocuments && paused.showsIdentity)
+        #expect(!paused.actions.contains(.sign))
+        #expect(!paused.allowsSigning(cardReady: true))
+      }
+      model.accept([files[1], files[2]])
+      #expect(model.queued == files)
+      #expect(model.pending == files[2])
+      let resumed = Self.controls(.ready, queued: model.queued, signing: false)
+      #expect(resumed.actions.contains(.sign))
+      #expect(!model.working)
+      _ = model.beginSigning()
+      #expect(!model.canEditQueue)
+      model.endSigning()
+      model.clear()
+      #expect(model.queued.isEmpty)
+    }
+
     /// When signing is unavailable (for example EstEID 2025 initial PIN 2
     /// awaiting change), signing controls and the signing-only drop area stay
     /// hidden while verification stays available when compiled in.

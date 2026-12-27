@@ -44,7 +44,17 @@ has one job.
 
 Otherwise, omit the empty drop area. If the card is removed after files
 are selected, [keep the files listed](../../Sources/App/StatusDocumentControls.swift)
-and remove the signing controls. The person keeps their work.
+and remove the signing controls. The pile, its order and the chosen format
+belong to the window. Keep Add, Remove and Clear usable while a paired phone
+switches between NFC and USB. A file chooser opened before the switch can
+still return its files. Freeze edits during a signature or stamp read.
+When saving separate PDFs, remove only the sources whose outputs were written.
+
+The [phone's identity](rapp.md) and its permission to sign are separate.
+A phone can keep offering the same identity while it checks signing on a
+new reader. Only a confirmed signing offer brings Sign back. The next
+signature needs a new user action and a certificate selection bound to
+the current offer.
 
 ## When the document tells us the task
 
