@@ -97,11 +97,10 @@ internal struct CardCredentialsView: View {
     @State internal var documentImportFailure: String?
     @State internal var isCorrectingCardAccessNumber = false
 
-    @Environment(\.phoneCardKind)
-    internal var phoneCardKind
+    @EnvironmentObject internal var cardSelection: OrganizationCardStore.Selection
 
     internal var effectiveOrganizationCardEnabled: Bool {
-      phoneCardKind == .organization
+      cardSelection.kind == .organization
     }
 
     /// The holder names read from the live reader tokens.

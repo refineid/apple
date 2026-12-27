@@ -189,7 +189,7 @@ extension CardCredentialsView {
         #endif
       }
       #if os(iOS)
-        .onValueChange(of: phoneCardKind) { _ in
+        .onValueChange(of: cardSelection.kind) { _ in
           if !hasReaderIdentity {
             flowDestination.wrappedValue = nil
             documentRoute = nil

@@ -205,15 +205,15 @@
       }
     }
 
-    @Environment(\.phoneCardKind)
-    private var kind
+    @EnvironmentObject private var cardSelection: OrganizationCardStore.Selection
 
     internal let isBusy: Bool
     internal let onStart: (String, ContactlessCardKind) -> Void
 
     internal var body: some View {
-      SetupCredentialPrompt(kind: kind, isBusy: isBusy, onStart: onStart)
-        .id(kind)
+      SetupCredentialPrompt(kind: cardSelection.kind, isBusy: isBusy, onStart: onStart)
+        .id(cardSelection.kind)
+        .onAppear { cardSelection.refresh() }
     }
   }
 #endif

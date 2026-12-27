@@ -16,10 +16,8 @@
     @ObservedObject private var authorizationInbox = RappAuthorizationInbox.shared
     @ObservedObject private var webEidCoordinator = IOSWebEidCoordinator.shared
 
-    @AppStorage(OrganizationCardStore.key)
-    private var organizationCardEnabled = false
-
-    @State private var phoneCardKind = OrganizationCardStore.kind()
+    @StateObject private var cardSelection = OrganizationCardStore.Selection(
+      defaults: .standard, organizationSupported: OrganizationCardSupport.isEnabled)
     @State private var enteredPin = ""
     @State private var selectedTravelDocument: DocumentID?
 
@@ -71,9 +69,13 @@
         }
       }
       // Settings can change while a destination covers the setup screen.
-      .environment(\.phoneCardKind, phoneCardKind)
-      .onValueChange(of: organizationCardEnabled) { _ in
-        phoneCardKind = OrganizationCardStore.kind()
+      .environmentObject(cardSelection)
+      .onValueChange(of: cardSelection.kind) { _ in
+        guard !TestCredentialEnvironment.isTestMode else { return }
+        OrganizationCardStore.synchronize()
+        #if REFINEID_LOCAL_CARD
+          HolderCardServing.availabilityChanged()
+        #endif
       }
       .onChange(of: DocumentRegistry.shared.soleReader) { _, _ in
         model.refresh()
@@ -84,6 +86,7 @@
         }
       }
       .onAppear {
+        cardSelection.refresh()
         model.refresh()
         PersistentTokenRegistry.shared.refreshPairing()
         webEidCoordinator.start()
@@ -93,7 +96,7 @@
       }
       .onValueChange(of: scenePhase) { _ in
         if scenePhase == .active {
-          phoneCardKind = OrganizationCardStore.kind()
+          cardSelection.refresh()
           model.refresh()
           PersistentTokenRegistry.shared.refreshPairing()
           #if os(iOS) && REFINEID_LOCAL_CARD
@@ -203,7 +206,4 @@
     }
   }
 
-  extension EnvironmentValues {
-    @Entry internal var phoneCardKind: ContactlessCardKind = .personal
-  }
 #endif
