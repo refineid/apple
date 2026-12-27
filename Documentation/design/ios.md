@@ -137,10 +137,11 @@ The session marks the registration field once before requesting the slot.
 The mark stays in place through token publication so the extension can
 observe setup approval before the app releases the card.
 
-During the read, the sheet asks the holder to keep still. Operations
-using a PIN or PUK keep their title visible. Leave one empty line between
-the status and the progress row. Markers turn blue as each step starts
-and red on failure.
+Use one status line and leave one empty line above the progress row.
+A second status line can hide the dots on the system sheet. Card reads
+show the hold instruction after detection. PIN and PUK operations keep
+their title visible. Markers turn blue as each step starts and red on
+failure.
 
 | Operation | Name | Steps |
 |---|---|---|

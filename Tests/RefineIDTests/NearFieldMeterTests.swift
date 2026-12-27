@@ -43,6 +43,15 @@ internal struct NearFieldMeterTests {
     operation.title + "\n\n" + Self.row(markers)
   }
 
+  private static func activeStatus(_ operation: NearFieldOperation) -> String {
+    switch operation {
+    case .setup, .identity, .cardStatus:
+      NearFieldMeter.detected
+    case .activation, .authentication, .signature, .changePin1, .changePin2, .resetPin1, .resetPin2:
+      operation.title
+    }
+  }
+
   @Test("Each operation has its steps in the order they happen")
   internal func stepLists() {
     #expect(
@@ -92,16 +101,24 @@ internal struct NearFieldMeterTests {
       #expect(!opening.contains(NearFieldMeter.detected))
       var meter = NearFieldMeter(operation)
       meter.reach(.secureChannel)
-      #expect(meter.text.contains(NearFieldMeter.holdStill))
-      #expect(meter.text.hasSuffix("\n\n" + meter.markers))
-      #expect(!meter.text.contains(NearFieldMeter.placement))
+      #expect(meter.text == Self.activeStatus(operation) + "\n\n" + meter.markers)
       var failed = meter
       failed.fail(at: nil)
-      #expect(!failed.text.contains(NearFieldMeter.holdStill))
       #expect(failed.text == operation.title + "\n\n" + failed.markers)
       meter.finish()
-      #expect(!meter.text.contains(NearFieldMeter.holdStill))
       #expect(meter.text == operation.title + "\n\n" + meter.markers)
+    }
+  }
+
+  @Test("Every step fits one status, one blank line and the progress row")
+  internal func meterFitsTheSheet() {
+    for operation in NearFieldOperation.allCases {
+      var meter = NearFieldMeter(operation)
+      for step in operation.steps {
+        meter.reach(step)
+        let status = step == .found ? operation.title : Self.activeStatus(operation)
+        #expect(meter.text.components(separatedBy: "\n") == [status, "", meter.markers])
+      }
     }
   }
 
@@ -114,10 +131,7 @@ internal struct NearFieldMeterTests {
       NearFieldMeter.reached, NearFieldMeter.reached,
       NearFieldMeter.waiting, NearFieldMeter.waiting, NearFieldMeter.waiting,
     ]
-    #expect(
-      meter.text
-        == NearFieldOperation.authentication.title + NearFieldMeter.lineBreak
-        + NearFieldMeter.holdStill + "\n\n" + Self.row(markers))
+    #expect(meter.text == Self.message(markers, .authentication))
     meter.advance()
     #expect(meter.states == [.done, .done, .running, .waiting, .waiting])
     meter.reach(.found)

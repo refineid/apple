@@ -4693,34 +4693,6 @@
         }
       }
     },
-    "Hold still.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hold still."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hoia paigal."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pidä paikallaan."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Håll stilla."
-          }
-        }
-      }
-    },
     "Hold the card flat against the top of your iPhone's back.": {
       "localizations": {
         "en": {
