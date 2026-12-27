@@ -70,8 +70,8 @@ reference implementation of the card stack and RAPP.
   issues first; discuss ambiguous findings with the owner or file clear
   out-of-scope defects directly; unactionable issues carry `deferred` or
   `blocked` with an exit trigger per [issue-states.md](Documentation/process/issue-states.md)).
-  Independent review uses a distinct training organization via
-  [.agents/skills/deep-code-review/SKILL.md](.agents/skills/deep-code-review/SKILL.md).
+  Choose either review path described there and follow
+  [Core's review procedure](https://github.com/refineid/core/blob/main/.agents/skills/deep-code-review/SKILL.md).
 - **Commits & integration:** imperative commits, no attribution trailers.
   Front agent runs `Scripts/agent-housekeeping.py --clean` before/after
   write tasks, opens PRs, and squash-merges once local hooks, required
