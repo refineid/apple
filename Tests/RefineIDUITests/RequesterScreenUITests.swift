@@ -47,9 +47,13 @@
       XCTAssertTrue(
         element(UITestIdentifiers.verifyDocuments, in: app)
           .waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(element(UITestIdentifiers.connectingPairedPhone, in: app).exists)
       XCTAssertFalse(element(UITestIdentifiers.signDocuments, in: app).exists)
       XCTAssertFalse(element(UITestIdentifiers.remoteCardHolder, in: app).exists)
       XCTAssertFalse(element(UITestIdentifiers.pairingCodeEntry, in: app).exists)
+      XCTAssertTrue(
+        element(UITestIdentifiers.connectRemoteReader, in: app)
+          .waitForExistence(timeout: UITestApp.appearTimeout))
     }
 
     internal func testIPadShowsOnlyEmptyBoxesForPairing() throws {

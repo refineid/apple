@@ -9,14 +9,19 @@ import SwiftUI
     // MARK: Nested Types
 
     private enum RemoteReaderLayout {
+      static let reconnectSeconds = 3
       static let tapTargetSide: CGFloat = 44
       static let forgetButtonGap: CGFloat = 4
     }
 
-    private var remoteRow: RemoteCardModel.Row {
+    private var connectedPairID: Data? {
       let registry = PersistentTokenRegistry.shared
-      return remoteModel.row(
-        connectedPairID: registry.holderSessionOpen ? registry.holderSession?.pairID : nil,
+      return registry.holderSessionOpen ? registry.holderSession?.pairID : nil
+    }
+
+    private var remoteRow: RemoteCardModel.Row {
+      remoteModel.row(
+        connectedPairID: connectedPairID,
         expiredReconnect: expiredReconnect,
         publication: publication)
     }
@@ -69,9 +74,9 @@ import SwiftUI
 
       case .idle, .offer, .paired:
         switch remoteRow {
-        case .connecting
+        case .waiting
         where !registry.localNetworkDenied && registry.identityOffer.rejectedLeaf == nil:
-          phoneConnectionStatus
+          EmptyView()
         case .reopen:
           Text("Close and reopen RefineID on this iPad.")
             .foregroundStyle(.secondary)
@@ -80,7 +85,7 @@ import SwiftUI
           EmptyView()
         case .replace:
           pairingAction(String(localized: "Pair another phone"))
-        case .unnamed, .connecting:
+        case .unnamed, .waiting:
           pairingAction(String(localized: "Pair a phone"))
         }
       }
@@ -98,28 +103,23 @@ import SwiftUI
 
     /// Keep a single observer across the handoff from setup to a paired identity.
     internal var remoteReaderScreen: some View {
-      ZStack {
+      let reconnect = remoteModel.reconnectingPairID(connectedPairID: connectedPairID)
+      return ZStack {
         if case .holder = remoteRow {
           modeForm
         } else {
           setupActionsScreen
-            .task(id: remoteModel.pairID) { [pairID = remoteModel.pairID] in
-              expiredReconnect = nil
-              guard let pairID else { return }
-              let newPair: Data?
-              if case .paired(let pair) = pairingModel.phase {
-                newPair = pair.pairID
-              } else {
-                newPair = nil
-              }
-              try? await Task.sleep(for: remoteModel.connectionWait(justPaired: newPair))
-              guard !Task.isCancelled else { return }
-              expiredReconnect = pairID
-            }
         }
       }
+      .task(id: reconnect) {
+        expiredReconnect = nil
+        guard let reconnect else { return }
+        try? await Task.sleep(for: .seconds(RemoteReaderLayout.reconnectSeconds))
+        guard !Task.isCancelled else { return }
+        expiredReconnect = reconnect
+      }
       .onChange(of: PersistentTokenRegistry.shared.phoneThatForgot, initial: true) { _, phone in
-        if phone != nil, !remoteModel.hasPair {
+        if phone != nil, remoteModel.pairID == nil {
           PersistentTokenRegistry.shared.phoneThatForgot = nil
           pairingModel.startCodeEntry()
         }

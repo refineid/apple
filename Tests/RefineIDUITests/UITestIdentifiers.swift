@@ -150,6 +150,9 @@ internal enum UITestIdentifiers {
   /// The requester's action that borrows a card from a paired phone.
   internal static let connectRemoteReader = "connectRemoteReader"
 
+  /// Progress for an explicitly submitted pairing code.
+  internal static let connectingPairedPhone = "connectingPairedPhone"
+
   /// The holder named by a borrowed card, once it has answered.
   internal static let remoteCardHolder = "remoteCardHolder"
 
