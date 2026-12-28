@@ -16,7 +16,7 @@
 
   /// Owns the phone side of RAPP: every session the paired computers open,
   /// and the one queue their operations take the card through (RAPP
-  /// v26.12.27 §8.2 item 2, §8.3).
+  /// v26.12.28 §8.2 item 2, §8.3).
   ///
   /// Each routed connection is a session of its own, on the stream
   /// listener or the Bluetooth server; an open session is never a reason to refuse, hold or
@@ -74,6 +74,7 @@
     /// Whether the stream listener stays down while the app is in the
     /// background (CC-68).
     internal var streamSuspended = false
+    internal var scannerSuspended = false
     /// Observes the app entering and leaving the background.
     internal var lifecycleObservers: [any NSObjectProtocol] = []
     @Published internal var isActivelyConnected = false {
@@ -94,6 +95,7 @@
 
     private init() {
       unlockObservers = ProtectedDataLockState.observeUnlock { [weak self] in
+        self?.scannerSuspended = false
         self?.unlockGate.reassess()
         self?.reportCardStatus()
       }
@@ -128,7 +130,7 @@
       guard !contexts.isEmpty else { return }
       // Serving again ends a withdrawal still being announced, and serves
       // under a fresh instance name in place of the withdrawn one (RAPP
-      // v26.12.27 §4.5).
+      // v26.12.28 §4.5).
       if let withdrawal = sessionListening.withdrawal {
         withdrawal.cancel()
         sessionListening.withdrawal = nil

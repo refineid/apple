@@ -125,11 +125,20 @@ import SwiftUI
 
     private func remoteIdentityRow(holder: String, pair: PersistentTokenPairing) -> some View {
       HStack {
-        PersonRowLabel.cardIcon(systemName: "person.fill.checkmark", lit: true)
-        Text(holder)
-          .textSelection(.enabled)
+        if let scanner = RemoteTravelScanner(holder: holder) {
+          RemoteTravelLink(scanner: scanner) {
+            MenuRow(holder, systemImage: "person.fill.checkmark", tint: .accentColor) {
+              DisclosureChevron()
+            }
+          }
           .accessibilityIdentifier("remoteCardHolder")
-        Spacer(minLength: RemoteReaderLayout.forgetButtonGap)
+        } else {
+          PersonRowLabel.cardIcon(systemName: "person.fill.checkmark", lit: true)
+          Text(holder)
+            .textSelection(.enabled)
+            .accessibilityIdentifier("remoteCardHolder")
+          Spacer(minLength: RemoteReaderLayout.forgetButtonGap)
+        }
         Button(role: .destructive) {
           pairingModel.cancel()
           Task { await pairingModel.forget(pairID: pair.pairID) }

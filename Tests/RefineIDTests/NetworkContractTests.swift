@@ -100,9 +100,9 @@ internal struct NetworkContractTests {
     )
   }
 
-  /// Only opt-in SCS may listen on a Mac.
+  /// The Mac listens only for opt-in loopback signing or a foreground passport offer.
   @Test
-  internal func macOSRestrictsListenersToLocalSigning() throws {
+  internal func macOSRestrictsListenersToSigningAndPassportOffers() throws {
     let tls = try String(
       contentsOf: Self.root.appending(path: "Sources/App/ScsTlsConfiguration.swift"),
       encoding: .utf8)
@@ -119,6 +119,7 @@ internal struct NetworkContractTests {
       "CardCore/Sources/CardCore/StreamSessionListener.swift",
       "Sources/App/DebugListenProbe.swift",
       "Sources/App/LocalNetworkAccessDetector.swift",
+      "Sources/App/MacTravelServer.swift",
       "Sources/App/PairingRelay.swift",
       "Sources/App/PhonePersistentTokenRelay+Stream.swift",
       "Sources/App/ScsServer.swift",
@@ -135,6 +136,8 @@ internal struct NetworkContractTests {
       "Sources/App/DebugListenProbe.swift": "#if DEBUG",
       // Only a holder opt-in starts the Mac loopback service.
       "Sources/App/ScsServer.swift": "#if FEATURE_SCS",
+      "Sources/App/MacTravelServer.swift":
+        "#if os(macOS) && REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD",
       // The card holder's half of a pairing, compiled only with the
       // remote card.
       "Sources/App/PairingRelay.swift": "#if REFINEID_REMOTE_CARD\n",
@@ -143,10 +146,16 @@ internal struct NetworkContractTests {
       let text = try String(contentsOf: Self.root.appending(path: file), encoding: .utf8)
       #expect(text.contains(gate), "\(file) lost its macOS listener gate")
     }
-    // The holder still refuses to serve a card without the transport.
+    let passport = try String(
+      contentsOf: Self.root.appending(path: "Sources/App/MacTravelServer.swift"), encoding: .utf8)
+    #expect(passport.contains("passport == Passport.current"))
+    #expect(passport.contains("NSApp.isActive, window?.occlusionState.contains(.visible) == true"))
+    #expect(passport.contains("guard source != nil, listener == nil"))
+    // Passport pairing is separate from sharing a login card.
     let relay = try String(
       contentsOf: Self.root.appending(path: "Sources/App/PairingRelay.swift"), encoding: .utf8)
-    #expect(relay.contains("guard SupportedCardTransports.servesRemoteCards"))
+    #expect(
+      relay.contains("guard SupportedCardTransports.servesRemoteCards || offersPassport else"))
   }
 
   /// What is advertised on the local network names no device or person.

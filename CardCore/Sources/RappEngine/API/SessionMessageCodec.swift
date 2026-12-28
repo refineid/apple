@@ -23,7 +23,13 @@ internal enum SessionMessageCodec {
         return .operationRequestRefused(refusal)
       }
 
+    case .travelChunk:
+      return .travelChunk(try TravelChunk(body: envelope.body))
+
     case .operationProgress:
+      if case .text("travel_read") = envelope.body["event"] {
+        return try RappTravelProgress.decode(envelope.body)
+      }
       return .operationProgress(try OperationProgressMessage.from(wireBody: envelope.body))
 
     case .operationResult:

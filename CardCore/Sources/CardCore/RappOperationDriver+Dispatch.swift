@@ -55,7 +55,7 @@
         echoReason = nil
         // Only the echo, or the peer's own revocation crossing it, says the
         // peer heard this endpoint's close; another reason crossing it does
-        // not (RAPP v26.12.27 §7.1 item 7).
+        // not (RAPP v26.12.28 §7.1 item 7).
         ownCloseEchoed = !crossing || reason == .pairingRevoked
         return [.closed(crossing ? Self.closeReason(peer: reason) : sent)]
 
@@ -69,7 +69,7 @@
     }
 
     /// Advances liveness with fresh challenge bytes: a ping after 5 seconds
-    /// of silence, the session's end after 30 (RAPP v26.12.27 §8.3).
+    /// of silence, the session's end after 30 (RAPP v26.12.28 §8.3).
     public func pollLiveness() -> [Command] {
       guard !closed else { return [] }
       do {
@@ -124,7 +124,7 @@
       case .custodianStep(let operationID, let step, let descriptor):
         return [custodianCommand(step, operationID: operationID, operation: Operation(descriptor))]
 
-      case .completed, .terminal, .progress, .cardStatus, .peerNamed:
+      case .completed, .terminal, .travelProgress, .progress, .cardStatus, .peerNamed:
         return [reported(action)].compactMap(\.self)
 
       case .echoClose(let frame, let reason, let ended):
@@ -178,6 +178,9 @@
 
       case .terminal(let operationID, let reason):
         .terminal(operationID: operationID, reason: reason)
+
+      case .travelProgress(let operationID, let value):
+        .travelProgress(operationID: operationID, value: value)
 
       case .progress(let operationID, let event):
         .progress(operationID: operationID, event: event)

@@ -9,7 +9,7 @@ import Testing
 
 /// The custodian's session listener carries any number of connections at
 /// once, each apart, and an open one is never a reason to refuse another
-/// (RAPP v26.12.27 §2.2.2); a dialer that never presents a frame is closed.
+/// (RAPP v26.12.28 §2.2.2); a dialer that never presents a frame is closed.
 @Suite(.serialized)
 internal struct StreamSessionListenerTests {
   /// What the listener reported, by connection.
@@ -101,6 +101,12 @@ internal struct StreamSessionListenerTests {
     let macConnection = try #require(await heard.connection(sending: Self.macPreamble))
     let laptopConnection = try #require(await heard.connection(sending: Self.laptopPreamble))
     #expect(macConnection != laptopConnection)
+
+    // A withdrawn listener cannot accept dials. Existing connections
+    // can still send their authenticated close before cancellation.
+    listener.stopAccepting()
+    #expect(!listener.isListening)
+    #expect(listener.port == nil)
 
     // An answer on one connection reaches only its own dialer.
     try listener.send(Self.answer, on: laptopConnection)

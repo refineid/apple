@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// One operation of a session from admission to its result (RAPP v26.12.27
+/// One operation of a session from admission to its result (RAPP v26.12.28
 /// §8).
 ///
 /// It lives in memory only and ends with the session.

@@ -23,7 +23,7 @@
 
     /// How often a session advances its liveness and checks the live
     /// operation's deadline; the engine decides when a ping is due (RAPP
-    /// v26.12.27 §8.1 item 2, §8.3).
+    /// v26.12.28 §8.1 item 2, §8.3).
     public static let livenessPollIntervalMilliseconds: UInt64 = 1_000
 
     private static let logger = Logger(
@@ -45,7 +45,7 @@
     /// Ends the wait for the echo of this endpoint's close at its bound.
     internal var echoTask: Task<Void, Never>?
     /// How long this endpoint waits for the echo of a close it sent (RAPP
-    /// v26.12.27 §7.1 item 7).
+    /// v26.12.28 §7.1 item 7).
     internal let closeEchoBoundMilliseconds = rappQuitWithdrawalBoundMs()
     /// Whether this endpoint's own close left on the transport.
     internal var ownCloseLeft = false
@@ -53,6 +53,7 @@
     internal var finishWaiters: [CheckedContinuation<Void, Never>] = []
     /// Why the connection closed, once it has.
     private var closeReason: CloseReason?
+    private var sending: Task<Void, any Error>?
 
     // MARK: Lifecycle
 
@@ -259,7 +260,16 @@
       release: RappOperationDriver.FrameRelease
     ) async {
       do {
-        try await transport.send(frame)
+        // A slow BLE frame may still be draining when liveness or status changes.
+        // Queue in sealing order and never write past a failed predecessor.
+        let previous = sending
+        let write = Task { [transport] in
+          try await previous?.value
+          guard phase != .closed else { throw CancellationError() }
+          try await transport.send(frame)
+        }
+        sending = write
+        try await write.value
         guard let operation else {
           await finish(.transportFailure)
           return
@@ -292,6 +302,8 @@
     internal func finish(_ reason: CloseReason) async {
       guard phase != .closed else { return }
       phase = .closed
+      sending?.cancel()
+      sending = nil
       closeReason = reason
       livenessTask?.cancel()
       livenessTask = nil

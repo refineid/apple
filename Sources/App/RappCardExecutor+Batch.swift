@@ -6,7 +6,7 @@
   import Foundation
   import RappEngine
 
-  /// `batch_sign_documents` at the card (RAPP v26.12.27 §9.3).
+  /// `batch_sign_documents` at the card (RAPP v26.12.28 §9.3).
   extension RappCardExecutor {
     /// How far a batch got: the signatures journaled, and the outcome that
     /// ended it.

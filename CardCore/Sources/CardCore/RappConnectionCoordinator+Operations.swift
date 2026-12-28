@@ -121,7 +121,7 @@
     }
 
     /// Starts a sign-document operation over the digest of `document`, a
-    /// single document or a package (RAPP v26.12.27 §9.3).
+    /// single document or a package (RAPP v26.12.28 §9.3).
     public func beginSignDocument(
       document: RappSigningDocument,
       keyProfile: RappOperationDriver.KeyProfile,
@@ -141,14 +141,18 @@
     }
 
     /// Tells the requester which card this custodian holds and whether a
-    /// contact card reader is connected to it (RAPP v26.12.27 §8.4).
+    /// contact card reader is connected to it (RAPP v26.12.28 §8.4).
     public func reportCardStatus(_ status: RappCardStatus) async throws {
       let driver = try operationDriver()
       await handleOperation(await driver.reportCardStatus(status))
+      if let withdrawal = await driver.takeTravelWithdrawal() {
+        answered(withdrawal.ended)
+        await handleOperation(withdrawal.actions)
+      }
     }
 
     /// Reports progress on an active operation, such as a PIN prompt being
-    /// on screen (RAPP v26.12.27 §8.2 item 3).
+    /// on screen (RAPP v26.12.28 §8.2 item 3).
     public func reportProgress(operationID: RappOperationIdentifier, event: ProgressEvent)
       async throws
     {
@@ -193,7 +197,7 @@
       answered(operationID)
     }
 
-    /// The retry floor refused before any verification (RAPP v26.12.27
+    /// The retry floor refused before any verification (RAPP v26.12.28
     /// §10.2).
     public func retryFloor(operationID: RappOperationIdentifier) async throws {
       let driver = try operationDriver()
@@ -229,7 +233,7 @@
       answered(operationID)
     }
 
-    /// Completes an identity read (RAPP v26.12.27 §9.1).
+    /// Completes an identity read (RAPP v26.12.28 §9.1).
     public func completeIdentity(
       operationID: RappOperationIdentifier,
       identity: RappOperationDriver.Identity

@@ -11,7 +11,7 @@ import Security
 /// store is not stored. Removing a pair deletes the Keychain item so the same
 /// devices can pair again. Nothing of
 /// an operation is stored: it lives and ends with its session (RAPP
-/// v26.12.27 §8.1 item 3).
+/// v26.12.28 §8.1 item 3).
 public final class RappDeviceVault: @unchecked Sendable {
   /// Storage failures surfaced by vault operations.
   public enum Failure: Error, Equatable, Sendable, LocalizedError, CustomStringConvertible {
@@ -76,6 +76,8 @@ public final class RappDeviceVault: @unchecked Sendable {
   /// identity.
   public static let serviceNamespace = "fi.refineid.rapp"
 
+  private static let travelService = serviceNamespace + ".travelReader"
+
   internal let accessGroup: String?
   internal let namespace: Namespace
   private let lock = NSLock()
@@ -86,6 +88,9 @@ public final class RappDeviceVault: @unchecked Sendable {
     /// What holds the items under test isolation, in place of the keychain.
     internal let testKeychain = RappVaultTestKeychain()
   #endif
+
+  /// This role is confined to the separate passport-reader namespace.
+  public var isTravelReader: Bool { namespace.services == Self.travelService + "." }
 
   /// Opens the production vault in the keychain group the app shares
   /// with its token extensions.
@@ -116,6 +121,18 @@ public final class RappDeviceVault: @unchecked Sendable {
       writes = .system
     #endif
   }
+
+  #if os(macOS)
+    /// A Mac can separately pair as a passport reader.
+    ///
+    /// These proxy pairs
+    /// must never replace a requester pairing or be selected by a token.
+    public static func travelReader() -> RappDeviceVault {
+      RappDeviceVault(
+        accessGroup: CardCredentialStore.sharedKeychainGroup,
+        servicePrefix: Self.travelService)
+    }
+  #endif
 
   /// Stores a new active pair record under its pair identifier.
   public func insertPair(pairID: Data, record: Data) throws {
@@ -161,7 +178,7 @@ public final class RappDeviceVault: @unchecked Sendable {
   }
 
   /// Writes the confirmed pairing, or the forgotten one, over the record
-  /// stored under the same identifier (RAPP v26.12.27 §4.3 item 4, §4.6
+  /// stored under the same identifier (RAPP v26.12.28 §4.3 item 4, §4.6
   /// item 2).
   public func replacePair(pairID: Data, record: Data) throws {
     try synchronized {

@@ -22,7 +22,7 @@
     }
   }
 
-  /// The custodian's word on its card (RAPP v26.12.27 §8.4).
+  /// The custodian's word on its card (RAPP v26.12.28 §8.4).
   @MainActor
   extension PhonePersistentTokenRelay {
     /// The qualified leaf and card selected together on one uninterrupted offer.
@@ -101,6 +101,27 @@
       }
     }
 
+    /// A scanner offer is usable only while the holder can approve this selection.
+    internal var offersTravel: Bool {
+      let registry = DocumentRegistry.shared
+      let route = registry.sessionRoute
+      guard !scannerSuspended, UIApplication.shared.applicationState == .active,
+        UIApplication.shared.isProtectedDataAvailable, route.isCurrent
+      else { return false }
+      switch route {
+      case .unavailable:
+        return false
+      case .antenna:
+        return SupportedCardTransports.offersNearField
+      case .reader(let choice):
+        guard
+          let found = registry.insertions.values.first(where: { $0.documentID == choice.document })
+        else { return false }
+        return DocumentKind(model: found.observation.cardModel).capabilities
+          .supportsCanTravelDocument
+      }
+    }
+
     /// Which card the phone holds, and whether a contact card reader is
     /// connected to it (§8.4 items 1 and 2).
     ///
@@ -111,10 +132,12 @@
     internal var cardStatus: RappCardStatus {
       let reader: RappCardReader = CardPresence.shared.isReaderConnected ? .attached : .absent
       guard let fingerprint = servedCardFingerprint else {
-        return RappCardStatus(card: .absent, reader: reader, signing: .unavailable)
+        return RappCardStatus(
+          card: .absent, reader: reader, signing: .unavailable, travel: offersTravel)
       }
       return RappCardStatus(
-        card: .present(fingerprint), reader: reader, signing: signingAvailability(for: fingerprint))
+        card: .present(fingerprint), reader: reader, signing: signingAvailability(for: fingerprint),
+        travel: offersTravel)
     }
 
     internal var signingOffer: SigningOffer? {
@@ -175,6 +198,9 @@
         route: route,
         generation: route.usesReader ? nil : PrimeStore.registration?.generation,
         authentication: servedCardFingerprint)
+      if let previous = signingOrigin, previous.route != route {
+        TravelDisclosure.shared.endPresentation()
+      }
       let changed = origin != signingOrigin
       if changed {
         signingOrigin = origin
@@ -193,7 +219,9 @@
         status.signing.acceptsDocument
       {
         tell(
-          RappCardStatus(card: status.card, reader: status.reader, signing: .unavailable), targets)
+          RappCardStatus(
+            card: status.card, reader: status.reader, signing: .unavailable, travel: status.travel),
+          targets)
       }
       tell(status, targets)
     }

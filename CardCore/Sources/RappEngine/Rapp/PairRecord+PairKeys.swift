@@ -9,7 +9,7 @@ extension PairRecord {
   ///
   /// A degenerate agreement has none, and so has a pairing whose storage
   /// was never confirmed: such a pairing routes, announces, and withdraws
-  /// nothing (RAPP v26.12.27 §4.3 item 4).
+  /// nothing (RAPP v26.12.28 §4.3 item 4).
   internal func pairKey(info: Data) -> SymmetricKey? {
     guard storageConfirmed else { return nil }
     return PairKeys.derive(

@@ -253,6 +253,9 @@ internal struct RefineIDApp: App {
     #else
       ZStack(alignment: .bottomTrailing) {
         ReaderIdentityRootView()
+          #if REFINEID_REMOTE_CARD && REFINEID_LOCAL_CARD
+            .modifier(TravelDisclosurePresenter())
+          #endif
         if demoMode.isActive,
           !ProcessInfo.processInfo.arguments.contains("--hide-diagnostics")
         {

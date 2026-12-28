@@ -33,6 +33,28 @@ actions the selected card supports.
 - **Single Info.plist:** `Config/RefineID-Store-Info.plist` across all macOS
   configurations (`CFBundleLocalizations`: `en`, `et`, `fi`, `sv`).
 
+## Travel documents
+
+**View → Travel Document** uses the selected local reader. With no
+local card it can request a [paired scan](ios.md#paired-travel-reads-on-ipad).
+Selecting a paired identity in the main window requests only its images.
+Neither action starts the remote read until the user chooses **Scan**.
+
+To offer a Finnish passport on a reader, open **Travel Document**,
+select the passport and choose **Passport reader → Offer to…**. Select
+a paired requester, or choose **Pair** and enter the displayed code on
+the requesting device. This pairing has separate storage from the Mac's
+own Remote Access pairing. Use **Forget** in the same menu to remove it.
+
+The [passport reader](../../Sources/App/MacTravelServer.swift) accepts
+standalone travel requests over the local network from that one peer.
+Each request names the device and fields. Choose **Share** and enter
+the passport CAN to approve it. The Mac reads the selected insertion
+again and releases only the approved fields. Credential operations and
+requests bound to a login certificate are refused. **Stop**, switching
+or removing the passport, hiding or closing the window, or deactivating
+the app ends the offer. Opening the window again leaves sharing off.
+
 ## Browser Web eID authentication
 
 - **Safari:** Embedded `RefineIDSafariExtension.appex`

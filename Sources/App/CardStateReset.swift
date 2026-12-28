@@ -106,7 +106,14 @@ internal enum CardStateReset {
     /// claims a known zero has to take them too. Leaving them behind was how
     /// a device came to hold nine records for one peer, of which one answered.
     private static func revokeEveryPairing() -> Int {
-      let vault = RappDeviceVault()
+      #if os(macOS) && REFINEID_LOCAL_CARD
+        return revokePairs(in: RappDeviceVault()) + revokePairs(in: .travelReader())
+      #else
+        return revokePairs(in: RappDeviceVault())
+      #endif
+    }
+
+    private static func revokePairs(in vault: RappDeviceVault) -> Int {
       let pairIDs = (try? vault.activePairIDs()) ?? []
       let clock = RappPlatformClock()
       var revoked = 0

@@ -4,7 +4,7 @@
 import Foundation
 
 extension ResultResponse {
-  /// The `response` map one card answer becomes (RAPP v26.12.27 §9).
+  /// The `response` map one card answer becomes (RAPP v26.12.28 §9).
   ///
   /// The response names no variant: the requester reads it against the
   /// operation it asked for.
@@ -12,6 +12,9 @@ extension ResultResponse {
     switch result {
     case .inspection(let answerToReset):
       self.init(fields: ["atr": .bytes(answerToReset)])
+
+    case .travel(let manifest):
+      self.init(fields: manifest.body)
 
     case .identity(let identity):
       var map: [String: WireValue] = [
@@ -45,6 +48,9 @@ extension ResultResponse {
     case .inspectCard:
       // The answer to reset alone (§9.1); any other field is refused below.
       result = .inspection(answerToReset: try takeOperationBytes(&map, "atr"))
+
+    case .readTravel:
+      result = .travel(try TravelManifest.take(&map))
 
     case .readIdentity:
       let identity = try CardIdentity(

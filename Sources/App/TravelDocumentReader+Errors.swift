@@ -66,6 +66,9 @@ extension TravelDocumentReader {
         .selectRejected(.securityNotSatisfied):
         return .notTravelDocument
 
+      case .travelDocumentMismatch:
+        return .noCardPresent
+
       case .exchangeUnanswered, .sessionUnavailable:
         return .communicationInterrupted
 
@@ -74,23 +77,7 @@ extension TravelDocumentReader {
       }
     }
     if let paceFailure = error as? PaceEstablishment.Failure {
-      switch paceFailure {
-      case .authenticationTokenMismatch, .cardRejected(.authenticationFailed):
-        return .accessKeyRejected
-
-      case .cardAccessUnreadable,
-        .noSupportedSuite,
-        .cardRejected(.referenceDataNotFound),
-        .cardRejected(.fileNotFound),
-        .cardRejected(.conditionsNotSatisfied):
-        return isContactless ? .notTravelDocument : .contactlessRequired
-
-      case .cardRejected:
-        return isContactless ? .readFailed : .contactlessRequired
-
-      default:
-        return .readFailed
-      }
+      return classifyPace(paceFailure, isContactless: isContactless)
     }
     if let transportError = error as? SmartCardChannel.TransportError,
       transportError == .responseTimedOut
@@ -98,5 +85,27 @@ extension TravelDocumentReader {
       return .communicationInterrupted
     }
     return .readFailed
+  }
+
+  private static func classifyPace(_ paceFailure: PaceEstablishment.Failure, isContactless: Bool)
+    -> ReadError
+  {
+    switch paceFailure {
+    case .authenticationTokenMismatch, .cardRejected(.authenticationFailed):
+      return .accessKeyRejected
+
+    case .cardAccessUnreadable,
+      .noSupportedSuite,
+      .cardRejected(.referenceDataNotFound),
+      .cardRejected(.fileNotFound),
+      .cardRejected(.conditionsNotSatisfied):
+      return isContactless ? .notTravelDocument : .contactlessRequired
+
+    case .cardRejected:
+      return isContactless ? .readFailed : .contactlessRequired
+
+    default:
+      return .readFailed
+    }
   }
 }

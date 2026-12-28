@@ -11,6 +11,9 @@ extension RappOperationKind {
     case .inspectCard:
       self = .inspectCard
 
+    case .readTravel:
+      self = .readTravel
+
     case .readIdentity:
       self = .readIdentity
 

@@ -57,7 +57,7 @@ import Testing
         case .peerNamed:
           break
 
-        case .established, .progress:
+        case .established, .progress, .travelProgress:
           break
 
         case .cardStatus(let status):

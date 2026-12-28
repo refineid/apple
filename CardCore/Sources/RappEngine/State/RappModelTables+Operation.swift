@@ -69,6 +69,41 @@ extension RappModelTables {
     ),
     RappRule(
       from: .awaitingConsent,
+      event: .travelApproved,
+      role: .custodian,
+      destination: .executing,
+      actions: [.dismissConsent, .consumeCardCommand]
+    ),
+    RappRule(
+      from: .executing,
+      event: .travelProgress,
+      role: .custodian,
+      destination: .executing,
+      actions: [.sendTravelProgress]
+    ),
+    RappRule(
+      from: .executing,
+      event: .travelChunkReady,
+      role: .custodian,
+      destination: .executing,
+      actions: [.sendTravelChunk]
+    ),
+    RappRule(
+      from: .executing,
+      event: .travelExpired,
+      role: .custodian,
+      destination: .cancelled,
+      actions: [.discardTravel, .sendResultOperationExpired, .releaseCard]
+    ),
+    RappRule(
+      from: .requested,
+      event: .travelChunkReceived,
+      role: .requester,
+      destination: .requested,
+      actions: [.bufferTravelChunk]
+    ),
+    RappRule(
+      from: .awaitingConsent,
       event: .userApproved,
       role: .custodian,
       destination: .executing,

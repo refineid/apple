@@ -14,7 +14,6 @@ import SwiftUI
 internal struct TravelDocumentView: View {
   private enum Layout {
     static let macWidth: CGFloat = 520
-    static let spinnerSpacing: CGFloat = 8
     static let tabBarHorizontalPadding: CGFloat = 20
     static let tabBarTopPadding: CGFloat = 14
   }
@@ -36,48 +35,61 @@ internal struct TravelDocumentView: View {
   #endif
 
   internal var body: some View {
-    formContainer
-      .task { await syncSlotsAndAutoRead() }
-      .onChange(of: cardPresence.isReaderCardPresent) { wasPresent, isPresent in
-        if wasPresent, !isPresent {
-          canRefused = false
-          model.clearAll()
-        }
-      }
-      #if os(macOS)
-        .onChange(of: DocumentRegistry.shared.bindings) { _, _ in
-          scheduleAutoRead()
-        }
-        .onChange(of: identityModel.generation) { _, _ in
-          model.refreshSlots(preferredSlotName: preferredSlotName)
-        }
-        .onChange(of: model.selectedSlotName) { _, _ in
-          canRefused = false
-          scheduleAutoRead(refresh: false)
+    Group {
+      #if os(macOS) && REFINEID_REMOTE_CARD
+        if let scanner = RemoteTravelScanner(holder: nil) {
+          RemoteTravelView(scanner: scanner)
+            .id(scanner.identifier)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: Layout.macWidth)
+        } else {
+          formContainer
         }
       #else
-        .onChange(of: DocumentRegistry.shared.bindings) { _, _ in
-          canRefused = false
-          model.clearAll()
-          if scenePhase == .active { scheduleAutoRead() }
-        }
+        formContainer
       #endif
-      .onChange(of: cardPresence.isReaderCardReady) { wasReady, isReady in
-        guard !wasReady, isReady, model.document == nil, !model.hasAttemptedAutoRead else { return }
+    }
+    .task { await syncSlotsAndAutoRead() }
+    .onChange(of: cardPresence.isReaderCardPresent) { wasPresent, isPresent in
+      if wasPresent, !isPresent {
+        canRefused = false
+        model.clearAll()
+      }
+    }
+    #if os(macOS)
+      .onChange(of: DocumentRegistry.shared.bindings) { _, _ in
         scheduleAutoRead()
       }
-      .onDisappear { model.clearAll() }
-      .onChange(of: scenePhase) { _, phase in
+      .onChange(of: identityModel.generation) { _, _ in
+        model.refreshSlots(preferredSlotName: preferredSlotName)
+      }
+      .onChange(of: model.selectedSlotName) { _, _ in
+        canRefused = false
+        scheduleAutoRead(refresh: false)
+      }
+    #else
+      .onChange(of: DocumentRegistry.shared.bindings) { _, _ in
+        canRefused = false
+        model.clearAll()
+        if scenePhase == .active { scheduleAutoRead() }
+      }
+    #endif
+    .onChange(of: cardPresence.isReaderCardReady) { wasReady, isReady in
+      guard !wasReady, isReady, model.document == nil, !model.hasAttemptedAutoRead else { return }
+      scheduleAutoRead()
+    }
+    .onDisappear { model.clearAll() }
+    .onChange(of: scenePhase) { _, phase in
+      if phase != .active {
+        model.clearAll()
+      } else {
         #if os(iOS)
-          if phase != .active {
-            model.clearAll()
-          } else {
-            scheduleAutoRead()
-          }
+          scheduleAutoRead()
         #else
-          _ = phase
+          model.refreshSlots(preferredSlotName: preferredSlotName)
         #endif
       }
+    }
   }
 
   private var formContainer: some View {
@@ -88,17 +100,12 @@ internal struct TravelDocumentView: View {
         }
       #endif
       Form {
-        if let document = model.document {
-          TravelDocumentResultSection(document: document)
-        } else {
-          accessSection
-          if let failure = model.failureMessage {
-            Section {
-              CredentialOutcomeText(message: failure, tone: .failure)
-                .accessibilityIdentifier("travelDocumentFailure")
-            }
+        #if os(macOS) && REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD
+          if let passport = MacTravelServer.Passport.current {
+            MacTravelOffer(passport: passport).id(passport.document)
           }
-        }
+        #endif
+        documentContent
       }
       .formStyle(.grouped)
       #if os(macOS)
@@ -112,6 +119,25 @@ internal struct TravelDocumentView: View {
       .navigationTitle(String(localized: "Travel Document"))
       .navigationBarTitleDisplayMode(.inline)
     #endif
+  }
+
+  @ViewBuilder private var documentContent: some View {
+    if let document = model.document {
+      TravelDocumentResultSection(document: document)
+    } else if let selected = model.activeSlotName,
+      TravelDocumentReader.attachedCardAutoReadPolicy(slotName: selected, registry: .shared)
+        == .blockedNotTravelDocument
+    {
+      Text("This card has no travel document data.")
+    } else {
+      accessSection
+      if let failure = model.failureMessage {
+        Section {
+          CredentialOutcomeText(message: failure, tone: .failure)
+            .accessibilityIdentifier("travelDocumentFailure")
+        }
+      }
+    }
   }
 
   #if os(macOS)
@@ -151,13 +177,7 @@ internal struct TravelDocumentView: View {
   #if os(macOS)
     @ViewBuilder private var macCanEntry: some View {
       if model.isReading {
-        HStack(spacing: Layout.spinnerSpacing) {
-          ProgressView()
-            .controlSize(.small)
-          Text(String(localized: "Reading travel document…"))
-            .foregroundStyle(.secondary)
-          Spacer()
-        }
+        TravelDocumentMeter(percentage: model.percentage)
       } else {
         CodeBoxesField(
           label: String(localized: "Card Access Number (CAN)"),
@@ -177,12 +197,7 @@ internal struct TravelDocumentView: View {
   #else
     @ViewBuilder private var iosCanEntry: some View {
       if model.isReading {
-        HStack(spacing: Layout.spinnerSpacing) {
-          ProgressView()
-            .controlSize(.small)
-          Text(String(localized: "Reading travel document…"))
-            .foregroundStyle(.secondary)
-        }
+        TravelDocumentMeter(percentage: model.percentage)
       } else {
         CodeBoxesField(
           label: String(localized: "Card Access Number (CAN)"),
@@ -208,7 +223,7 @@ internal struct TravelDocumentView: View {
   private func scheduleAutoRead(refresh: Bool = true) {
     let session = model.lifetime
     Task {
-      guard model.lifetime == session else { return }
+      guard model.lifetime == session, scenePhase == .active else { return }
       if refresh {
         await syncSlotsAndAutoRead()
       } else {
@@ -218,11 +233,10 @@ internal struct TravelDocumentView: View {
   }
 
   private func syncSlotsAndAutoRead() async {
-    guard !Task.isCancelled else { return }
+    guard !Task.isCancelled, scenePhase == .active, !DemoMode.shared.isActive else { return }
     #if os(macOS)
       model.refreshSlots(preferredSlotName: preferredSlotName)
     #else
-      guard scenePhase == .active else { return }
       model.refreshSlots(preferredSlotName: nil)
     #endif
     await model.readWithStoredCanIfAvailable()

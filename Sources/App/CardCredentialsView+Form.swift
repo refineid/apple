@@ -202,7 +202,7 @@ extension CardCredentialsView {
           synchronizeIdentityState()
         }
         .task(id: readerHolderReadKey) {
-          let holders = await readerModel?.holderNames() ?? []
+          let holders = await readerModel?.holders() ?? []
           guard !Task.isCancelled else { return }
           readerHolders = holders
           #if REFINEID_LOCAL_CARD

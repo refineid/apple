@@ -39,7 +39,7 @@
     internal var signingRead: RappOperationIdentifier?
     internal var readCancellation: WebEidCancellation?
     /// PIN 2 the holder typed for each signature or batch, until the card
-    /// command spends it; never kept beyond it (RAPP v26.12.27 §11 item 2).
+    /// command spends it; never kept beyond it (RAPP v26.12.28 §11 item 2).
     internal var pin2ByOperation: [RappOperationIdentifier: Pin2Entry] = [:]
     /// The prompt each operation shows the holder, by operation.
     internal var requestIDs: [RappOperationIdentifier: String] = [:]
@@ -48,6 +48,8 @@
     internal var promptedOperations: Set<RappOperationIdentifier> = []
     /// Whether the session closed, so nothing of it waits for an unlock.
     internal var sessionEnded = false
+    internal var travelAccess:
+      [RappOperationIdentifier: (route: CardSessionRoute, access: CardAccessNumber)] = [:]
 
     // MARK: Lifecycle
 
@@ -92,7 +94,7 @@
     ) async {
       guard await acceptsRoute(event, from: coordinator) else { return }
       switch event {
-      case .established, .progress, .cardStatus, .peerNamed:
+      case .established, .progress, .travelProgress, .cardStatus, .peerNamed:
         return
 
       case .inspectPrerequisites(let operationID, let operation):
@@ -139,6 +141,8 @@
       let prompts = Array(requestIDs.values)
       let waiting = Array(requestIDs.keys)
       sessionEnded = true
+      travelAccess.removeAll()
+      await TravelDisclosure.shared.cancel(session: session, operation: nil)
       readCancellation?.trip()
       signingRead = nil
       selectedSigningOffer = nil

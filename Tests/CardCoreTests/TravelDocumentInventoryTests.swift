@@ -44,7 +44,7 @@ internal struct TravelDocumentInventoryTests {
   }
 
   /// Script for SFI header probe (4 bytes) + chunked direct-offset reads (<= 223 B).
-  private static func sfiReadScript(sfi: UInt8, file: Data) -> [(String, String)] {
+  internal static func sfiReadScript(sfi: UInt8, file: Data) -> [(String, String)] {
     let parameter1 = String(format: "%02X", 0x80 | sfi)
     let probe = file.prefix(4)
     var script: [(String, String)] = [

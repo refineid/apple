@@ -22,7 +22,7 @@ expiry or withdrawal of signing eligibility changes what the card can
 do even if the certificate bytes stay identical.
 
 See [document sources](document-sources.md), [RAPP](rapp.md) and
-[the wire contract](../protocol/rapp-v26.12.27.md) sections 8.4 and 9.
+[the wire contract](../protocol/rapp-v26.12.28.md) sections 8.4 and 9.
 The scope below is a Finnish personal card. An organization card uses
 the requested credential for PACE. Its authorization cannot be measured
 with a personal card read.
@@ -350,3 +350,44 @@ tap time empty if those boundaries were not measured. Keep a fresh
 `recognition` sample separate from `prefix` after a login check. Compare
 median and range over repeated fresh fields and count failures separately.
 Never export credentials, serials, retry counts or certificate contents.
+
+## Travel document progress
+
+[Travel file reads](../../CardCore/Sources/CardCore/CardOperations+TravelFiles.swift)
+use the ICAO Doc 9303 Part 10 data group inventory in EF.SOD. The phone
+gives placement guidance until detection. It asks the holder to keep
+still while PACE opens the channel. The meter starts after DG1, EF.SOD
+and the headers of every selected and listed file have arrived. This
+includes DG14 and DG15 when listed. The identity view requests only
+DG2 and DG7 in addition to the local checks. Missing DG7 contributes
+no bytes.
+
+The first count includes the complete inventory, DG1 and retained
+headers. A READ BINARY with the short file identifier and the next
+offset reselects each file while reading its first body chunk. This
+costs no extra command compared to reading the files sequentially.
+Later reads use direct offsets. Each successful chunk advances by its
+payload length. A length correction contributes nothing. The sheet
+shows the integer part of 100 times accepted bytes divided by the fixed
+total. No timer advances it.
+
+Completion means the chip supplied the bytes. A malformed MRZ,
+interruption or mismatch against a listed digest prevents publication.
+The checks establish consistency with EF.SOD. They do not establish
+trust in the issuing country’s certificate chain. The result belongs
+only to the active view and clears on dismissal, loss of activity or
+removal from a continuous reader.
+
+The image reader follows the DG2 biometric template to the first
+ISO/IEC 19794-5 facial image block and the DG7 template to its first
+displayed signature. It checks the encoded image boundary inside each
+record. A later template or another image never becomes part of that
+field. Paired transfer also checks that the image decodes within
+4,096 pixels on each axis and 1,048,576 encoded bytes.
+
+On 28 December 2026 a Finnish passport on an ACR1581 connected to an
+M1 Mac took 2.80 seconds for images and 2.76 seconds for the full read.
+Both runs returned both images with matching data group hashes. Each
+reported 111 increasing counts from 8% to 100% against a fixed total.
+These single observations verify reader compatibility. They do not
+predict iPhone NFC timing.

@@ -131,6 +131,7 @@
     public enum OperationKind: Sendable, Equatable {
       case inspectCard
       case readIdentity
+      case readTravel
       case readAuthenticationCertificate
       case readSignatureCertificate
       case browserAuthenticate
@@ -142,6 +143,9 @@
         switch value {
         case .inspectCard:
           self = .inspectCard
+
+        case .readTravel:
+          self = .readTravel
 
         case .readIdentity:
           self = .readIdentity
@@ -170,6 +174,8 @@
     public struct Operation: Sendable, Equatable {
       /// Requested operation kind.
       public let kind: OperationKind
+      /// The disclosure requested on this operation, if any.
+      public let travel: RappTravelRequest?
       /// User-visible request context such as an origin or a document name.
       public let displayContext: String?
       /// Expected authentication leaf for a Web eID login.
@@ -185,11 +191,12 @@
       /// A batch's digests, paired with `documentNames`; empty otherwise.
       public let digests: [Data]
       /// A package's files in container order, shown under its name (RAPP
-      /// v26.12.27 §9.3); empty otherwise.
+      /// v26.12.28 §9.3); empty otherwise.
       public let containedFiles: [String]
 
       internal init(_ value: RappOperationDescriptor) {
         kind = OperationKind(value.kind)
+        travel = value.travel
         displayContext = value.displayContext
         certificate = value.certificate
         keyProfile = value.keyProfile.map(KeyProfile.init)
@@ -243,6 +250,7 @@
       case executeCardCommand(operationID: RappOperationIdentifier, operation: Operation)
       case completed(operationID: RappOperationIdentifier, result: RappOperationResult)
       case terminal(operationID: RappOperationIdentifier, reason: RappTerminalReason)
+      case travelProgress(operationID: RappOperationIdentifier, value: RappTravelProgress)
       case progress(operationID: RappOperationIdentifier, event: ProgressEvent)
       /// The custodian's word on the card it holds and on its card reader
       /// (§8.4).

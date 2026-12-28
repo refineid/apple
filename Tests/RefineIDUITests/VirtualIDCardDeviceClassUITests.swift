@@ -30,6 +30,51 @@
       super.tearDown()
     }
 
+    internal func testIdentityOffersOnlyItsOwnImages() {
+      let scenario = offersNearField ? "registered-nfc" : "activated-reader"
+      let app = UITestApp.launch(arguments: ["--virtual-card", scenario, "--hide-diagnostics"])
+      let name = app.staticTexts[
+        offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
+      XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
+      let images = app.buttons["readIdentityImages"]
+      let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
+      XCTAssertFalse(images.exists)
+      XCTAssertFalse(portrait.exists)
+      name.tap()
+      let title = app.staticTexts["travelIdentityName"]
+      XCTAssertTrue(title.waitForExistence(timeout: Self.appearTimeout))
+      if offersNearField {
+        XCTAssertTrue(images.waitForExistence(timeout: Self.appearTimeout))
+        XCTAssertFalse(portrait.exists)
+        images.tap()
+      } else {
+        XCTAssertFalse(images.exists)
+      }
+      XCTAssertTrue(portrait.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertTrue(app.buttons["saveTravelDocumentPortrait"].exists)
+      XCTAssertTrue(app.buttons["saveTravelDocumentSignature"].exists)
+      portrait.tap()
+      XCTAssertTrue(
+        app.buttons["copyTravelDocumentPortrait"].waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(app.buttons["copyTravelDocumentSignature"].exists)
+    }
+
+    internal func testIdentityWithoutTravelApplication() {
+      let scenario = offersNearField ? "estonian-ready-nfc" : "estonian-ready-reader"
+      let app = UITestApp.launch(arguments: ["--virtual-card", scenario, "--hide-diagnostics"])
+      let name = app.staticTexts[
+        offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
+      XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
+      name.tap()
+      XCTAssertTrue(
+        app.staticTexts["travelIdentityName"].waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(app.buttons["readIdentityImages"].exists)
+      XCTAssertFalse(app.buttons["saveTravelDocumentPortrait"].exists)
+      XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
+      app.buttons["closeTravelIdentity"].tap()
+      XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
+    }
+
     internal func testTransportControlsFollowDeviceClass() {
       let app = UITestApp.launchVirtualCard()
       openEditor(in: app)

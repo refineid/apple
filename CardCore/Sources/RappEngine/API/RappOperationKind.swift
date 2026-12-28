@@ -9,6 +9,7 @@
 public enum RappOperationKind: Sendable {
   case inspectCard
   case readIdentity
+  case readTravel
   case readAuthenticationCertificate
   case readSignatureCertificate
   case browserAuthenticate

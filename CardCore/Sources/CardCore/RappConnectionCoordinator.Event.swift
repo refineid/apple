@@ -13,7 +13,7 @@
       case transportFailure
       case localRequest
 
-      /// Whether the peer revoked the pairing (RAPP v26.12.27 §4.6 item 4).
+      /// Whether the peer revoked the pairing (RAPP v26.12.28 §4.6 item 4).
       public var peerRevokedPairing: Bool {
         self == .handshake(.pairRevoked) || self == .operation(.pairRevoked)
       }
@@ -63,16 +63,17 @@
       )
       case completed(operationID: RappOperationIdentifier, result: RappOperationResult)
       case terminal(operationID: RappOperationIdentifier, reason: RappTerminalReason)
+      case travelProgress(operationID: RappOperationIdentifier, value: RappTravelProgress)
       case progress(operationID: RappOperationIdentifier, event: ProgressEvent)
       /// The custodian's word on the card it holds and on its card reader
-      /// (RAPP v26.12.27 §8.4).
+      /// (RAPP v26.12.28 §8.4).
       case cardStatus(RappCardStatus)
       /// The session's operation ended with the session (§8.1 item 3).
       case operationEnded(RappEndedOperation)
       /// This custodian answered or refused `operationID`, so the operation
       /// is over on its side and the session is free for the next one.
       case answered(operationID: RappOperationIdentifier)
-      /// The peer named itself on this session (RAPP v26.12.27 §4.3 item
+      /// The peer named itself on this session (RAPP v26.12.28 §4.3 item
       /// 4): `session.ready` on a requester, `session.hello` on a
       /// custodian. Record the name in the pair record where it differs; a
       /// failed store keeps the old name and the session goes on.
@@ -99,8 +100,8 @@
         case .terminal(let operationID, let reason):
           self = .terminal(operationID: operationID, reason: reason)
 
-        case .progress(let operationID, let event):
-          self = .progress(operationID: operationID, event: event)
+        case .travelProgress, .progress:
+          self.init(progress: command)
 
         case .cardStatus(let status):
           self = .cardStatus(status)
@@ -109,6 +110,18 @@
           self = .operationEnded(ended)
 
         case .send, .closed, .awaitCloseEcho, .peerNamed:
+          return nil
+        }
+      }
+      private init?(progress command: RappOperationDriver.Command) {
+        switch command {
+        case .travelProgress(let operationID, let value):
+          self = .travelProgress(operationID: operationID, value: value)
+
+        case .progress(let operationID, let event):
+          self = .progress(operationID: operationID, event: event)
+
+        default:
           return nil
         }
       }

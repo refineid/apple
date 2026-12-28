@@ -69,7 +69,13 @@ extension RappOperationBridge {
       .progress(operationIdentifier, event)
 
     case .completed(let operationIdentifier, let result):
-      .completed(operationIdentifier, RappOperationResult(result))
+      RappOperationResult(result).map { .completed(operationIdentifier, $0) } ?? violationClose()
+
+    case .travelCompleted(let identifier, let result):
+      .completed(identifier, .travel(result))
+
+    case .travelProgress(let identifier, let progress):
+      .travelProgress(identifier, progress)
 
     case .ended(let operationIdentifier, _, let error),
       .refused(let operationIdentifier, let error):

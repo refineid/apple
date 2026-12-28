@@ -5,7 +5,7 @@ import Testing
 
 @testable import RappEngine
 
-/// Invariants of the RAPP v26.12.27 formal model, read off the tables the
+/// Invariants of the RAPP v26.12.28 formal model, read off the tables the
 /// engine carries.
 @Suite("RAPP state invariants")
 internal struct StateInvariantTests {
@@ -127,7 +127,12 @@ internal struct StateInvariantTests {
   @Test("No private-key command before the PIN, and none under the retry floor")
   internal func consentAndRetryFloorPrecedeTheCard() throws {
     for rule in RappModelTables.operation where rule.actions.contains(.consumeCardCommand) {
-      #expect(rule.from == [.awaitingConsent] && rule.event == .userApproved)
+      #expect(rule.from == [.awaitingConsent])
+      if rule.event == .travelApproved {
+        #expect(rule.actions == [.dismissConsent, .consumeCardCommand])
+        continue
+      }
+      #expect(rule.event == .userApproved)
       let floor = try #require(rule.actions.firstIndex(of: .checkRetryFloor))
       let command = try #require(rule.actions.firstIndex(of: .consumeCardCommand))
       #expect(floor < command)

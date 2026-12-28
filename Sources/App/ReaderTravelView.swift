@@ -22,8 +22,7 @@
             TravelDocumentResultSection(document: document)
           }
         } else if model.isReading {
-          ProgressView()
-            .accessibilityLabel(Text(String(localized: "Reading travel document…")))
+          TravelDocumentMeter(percentage: model.percentage)
         } else if scenePhase == .active, readyForEntry {
           accessField
         }

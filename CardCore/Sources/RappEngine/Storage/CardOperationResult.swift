@@ -13,6 +13,7 @@ internal enum CardOperationResult: Equatable {
   /// custodian's platform exposes neither.
   case inspection(answerToReset: Data)
   case identity(CardIdentity)
+  case travel(TravelManifest)
   case certificate(Data)
   case signature(Data)
   /// The ordered signatures of a completed `batch_sign_documents`.

@@ -11,7 +11,7 @@ import Testing
 @Suite
 internal struct TravelDocumentMrzTests {
   /// Builds a minimal valid `EF.SOD` encoding the supplied `(group, hash)` entries.
-  private static func buildSod(hashes: [(UInt8, Data)]) -> Data {
+  internal static func buildSod(hashes: [(UInt8, Data)]) -> Data {
     let sha256Oid = DerEncoder.objectIdentifier("2.16.840.1.101.3.4.2.1")
     let hashAlg = DerEncoder.sequence([sha256Oid, DerEncoder.null()])
     let entries = hashes.map { num, digest in
@@ -43,7 +43,7 @@ internal struct TravelDocumentMrzTests {
   }
 
   /// Synthetic ICAO Doc 9303 Part 4 TD3 worked example assembled from parts.
-  private static func sampleTd3Mrz() -> String {
+  internal static func sampleTd3Mrz() -> String {
     let line1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<"
     let docField = "L898902C36"
     let nationality = "UTO"

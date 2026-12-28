@@ -9,7 +9,7 @@ extension RappOperationBridge {
   /// The operation has the card and its prerequisite reads are done.
   ///
   /// An action that needs a PIN gives `awaitUserApproval`; a read asks the
-  /// holder nothing and gives `executeSafeRead` (RAPP v26.12.27 §8.2 items 3
+  /// holder nothing and gives `executeSafeRead` (RAPP v26.12.28 §8.2 items 3
   /// and 6). An operation past its deadline is cancelled instead, with
   /// the result to send. `nowMs` is the continuous clock.
   public func prerequisitesComplete(operationId: RappOperationIdentifier, nowMs: UInt64) throws
@@ -97,8 +97,17 @@ extension RappOperationBridge {
   /// removes the card in it.
   public func reportCardStatus(_ status: RappCardStatus) throws -> RappBridgeAction {
     try locked {
-      guard case .proxy = side else { throw RappBindingError.WrongPhase }
       guard !closed else { return .sessionClosed(reason: nil, endedOperation: nil) }
+      guard case .proxy(var engine) = side else { throw RappBindingError.WrongPhase }
+      if let live = engine.live, !live.isTerminal,
+        case .readTravel(let request) = live.request.operation, !request.admitted(by: status)
+      {
+        engine.withdrawal = try engine.finishFailure(
+          operationIdentifier: live.operationIdentifier,
+          failure: status.travel ? .cardError : .requestInvalidOrUnsupported)
+      }
+      engine.travelStatus = status
+      side = .proxy(engine)
       return send(ProxyOperationEngine.reportCardStatus(status))
     }
   }
@@ -108,7 +117,14 @@ extension RappOperationBridge {
     -> RappBridgeAction
   {
     try locked {
-      guard case .proxy(let engine) = side, !closed else { throw RappBindingError.WrongPhase }
+      guard case .proxy(var engine) = side, !closed else { throw RappBindingError.WrongPhase }
+      if case .readTravel = engine.request(operationId)?.operation, event == .consentShown {
+        guard engine.live?.stage == .awaitingConsent, !engine.travelPrompt else {
+          throw RappBindingError.WrongPhase
+        }
+        engine.travelPrompt = true
+        side = .proxy(engine)
+      }
       let message: TypedMessage
       do {
         message = try engine.reportProgress(operationIdentifier: operationId, event: event)

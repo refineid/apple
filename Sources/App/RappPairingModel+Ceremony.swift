@@ -50,7 +50,7 @@
     }
 
     /// What the holder is told when the keychain did not store a pairing,
-    /// with the cause the system gives (RAPP v26.12.27 §4.3 item 4).
+    /// with the cause the system gives (RAPP v26.12.28 §4.3 item 4).
     nonisolated internal static func notStoredMessage(status: OSStatus?) -> String {
       guard let status, let cause = SecCopyErrorMessageString(status, nil) as String? else {
         return String(localized: "The pairing could not be stored.")
@@ -124,7 +124,11 @@
       switch reason {
       case .offerExpired:
         // An unused code lapses with its offer after five minutes; the next one follows.
-        createOffer()
+        if offersPassport {
+          cancel()
+        } else {
+          createOffer()
+        }
 
       case .outOfSpace:
         // A next offer could not be stored either.
@@ -147,9 +151,16 @@
 
     /// Selects the new pair.
     ///
-    /// The pair carries the name its peer gave (RAPP v26.12.27 §4.3 item 3).
+    /// The pair carries the name its peer gave (RAPP v26.12.28 §4.3 item 3).
     /// A phone that offered lists the new computer and shows the next code.
     private func handlePaired(_ pair: RappPairingCoordinator.PairSummary) {
+      if offersPassport {
+        relay?.cancel()
+        finishAttempt()
+        phase = .paired(pair)
+        refresh()
+        return
+      }
       do {
         try vault.selectPair(pairID: pair.pairID)
         selectedPairID = pair.pairID
@@ -193,7 +204,7 @@
       let replacement = makeRelay()
       replacement.busyAnswer = { coordinator.busyAnswer() }
       relay = replacement
-      replacement.start()
+      replacement.start(offersPassport: offersPassport)
     }
   }
 #endif

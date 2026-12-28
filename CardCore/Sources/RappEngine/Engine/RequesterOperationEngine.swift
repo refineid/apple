@@ -7,14 +7,23 @@ import Foundation
 /// identifier used once.
 ///
 /// Nothing outlives the session; a requester that did not receive a result
-/// starts a new operation (RAPP v26.12.27 §8.1 item 3).
+/// starts a new operation (RAPP v26.12.28 §8.1 item 3).
 internal struct RequesterOperationEngine {
   private var live: OperationRequest?
-
+  private var scan: TravelReception?
+  private var status: RappCardStatus?
+  private var withdrawal: ResultError?
   private var used: Set<RappOperationIdentifier> = []
 
   internal init() {
     self.live = nil
+  }
+
+  internal func travelExpired(now: UInt64, maximum: UInt64) -> Bool {
+    guard let live, case .readTravel = live.operation else { return false }
+    let deadline = try? live.localDeadlineMilliseconds(
+      maximumLifetimeMilliseconds: min(maximum, OperationRequest.defaultLifetimeMilliseconds))
+    return deadline.map { now > $0 } ?? true
   }
 
   /// Starts an operation; the returned message is its `operation.request`.
@@ -28,6 +37,10 @@ internal struct RequesterOperationEngine {
     } catch {
       throw EngineError.invalidLocalValue
     }
+    if case .readTravel(let travel) = request.operation {
+      guard travel.admitted(by: status) else { throw EngineError.invalidLocalValue }
+      scan = TravelReception(travel)
+    }
     used.insert(request.operationIdentifier)
     live = request
     return .operationRequest(request)
@@ -39,9 +52,20 @@ internal struct RequesterOperationEngine {
   ///   custodian sends a message only a requester sends, or a result that
   ///   does not answer the live request; the session closes.
   internal mutating func receive(_ message: TypedMessage) throws -> RequesterDispatch {
+    try checkWithdrawal(message)
     switch message {
     case .cardStatus(let status):
-      return .cardStatus(status)
+      return receiveStatus(status)
+
+    case .travelChunk(let chunk):
+      return try receiveChunk(chunk)
+
+    case .travelProgress(let identifier, let value):
+      guard scan != nil, live?.operationIdentifier == identifier else {
+        throw EngineError.authenticatedProtocolViolation(.invalidResult)
+      }
+      try scan?.advance(value)
+      return .travelProgress(identifier, value)
 
     case .error(let error):
       return receiveError(error)
@@ -50,6 +74,7 @@ internal struct RequesterOperationEngine {
       guard live?.operationIdentifier == progress.operationIdentifier else {
         return .ignored(operationIdentifier: progress.operationIdentifier)
       }
+      try scan?.observe(progress.event)
       return .progress(operationIdentifier: progress.operationIdentifier, event: progress.event)
 
     case .operationResult(let result):
@@ -63,9 +88,40 @@ internal struct RequesterOperationEngine {
     }
   }
 
+  private mutating func checkWithdrawal(_ message: TypedMessage) throws {
+    guard let withdrawal else { return }
+    guard case .operationResult(let result) = message,
+      live?.operationIdentifier == result.operationIdentifier,
+      result.status == .rejected, result.error == withdrawal
+    else { throw EngineError.authenticatedProtocolViolation(.invalidResult) }
+    self.withdrawal = nil
+  }
+
+  private mutating func receiveChunk(_ chunk: TravelChunk) throws -> RequesterDispatch {
+    guard scan != nil, live?.operationIdentifier == chunk.identifier else {
+      throw EngineError.authenticatedProtocolViolation(.invalidResult)
+    }
+    try scan?.append(chunk)
+    return .ignored(operationIdentifier: chunk.identifier)
+
+  }
+
+  private mutating func receiveStatus(_ status: RappCardStatus) -> RequesterDispatch {
+    if let scan, !scan.request.admitted(by: status) {
+      self.scan = nil
+      withdrawal = status.travel ? .cardError : .unsupportedParameter
+    }
+    self.status = status
+    return .cardStatus(status)
+
+  }
+
   /// The session closed: the live operation, if any, is lost with it.
   internal mutating func sessionClosed() -> RappOperationIdentifier? {
+    withdrawal = nil
     used = []
+    scan = nil
+    status = nil
     defer { live = nil }
     return live?.operationIdentifier
   }
@@ -78,6 +134,7 @@ internal struct RequesterOperationEngine {
       return .ignored(operationIdentifier: operationIdentifier)
     }
     live = nil
+    defer { scan = nil }
     do {
       try result.validate(for: operationIdentifier, operation: request.operation)
     } catch {
@@ -85,9 +142,12 @@ internal struct RequesterOperationEngine {
     }
     if result.status == .completed {
       do {
-        return .completed(
-          operationIdentifier: operationIdentifier,
-          result: try result.typedResult(for: request.operation))
+        let output = try result.typedResult(for: request.operation)
+        if case .travel(let manifest) = output {
+          guard let scan else { throw EngineError.authenticatedProtocolViolation(.invalidResult) }
+          return .travelCompleted(operationIdentifier, try scan.finish(manifest))
+        }
+        return .completed(operationIdentifier: operationIdentifier, result: output)
       } catch {
         throw EngineError.authenticatedProtocolViolation(.invalidResult)
       }
@@ -106,6 +166,7 @@ internal struct RequesterOperationEngine {
       return .ignored(operationIdentifier: operationIdentifier)
     }
     live = nil
+    scan = nil
     return .refused(operationIdentifier: operationIdentifier, error: error.error)
   }
 }

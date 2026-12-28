@@ -172,8 +172,8 @@
       /// with the one the phone holds open for a connected computer, and
       /// the read would come back empty. A contact reader reaches the card
       /// without PACE, so no card access number is needed.
-      nonisolated private static func holderNameFromReader() async -> String? {
-        guard let choice = await DocumentRegistry.shared.soleReader else { return nil }
+      private static func holderFromReader() async -> TravelIdentity? {
+        guard let choice = DocumentRegistry.shared.soleReader else { return nil }
         let read = await RappReaderSessionHolder.shared.execute(
           choice: choice, cardAccessNumber: nil
         ) {
@@ -188,7 +188,10 @@
           return .result(certificate)
         }
         guard case .connected(.result(let certificate)) = read else { return nil }
-        return DistinguishedName.holderLine(fromCertificate: certificate)
+        guard let name = DistinguishedName.holderLine(fromCertificate: certificate) else {
+          return nil
+        }
+        return .reader(name: name, document: choice.document, leaf: certificate)
       }
     #endif
 
@@ -199,12 +202,12 @@
     /// A published token names the holder from what it published. A
     /// reader card without one is read directly: the slot is the fact
     /// that a card is there, and a token is only the shortcut to it.
-    internal func holderNames() async -> [String] {
+    internal func holders() async -> [TravelIdentity] {
       let source = holderReadKey
       let identifiers: [String]
       switch source {
       case .demo(let holderName):
-        return [holderName]
+        return [.demonstration(name: holderName)]
 
       case .inactive:
         return []
@@ -222,17 +225,22 @@
         guard !Task.isCancelled, listedCardTokenIdentifiers == published else { return [] }
         identifiers = published
       }
-      let names: [String]
+      let names: [TravelIdentity]
       if identifiers.isEmpty {
         #if REFINEID_LOCAL_CARD
-          names = await Self.holderNameFromReader().map { [$0] } ?? []
+          names = await Self.holderFromReader().map { [$0] } ?? []
         #else
           return []
         #endif
       } else {
-        var published: [String] = []
+        var published: [TravelIdentity] = []
         await DocumentRegistry.shared.choices { choices in
-          published = choices.filter { identifiers.contains($0.tokenID) }.map(\.holderLine)
+          published = choices.filter { identifiers.contains($0.tokenID) }.map { choice in
+            let document = DocumentRegistry.shared.documents[choice.documentID]
+            return .reader(
+              name: choice.holderLine, document: choice.documentID,
+              leaf: document?.certificates?.auth?.leafDER)
+          }
         }
         names = published
       }

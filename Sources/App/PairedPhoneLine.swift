@@ -6,11 +6,7 @@
   import RappRequester
   import SwiftUI
 
-  /// The paired phone's line: what the phone says.
-  ///
-  /// The line carries no control of its own: the remote-use switch is the
-  /// pairing, and turning it off forgets the phone (hierarchy specification
-  /// §5.2).
+  /// A confirmed phone identity can open a scan for its own certificate.
   internal struct PairedPhoneLine: View {
     /// What the line says.
     internal let lead: IdentityLine.PairedLead
@@ -20,8 +16,20 @@
     internal let holder: String?
 
     internal var body: some View {
+      if lead == .holder, let holder, let scanner = RemoteTravelScanner(holder: holder) {
+        RemoteTravelLink(scanner: scanner) {
+          HStack {
+            lineText
+            DisclosureChevron()
+          }
+        }
+      } else {
+        lineText.textSelection(.enabled)
+      }
+    }
+
+    private var lineText: some View {
       Text(Self.line(lead: lead, holder: holder))
-        .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }

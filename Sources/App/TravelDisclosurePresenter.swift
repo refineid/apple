@@ -1,0 +1,48 @@
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
+
+#if REFINEID_REMOTE_CARD && REFINEID_LOCAL_CARD
+  import CardCore
+  import RappEngine
+  import SwiftUI
+  #if os(iOS)
+    import UIKit
+  #endif
+
+  internal struct TravelDisclosurePresenter: ViewModifier {
+    @ObservedObject private var disclosure = TravelDisclosure.shared
+    @Environment(\.scenePhase)
+    private var phase
+
+    internal func body(content: Content) -> some View {
+      content
+        .sheet(
+          item: Binding(
+            get: { disclosure.prompt },
+            set: { next in
+              if next == nil, let current = disclosure.prompt {
+                disclosure.resolve(current.identifier, allow: false, entered: nil)
+              }
+            })
+        ) { prompt in
+          TravelDisclosureView(prompt: prompt)
+            .onDisappear { disclosure.resolve(prompt.identifier, allow: false, entered: nil) }
+        }
+        .onChange(of: phase) { _, state in
+          if state == .background { disclosure.stopReading() }
+          if state != .active, let prompt = disclosure.prompt {
+            disclosure.resolve(prompt.identifier, allow: false, entered: nil)
+          }
+        }
+        #if os(iOS)
+          .onReceive(
+            NotificationCenter.default.publisher(
+              for: UIApplication.protectedDataWillBecomeUnavailableNotification)
+          ) { _ in
+            disclosure.stopReading()
+          }
+        #endif
+    }
+  }
+
+#endif

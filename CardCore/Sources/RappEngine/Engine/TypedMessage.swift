@@ -21,6 +21,8 @@ internal enum TypedMessage: Equatable {
   /// A message outside the operation protocol: liveness, a close, or one
   /// that belongs to an earlier phase.
   case other(MessageType)
+  case travelChunk(TravelChunk)
+  case travelProgress(RappOperationIdentifier, RappTravelProgress)
 
   /// The operation the message names, if it names one.
   internal var referencedOperationIdentifier: RappOperationIdentifier? {
@@ -40,6 +42,11 @@ internal enum TypedMessage: Equatable {
     case .error(let error):
       error.operationIdentifier
 
+    case .travelProgress(let identifier, _):
+      identifier
+    case .travelChunk(let chunk):
+      chunk.identifier
+
     case .cardStatus, .other:
       nil
     }
@@ -54,7 +61,9 @@ internal enum TypedMessage: Equatable {
     case .error:
       .error
 
-    case .operationProgress:
+    case .travelChunk:
+      .travelChunk
+    case .operationProgress, .travelProgress:
       .operationProgress
 
     case .operationRequest:
@@ -92,6 +101,11 @@ internal enum TypedMessage: Equatable {
 
     case .operationResult(let result):
       result.wireBody
+
+    case .travelProgress(let identifier, let value):
+      value.body(identifier)
+    case .travelChunk(let chunk):
+      chunk.body
 
     case .other, .operationRequestRefused:
       nil

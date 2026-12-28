@@ -11,7 +11,7 @@ import Testing
 
   /// An operation whose deadline passes before the card was commanded is
   /// cancelled, and the custodian's owner hears it is over, so its prompt
-  /// comes down and the card goes to the next operation (RAPP v26.12.27
+  /// comes down and the card goes to the next operation (RAPP v26.12.28
   /// §8.1 item 2, §8.2 item 2).
   @Suite
   internal struct RappOperationExpiryTests {
@@ -41,7 +41,7 @@ import Testing
         case .completed(_, let result):
           throw RappIntegrationFixtures.TestFailure.unexpectedResult(result)
 
-        case .cardStatus, .progress, .inspectPrerequisites, .awaitUserApproval,
+        case .cardStatus, .progress, .travelProgress, .inspectPrerequisites, .awaitUserApproval,
           .executeSafeRead, .executeCardCommand, .operationEnded, .answered:
           break
         }
@@ -71,7 +71,7 @@ import Testing
           throw RappIntegrationFixtures.TestFailure.connectionClosed(reason)
 
         case .established, .awaitUserApproval, .executeSafeRead, .executeCardCommand,
-          .completed, .terminal, .progress, .cardStatus, .operationEnded:
+          .completed, .terminal, .progress, .travelProgress, .cardStatus, .operationEnded:
           break
         }
       }

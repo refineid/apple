@@ -9,7 +9,7 @@
   import UIKit
 
   /// The Bluetooth half of the phone relay: the GATT server of
-  /// `fi.refineid.rapp.ble` (RAPP v26.12.27 §5), serving the same pairings
+  /// `fi.refineid.rapp.ble` (RAPP v26.12.28 §5), serving the same pairings
   /// as the stream listener, beside it, and on from the background.
   ///
   /// Each central whose link routes a session preamble gets a session of
@@ -127,6 +127,12 @@
       let center = NotificationCenter.default
       lifecycleObservers = [
         center.addObserver(
+          forName: UIApplication.protectedDataWillBecomeUnavailableNotification,
+          object: nil, queue: .main
+        ) { _ in
+          MainActor.assumeIsolated { Self.shared.suspendScanner() }
+        },
+        center.addObserver(
           forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
         ) { _ in
           MainActor.assumeIsolated { Self.shared.enteredBackground() }
@@ -139,9 +145,16 @@
       ]
     }
 
+    private func suspendScanner() {
+      scannerSuspended = true
+      reportCardStatus()
+      TravelDisclosure.shared.endPresentation()
+    }
+
     /// Takes the stream listener down for the background while Bluetooth
     /// serves (CC-68).
     private func enteredBackground() {
+      suspendScanner()
       guard bluetoothAdvertising, isServing else { return }
       #if DEBUG
         HolderTrace.say("background: stream suspended, Bluetooth serves")

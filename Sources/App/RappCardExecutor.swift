@@ -24,7 +24,7 @@
       case credentialBlocked(CredentialRole)
       case credentialInvalidated(CredentialRole)
       /// The PIN 1 counter shows a refusal since the held PIN 1 was
-      /// accepted, so the held value was not sent (RAPP v26.12.27 §11 item
+      /// accepted, so the held value was not sent (RAPP v26.12.28 §11 item
       /// 2).
       case heldPin1Unconfirmed
       case invalidCredential(CredentialRole)
@@ -149,7 +149,7 @@
       }
     }
 
-    /// The PIN a signature spends (RAPP v26.12.27 section 8.2 item 3, section
+    /// The PIN a signature spends (RAPP v26.12.28 section 8.2 item 3, section
     /// 11 item 2).
     ///
     /// Each case carries the holder's zeroizing entry; every card command

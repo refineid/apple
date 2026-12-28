@@ -6,7 +6,7 @@ import Testing
 
 @testable import RappEngine
 
-@Suite("RAPP v26.12.27 pairing offer and deadline (section 4.2)")
+@Suite("RAPP v26.12.28 pairing offer and deadline (section 4.2)")
 internal struct PairingOfferTests {
   /// Milliseconds the deadline fixture starts at.
   private static let deadlineStart: UInt64 = 10_000

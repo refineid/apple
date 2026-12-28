@@ -18,10 +18,17 @@ internal struct CardIdentitySection: View {
 
   internal var body: some View {
     Section {
-      MenuRow(holder, systemImage: "person", tint: .accentColor) {
-        removeButton
-      }
-      .titleIdentifier("identityStatus")
+      #if os(iOS)
+        HStack {
+          TravelIdentityRow(name: holder, reader: nil)
+          removeButton
+        }
+      #else
+        MenuRow(holder, systemImage: "person", tint: .accentColor) {
+          removeButton
+        }
+        .titleIdentifier("identityStatus")
+      #endif
     } header: {
       CompactSectionHeader(title: String(localized: "Identity"))
     }

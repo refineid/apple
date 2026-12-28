@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The fourteen registered envelope discriminants (RAPP v26.12.27 §7.1).
+/// The registered envelope discriminants (RAPP v26.12.28 §7.1).
 internal enum MessageType: String, CaseIterable {
   case cardStatus = "card.status"
   case error = "error"
@@ -19,4 +19,5 @@ internal enum MessageType: String, CaseIterable {
   case sessionClose = "session.close"
   case sessionHello = "session.hello"
   case sessionReady = "session.ready"
+  case travelChunk = "travel.chunk"
 }

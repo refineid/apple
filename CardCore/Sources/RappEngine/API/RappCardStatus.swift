@@ -4,7 +4,7 @@
 import Foundation
 
 /// The custodian's word on the card it holds and on its card reader (RAPP
-/// v26.12.27 §7.1, §8.4): the body of `card.status`.
+/// v26.12.28 §7.1, §8.4): the body of `card.status`.
 public struct RappCardStatus: Equatable, Sendable {
   /// Evidence for qualified signing on this card, independent of PIN 1.
   public enum Signing: String, Sendable {
@@ -30,6 +30,8 @@ public struct RappCardStatus: Equatable, Sendable {
   public let reader: RappCardReader
   /// The phone's current assessment, never authorization to spend a PIN attempt.
   public let signing: Signing
+  /// A paired scanner may be available before a document is presented.
+  public let travel: Bool
 
   internal var wireBody: [String: WireValue] {
     let (present, fingerprint): (Bool, Data) =
@@ -41,6 +43,7 @@ public struct RappCardStatus: Equatable, Sendable {
         (false, Self.absentFingerprint)
       }
     return [
+      "travel": .boolean(travel),
       "card_present": .boolean(present),
       "signing": .text(signing.rawValue),
       "reader_attached": .boolean(reader == .attached),
@@ -50,7 +53,10 @@ public struct RappCardStatus: Equatable, Sendable {
 
   /// The custodian holds `card`, and `reader` says whether a contact card
   /// reader is connected to it.
-  public init(card: RappCardPresence, reader: RappCardReader, signing: Signing) {
+  public init(
+    card: RappCardPresence, reader: RappCardReader, signing: Signing, travel: Bool = false
+  ) {
+    self.travel = travel
     self.signing = card == .absent ? .unavailable : signing
     self.card = card
     self.reader = reader
@@ -61,6 +67,7 @@ public struct RappCardStatus: Equatable, Sendable {
   /// fingerprint.
   internal static func from(wireBody: [String: WireValue]) throws -> Self {
     var body = wireBody
+    let hasScanner = try takeBoolean(&body, "travel")
     let present = try takeBoolean(&body, "card_present")
     guard let reportedSigning = Signing(rawValue: try takeMessageText(&body, "signing")),
       present || reportedSigning == .unavailable
@@ -70,11 +77,12 @@ public struct RappCardStatus: Equatable, Sendable {
     guard body.isEmpty else { throw WireError.unknownField }
     let attachment: RappCardReader = readerAttached ? .attached : .absent
     if present, let named = RappCertificateFingerprint(received: fingerprint) {
-      return Self(card: .present(named), reader: attachment, signing: reportedSigning)
+      return Self(
+        card: .present(named), reader: attachment, signing: reportedSigning, travel: hasScanner)
     }
     guard !present, fingerprint == absentFingerprint else {
       throw MessageFieldError.invalidField("certificate_fingerprint")
     }
-    return Self(card: .absent, reader: attachment, signing: reportedSigning)
+    return Self(card: .absent, reader: attachment, signing: reportedSigning, travel: hasScanner)
   }
 }

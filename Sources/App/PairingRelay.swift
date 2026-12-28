@@ -17,7 +17,7 @@
   internal final class PairingRelay: @unchecked Sendable {
     private let onEvent: @Sendable (PersistentRelayEvent) -> Void
     /// The `pairing-busy` for a requester arriving while another one is
-    /// served (RAPP v26.12.27 §4.2, "Busy Refusal"); set before ``start()``.
+    /// served (RAPP v26.12.28 §4.2, "Busy Refusal"); set before ``start()``.
     internal var busyAnswer: (@Sendable () -> Data?)?
     /// Whether the channel was closed, set from the coordinator's executor
     /// through the ceremony's transport.
@@ -39,26 +39,20 @@
     }
 
     /// Opens the channel: the holder publishes and listens.
-    internal func start() {
-      // Only a phone holds the card and listens; a Mac is always the
-      // requester and never accepts a connection (decisions 2026-10-10).
-      #if os(iOS)
-        guard SupportedCardTransports.servesRemoteCards else {
-          onEvent(.closed(.startup("only a phone serves its card")))
-          return
-        }
-        let made = StreamRelayListener(
-          busyAnswer: { [busyAnswer] first in
-            first == rappStreamPairingPreamble() ? busyAnswer?() : nil
-          },
-          onEvent: { [weak self] event in self?.receiveStream(event) })
-        listener = made
-        made.start(
-          displayName: StreamRendezvousName.ephemeralName(),
-          txtRecord: StreamRendezvousName.pairingAttributes)
-      #else
-        onEvent(.closed(.startup("a Mac does not hold the card")))
-      #endif
+    internal func start(offersPassport: Bool) {
+      guard SupportedCardTransports.servesRemoteCards || offersPassport else {
+        onEvent(.closed(.startup("no active offer")))
+        return
+      }
+      let made = StreamRelayListener(
+        busyAnswer: { [busyAnswer] first in
+          first == rappStreamPairingPreamble() ? busyAnswer?() : nil
+        },
+        onEvent: { [weak self] event in self?.receiveStream(event) })
+      listener = made
+      made.start(
+        displayName: StreamRendezvousName.ephemeralName(),
+        txtRecord: StreamRendezvousName.pairingAttributes)
     }
 
     /// Hands one frame to the peer.
@@ -89,7 +83,7 @@
     /// Reports a stream event the way the ceremony above names it.
     ///
     /// The requester has arrived once its pairing preamble is received
-    /// (RAPP v26.12.27 §2.2.1 routing): anything else first is
+    /// (RAPP v26.12.28 §2.2.1 routing): anything else first is
     /// pre-authentication invalid input that closes that connection, and the
     /// offer keeps listening.
     private func receiveStream(_ event: StreamRelayEvent) {

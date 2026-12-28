@@ -7,7 +7,7 @@
   import Foundation
   import RappEngine
 
-  /// The PIN an operation needs, taken on the phone (RAPP v26.12.27 §8.2
+  /// The PIN an operation needs, taken on the phone (RAPP v26.12.28 §8.2
   /// item 3): from memory for a browser authentication whose PIN 1 the phone
   /// holds, else from a prompt, which is the holder's consent.
   extension RappPhoneProxyDispatcher {
@@ -40,7 +40,8 @@
           let relay = PhonePersistentTokenRelay.shared
           return relay.signingOffer != nil || relay.deferredSigning != nil
         }
-      case .inspectCard, .readIdentity, .readAuthenticationCertificate, .browserAuthenticate,
+      case .inspectCard, .readTravel, .readIdentity, .readAuthenticationCertificate,
+        .browserAuthenticate,
         .webEidAuthenticate:
         return true
       }
@@ -82,6 +83,10 @@
       operation: RappOperationDriver.Operation,
       coordinator: RappConnectionCoordinator
     ) async {
+      if let request = operation.travel {
+        await requestTravel(request, operationID: operationID, coordinator: coordinator)
+        return
+      }
       guard let action = action(for: operation) else {
         #if DEBUG
           HolderTrace.say(
@@ -241,7 +246,7 @@
       for operation: RappOperationDriver.Operation
     ) -> Bool {
       switch operation.kind {
-      case .inspectCard, .readIdentity, .readAuthenticationCertificate,
+      case .inspectCard, .readTravel, .readIdentity, .readAuthenticationCertificate,
         .readSignatureCertificate:
         return operation.keyProfile == nil
           && operation.algorithm == nil
@@ -280,7 +285,7 @@
       case .signDocument, .batchSignDocuments:
         .documentSignature
 
-      case .inspectCard, .readIdentity, .readAuthenticationCertificate,
+      case .inspectCard, .readTravel, .readIdentity, .readAuthenticationCertificate,
         .readSignatureCertificate:
         nil
       }
