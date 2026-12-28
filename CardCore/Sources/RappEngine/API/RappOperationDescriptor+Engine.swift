@@ -16,6 +16,12 @@ extension RappOperationDescriptor {
         kind: RappOperationKind(operation), displayContext: nil, keyProfile: nil,
         algorithm: nil, digest: Data())
 
+    case .readTravel(let request):
+      self.init(
+        kind: .readTravel, displayContext: nil, keyProfile: nil, algorithm: nil,
+        digest: Data(), certificate: request.certificate)
+      travel = request
+
     case .browserAuthenticate(let origin, let profile, let algorithm, let digest):
       self.init(
         kind: .browserAuthenticate, displayContext: origin,

@@ -18,14 +18,14 @@ internal enum RappNoise {
 
   private static let wireMajor: UInt64 = 26
   private static let wireMinor: UInt64 = 12
-  private static let wirePatch: UInt64 = 27
+  private static let wirePatch: UInt64 = 28
 
   /// The wire version triple `[Year, Month, Day]`, carried in channel
   /// envelopes, the pairing context and the handshake prologues, and the
   /// offer version of `pairing-offer` and `pairing-busy`.
   ///
   /// Every peer requires the same stamped version for discovery, pairing
-  /// and session operations (RAPP v26.12.27 section 10.1 item 4).
+  /// and session operations (RAPP v26.12.28 section 10.1 item 4).
   internal static let wireVersion = WireVersion(
     major: wireMajor,
     minor: wireMinor,
@@ -50,7 +50,7 @@ internal enum RappNoise {
     ])
   }
 
-  /// Binds the pairing handshake to the offer it answers (RAPP v26.12.27 §4.3 item 1).
+  /// Binds the pairing handshake to the offer it answers (RAPP v26.12.28 §4.3 item 1).
   ///
   /// The prologue names the KC2 suite literal; the Noise protocol name
   /// itself stays ``pairingSuite``.

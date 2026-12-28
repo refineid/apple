@@ -7,7 +7,7 @@ import Foundation
 // so the source reads in the order the caller meets them.
 // swiftlint:disable sorted_enum_cases
 
-/// The bounded step the caller performs next (RAPP v26.12.27 §8).
+/// The bounded step the caller performs next (RAPP v26.12.28 §8).
 ///
 /// Every outcome is data. The engine decides what must happen and the caller
 /// performs it, so nothing here touches a card, a transport, or a screen. A
@@ -31,6 +31,7 @@ public enum RappBridgeAction: Equatable, Sendable {
   /// The requester's operation ended without completing, and why.
   case terminal(RappOperationIdentifier, RappTerminalReason)
   /// The custodian reported a change of the operation's state.
+  case travelProgress(RappOperationIdentifier, RappTravelProgress)
   case progress(RappOperationIdentifier, ProgressEvent)
   /// The custodian reported the card it holds and whether a card reader is
   /// connected to it (§8.4).

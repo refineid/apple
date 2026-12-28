@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// One `operation.progress` (RAPP v26.12.27 §7.1).
+/// One `operation.progress` (RAPP v26.12.28 §7.1).
 internal struct OperationProgressMessage: Equatable {
   internal let operationIdentifier: RappOperationIdentifier
   internal let event: ProgressEvent

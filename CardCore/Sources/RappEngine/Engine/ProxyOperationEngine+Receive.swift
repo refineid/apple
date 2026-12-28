@@ -5,7 +5,7 @@ import Foundation
 
 extension ProxyOperationEngine {
   /// The `card.status` message the custodian sends after `session.ready`
-  /// and on every change (RAPP v26.12.27 §8.4).
+  /// and on every change (RAPP v26.12.28 §8.4).
   internal static func reportCardStatus(_ status: RappCardStatus) -> TypedMessage {
     .cardStatus(status)
   }
@@ -27,7 +27,7 @@ extension ProxyOperationEngine {
             operationIdentifier: refusal.operationIdentifier, status: .rejected,
             error: refusal.error)))
 
-    case .operationResult, .operationProgress, .cardStatus:
+    case .operationResult, .operationProgress, .cardStatus, .travelChunk, .travelProgress:
       throw EngineError.authenticatedProtocolViolation(.custodianOnlyMessage)
 
     case .error, .other:
@@ -61,6 +61,7 @@ extension ProxyOperationEngine {
     } catch {
       throw EngineError.invalidLocalTransition
     }
+    if operation.isTerminal { outgoing = nil }
     live = operation
     switch outcome {
     case .awaitConsent:
@@ -91,6 +92,9 @@ extension ProxyOperationEngine {
     {
       return try finishFailure(operationIdentifier: operationIdentifier, failure: .requestExpired)
     }
+    if case .readTravel = operation.request.operation, !travelPrompt {
+      throw EngineError.invalidLocalTransition
+    }
     let command: AuthorizedCardCommand
     do {
       command = try operation.approve(
@@ -101,6 +105,7 @@ extension ProxyOperationEngine {
     } catch {
       throw EngineError.invalidLocalTransition
     }
+    if operation.isTerminal { outgoing = nil }
     live = operation
     return .executeCardCommand(operationIdentifier: operationIdentifier, command: command)
   }
@@ -111,7 +116,18 @@ extension ProxyOperationEngine {
   internal mutating func expireDue(
     nowMilliseconds: UInt64, maximumLifetimeMilliseconds: UInt64
   ) throws -> ProxyDispatch? {
-    guard let operation = live,
+    guard let operation = live, !operation.isTerminal else { return nil }
+    if case .readTravel = operation.request.operation {
+      guard
+        operation.isExpired(
+          nowMilliseconds: nowMilliseconds,
+          maximumLifetimeMilliseconds: min(
+            maximumLifetimeMilliseconds, OperationRequest.defaultLifetimeMilliseconds))
+      else { return nil }
+      return try finishFailure(
+        operationIdentifier: operation.operationIdentifier, failure: .requestExpired)
+    }
+    guard
       operation.stage == .requested || operation.stage == .awaitingConsent
         || (operation.stage == .executingSafeRead
           && operation.request.operation == .readCertificate(kind: .signature)),
@@ -183,6 +199,8 @@ extension ProxyOperationEngine {
     seen = []
     guard let operation = live else { return nil }
     live = nil
+    outgoing = nil
+    withdrawal = nil
     switch operation.stage {
     case .terminal:
       return nil
@@ -203,6 +221,15 @@ extension ProxyOperationEngine {
         .operationResult(
           .failure(operationIdentifier: operationIdentifier, failure: .unauthorized)))
     }
+    if case .readTravel(let travel) = request.operation, !travel.admitted(by: travelStatus) {
+      return .send(
+        .operationResult(
+          .rejection(
+            operationIdentifier: operationIdentifier, status: .rejected,
+            error: travelStatus?.travel == true ? .cardError : .unsupportedParameter)))
+    }
+    travelPrompt = false
+    travelProgress = nil
     live = AuthorizationTransaction(request: request)
     return .inspectPrerequisites(operationIdentifier: operationIdentifier)
   }
@@ -235,6 +262,7 @@ extension ProxyOperationEngine {
     } catch {
       throw EngineError.invalidLocalTransition
     }
+    if operation.isTerminal { outgoing = nil }
     live = operation
   }
 }

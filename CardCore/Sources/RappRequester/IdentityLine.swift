@@ -7,7 +7,7 @@
 /// there the line speaks of that card alone. Otherwise a paired phone's line
 /// stands while the phone offers its card; with no phone paired, or a paired
 /// one offering none, the line asks for a pairing code as if no phone were
-/// there, and names neither the phone's state nor a reason (RAPP v26.12.27
+/// there, and names neither the phone's state nor a reason (RAPP v26.12.28
 /// §4.7). A local-network denial stands in for the pairing code.
 ///
 /// The phone's cases exist on both platforms: this package cannot see
@@ -105,7 +105,7 @@ public enum IdentityLine: Equatable, Sendable {
   /// What the paired phone's line says; the first rule that matches wins.
   ///
   /// The phone's word that its card reader is empty outranks an identity
-  /// still offered in its grace (RAPP v26.12.27 §8.4 item 3). A phone without
+  /// still offered in its grace (RAPP v26.12.28 §8.4 item 3). A phone without
   /// a card reader that reports no card leaves the identity it offers
   /// standing. Nil while the phone offers no card.
   private static func pairedLead(_ facts: RequesterFacts) -> PairedLead? {

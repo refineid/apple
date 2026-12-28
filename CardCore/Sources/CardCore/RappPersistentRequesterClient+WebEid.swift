@@ -22,7 +22,7 @@
           let webLogin, webLogin.expiresAt > Date()
         else { return false }
         return matches(webLogin, digest: digest)
-      case .readAuthenticationCertificate, .readSignatureCertificate, .documentSigning:
+      case .readAuthenticationCertificate, .readSignatureCertificate, .readTravel, .documentSigning:
         return false
       }
     }

@@ -8,7 +8,7 @@ import SwiftUI
 /// card for Safari.
 ///
 /// A personal card's setup takes no PIN: PIN 1 is asked for when the
-/// card first signs and is held only in memory (RAPP v26.12.27 §11 item
+/// card first signs and is held only in memory (RAPP v26.12.28 §11 item
 /// 2). Organization mode asks for PIN 1 by name; that credential opens
 /// the setup hold's PACE and is spent there.
 ///
@@ -106,7 +106,7 @@ internal struct CardCredentialsView: View {
     }
 
     /// The holder names read from the live reader tokens.
-    @State internal var readerHolders: [String] = []
+    @State internal var readerHolders: [TravelIdentity] = []
 
     /// A reconnect timeout only applies to the pairing that started it.
     @State internal var expiredReconnect: Data?

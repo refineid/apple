@@ -37,9 +37,11 @@
         let longName = "MÖTTÖNEN-KUMPULAINEN-AALTONEN VELI-MATTI-ANTERO-KALEVI"
         #expect(longName.count == Self.maxPersonNameLength)
 
-        let section = CardReaderIdentitySection(holders: [longName])
+        let section = CardReaderIdentitySection(holders: [
+          TravelIdentity(name: longName, source: .nameOnly)
+        ])
         _ = section.body
-        #expect(section.holders.first == longName)
+        #expect(section.holders.first?.name == longName)
       }
     #endif
 

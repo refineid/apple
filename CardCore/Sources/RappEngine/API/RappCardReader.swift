@@ -4,7 +4,7 @@
 import Foundation
 
 /// Whether a contact card reader is connected to the custodian (RAPP
-/// v26.12.27 §8.4 item 1).
+/// v26.12.28 §8.4 item 1).
 public enum RappCardReader: Equatable, Sendable {
   /// No contact card reader is connected, as on a custodian that reads
   /// cards only over NFC.

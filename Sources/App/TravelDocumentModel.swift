@@ -16,6 +16,8 @@ internal final class TravelDocumentModel: ObservableObject {
   private struct SlotState {
     var cardAccessNumber = ""
     var isReading = false
+    var percentage: Int?
+    var readingTask: Task<Void, Never>?
     var document: TravelDocumentData?
     var failureMessage: String?
     var hasAttemptedAutoRead = false
@@ -38,6 +40,11 @@ internal final class TravelDocumentModel: ObservableObject {
   /// example iOS near-field scans).
   @Published private var fallbackState = SlotState()
 
+  /// A named identity requires its own live certificate, even after PACE succeeds.
+  private let expectedCertificate: Data?
+
+  internal var percentage: Int? { activeState.percentage }
+
   /// Entered 6-digit Card Access Number for the active card (volatile).
   internal var cardAccessNumber: String {
     get { activeState.cardAccessNumber }
@@ -57,11 +64,6 @@ internal final class TravelDocumentModel: ObservableObject {
   /// when our own post-read `SlotCardReset` toggles `isReaderCardReady`.
   internal var hasAttemptedAutoRead: Bool { activeState.hasAttemptedAutoRead }
 
-  /// True when six CAN digits are entered and no read is active on this slot.
-  internal var canRead: Bool {
-    !isReading && CardAccessNumber(digits: cardAccessNumber) != nil
-  }
-
   /// The attached slot providing the visible state and receiving reads.
   internal var activeSlotName: String? {
     if let selectedSlotName, slots.contains(where: { $0.slotName == selectedSlotName }) {
@@ -73,6 +75,14 @@ internal final class TravelDocumentModel: ObservableObject {
   internal private(set) var lifetime = UUID()
 
   private var activeState: SlotState { state(for: activeSlotName) }
+
+  internal init() {
+    expectedCertificate = nil
+  }
+
+  internal init(expectedCertificate: Data) {
+    self.expectedCertificate = expectedCertificate
+  }
 
   /// Automatically reads the active card using any CAN already known to
   /// ``CardCredentialStore``, falling back silently to manual CAN entry when
@@ -126,29 +136,31 @@ internal final class TravelDocumentModel: ObservableObject {
   internal func read(access can: CardAccessNumber) {
     guard !isReading else { return }
     let targetSlot = activeSlotName
-    let session = lifetime
-    let documentID = binding(targetSlot)
-    updateState(for: targetSlot) { state in
-      state.isReading = true
-      state.failureMessage = nil
-    }
+    let task = beginRead([can], slot: targetSlot, automatic: false)
+    updateState(for: targetSlot) { $0.readingTask = task }
+  }
 
-    Task { [weak self] in
-      guard let self, session == lifetime, isCurrent(documentID, slotName: targetSlot) else {
-        return
-      }
-      do {
-        let result = try await TravelDocumentReader.read(
-          accessNumber: can, slotName: targetSlot, documentID: documentID)
-        guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
-        recordSuccess(result, fallbackSlot: targetSlot)
-      } catch {
-        guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
-        updateState(for: targetSlot) { state in
-          state.document = nil
-          state.failureMessage = error.localizedDescription
-          state.isReading = false
-        }
+  private func scan(
+    _ access: CardAccessNumber, slot: String?, document: DocumentID?
+  ) async throws -> TravelDocumentReader.ReadResult {
+    let session = lifetime
+    let source: TravelDocumentReader.ReadSource
+    if let slot, let document {
+      source = .readerSlot(slot, document)
+    } else {
+      guard slot == nil, document == nil else { throw TravelDocumentReader.ReadError.noCardPresent }
+      source = .nearField
+    }
+    return try await TravelDocumentReader.read(
+      accessNumber: access, source: source,
+      selection: expectedCertificate == nil ? .all : .images,
+      expectedCertificate: expectedCertificate
+    ) { [weak self] event in
+      Task { @MainActor [weak self] in
+        guard let self, lifetime == session, isCurrent(document, slotName: slot),
+          state(for: slot).isReading, (state(for: slot).percentage ?? -1) < event.percentage
+        else { return }
+        updateState(for: slot) { $0.percentage = event.percentage }
       }
     }
   }
@@ -185,6 +197,9 @@ internal final class TravelDocumentModel: ObservableObject {
   ) {
     let liveNames = Set(attached.map(\.slotName))
     let liveDocuments = Set(attached.map(\.documentID))
+    for (bindingID, state) in statesByDocument where !liveDocuments.contains(bindingID) {
+      state.readingTask?.cancel()
+    }
     statesByDocument = statesByDocument.filter { liveDocuments.contains($0.key) }
     if let current = selectedSlotName, let previous = binding(current),
       !liveDocuments.contains(previous)
@@ -208,6 +223,8 @@ internal final class TravelDocumentModel: ObservableObject {
   /// every slot from memory.
   internal func clearAll() {
     lifetime = UUID()
+    fallbackState.readingTask?.cancel()
+    for state in statesByDocument.values { state.readingTask?.cancel() }
     statesByDocument.removeAll()
     fallbackState = SlotState()
     slots = []
@@ -218,46 +235,55 @@ internal final class TravelDocumentModel: ObservableObject {
     candidates: [CardAccessNumber],
     slotName targetSlot: String?
   ) async {
-    let session = lifetime
-    let documentID = binding(targetSlot)
     let current = state(for: targetSlot)
     guard current.document == nil, !current.isReading, !current.hasAttemptedAutoRead else { return }
     updateState(for: targetSlot) { $0.hasAttemptedAutoRead = true }
     guard !candidates.isEmpty else { return }
-
-    updateState(for: targetSlot) { state in
-      state.isReading = true
-      state.failureMessage = nil
+    let task = beginRead(candidates, slot: targetSlot, automatic: true)
+    updateState(for: targetSlot) { $0.readingTask = task }
+    await withTaskCancellationHandler {
+      await task.value
+    } onCancel: {
+      task.cancel()
     }
-    for number in candidates {
-      guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
-      do {
-        let result = try await TravelDocumentReader.read(
-          accessNumber: number, slotName: targetSlot, documentID: documentID)
-        guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
-        recordSuccess(result, fallbackSlot: targetSlot)
-        return
-      } catch TravelDocumentReader.ReadError.accessKeyRejected {
-        continue
-      } catch TravelDocumentReader.ReadError.noCardPresent {
-        guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
-        updateState(for: targetSlot) { $0.isReading = false }
-        return
-      } catch {
-        guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
-        updateState(for: targetSlot) { state in
-          state.failureMessage = error.localizedDescription
-          state.isReading = false
-        }
-        return
-      }
-    }
-    finishAutoRead(session: session, documentID: documentID, slotName: targetSlot)
   }
 
-  private func finishAutoRead(session: UUID, documentID: DocumentID?, slotName: String?) {
-    guard session == lifetime, isCurrent(documentID, slotName: slotName) else { return }
-    updateState(for: slotName) { $0.isReading = false }
+  private func beginRead(
+    _ candidates: [CardAccessNumber], slot: String?, automatic: Bool
+  ) -> Task<Void, Never> {
+    let session = lifetime
+    let identifier = binding(slot)
+    updateState(for: slot) { state in
+      state.isReading = true
+      state.percentage = nil
+      state.failureMessage = nil
+    }
+    return Task { [weak self] in
+      guard let self else { return }
+      defer {
+        if session == lifetime, isCurrent(identifier, slotName: slot) {
+          updateState(for: slot) { $0.isReading = false }
+        }
+      }
+      for number in candidates {
+        guard !Task.isCancelled, session == lifetime, isCurrent(identifier, slotName: slot)
+        else { return }
+        do {
+          let result = try await scan(number, slot: slot, document: identifier)
+          guard !Task.isCancelled, session == lifetime, isCurrent(identifier, slotName: slot)
+          else { return }
+          recordSuccess(result, fallbackSlot: slot)
+          return
+        } catch TravelDocumentReader.ReadError.accessKeyRejected where automatic {
+          continue
+        } catch {
+          guard !Task.isCancelled, session == lifetime, isCurrent(identifier, slotName: slot)
+          else { return }
+          updateState(for: slot) { $0.failureMessage = error.localizedDescription }
+          return
+        }
+      }
+    }
   }
 
   private func recordSuccess(_ result: TravelDocumentReader.ReadResult, fallbackSlot: String?) {
@@ -270,27 +296,9 @@ internal final class TravelDocumentModel: ObservableObject {
       state.isReading = false
       state.hasAttemptedAutoRead = true
     }
-    updateTabTitleIfNeeded(for: slotName, document: capturedDocument)
-  }
-
-  private func updateTabTitleIfNeeded(for slotName: String?, document: TravelDocumentData) {
-    guard
-      let slotName,
-      let documentNumber = document.parsedMrz?.documentNumber,
-      !documentNumber.isEmpty,
-      let index = slots.firstIndex(where: { $0.slotName == slotName }),
-      slots[index].title != documentNumber,
-      !DocumentRegistry.shared.hasPrintedSerial(slotName)
-    else {
-      return
-    }
-    let existing = slots[index]
-    slots[index] = TravelTab(
-      documentID: existing.documentID, slotName: existing.slotName,
-      title: documentNumber,
-      isContactless: existing.isContactless,
-      supportsCanTravelDocument: existing.supportsCanTravelDocument
-    )
+    #if os(macOS)
+      if slotName != nil { refreshSlots(preferredSlotName: slotName) }
+    #endif
   }
 
   private func binding(_ slotName: String?) -> DocumentID? {

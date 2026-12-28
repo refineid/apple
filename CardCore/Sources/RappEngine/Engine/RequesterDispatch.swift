@@ -6,7 +6,7 @@ import Foundation
 /// What an inbound message means to the requester.
 internal enum RequesterDispatch: Equatable {
   /// The custodian's card, present with its fingerprint or absent, and
-  /// whether a card reader is connected to it (RAPP v26.12.27 §8.4).
+  /// whether a card reader is connected to it (RAPP v26.12.28 §8.4).
   case cardStatus(RappCardStatus)
   /// The live operation completed.
   case completed(operationIdentifier: RappOperationIdentifier, result: CardOperationResult)
@@ -24,4 +24,7 @@ internal enum RequesterDispatch: Equatable {
   /// The custodian refused the request before admitting it (`busy`,
   /// `duplicate_operation`).
   case refused(operationIdentifier: RappOperationIdentifier, error: ResultError)
+  case travelCompleted(RappOperationIdentifier, RappTravelResult)
+  case travelProgress(RappOperationIdentifier, RappTravelProgress)
+
 }

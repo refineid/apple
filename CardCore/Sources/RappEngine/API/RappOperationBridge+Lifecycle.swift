@@ -79,7 +79,7 @@ extension RappOperationBridge {
   ///
   /// For a package, `documentName` is the package's own name and
   /// `containedFiles` the names of the files it holds, in container order;
-  /// empty for a single document (RAPP v26.12.27 §9.3).
+  /// empty for a single document (RAPP v26.12.28 §9.3).
   ///
   /// - Throws: ``RappBindingError/InvalidInput`` for invalid names or a
   ///   package whose request does not fit one frame.
@@ -102,7 +102,7 @@ extension RappOperationBridge {
       operationId: operationId, localStartMs: localStartMs, expiresAfterMs: expiresAfterMs)
   }
 
-  /// Begins signing documents under one PIN 2 entry (RAPP v26.12.27 §9.3);
+  /// Begins signing documents under one PIN 2 entry (RAPP v26.12.28 §9.3);
   /// names and digests pair up by position.
   public func beginBatchSignDocuments(  // swiftlint:disable:this function_parameter_count
     operationId: RappOperationIdentifier,
@@ -166,13 +166,18 @@ extension RappOperationBridge {
       // session.
       return violationClose()
 
-    case .cardStatus, .error, .operationProgress, .operationRequest, .operationResult:
+    case .cardStatus, .error, .operationProgress, .travelChunk, .operationRequest, .operationResult:
       let message: TypedMessage
       do {
         message = try SessionMessageCodec.message(from: envelope, nowMilliseconds: nowMs)
       } catch {
         RappRefusalLog.refused(envelope.messageType, because: error)
         return violationClose()
+      }
+      if envelope.messageType != .cardStatus, case .requester(let engine) = side,
+        engine.travelExpired(now: nowMs, maximum: maximumLifetimeMilliseconds)
+      {
+        return closingAction()
       }
       return dispatch(message)
     }
@@ -212,6 +217,11 @@ extension RappOperationBridge {
     return locked {
       guard awaitingEcho == nil else { return .noAction }
       guard !closed else { return .sessionClosed(reason: nil, endedOperation: nil) }
+      if case .requester(let engine) = side,
+        engine.travelExpired(now: nowMs, maximum: maximumLifetimeMilliseconds)
+      {
+        return closingAction()
+      }
       switch liveness.poll(nowMilliseconds: nowMs, nextChallenge: ping) {
       case .noAction:
         return .noAction
@@ -258,7 +268,7 @@ extension RappOperationBridge {
   }
 
   /// Starts one operation on the requester side and releases its request.
-  private func beginOperation(
+  internal func beginOperation(
     _ operation: CardOperation,
     operationId: RappOperationIdentifier,
     localStartMs: UInt64,

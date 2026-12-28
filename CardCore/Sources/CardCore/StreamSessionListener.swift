@@ -7,7 +7,7 @@ import Foundation
   import Network
 
   /// Accepts every connection a custodian's session listener gets and
-  /// carries frames over each one apart (RAPP v26.12.27 §2.2.2): any number
+  /// carries frames over each one apart (RAPP v26.12.28 §2.2.2): any number
   /// at once, one per client session, and an open connection is never a
   /// reason to refuse another.
   ///
@@ -130,6 +130,17 @@ import Foundation
       queue.async { self.close(connection, .disconnected) }
     }
 
+    /// Unpublishes and refuses new dials immediately.
+    ///
+    /// Existing connections
+    /// stay writable only until their owner finishes the authenticated close.
+    public func stopAccepting() {
+      queue.async {
+        self.listener?.cancel()
+        self.listener = nil
+      }
+    }
+
     /// Stops listening, closing every connection.
     public func cancel() {
       queue.async { self.finish(.cancelled) }
@@ -175,7 +186,7 @@ import Foundation
 
     private func accept(_ candidate: NWConnection) {
       let awaiting = inbound.values.filter { !$0.framed }.count
-      guard !isFinished, awaiting < Self.maximumAwaitingFirstFrame else {
+      guard listener != nil, !isFinished, awaiting < Self.maximumAwaitingFirstFrame else {
         candidate.cancel()
         return
       }

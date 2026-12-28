@@ -49,7 +49,7 @@ import Testing
 
     /// Takes `expected` through inspection, consent and the card command,
     /// then answers with `signature`; the custodian is done once the result
-    /// left, since nothing acknowledges it (RAPP v26.12.27 §8.2).
+    /// left, since nothing acknowledges it (RAPP v26.12.28 §8.2).
     internal static func authorizeAndComplete(
       _ coordinator: RappConnectionCoordinator,
       operation expected: RappIntegrationFixtures.RequestedOperation,
@@ -90,7 +90,8 @@ import Testing
           )
           return progress
 
-        case .terminal, .closed, .executeSafeRead, .completed, .progress, .cardStatus,
+        case .terminal, .closed, .executeSafeRead, .completed, .progress, .travelProgress,
+          .cardStatus,
           .operationEnded:
           throw Self.ending(event)
         }
@@ -188,7 +189,8 @@ import Testing
           try await failCardCommand(termination, operationID: operationID, on: coordinator)
           return progress
 
-        case .terminal, .closed, .executeSafeRead, .completed, .progress, .cardStatus,
+        case .terminal, .closed, .executeSafeRead, .completed, .progress, .travelProgress,
+          .cardStatus,
           .operationEnded:
           throw Self.ending(event)
         }

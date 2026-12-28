@@ -7,7 +7,7 @@
   import RappEngine
 
   /// One authenticated RAPP session the phone serves: one stream
-  /// connection or one Bluetooth link (RAPP v26.12.27 §8.3).
+  /// connection or one Bluetooth link (RAPP v26.12.28 §8.3).
   ///
   /// Every session runs apart from the others: its own coordinator and
   /// dispatcher, its own ordered frame delivery, liveness, close and
@@ -44,6 +44,8 @@
     /// One operation's hold on the card.
     private struct Run {
       let route: CardSessionRoute
+      let isTravel: Bool
+      var travelStep: Task<Void, Never>?
       /// Whether the operation is over: answered, expired or ended with the
       /// session.
       var isOver = false
@@ -192,8 +194,9 @@
         isEstablished = true
         report(self, .established)
 
-      case .inspectPrerequisites(let operationID, _):
-        runs[operationID] = Run(route: DocumentRegistry.shared.sessionRoute)
+      case .inspectPrerequisites(let operationID, let operation):
+        runs[operationID] = Run(
+          route: DocumentRegistry.shared.sessionRoute, isTravel: operation.travel != nil)
         runStep(of: operationID) { [self] in
           guard await takeCard(for: operationID) else { return }
           await dispatcher.receive(event, from: coordinator)
@@ -222,7 +225,7 @@
             name: RappPairingModel.pairingsDidChangeNotification, object: nil)
         }
 
-      case .progress, .cardStatus:
+      case .progress, .travelProgress, .cardStatus:
         break
       }
     }
@@ -249,6 +252,7 @@
         runs[operationID]?.stepsRunning -= 1
         settle(operationID)
       }
+      if runs[operationID]?.isTravel == true { runs[operationID]?.travelStep = stepTail }
     }
 
     /// Joins the card queue for `operationID` and waits for the card; false
@@ -270,6 +274,8 @@
 
     private func operationOver(_ operationID: RappOperationIdentifier) {
       runs[operationID]?.isOver = true
+      runs[operationID]?.travelStep?.cancel()
+      runs[operationID]?.travelStep = nil
       settle(operationID)
     }
 

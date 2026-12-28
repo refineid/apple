@@ -15,6 +15,9 @@ extension CardOperationResult {
       (.signature, .signDocument):
       true
 
+    case (.travel(let manifest), .readTravel(let request)):
+      manifest.answers(request)
+
     case (.signatures(let signatures), .batchSignDocuments(_, _, _, let digests)):
       signatures.count == digests.count
 

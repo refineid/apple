@@ -6,7 +6,7 @@ import Testing
 
 @testable import RappEngine
 
-/// What the requester makes of the custodian's messages (RAPP v26.12.27
+/// What the requester makes of the custodian's messages (RAPP v26.12.28
 /// §8.1, §10.1).
 @Suite("RAPP requester operation engine")
 internal struct RequesterEngineTests {

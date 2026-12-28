@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The card the custodian holds (RAPP v26.12.27 §8.4 items 1 and 2).
+/// The card the custodian holds (RAPP v26.12.28 §8.4 items 1 and 2).
 public enum RappCardPresence: Equatable, Sendable {
   /// The custodian holds no card.
   case absent

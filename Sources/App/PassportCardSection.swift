@@ -20,21 +20,26 @@
 
     @Environment(\.openWindow)
     private var openWindow
+    @Environment(\.scenePhase)
+    private var phase
 
     @State private var number = ""
     @State private var refused = false
-    @State private var isReading = false
+    @State private var attempt: UUID?
+    @State private var percentage: Int?
+    @State private var readTask: Task<Void, Never>?
     @State private var holderName: String?
     @State private var errorMessage: String?
 
     internal var body: some View {
       Group {
-        if isReading {
+        if attempt != nil {
           HStack(spacing: Layout.spinnerSpacing) {
             ProgressView()
               .controlSize(.small)
             Text(String(localized: "Reading passport…"))
               .foregroundStyle(.secondary)
+            if let percentage { Text(verbatim: "\(percentage) %").monospacedDigit() }
             Spacer()
           }
         } else if let holderName {
@@ -45,12 +50,17 @@
           canPrompt
         }
       }
-      .onDisappear {
-        holderName = nil
-        number = ""
-        refused = false
-        errorMessage = nil
+      .privacySensitive()
+      .onDisappear(perform: clear)
+      .onChange(of: phase) { _, next in
+        if next != .active { clear() }
       }
+      .onReceive(
+        NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)
+      ) { _ in
+        clear()
+      }
+      .onChange(of: DocumentRegistry.shared.singlePassport?.documentID) { _, _ in clear() }
     }
 
     @ViewBuilder private var canPrompt: some View {
@@ -79,36 +89,76 @@
       return parts.isEmpty ? String(localized: "Passport") : parts.joined(separator: " ")
     }
 
+    private func clear() {
+      attempt = nil
+      readTask?.cancel()
+      readTask = nil
+      percentage = nil
+      holderName = nil
+      number = ""
+      refused = false
+      errorMessage = nil
+    }
+
+    private func current(_ token: UUID, document: DocumentID) -> Bool {
+      attempt == token && !Task.isCancelled && phase == .active && NSApp.isActive
+        && DocumentRegistry.shared.singlePassport?.documentID == document
+    }
+
     private func submit(_ digits: String) {
-      guard !isReading, let can = CardAccessNumber(digits: digits) else { return }
+      guard attempt == nil, phase == .active, NSApp.isActive,
+        let can = CardAccessNumber(digits: digits)
+      else { return }
       guard let passport = DocumentRegistry.shared.singlePassport else { return }
       let session = TravelDocumentModel.shared.lifetime
-      isReading = true
+      let token = UUID()
+      attempt = token
+      number = ""
       refused = false
       errorMessage = nil
 
-      Task {
-        do {
-          let result = try await TravelDocumentReader.read(
-            accessNumber: can, slotName: passport.slotName, documentID: passport.documentID)
-          guard TravelDocumentModel.shared.lifetime == session,
-            TravelDocumentModel.shared.present(result)
-          else {
-            throw TravelDocumentReader.ReadError.noCardPresent
-          }
-          holderName = Self.displayName(from: result.document)
-          number = ""
-          isReading = false
-          openWindow(id: TravelDocumentWindow.windowID)
-        } catch TravelDocumentReader.ReadError.accessKeyRejected {
-          number = ""
-          refused = true
-          isReading = false
-        } catch {
-          number = ""
-          errorMessage = error.localizedDescription
-          isReading = false
+      percentage = nil
+      readTask = Task { await read(passport, access: can, session: session, token: token) }
+    }
+
+    private func read(
+      _ passport: LocalInsertion, access can: CardAccessNumber, session: UUID, token: UUID
+    ) async {
+      defer {
+        if attempt == token {
+          readTask = nil
+          attempt = nil
+          percentage = nil
         }
+      }
+      guard current(token, document: passport.documentID) else { return }
+      do {
+        let result = try await TravelDocumentReader.read(
+          accessNumber: can, source: .readerSlot(passport.slotName, passport.documentID),
+          selection: .all, expectedCertificate: nil
+        ) { event in
+          Task { @MainActor in
+            if current(token, document: passport.documentID),
+              (percentage ?? -1) < event.percentage
+            {
+              percentage = event.percentage
+            }
+          }
+        }
+        guard current(token, document: passport.documentID) else { return }
+        guard TravelDocumentModel.shared.lifetime == session,
+          TravelDocumentModel.shared.present(result)
+        else {
+          throw TravelDocumentReader.ReadError.noCardPresent
+        }
+        holderName = Self.displayName(from: result.document)
+        openWindow(id: TravelDocumentWindow.windowID)
+      } catch TravelDocumentReader.ReadError.accessKeyRejected {
+        guard current(token, document: passport.documentID) else { return }
+        refused = true
+      } catch {
+        guard current(token, document: passport.documentID) else { return }
+        errorMessage = error.localizedDescription
       }
     }
   }

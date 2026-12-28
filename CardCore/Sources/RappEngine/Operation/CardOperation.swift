@@ -15,6 +15,7 @@ internal enum CardOperation: Equatable {
   case inspectCard
 
   case readIdentity
+  case readTravel(RappTravelRequest)
 
   case readCertificate(kind: CertificateKind)
 
@@ -26,23 +27,23 @@ internal enum CardOperation: Equatable {
     algorithm: SignatureAlgorithm, digest: Data)
 
   /// Signs one document, or one package with the files it holds (RAPP
-  /// v26.12.27 §9.3).
+  /// v26.12.28 §9.3).
   case signDocument(
     document: DocumentToSign, keyProfile: CardKeyProfile, algorithm: SignatureAlgorithm,
     digest: Data)
 
-  /// Signs one or more documents under one PIN 2 entry (RAPP v26.12.27
+  /// Signs one or more documents under one PIN 2 entry (RAPP v26.12.28
   /// §9.3); names and digests pair up by position.
   case batchSignDocuments(
     documentNames: [String], keyProfile: CardKeyProfile, algorithm: SignatureAlgorithm,
     digests: [Data])
 
-  /// Whether this action commands a private key behind a PIN, which the
-  /// custodian takes before the card command (RAPP v26.12.27 §8.2 items 3
+  /// Whether this action requires explicit holder approval, which the
+  /// custodian takes before the card command (RAPP v26.12.28 §8.2 items 3
   /// and 6).
   internal var isConsequential: Bool {
     switch self {
-    case .browserAuthenticate, .webEidAuthenticate, .signDocument, .batchSignDocuments:
+    case .browserAuthenticate, .webEidAuthenticate, .signDocument, .batchSignDocuments, .readTravel:
       true
 
     case .inspectCard, .readIdentity, .readCertificate:
@@ -59,7 +60,7 @@ internal enum CardOperation: Equatable {
   /// The credential profile that owns this action's schema.
   internal var requiredProfile: ProfileName {
     switch self {
-    case .inspectCard, .readIdentity:
+    case .inspectCard, .readIdentity, .readTravel:
       .cardStatus
 
     case .readCertificate(let kind):
@@ -86,6 +87,8 @@ internal enum CardOperation: Equatable {
 
     case .readIdentity:
       "read_identity"
+    case .readTravel:
+      "read_travel_document"
 
     case .readCertificate:
       "read_certificate"
@@ -107,7 +110,7 @@ internal enum CardOperation: Equatable {
   /// The context a PIN prompt shows the holder (§11 item 1).
   internal var context: [String: WireValue] {
     switch self {
-    case .inspectCard, .readIdentity, .readCertificate:
+    case .inspectCard, .readIdentity, .readCertificate, .readTravel:
       [:]
 
     case .webEidAuthenticate(let binding, _, _, _):
@@ -129,6 +132,9 @@ internal enum CardOperation: Equatable {
     switch self {
     case .inspectCard, .readIdentity:
       return [:]
+
+    case .readTravel(let request):
+      return request.payload
 
     case .readCertificate(let kind):
       return ["kind": .text(kind.rawValue)]
@@ -194,6 +200,9 @@ internal enum CardOperation: Equatable {
     case "read_identity":
       operation = .readIdentity
 
+    case "read_travel_document":
+      operation = .readTravel(try RappTravelRequest.take(&payload))
+
     case "read_certificate":
       operation = .readCertificate(kind: try takeCertificateKind(&payload))
 
@@ -239,7 +248,7 @@ internal enum CardOperation: Equatable {
   /// Rejects an operation whose parameters do not agree with each other.
   internal func validate() throws {
     switch self {
-    case .inspectCard, .readIdentity, .readCertificate:
+    case .inspectCard, .readIdentity, .readCertificate, .readTravel:
       return
 
     case .webEidAuthenticate(let binding, let keyProfile, let algorithm, let digest):

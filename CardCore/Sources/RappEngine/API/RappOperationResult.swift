@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The answer a completed operation produced (RAPP v26.12.27 §9).
+/// The answer a completed operation produced (RAPP v26.12.28 §9).
 ///
 /// The certificates and signatures travel on to a verifier on the
 /// requester; the engine consults none of their bytes.
@@ -19,4 +19,5 @@ public enum RappOperationResult: Equatable, Sendable {
   case signature(Data)
   /// `batch_sign_documents`: the signatures, one per document, in order.
   case signatures([Data])
+  case travel(RappTravelResult)
 }

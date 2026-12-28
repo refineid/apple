@@ -67,6 +67,25 @@ The main screen's "Identity" section shows the holder as one row: the
 
 The identity row never reads or displays the holder's photo.
 
+## Reading identity images
+
+Tap a holder name to open the identity. A travel-capable card in a
+reader stays bound to its insertion. For a registered citizen card on
+iPhone, tap the contactless symbol on the portrait outline to start NFC.
+A card without a travel application shows only the name. Setup, web
+login and signing never start this read.
+
+On a named read the live authentication certificate must equal the
+selected leaf on the same secure channel before the app selects the
+travel application. A replacement cannot contribute a portrait, even
+if the holder names match. An independent passport read requires no
+login certificate. See [file progress](nfc-reads.md#travel-document-progress).
+
+Tap or hold a decoded portrait or signature to copy just its pixels.
+The device-local pasteboard expires the copy after two minutes. On
+Mac, the app clears it only if the pasteboard is unchanged and the app
+is still running. Save exports the selected original encoded image.
+
 ## iPad reader travel data
 
 A [passport alone](ui.md#when-the-document-tells-us-the-task) opens travel
@@ -81,6 +100,21 @@ input and results. The same applies when the app becomes inactive. A late
 result cannot populate a new view, even on a retap in the same slot.
 Travel data may include a portrait and signature image. Saving either
 requires an explicit export.
+
+## Paired travel reads on iPad
+
+With no local card, open **Travel Document** in the toolbar when the
+paired device offers a scanner. Choose **Scan** to request the holder's
+name, document number, portrait and optional signature. A tap on an
+existing remote identity instead opens a sheet for images only. The
+request includes that identity's authentication certificate fingerprint.
+
+The device holding the document names the requester and shows the
+fields before seeking approval for this read. It checks the document
+locally and keeps the CAN. A session change, a changed card status,
+a local insertion or cancellation invalidates the request. The iPad
+displays the fields together once the response and images validate.
+Closing the sheet or leaving the foreground clears them.
 
 ## Setting a card up
 

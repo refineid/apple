@@ -6,12 +6,17 @@ import Foundation
 /// The custodian's operations of one session: one live at a time, and every
 /// identifier used once.
 ///
-/// Nothing outlives the session (RAPP v26.12.27 §8.1).
+/// Nothing outlives the session (RAPP v26.12.28 §8.1).
 internal struct ProxyOperationEngine {
   /// The profiles the pairing granted; a request naming any other is
   /// refused before the holder is asked.
   internal let grantedProfiles: [ProfileName]
 
+  internal var travelStatus: RappCardStatus?
+  internal var travelProgress: RappTravelProgress?
+  internal var outgoing: ArraySlice<TypedMessage>?
+  internal var withdrawal: ProxyDispatch?
+  internal var travelPrompt = false
   internal var live: AuthorizationTransaction?
 
   internal var seen: Set<RappOperationIdentifier>

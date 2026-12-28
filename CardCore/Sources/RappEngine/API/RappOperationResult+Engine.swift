@@ -5,8 +5,12 @@ import Foundation
 
 /// Translations between the public vocabulary and the engine's own.
 extension RappOperationResult {
-  internal init(_ result: CardOperationResult) {
+  internal init?(_ result: CardOperationResult) {
     switch result {
+    case .travel:
+      // A manifest alone cannot release a result.
+      return nil
+
     case .inspection(let answerToReset):
       self = .inspection(answerToReset: answerToReset)
 

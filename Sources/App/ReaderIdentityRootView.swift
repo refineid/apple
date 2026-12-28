@@ -59,6 +59,16 @@
               if !travelRoute.menuDocuments.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) { travelMenu }
               }
+              #if REFINEID_REMOTE_CARD
+                if let scanner = RemoteTravelScanner(holder: nil) {
+                  ToolbarItem(placement: .topBarTrailing) {
+                    RemoteTravelLink(scanner: scanner) {
+                      Label("Travel Document", systemImage: "person.text.rectangle")
+                    }
+                    .accessibilityIdentifier("remoteTravelDocument")
+                  }
+                }
+              #endif
             }
             .navigationDestination(item: $selectedTravelDocument) { document in
               if let tab = travelRoute.menuDocuments.first(where: { $0.documentID == document }) {

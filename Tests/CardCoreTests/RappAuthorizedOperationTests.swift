@@ -31,7 +31,7 @@ import Testing
 
     /// Answers a certificate read as the custodian does: the read skips
     /// consent and runs as soon as its prerequisites are done (RAPP
-    /// v26.12.27 §8.2 item 6).
+    /// v26.12.28 §8.2 item 6).
     private static func answerCertificateRead(
       _ coordinator: RappConnectionCoordinator
     ) async throws -> ReadProgress {
@@ -64,7 +64,8 @@ import Testing
           // The custodian's own word that an earlier operation is over.
           break
 
-        case .executeCardCommand, .completed, .terminal, .progress, .cardStatus, .operationEnded:
+        case .executeCardCommand, .completed, .terminal, .progress, .travelProgress, .cardStatus,
+          .operationEnded:
           throw RappIntegrationFixtures.TestFailure.unexpectedConnectionEvent
         }
       }
@@ -96,7 +97,7 @@ import Testing
           throw RappIntegrationFixtures.TestFailure.connectionClosed(reason)
 
         case .established, .awaitUserApproval, .executeCardCommand, .completed, .terminal,
-          .progress, .cardStatus, .operationEnded:
+          .progress, .travelProgress, .cardStatus, .operationEnded:
           break
         }
       }
@@ -119,7 +120,7 @@ import Testing
             expiresAfterMilliseconds: RappIntegrationFixtures.FixtureTiming
               .operationExpiryMilliseconds)
 
-        case .cardStatus, .progress:
+        case .cardStatus, .progress, .travelProgress:
           break
 
         case .completed(_, let result):

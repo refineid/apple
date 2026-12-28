@@ -4,7 +4,7 @@
 import Foundation
 
 /// What happens to the live operation when its session closes (RAPP
-/// v26.12.27 §8.1 item 3).
+/// v26.12.28 §8.1 item 3).
 internal enum ProxySessionCloseAction: Equatable {
   /// The card command runs to the card's answer, which is discarded.
   case continueCardExchange(operationIdentifier: RappOperationIdentifier)

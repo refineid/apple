@@ -1,0 +1,80 @@
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
+
+#if os(iOS)
+  import CardCore
+  import Foundation
+
+  /// Evidence captured with the displayed name.
+  ///
+  /// Neither the name nor the
+  /// number printed on the card can identify a chip.
+  internal struct TravelIdentity {
+    internal enum Source {
+      #if REFINEID_LOCAL_CARD
+        case antenna(DocumentRegistry.AntennaRegistration)
+      #endif
+      case demonstration(UUID, nearField: Bool)
+      case nameOnly
+      case reader(TravelTab, Data)
+    }
+
+    internal let identifier = UUID()
+    internal let name: String
+    internal let source: Source
+
+    @MainActor internal var isCurrent: Bool {
+      switch source {
+      #if REFINEID_LOCAL_CARD
+        case .antenna(let selection):
+          selection.isCurrent
+      #endif
+      case .reader(let tab, _):
+        DocumentRegistry.shared.bindings[tab.slotName] == tab.documentID
+          && DocumentRegistry.shared.soleReader?.document == tab.documentID
+      case .demonstration(let sourceID, _):
+        DemoMode.shared.isActive && DemoMode.shared.sourceID == sourceID
+      case .nameOnly:
+        true
+      }
+    }
+
+    @MainActor
+    internal static func saved(name: String) -> Self {
+      if DemoMode.shared.isActive { return demonstration(name: name) }
+      #if REFINEID_LOCAL_CARD
+        let registry = DocumentRegistry.shared
+        if let selected = registry.antennaRegistration(on: registry.sessionRoute),
+          selected.registration.numbering == .citizen,
+          DistinguishedName.holderLine(fromCertificate: selected.registration.certificate) == name
+        {
+          return Self(name: name, source: .antenna(selected))
+        }
+      #endif
+      return Self(name: name, source: .nameOnly)
+    }
+
+    @MainActor
+    internal static func reader(name: String, document: DocumentID, leaf: Data?) -> Self {
+      guard let leaf, !leaf.isEmpty,
+        let insertion = DocumentRegistry.shared.insertions.values.first(where: { entry in
+          entry.documentID == document
+        }),
+        let tab = TravelTab.from(insertion: insertion, printedSerial: nil, documentNumber: nil),
+        tab.supportsCanTravelDocument
+      else { return Self(name: name, source: .nameOnly) }
+      return Self(name: name, source: .reader(tab, leaf))
+    }
+
+    @MainActor
+    internal static func demonstration(name: String) -> Self {
+      let demo = DemoMode.shared
+      guard demo.isActive, demo.state.card.profile == .finnishCitizen,
+        demo.state.card.cardPresent, demo.holderName == name
+      else { return Self(name: name, source: .nameOnly) }
+      return Self(
+        name: name,
+        source: .demonstration(demo.sourceID, nearField: demo.state.card.transport == .nearField))
+    }
+  }
+#endif

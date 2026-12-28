@@ -125,6 +125,10 @@ Both `Config/RefineID-Store-Info.plist` (macOS) and
 - **Remote Access** uses Bonjour to find the phone over the local network
   and can dial over Bluetooth. The Mac acts as a requester. The token driver
   hands off to the app through a local socket with peer checks on both ends.
+- **[Passport reader](macos.md#travel-documents)** opens a local
+  `_refineid-stream._tcp` listener only for an explicit pairing or
+  travel offer in the foreground Travel Document window. It serves
+  one selected pairing and requires approval for each disclosure.
 - **SCS** starts only after opt-in. The app binds TLS to
   `127.0.0.1:53952`. Turning the service off cancels pending requests,
   stops listening and removes the local TLS identity and trust settings.

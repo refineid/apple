@@ -14,7 +14,7 @@
       digest: Data
     )
     /// A document signature, of a single document or a package (RAPP
-    /// v26.12.27 §9.3).
+    /// v26.12.28 §9.3).
     case documentSigning(
       document: RappSigningDocument,
       keyProfile: RappOperationDriver.KeyProfile,
@@ -23,6 +23,7 @@
     )
     case readAuthenticationCertificate
     case readSignatureCertificate
+    case readTravel(RappTravelRequest)
     case webEidAuthentication(
       binding: RappWebEidBinding,
       keyProfile: RappOperationDriver.KeyProfile,
@@ -35,7 +36,8 @@
       switch self {
       case .documentSigning, .readSignatureCertificate:
         true
-      case .browserAuthentication, .webEidAuthentication, .readAuthenticationCertificate:
+      case .browserAuthentication, .webEidAuthentication, .readAuthenticationCertificate,
+        .readTravel:
         false
       }
     }
@@ -44,6 +46,9 @@
     /// operation asked for.
     public func response(for result: RappOperationResult) -> RappRequesterResponse? {
       switch (self, result) {
+      case (.readTravel, .travel(let value)):
+        .travel(value)
+
       case (.readAuthenticationCertificate, .certificate(let der)):
         der.isEmpty ? nil : .authenticationCertificate(der)
 
@@ -68,6 +73,9 @@
     public func begin(_ operation: RappRequesterOperation, lifetime: UInt64) async throws {
       try Task.checkCancellation()
       switch operation {
+      case .readTravel(let request):
+        try await beginTravel(request)
+
       case .readAuthenticationCertificate:
         try await beginReadCertificate(
           signatureCertificate: false, expiresAfterMilliseconds: lifetime)

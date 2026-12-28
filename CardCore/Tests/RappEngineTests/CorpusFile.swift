@@ -3,12 +3,12 @@
 
 import Foundation
 
-/// The vendored RAPP v26.12.27 documents the engine is replayed against.
+/// The vendored RAPP v26.12.28 documents the engine is replayed against.
 internal enum CorpusFile {
-  private static let conformanceName = "rapp-v26.12.27.json"
-  private static let operationName = "rapp-operation-v26.12.27.json"
-  private static let routingName = "rapp-routing-v26.12.27.json"
-  private static let withdrawalName = "rapp-withdrawal-v26.12.27.json"
+  private static let conformanceName = "rapp-v26.12.28.json"
+  private static let operationName = "rapp-operation-v26.12.28.json"
+  private static let routingName = "rapp-routing-v26.12.28.json"
+  private static let withdrawalName = "rapp-withdrawal-v26.12.28.json"
 
   /// Test sources sit four directories below the repository root.
   private static let depthBelowRepositoryRoot = 4
@@ -46,7 +46,7 @@ internal enum CorpusFile {
     return url
   }
 
-  private static func data(named name: String, filePath: String) throws -> Data {
+  internal static func data(named name: String, filePath: String) throws -> Data {
     try Data(
       contentsOf: repositoryRoot(from: filePath)
         .appendingPathComponent("Documentation/rapp-conformance")

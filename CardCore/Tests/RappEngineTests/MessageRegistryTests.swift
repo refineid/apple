@@ -44,7 +44,7 @@ internal struct MessageRegistryTests {
 
     case .cardStatus:
       [
-        "signing": .text("available"), "card_present": .boolean(true),
+        "travel": .boolean(false), "signing": .text("available"), "card_present": .boolean(true),
         "reader_attached": .boolean(false),
         "certificate_fingerprint": .bytes(digest),
       ]
@@ -78,6 +78,12 @@ internal struct MessageRegistryTests {
 
     case .operationProgress:
       ["operation_id": .bytes(operation), "event": .text("waiting_for_card")]
+
+    case .travelChunk:
+      [
+        "operation_id": .bytes(operation), "field": .text("portrait"), "offset": .unsigned(0),
+        "total": .unsigned(UInt64(digest.count)), "data": .bytes(digest),
+      ]
 
     case .operationResult:
       ["operation_id": .bytes(operation), "status": .text("completed"), "response": .map([:])]

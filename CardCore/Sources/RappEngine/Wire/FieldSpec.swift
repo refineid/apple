@@ -9,6 +9,7 @@ internal struct FieldSpec {
   internal enum Shape {
     case unsigned
     case bytes(Int)
+    case fragment
     case text
     case array
     case map
@@ -27,16 +28,16 @@ internal struct FieldSpec {
   private static let fingerprint = Shape.bytes(Size.digest)
   private static let challenge = Shape.bytes(Size.digest)
 
-  /// `close-reason-val` (RAPP v26.12.27 §7.1).
+  /// `close-reason-val` (RAPP v26.12.28 §7.1).
   internal static let closeReasons: Set<String> = [
     "normal", "complete", "user_disconnect", "policy", "protocol_violation", "pairing_revoked",
     "shutdown", "card_unavailable", "service_withdrawn",
   ]
 
-  /// `operation-status-val` (RAPP v26.12.27 §7.1).
+  /// `operation-status-val` (RAPP v26.12.28 §7.1).
   internal static let operationStatuses: Set<String> = ["completed", "rejected", "cancelled"]
 
-  /// Bounds on the error body's text fields (RAPP v26.12.27 §10.3).
+  /// Bounds on the error body's text fields (RAPP v26.12.28 §10.3).
   internal static let errorNameLengths = 1...64
   internal static let errorMessageLengths = 1...512
 
@@ -80,7 +81,8 @@ internal struct FieldSpec {
 
     case .cardStatus:
       [
-        Self("card_present", .boolean), Self("reader_attached", .boolean), Self("signing", .text),
+        Self("travel", .boolean), Self("card_present", .boolean), Self("reader_attached", .boolean),
+        Self("signing", .text),
         Self("certificate_fingerprint", fingerprint),
       ]
 
@@ -112,7 +114,16 @@ internal struct FieldSpec {
       ]
 
     case .operationProgress:
-      [Self("operation_id", operationIdentifier), Self("event", .text)]
+      [
+        Self("operation_id", operationIdentifier), Self("event", .text),
+        Self("accepted", .unsigned, optional: true), Self("total", .unsigned, optional: true),
+      ]
+
+    case .travelChunk:
+      [
+        Self("operation_id", operationIdentifier), Self("field", .text), Self("offset", .unsigned),
+        Self("total", .unsigned), Self("data", .fragment),
+      ]
 
     case .operationResult:
       [
@@ -133,6 +144,9 @@ internal struct FieldSpec {
     case (.unsigned, .unsigned), (.text, .text), (.array, .array), (.map, .map),
       (.boolean, .boolean):
       true
+
+    case (.fragment, .bytes(let data)):
+      (1...TravelChunk.block).contains(data.count)
 
     case (.bytes(let length), .bytes(let data)):
       data.count == length

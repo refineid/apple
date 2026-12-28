@@ -77,6 +77,7 @@
     /// ends, however it ends, is followed by the next one.
     internal private(set) var isOffering = false
 
+    internal var offersPassport: Bool { vault.isTravelReader }
     internal let vault: RappDeviceVault
     internal let catalog: RappPairCatalog
     internal var relay: PairingRelay?
@@ -142,10 +143,9 @@
       createOffer(customCode: nil)
     }
 
-    /// Shows a pairing code and serves it; only a phone does (RAPP v26.12.27
-    /// §1): an iPad or a Mac is a requester and offers nothing.
+    /// Shows a code on a phone or on the Mac offering its passport reader.
     internal func createOffer(customCode: String?) {
-      guard SupportedCardTransports.servesRemoteCards else { return }
+      guard SupportedCardTransports.servesRemoteCards || offersPassport else { return }
       resetAttempt()
       isOffering = true
       #if os(iOS)
@@ -162,7 +162,7 @@
         claim = offerClaim
         phase = .offer(code)
         Task { await newCoordinator.start() }
-        custodianRelay.start()
+        custodianRelay.start(offersPassport: offersPassport)
         #if os(iOS) && REFINEID_LOCAL_CARD
           offerOverBluetooth(newCoordinator, claim: offerClaim)
         #endif
@@ -177,7 +177,7 @@
     /// The ceremony options both roles share; the offer hash binds them.
     ///
     /// A phone's offer lists the stream and Bluetooth, and a requester pairs
-    /// over either (RAPP v26.12.27 §4.2).
+    /// over either (RAPP v26.12.28 §4.2).
     internal func options(code: String) -> RappPairingCoordinator.Options {
       RappPairingCoordinator.Options(
         code: code,

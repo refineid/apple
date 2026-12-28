@@ -31,7 +31,8 @@
       case .readAuthenticationCertificate:
         await fulfillCertificateRead(operationID: operationID, coordinator: coordinator)
 
-      case .browserAuthenticate, .webEidAuthenticate, .signDocument, .batchSignDocuments:
+      case .readTravel, .browserAuthenticate, .webEidAuthenticate, .signDocument,
+        .batchSignDocuments:
         await invalid(operationID, coordinator: coordinator)
       }
     }
@@ -77,13 +78,17 @@
     }
 
     /// Runs the one approved card command; a PIN the card refused is asked
-    /// for again on the phone while the retry floor allows (RAPP v26.12.27
+    /// for again on the phone while the retry floor allows (RAPP v26.12.28
     /// §10.2), and the requester learns only the outcome.
     internal func executeCardCommand(
       operationID: RappOperationIdentifier,
       operation: RappOperationDriver.Operation,
       coordinator: RappConnectionCoordinator
     ) async {
+      if let request = operation.travel {
+        await executeTravel(request, operationID: operationID, coordinator: coordinator)
+        return
+      }
       OperationPhaseTrace.begin()
       guard
         await holderReady(operationID: operationID, coordinator: coordinator, reportsProgress: true)
@@ -193,7 +198,7 @@
             expectedLeaf: selectedSigningOffer.signing, cancellation: token,
             signingOffer: selectedSigningOffer))
 
-      case .inspectCard, .readIdentity, .readAuthenticationCertificate,
+      case .inspectCard, .readTravel, .readIdentity, .readAuthenticationCertificate,
         .readSignatureCertificate, .batchSignDocuments:
         return nil
       }

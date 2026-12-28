@@ -161,6 +161,10 @@
       case .peerNamed(let name):
         report(.peerNamed(name))
 
+      case .travelProgress(_, let value):
+        let progress = state.withLock { $0.travelProgress }
+        progress?(value)
+
       case .progress(_, let progressEvent):
         RappRequesterNotices.post(progress: progressEvent)
 
@@ -172,13 +176,9 @@
         RappRequesterNotices.post(RappRequesterNotices.cardWaitEnded)
         Self.settle(state, .failure(OperationError.terminal(reason)))
 
-      case .operationEnded:
+      case .operationEnded, .answered:
         // A revocation echo may still be in flight. Only the definitive
         // close carries the reason the owner must apply before returning.
-        break
-
-      case .answered:
-        // Only a custodian answers an operation.
         break
 
       case .closed(let reason):

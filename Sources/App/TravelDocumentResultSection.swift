@@ -8,86 +8,12 @@ import SwiftUI
 /// Doc 9303 travel document, with explicit Save Portrait and Save Signature
 /// export actions.
 internal struct TravelDocumentResultSection: View {
-  private enum Layout {
-    static let portraitMaxWidth: CGFloat = 160
-    static let portraitMaxHeight: CGFloat = 210
-    static let signatureMaxWidth: CGFloat = 220
-    static let signatureMaxHeight: CGFloat = 84
-    static let imageCornerRadius: CGFloat = 8
-    static let imagePadding: CGFloat = 6
-    static let imageSpacing: CGFloat = 16
-    static let stackSpacing: CGFloat = 8
-  }
-
-  /// Which image the user chose to export via `.fileExporter`.
-  private enum ExportTarget {
-    case portrait
-    case signature
-
-    var localizedPrefix: String {
-      switch self {
-      case .portrait:
-        String(localized: "travelDocument.export.portrait", defaultValue: "portrait")
-
-      case .signature:
-        String(localized: "travelDocument.export.signature", defaultValue: "signature")
-      }
-    }
-  }
-
   internal let document: TravelDocumentData
 
-  @State private var exportDocument: TravelDocumentImageExport?
-  @State private var exportFilename = ""
-  @State private var isExporting = false
-  @State private var exportNotice: String?
-
   internal var body: some View {
-    Group {
-      if document.sodIntegrity?.allMatched == false {
-        Section {
-          Label(
-            String(localized: "Travel document integrity check failed."),
-            systemImage: "exclamationmark.triangle.fill"
-          )
-          .foregroundStyle(.orange)
-        }
-      }
-      imagesSection
-      detailsSection
-    }
-    .fileExporter(
-      isPresented: $isExporting,
-      document: exportDocument,
-      contentType: exportDocument?.contentType ?? .jpeg,
-      defaultFilename: exportFilename
-    ) { result in
-      if case .failure = result {
-        exportNotice = String(localized: "Could not save the image.")
-      } else {
-        exportNotice = nil
-      }
-      exportDocument = nil
-    }
-  }
-
-  @ViewBuilder private var imagesSection: some View {
-    Section {
-      HStack(alignment: .top, spacing: Layout.imageSpacing) {
-        if let face = document.faceImage {
-          portraitCard(face)
-        }
-        if let signature = document.signatureImage {
-          signatureCard(signature)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      if let exportNotice {
-        Text(exportNotice)
-          .font(.footnote)
-          .foregroundStyle(.red)
-      }
-    }
+    TravelDocumentImages(
+      portrait: document.faceImage, signature: document.signatureImage, mrz: document.parsedMrz)
+    detailsSection
   }
 
   @ViewBuilder private var detailsSection: some View {
@@ -157,50 +83,5 @@ internal struct TravelDocumentResultSection: View {
     case .unspecified:
       String(localized: "Unspecified")
     }
-  }
-
-  private func portraitCard(_ image: TravelDocumentImage) -> some View {
-    VStack(alignment: .leading, spacing: Layout.stackSpacing) {
-      if let rendered = TravelDocumentImageRenderer.image(from: image) {
-        rendered
-          .resizable()
-          .scaledToFit()
-          .frame(maxWidth: Layout.portraitMaxWidth, maxHeight: Layout.portraitMaxHeight)
-          .clipShape(RoundedRectangle(cornerRadius: Layout.imageCornerRadius))
-      }
-      Button(String(localized: "Save Portrait…")) {
-        startExport(image, target: .portrait)
-      }
-      .accessibilityIdentifier("saveTravelDocumentPortrait")
-    }
-  }
-
-  private func signatureCard(_ image: TravelDocumentImage) -> some View {
-    VStack(alignment: .leading, spacing: Layout.stackSpacing) {
-      if let rendered = TravelDocumentImageRenderer.image(from: image) {
-        rendered
-          .resizable()
-          .scaledToFit()
-          .frame(maxWidth: Layout.signatureMaxWidth, maxHeight: Layout.signatureMaxHeight)
-          .padding(Layout.imagePadding)
-          .background(Color.white)
-          .clipShape(RoundedRectangle(cornerRadius: Layout.imageCornerRadius))
-      }
-      Button(String(localized: "Save Signature…")) {
-        startExport(image, target: .signature)
-      }
-      .accessibilityIdentifier("saveTravelDocumentSignature")
-    }
-  }
-
-  private func startExport(_ image: TravelDocumentImage, target: ExportTarget) {
-    let wrapper = TravelDocumentImageExport(image: image)
-    exportDocument = wrapper
-    exportFilename = TravelDocumentImageExport.defaultFilename(
-      prefix: target.localizedPrefix,
-      mrz: document.parsedMrz,
-      fileExtension: wrapper.fileExtension
-    )
-    isExporting = true
   }
 }
