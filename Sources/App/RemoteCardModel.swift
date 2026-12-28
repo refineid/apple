@@ -8,7 +8,7 @@
   /// A view of the existing phone session that opens no second connection.
   internal struct RemoteCardModel {
     internal enum Row: Equatable {
-      case connecting
+      case waiting
       case connected
       case replace
       case reopen
@@ -23,6 +23,14 @@
     }
 
     @MainActor internal static var current: Self {
+      #if DEBUG
+        if TestCredentialEnvironment.isTestMode,
+          ProcessInfo.processInfo.arguments.contains("--pretend-paired")
+        {
+          // Exercise the saved-pair row without a vault record or a network session.
+          return Self(pairID: Data("virtual-pair".utf8), reader: nil, at: Date())
+        }
+      #endif
       let registry = PersistentTokenRegistry.shared
       return Self(
         pairID: registry.pairedPhoneID,
@@ -34,13 +42,6 @@
     internal let identity: IdentityDocument?
     internal let offersSafariSetup: Bool
     internal let pairing: PersistentTokenPairing?
-
-    internal var hasPair: Bool {
-      #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--pretend-paired") { return true }
-      #endif
-      return pairID != nil
-    }
 
     /// Retained identities remain visible during grace but cannot start an operation.
     internal var holder: String? {
@@ -65,12 +66,9 @@
       }
     }
 
-    /// A new pairing gets the whole discovery window for its first identity read.
-    @MainActor
-    internal func connectionWait(justPaired: Data?) -> Duration {
-      let reconnectSeconds = 3
-      if let pairID, pairID == justPaired { return PersistentTokenRegistry.redialWindow }
-      return .seconds(reconnectSeconds)
+    /// Allow a fresh quiet interval when a scanner disconnects without an identity.
+    internal func reconnectingPairID(connectedPairID: Data?) -> Data? {
+      identity == nil && pairID != connectedPairID ? pairID : nil
     }
 
     /// The session can serve a travel read without publishing a login identity.
@@ -85,7 +83,7 @@
         if identity != nil || publication == .rejected { return .replace }
         return publication == .restart ? .reopen : .connected
       }
-      return identity == nil && expiredReconnect != pairID ? .connecting : .unnamed
+      return identity == nil && expiredReconnect != pairID ? .waiting : .unnamed
     }
   }
 #endif
