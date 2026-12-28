@@ -14,9 +14,17 @@ import SwiftUI
     }
 
     private var remoteRow: RemoteCardModel.Row {
-      remoteModel.row(
-        hasCardRequest: PersistentTokenRegistry.shared.holderCardRequest != nil,
-        expiredReconnect: expiredReconnect)
+      let registry = PersistentTokenRegistry.shared
+      return remoteModel.row(
+        connectedPairID: registry.holderSessionOpen ? registry.holderSession?.pairID : nil,
+        expiredReconnect: expiredReconnect,
+        publication: publication)
+    }
+
+    private var publication: RemoteCardModel.Publication {
+      let registry = PersistentTokenRegistry.shared
+      if registry.identityOffer.rejectedLeaf != nil { return .rejected }
+      return registry.fetchBackoff.needsDriverRestart ? .restart : .pending
     }
 
     @ViewBuilder internal var remoteReaderSection: some View {
@@ -60,17 +68,20 @@ import SwiftUI
         phoneConnectionStatus
 
       case .idle, .offer, .paired:
-        if remoteRow == .connecting, !registry.localNetworkDenied,
-          registry.identityOffer.rejectedLeaf == nil
-        {
+        switch remoteRow {
+        case .connecting
+        where !registry.localNetworkDenied && registry.identityOffer.rejectedLeaf == nil:
           phoneConnectionStatus
-        } else if registry.holderCardRequest == nil {
-          Button {
-            pairingModel.startCodeEntry()
-          } label: {
-            SetupActionLabel(title: String(localized: "Pair a phone"), systemImage: "iphone")
-          }
-          .accessibilityIdentifier("connectRemoteReader")
+        case .reopen:
+          Text("Close and reopen RefineID on this iPad.")
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("reopenForRemoteIdentity")
+        case .connected, .holder:
+          EmptyView()
+        case .replace:
+          pairingAction(String(localized: "Pair another phone"))
+        case .unnamed, .connecting:
+          pairingAction(String(localized: "Pair a phone"))
         }
       }
       if let request = registry.holderCardRequest {
@@ -121,6 +132,15 @@ import SwiftUI
           pairingModel.startCodeEntry()
         }
       }
+    }
+
+    private func pairingAction(_ title: String) -> some View {
+      Button {
+        pairingModel.startCodeEntry()
+      } label: {
+        SetupActionLabel(title: title, systemImage: "iphone")
+      }
+      .accessibilityIdentifier("connectRemoteReader")
     }
 
     private func remoteIdentityRow(holder: String, pair: PersistentTokenPairing) -> some View {

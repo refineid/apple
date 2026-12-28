@@ -24,8 +24,10 @@
       /// Asking again for the same leaf cannot make it eligible.
       case invalidCertificate(window: ClosedRange<Date>?)
 
-      /// The pairing or token driver could not publish the identity.
+      /// The chosen pairing cannot support this publication.
       case notPublished
+      /// CryptoTokenKit could not register the selected identity.
+      case driverUnavailable
     }
 
     /// The certificate this driver is currently offering, if any.
@@ -113,10 +115,13 @@
       guard Self.dialsPhones else { return .notPublished }
       guard !CardPresence.shared.blocksPhone else { return .readerHasPriority }
       guard remoteUseOn else { return .remoteUseOff }
-      guard
-        let driver = driverConfiguration,
-        let pairing = shared.offerPairing(for: certificateDER)
-      else { return .notPublished }
+      guard let pairing = shared.offerPairing(for: certificateDER) else { return .notPublished }
+      return publish(certificateDER, for: pairing)
+    }
+
+    private static func publish(
+      _ certificateDER: Data, for pairing: PersistentTokenPairing
+    ) -> PublishOutcome {
       guard
         let auth = CertBundle(leafDER: certificateDER, issuerDER: nil, role: .authentication)
       else { return .invalidCertificate(window: nil) }
@@ -129,6 +134,7 @@
           for: certificate, profile: auth.keyProfile)
       else { return .invalidCertificate(window: nil) }
 
+      guard let driver = driverConfiguration else { return .driverUnavailable }
       let instanceID = tokenInstanceID(for: certificateDER)
       if driver.tokenConfigurations.count != 1
         || driver.tokenConfigurations[instanceID]?.configurationData != pairing.configurationData
@@ -143,7 +149,7 @@
       }
       guard publishedCertificateDER() == certificateDER, publishedPairID() == pairing.pairID else {
         withdrawPublishedIdentity()
-        return .notPublished
+        return .driverUnavailable
       }
       return shared.recordPublication(auth, pairing: pairing)
     }

@@ -9,8 +9,17 @@
   internal struct RemoteCardModel {
     internal enum Row: Equatable {
       case connecting
+      case connected
+      case replace
+      case reopen
       case holder(String, PersistentTokenPairing)
       case unnamed
+    }
+
+    internal enum Publication {
+      case pending
+      case rejected
+      case restart
     }
 
     @MainActor internal static var current: Self {
@@ -64,15 +73,19 @@
       return .seconds(reconnectSeconds)
     }
 
-    /// Keep setup visible until a name or an actionable card request arrives.
-    internal func row(hasCardRequest: Bool, expiredReconnect: Data?) -> Row {
+    /// The session can serve a travel read without publishing a login identity.
+    internal func row(
+      connectedPairID: Data?, expiredReconnect: Data?, publication: Publication
+    ) -> Row {
       if let holder, let pairing {
         return .holder(holder, pairing)
       }
-      if !hasCardRequest, identity == nil, let pairID, expiredReconnect != pairID {
-        return .connecting
+      guard let pairID else { return .unnamed }
+      if connectedPairID == pairID {
+        if identity != nil || publication == .rejected { return .replace }
+        return publication == .restart ? .reopen : .connected
       }
-      return .unnamed
+      return identity == nil && expiredReconnect != pairID ? .connecting : .unnamed
     }
   }
 #endif

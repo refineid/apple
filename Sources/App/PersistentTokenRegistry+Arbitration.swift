@@ -105,14 +105,15 @@
       guard let der = certificateDER ?? Self.publishedCertificateDER(),
         RappCertificateFingerprint(certificate: der) == named
       else { return }
-      switch Self.publish(der) {
+      let outcome = Self.publish(der)
+      switch outcome {
       case .invalidCertificate(let window):
         rejectCertificate(named, window: window)
       case .published:
         fetchBackoff.reset()
-      case .notPublished:
+      case .notPublished, .driverUnavailable:
         Self.withdrawPublishedIdentity()
-        fetchBackoff.recordFailure(at: .now)
+        fetchBackoff.recordFailure(at: .now, driverUnavailable: outcome == .driverUnavailable)
         retryReadAfterFailure()
       case .readerHasPriority, .remoteUseOff:
         Self.withdrawPublishedIdentity()

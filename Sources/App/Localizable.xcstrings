@@ -2746,6 +2746,28 @@
         }
       }
     },
+    "Close and reopen RefineID on this iPad.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sulge selles iPadis RefineID ja ava see uuesti."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sulje RefineID ja avaa se uudelleen."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stäng RefineID på denna iPad och öppna appen igen."
+          }
+        }
+      }
+    },
     "Code copied": {
       "localizations": {
         "et": {
@@ -6818,6 +6840,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Parkoppla"
+          }
+        }
+      }
+    },
+    "Pair another phone": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seo teine telefon"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yhdistä toinen puhelin"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parkoppla en annan telefon"
           }
         }
       }
