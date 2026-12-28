@@ -80,29 +80,67 @@
       internal func aStoredPairingShowsNoPlaceholderWhileItReconnects() throws {
         let offer = try Offer()
         let waiting = RemoteCardModel(pairID: offer.pair.pairID, reader: nil, at: Date())
-        #expect(waiting.row(hasCardRequest: false, expiredReconnect: nil) == .connecting)
-        #expect(waiting.row(hasCardRequest: true, expiredReconnect: nil) == .unnamed)
+        #expect(
+          waiting.row(connectedPairID: nil, expiredReconnect: nil, publication: .pending)
+            == .connecting)
         let expired = offer.pair.pairID
         #expect(waiting.connectionWait(justPaired: expired) == PersistentTokenRegistry.redialWindow)
         let reconnect = waiting.connectionWait(justPaired: nil)
         #expect(reconnect < waiting.connectionWait(justPaired: expired))
-        #expect(waiting.row(hasCardRequest: false, expiredReconnect: expired) == .unnamed)
+        #expect(
+          waiting.row(connectedPairID: nil, expiredReconnect: expired, publication: .pending)
+            == .unnamed)
         let other = try Offer()
         let next = RemoteCardModel(pairID: other.pair.pairID, reader: nil, at: Date())
-        #expect(next.row(hasCardRequest: false, expiredReconnect: expired) == .connecting)
+        #expect(
+          next.row(connectedPairID: nil, expiredReconnect: expired, publication: .pending)
+            == .connecting)
         let unpaired = RemoteCardModel(pairID: nil, reader: nil, at: Date())
-        #expect(unpaired.row(hasCardRequest: false, expiredReconnect: nil) == .unnamed)
+        #expect(
+          unpaired.row(connectedPairID: nil, expiredReconnect: nil, publication: .pending)
+            == .unnamed)
+      }
+
+      @Test
+      internal func aConnectedScannerNeedsNeitherANameNorAnotherPairing() throws {
+        let pair = try Offer().pair.pairID
+        let other = try Offer().pair.pairID
+        let model = RemoteCardModel(pairID: pair, reader: nil, at: Date())
+        #expect(
+          model.row(connectedPairID: pair, expiredReconnect: nil, publication: .pending)
+            == .connected)
+        #expect(
+          model.row(connectedPairID: pair, expiredReconnect: pair, publication: .pending)
+            == .connected)
+        #expect(
+          model.row(connectedPairID: other, expiredReconnect: nil, publication: .pending)
+            == .connecting)
+        #expect(
+          model.row(connectedPairID: pair, expiredReconnect: pair, publication: .rejected)
+            == .replace)
+        #expect(
+          model.row(connectedPairID: pair, expiredReconnect: pair, publication: .restart)
+            == .reopen)
+        #expect(
+          model.row(connectedPairID: nil, expiredReconnect: pair, publication: .restart)
+            == .unnamed)
       }
 
       @Test(arguments: ["", "  "])
-      internal func aBlankNameKeepsThePairingActionAvailable(_ name: String) throws {
+      internal func aBlankNameAllowsReplacingTheLivePairing(_ name: String) throws {
         let registry = Self.emptyRegistry()
         let offer = try Offer(commonName: name)
         offer.present(to: registry)
         let model = RemoteCardModel(pairID: offer.pair.pairID, reader: registry.phone, at: Date())
         #expect(model.pairing == offer.pair)
         #expect(model.holder == nil)
-        #expect(model.row(hasCardRequest: false, expiredReconnect: nil) == .unnamed)
+        #expect(
+          model.row(
+            connectedPairID: offer.pair.pairID, expiredReconnect: nil, publication: .pending)
+            == .replace)
+        #expect(
+          model.row(connectedPairID: nil, expiredReconnect: nil, publication: .pending)
+            == .unnamed)
       }
 
       @Test(arguments: ["ESTEID2018", "ESTEID2025", "ESTEID2025 test", "Other"])
@@ -137,12 +175,14 @@
         let other = try Offer()
         let stale = RemoteCardModel(pairID: other.pair.pairID, reader: registry.phone, at: Date())
         #expect(stale.hasPair && stale.identity == nil)
-        #expect(stale.row(hasCardRequest: false, expiredReconnect: nil) == .connecting)
+        #expect(
+          stale.row(connectedPairID: nil, expiredReconnect: nil, publication: .pending)
+            == .connecting)
         let matched = RemoteCardModel(pairID: offer.pair.pairID, reader: registry.phone, at: Date())
         #expect(matched.identity?.readiness.canAuthenticate == true)
         let holder = try #require(matched.holder)
         #expect(
-          matched.row(hasCardRequest: false, expiredReconnect: nil)
+          matched.row(connectedPairID: nil, expiredReconnect: nil, publication: .pending)
             == .holder(holder, offer.pair))
         registry.retainPhone()
         let held = RemoteCardModel(pairID: offer.pair.pairID, reader: registry.phone, at: Date())

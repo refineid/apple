@@ -89,8 +89,8 @@ secret. Leave all six boxes empty and focus the first one.
   Submit once when the sixth character arrives. Reject an ambiguous paste.
 - Leave **Tarkasta asiakirja** available. There is no separate pairing
   screen to dismiss. Omit the example, instructions and extra buttons.
-- Replace the boxes with **Yhdistetään puhelimeen**. Keep the same line
-  and verification action through pairing and the first identity read.
+- Replace the boxes with **Yhdistetään puhelimeen**. End that line
+  when the selected session opens. Keep verification available throughout.
   A spinner alone leaves the person guessing. On refusal, return focus
   to an empty field and put the reason next to it. If access to the local
   network is denied, offer the route to Settings.
@@ -105,6 +105,15 @@ reconnect before offering pairing again. Show the identity heading
 and the name together once the phone supplies the identity. Omit the
 “Person” label and question mark while reconnecting. Show a request to
 place the card as soon as the phone asks for it.
+
+An open session can provide a travel scan without a login identity.
+Keep the scanner available on its own. Never offer pairing again just
+because the certificate is still loading. If CryptoTokenKit repeatedly
+fails to publish the identity through both quick retries, ask the holder
+to close and reopen RefineID on the iPad. A card change, disconnect or
+successful publication clears that advice. A failed phone read alone
+never calls for restarting the app. When a certificate is rejected or has
+no usable name, **Pair another phone** remains available.
 
 ## What belongs on the screen
 

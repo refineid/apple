@@ -125,13 +125,14 @@
       holderInSight || holderLine != nil
     }
 
-    /// The phone's last `card.status` on the open session; nil without a
-    /// session or before its first report.
-    internal var holderCardStatus: RappCardStatus?
+    /// The latest status belongs to one session and card.
+    internal var holderCardStatus: RappCardStatus? {
+      didSet {
+        if oldValue?.card != holderCardStatus?.card { fetchBackoff.clearDriverFailures() }
+      }
+    }
 
-    /// How to ask for the phone's card, while the open session's last
-    /// `card.status` says the phone holds none (RAPP v26.12.28 §8.4 item
-    /// 6).
+    /// How to request an absent card (RAPP v26.12.28 §8.4 item 6).
     internal var holderCardRequest: PhoneCardRequest? {
       PhoneCardRequest(holderCardStatus)
     }
@@ -378,15 +379,16 @@
         }
         return
       }
-      switch Self.publish(fetched) {
+      let outcome = Self.publish(fetched)
+      switch outcome {
       case .invalidCertificate(let window):
         rejectCertificate(named, window: window)
 
-      case .notPublished:
+      case .notPublished, .driverUnavailable:
         #if DEBUG
           DevErrorLog.report("phone identity not published", source: .app)
         #endif
-        fetchBackoff.recordFailure(at: .now)
+        fetchBackoff.recordFailure(at: .now, driverUnavailable: outcome == .driverUnavailable)
         retryReadAfterFailure()
 
       case .readerHasPriority, .remoteUseOff, .published:

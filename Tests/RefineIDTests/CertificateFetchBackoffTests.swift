@@ -43,6 +43,28 @@
       #expect(backoff.permits(at: now.advanced(by: Fixture.quick)))
     }
 
+    @Test
+    internal func onlyConsecutiveLocalPublicationFailuresSuggestReopening() {
+      var backoff = CertificateFetchBackoff()
+      for _ in 0..<CertificateFetchBackoff.quickRetries {
+        backoff.recordFailure(at: .now, driverUnavailable: true)
+        #expect(!backoff.needsDriverRestart)
+      }
+      backoff.recordFailure(at: .now, driverUnavailable: true)
+      #expect(backoff.needsDriverRestart)
+      let failures = backoff.failures
+      backoff.clearDriverFailures()
+      #expect(!backoff.needsDriverRestart)
+      #expect(backoff.failures == failures)
+      for _ in 0...CertificateFetchBackoff.quickRetries {
+        backoff.recordFailure(at: .now, driverUnavailable: true)
+        backoff.recordFailure(at: .now)
+      }
+      #expect(!backoff.needsDriverRestart)
+      backoff.reset()
+      #expect(!backoff.needsDriverRestart)
+    }
+
     /// The third failure waits out the slow gap.
     @Test
     internal func laterFailuresWaitLonger() {

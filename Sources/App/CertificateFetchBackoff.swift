@@ -35,6 +35,10 @@
     internal private(set) var failures = 0
 
     private var notBefore: ContinuousClock.Instant?
+    private var driverFailures = 0
+
+    /// A transient token service interruption can recover during the quick retries.
+    internal var needsDriverRestart: Bool { driverFailures > Self.quickRetries }
 
     // MARK: Static Functions
 
@@ -51,6 +55,10 @@
 
     // MARK: Functions
 
+    internal mutating func clearDriverFailures() {
+      driverFailures = 0
+    }
+
     /// Whether a read may start at `now`.
     internal func permits(at now: ContinuousClock.Instant) -> Bool {
       guard let notBefore else { return true }
@@ -59,6 +67,13 @@
 
     /// Records a read that ended without a certificate at `now`.
     internal mutating func recordFailure(at now: ContinuousClock.Instant) {
+      recordFailure(at: now, driverUnavailable: false)
+    }
+
+    internal mutating func recordFailure(
+      at now: ContinuousClock.Instant, driverUnavailable: Bool
+    ) {
+      driverFailures = driverUnavailable ? driverFailures + 1 : 0
       failures += 1
       notBefore = now.advanced(by: Self.delay(afterFailures: failures))
     }
@@ -66,6 +81,7 @@
     /// Starts over, so the next read goes out at once.
     internal mutating func reset() {
       failures = 0
+      clearDriverFailures()
       notBefore = nil
     }
   }
