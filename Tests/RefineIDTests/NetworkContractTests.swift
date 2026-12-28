@@ -173,23 +173,11 @@ internal struct NetworkContractTests {
     }
   }
 
-  /// Only the listed files may name the unused legacy Bluetooth relay.
+  /// Production Bluetooth traffic uses the RAPP GATT profile.
   @Test
-  internal func legacyBluetoothRelayStaysUnwired() throws {
-    let actual = try Self.files(containingAny: ["BleRelay", "BleL2CAP"])
-    let expected: Set<String> = [
-      "CardCore/Sources/CardCore/BleL2CAPChannelHandler.swift",
-      "CardCore/Sources/CardCore/BleRelayEndpoint.swift",
-      "CardCore/Sources/CardCore/BleRelayEvent.swift",
-      "CardCore/Sources/CardCore/BleRelayFraming.swift",
-      "CardCore/Sources/CardCore/BleRelaySession.swift",
-      "CardCore/Sources/CardCore/BleRelaySession+Delegate.swift",
-      "CardCore/Sources/CardCore/BleRelayTransportError.swift",
-    ]
-    #expect(
-      actual == expected,
-      "Wiring Bluetooth needs a contract entry in Documentation/design/network-contract.md first."
-    )
+  internal func legacyBluetoothRelayIsAbsent() throws {
+    let actual = try Self.files(containingAny: ["BleRelay", "BleL2CAP", "fi.refineid.ble.v1"])
+    #expect(actual.isEmpty)
   }
 
   /// The `fi.refineid.rapp.ble` GATT link serves sessions and the pairing

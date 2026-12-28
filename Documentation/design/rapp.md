@@ -40,11 +40,6 @@ encoding test (`StateConformanceTests`, `RappConformanceCorpusTests`,
 | Custodian (iPhone) | `Sources/App/` | `PhonePersistentTokenRelay*`, `RappPhoneProxyDispatcher*`, `RappAuthorizationInbox`, `RappCardExecutor*`, `RappNearFieldSessionHolder*`, `WarmNearField`, `RappReaderSessionHolder`, `CustodianUnlockGate`, `ProtectedDataLockState`, `PairingConnectionClaim`, `RappPairingModel*`, `RappPairingView*`. |
 | Requester (iPad & Mac) | `Sources/App/` & `Sources/RappTokenExtension/` | `PersistentTokenRegistry*`, `RemoteIdentityOffer`, `RemoteUseSwitch+Shared`, `RemoteUseButton`, `RappTokenExtension/PersistentTokenDriver.swift`. |
 
-*(Four legacy L2CAP CoC files—`BleRelaySession.swift`,
-`BleL2CAPChannelHandler.swift`, `BleRelayEndpoint.swift`,
-`BleRelayFraming.swift`—remain in `CardCore` pending audit during future BLE
-work; production BLE uses GATT + SAR via `RappBleGatt*`.)*
-
 ## Platform and shipping topology
 
 - **Build gate (`REFINEID_REMOTE_CARD` in `Config/Features.xcconfig`):**
