@@ -172,7 +172,7 @@ saves only a long-term archival signature, so the gate requires:
     `http://proxy.fineid.fi/ca/dvvtest3rc.crt` (and `dvvtest3ec.crt`) and
     given full trust in Certificate Trust Settings.
   - Independent CryptoTokenKit browser testing on macOS is available via
-    the [`client-certificates` branch of `refineid/ladybird`](https://github.com/refineid/ladybird/tree/client-certificates),
+    the [`client-certificates` branch of `petri-koistinen-refineid/ladybird`](https://github.com/petri-koistinen-refineid/ladybird/tree/client-certificates),
     which adds generic `Security.framework` / `kSecAttrAccessGroupToken`
     client-certificate authentication over OpenSSL 3 (covering both
     initial mTLS handshakes such as `dvv.fineid.fi` and TLS 1.2
