@@ -1,789 +1,664 @@
 #!/usr/bin/env swift
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
-// Generate App Store marketing screenshots for RefineID macOS and iOS.
-//
-// Composes marketing screenshots with zero alpha channel,
-// matching Apple App Store Connect specifications and legal standards:
-//   - macOS (APP_DESKTOP): 2880x1800 (16:10)
-//   - iOS (APP_IPHONE_67): 1290x2796 (iPhone 6.7"/6.9")
-//   - iPadOS (APP_IPAD_PRO_3GEN_129): 2048x2732 (iPad Pro 12.9"/13")
-//
-// Uses official Golden Gate dark wallpaper and native UI captures for each locale.
-//
-// Usage:
-//   swift Scripts/generate-store-screenshots.swift [--platform <macos|ios|ipad|all>] [--locale <fi|en-US|sv|all>]
-
+// Compose opaque App Store screenshots from local demonstration captures.
+// Usage: swift Scripts/generate-store-screenshots.swift --help
 import AVFoundation
 import Cocoa
+import ImageIO
+import UniformTypeIdentifiers
+import zlib
 
-struct SlideData {
-  let filename: String
+struct CompositionError: Error, CustomStringConvertible {
+  let description: String
+
+  init(_ message: String) {
+    description = message
+  }
+}
+
+/// Output contracts from Metadata/screenshots/README.md.
+///
+/// The release manager
+/// checks these independently before the files can be submitted.
+enum Platform: String, CaseIterable {
+  case ios
+  case ipad
+  case macos
+
+  typealias Canvas = (display: String, width: Int, height: Int)
+  private static let desktop: Canvas = (display: "APP_DESKTOP", width: 2880, height: 1800)
+  private static let phone: Canvas = (display: "APP_IPHONE_67", width: 1290, height: 2796)
+  private static let tablet: Canvas = (display: "APP_IPAD_PRO_3GEN_129", width: 2048, height: 2732)
+
+  var canvas: Canvas {
+    switch self {
+    case .macos: Self.desktop
+    case .ios: Self.phone
+    case .ipad: Self.tablet
+    }
+  }
+
+  var bounds: CGRect {
+    CGRect(x: 0, y: 0, width: canvas.width, height: canvas.height)
+  }
+
+  func captureName(for screen: Screen, language: String) -> String {
+    let prefix: String
+    switch (self, screen) {
+    case (.macos, .authentication): prefix = "window-card"
+    case (.macos, .documents): prefix = "window-signing"
+    case (.ios, .authentication): prefix = "iphone-main"
+    case (.ios, .documents): prefix = "iphone-documents"
+    case (.ipad, .authentication): prefix = "ipad-main"
+    case (.ipad, .documents): prefix = "ipad-documents"
+    }
+    return "\(prefix)-\(language).png"
+  }
+
+  func filename(for screen: Screen) -> String {
+    guard screen == .authentication else { return "02-documents.png" }
+    switch self {
+    case .macos: return "01-authentication.png"
+    case .ios: return "01-app-main.png"
+    case .ipad: return "01-main.png"
+    }
+  }
+}
+
+enum Screen: CaseIterable {
+  case authentication
+  case documents
+}
+
+/// The title and subtitle sizes are part of the typography of each
+/// translation.
+///
+/// Measuring the typeset lines determines the layout.
+struct Copy {
+  typealias Sizes = (mac: CGFloat, phone: CGFloat, tablet: CGFloat)
+  static let documentHeading: Sizes = (mac: 76, phone: 108, tablet: 136)
+  static let loginHeading: Sizes = (mac: 76, phone: 94, tablet: 126)
+  static let compactLoginHeading: Sizes = (mac: 68, phone: 94, tablet: 116)
+  static let shortCaption: Sizes = (mac: 40, phone: 64, tablet: 74)
+  static let regularCaption: Sizes = (mac: 40, phone: 58, tablet: 74)
+  static let compactCaption: Sizes = (mac: 40, phone: 58, tablet: 68)
+
   let title: String
-  let subtitle: String?
-  let assetName: String
+  let desktopCaption: String
+  let mobileCaption: String
+  let heading: Sizes
+  let caption: Sizes
 }
 
-let macosCatalog: [String: [SlideData]] = [
-  "fi": [
-    SlideData(
-      filename: "01-authentication.png",
-      title: "Tunnistaudu henkilökortilla verkkopalveluihin",
-      subtitle: "Liitä kortinlukija Maciin.",
-      assetName: "window-card-fi.png"
-    ),
-    SlideData(
-      filename: "02-documents.png",
-      title: "Allekirjoita asiakirjoja",
-      subtitle: "Luo hyväksyttyjä sähköisiä allekirjoituksia.",
-      assetName: "window-signing-fi.png"
-    ),
-  ],
-  "en-US": [
-    SlideData(
-      filename: "01-authentication.png",
-      title: "Log in to web services with your identity card",
-      subtitle: "Connect a card reader to your Mac.",
-      assetName: "window-card-en.png"
-    ),
-    SlideData(
-      filename: "02-documents.png",
-      title: "Sign documents",
-      subtitle: "Create qualified electronic signatures.",
-      assetName: "window-signing-en.png"
-    ),
-  ],
-  "sv": [
-    SlideData(
-      filename: "01-authentication.png",
-      title: "Identifiera dig till e-tjänster med identitetskort",
-      subtitle: "Anslut en kortläsare till din Mac.",
-      assetName: "window-card-sv.png"
-    ),
-    SlideData(
-      filename: "02-documents.png",
-      title: "Underteckna dokument",
-      subtitle: "Skapa kvalificerade elektroniska underskrifter.",
-      assetName: "window-signing-sv.png"
-    ),
-  ],
-]
+enum StoreLocale: String, CaseIterable {
+  case english = "en-US"
+  case finnish = "fi"
+  case swedish = "sv"
 
-let iosCatalog: [String: [SlideData]] = [
-  "fi": [
-    SlideData(
-      filename: "01-app-main.png",
-      title: "Tunnistaudu henkilökortilla verkkopalveluihin",
-      subtitle: "Voit käyttää myös puhelinta langattomana kortinlukijana.",
-      assetName: "iphone-main-fi.png"
-    ),
-    SlideData(
-      filename: "02-documents.png",
-      title: "Allekirjoita asiakirjoja",
-      subtitle: "Luo ja tarkasta hyväksyttyjä sähköisiä allekirjoituksia.",
-      assetName: "iphone-documents-fi.png"
-    ),
-  ],
-  "en-US": [
-    SlideData(
-      filename: "01-app-main.png",
-      title: "Log in to web services with your identity card",
-      subtitle: "You can also use your phone as a wireless card reader.",
-      assetName: "iphone-main-en.png"
-    ),
-    SlideData(
-      filename: "02-documents.png",
-      title: "Sign documents",
-      subtitle: "Create and verify qualified electronic signatures.",
-      assetName: "iphone-documents-en.png"
-    ),
-  ],
-  "sv": [
-    SlideData(
-      filename: "01-app-main.png",
-      title: "Identifiera dig till e-tjänster med identitetskort",
-      subtitle: "Du kan även använda telefonen som trådlös kortläsare.",
-      assetName: "iphone-main-sv.png"
-    ),
-    SlideData(
-      filename: "02-documents.png",
-      title: "Underteckna dokument",
-      subtitle: "Skapa och granska kvalificerade elektroniska underskrifter.",
-      assetName: "iphone-documents-sv.png"
-    ),
-  ],
-]
+  var language: String { self == .english ? "en" : rawValue }
 
-let ipadCatalog: [String: [SlideData]] = [
-  "fi": [
-    SlideData(
-      filename: "01-main.png",
-      title: "Tunnistaudu henkilökortilla verkkopalveluihin",
-      subtitle: "Voit käyttää myös puhelinta langattomana kortinlukijana.",
-      assetName: "ipad-main-fi.png"
-    ),
-    SlideData(
-      filename: "02-documents.png",
-      title: "Allekirjoita asiakirjoja",
-      subtitle: "Luo ja tarkasta hyväksyttyjä sähköisiä allekirjoituksia.",
-      assetName: "ipad-documents-fi.png"
-    ),
-  ],
-  "en-US": [
-    SlideData(
-      filename: "01-main.png",
-      title: "Log in to web services with your identity card",
-      subtitle: "You can also use your phone as a wireless card reader.",
-      assetName: "ipad-main-en.png"
-    ),
-    SlideData(
-      filename: "02-documents.png",
-      title: "Sign documents",
-      subtitle: "Create and verify qualified electronic signatures.",
-      assetName: "ipad-documents-en.png"
-    ),
-  ],
-  "sv": [
-    SlideData(
-      filename: "01-main.png",
-      title: "Identifiera dig till e-tjänster med identitetskort",
-      subtitle: "Du kan även använda telefonen som trådlös kortläsare.",
-      assetName: "ipad-main-sv.png"
-    ),
-    SlideData(
-      filename: "02-documents.png",
-      title: "Underteckna dokument",
-      subtitle: "Skapa och granska kvalificerade elektroniska underskrifter.",
-      assetName: "ipad-documents-sv.png"
-    ),
-  ],
-]
-
-func parseArgs() -> (
-  locales: [String], platforms: [String], outputDir: URL?, wallpaperPath: String?
-) {
-  var locales = ["fi"]
-  var platforms = ["macos", "ios", "ipad"]
-  var explicitPlatform = false
-  var outputDir: URL?
-  var wallpaperPath = ProcessInfo.processInfo.environment["STORE_SCREENSHOT_WALLPAPER"]
-
-  let args = CommandLine.arguments
-  var i = 1
-  while i < args.count {
-    if args[i] == "-h" || args[i] == "--help" {
-      print(
-        """
-        Usage: swift Scripts/generate-store-screenshots.swift [options]
-
-        Options:
-          --platform <macos|ios|ipad|all>   Target platform (default: all)
-          --locale <fi|en-US|sv|all>        Target locale (default: fi, or all if --locale all)
-          --output-dir <path>               Directory holding assets/ and composed outputs
-                                            (default: build/store-screenshots/output)
-          --wallpaper <path>                Override background image or .mov aerial path
-          -h, --help                        Show this help message
-        """)
-      exit(0)
-    } else if args[i] == "--locale" && i + 1 < args.count {
-      let loc = args[i + 1]
-      locales = (loc == "all") ? ["fi", "en-US", "sv"] : [loc]
-      i += 2
-    } else if args[i] == "--platform" && i + 1 < args.count {
-      let plat = args[i + 1]
-      platforms = (plat == "all") ? ["macos", "ios", "ipad"] : [plat]
-      explicitPlatform = true
-      i += 2
-    } else if args[i] == "--output-dir" && i + 1 < args.count {
-      outputDir = URL(fileURLWithPath: args[i + 1])
-      i += 2
-    } else if args[i] == "--wallpaper" && i + 1 < args.count {
-      wallpaperPath = args[i + 1]
-      i += 2
-    } else {
-      i += 1
+  func copy(for screen: Screen) -> Copy {
+    switch (self, screen) {
+    case (.finnish, .authentication):
+      Copy(
+        title: "Tunnistaudu henkilökortilla verkkopalveluihin",
+        desktopCaption: "Liitä kortinlukija Maciin.",
+        mobileCaption: "Voit käyttää myös puhelinta langattomana kortinlukijana.",
+        heading: Copy.loginHeading, caption: Copy.compactCaption)
+    case (.finnish, .documents):
+      Copy(
+        title: "Allekirjoita asiakirjoja",
+        desktopCaption: "Luo hyväksyttyjä sähköisiä allekirjoituksia.",
+        mobileCaption: "Luo ja tarkasta hyväksyttyjä sähköisiä allekirjoituksia.",
+        heading: Copy.documentHeading, caption: Copy.compactCaption)
+    case (.english, .authentication):
+      Copy(
+        title: "Log in to web services with your identity card",
+        desktopCaption: "Connect a card reader to your Mac.",
+        mobileCaption: "You can also use your phone as a wireless card reader.",
+        heading: Copy.compactLoginHeading, caption: Copy.regularCaption)
+    case (.english, .documents):
+      Copy(
+        title: "Sign documents",
+        desktopCaption: "Create qualified electronic signatures.",
+        mobileCaption: "Create and verify qualified electronic signatures.",
+        heading: Copy.documentHeading, caption: Copy.shortCaption)
+    case (.swedish, .authentication):
+      Copy(
+        title: "Identifiera dig till e-tjänster med identitetskort",
+        desktopCaption: "Anslut en kortläsare till din Mac.",
+        mobileCaption: "Du kan även använda telefonen som trådlös kortläsare.",
+        heading: Copy.compactLoginHeading, caption: Copy.regularCaption)
+    case (.swedish, .documents):
+      Copy(
+        title: "Underteckna dokument",
+        desktopCaption: "Skapa kvalificerade elektroniska underskrifter.",
+        mobileCaption: "Skapa och granska kvalificerade elektroniska underskrifter.",
+        heading: Copy.documentHeading, caption: Copy.compactCaption)
     }
   }
-
-  if !explicitPlatform && CommandLine.arguments.contains("--locale") {
-    // If only --locale is passed, default to all platforms
-    platforms = ["macos", "ios", "ipad"]
-  }
-
-  return (locales, platforms, outputDir, wallpaperPath)
 }
 
-func extractVideoFrame(from videoURL: URL) -> NSImage? {
-  let asset = AVURLAsset(url: videoURL)
-  let generator = AVAssetImageGenerator(asset: asset)
-  generator.appliesPreferredTrackTransform = true
-  generator.requestedTimeToleranceBefore = .zero
-  generator.requestedTimeToleranceAfter = .zero
-  let semaphore = DispatchSemaphore(value: 0)
-  var extracted: CGImage?
-  generator.generateCGImageAsynchronously(for: CMTime(seconds: 0, preferredTimescale: 600)) {
-    cgImage, _, _ in
-    extracted = cgImage
-    semaphore.signal()
-  }
-  semaphore.wait()
-  guard let cgImage = extracted else { return nil }
-  return NSImage(
-    cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
-}
+struct Options {
+  static let usage = """
+    Usage: swift Scripts/generate-store-screenshots.swift [options]
+      --platform macos|ios|ipad|all   Default all
+      --locale fi|en-US|sv|all        Default fi
+      --output-dir path               Directory containing assets/ and the outputs
+      --wallpaper path                Override background image or video
+      -h, --help                      Show usage
+    """
 
-func loadWallpaper(explicitPath: String?, assetsDir: URL) -> NSImage? {
-  let fileManager = FileManager.default
-  let aerialsDir = fileManager.homeDirectoryForCurrentUser.appendingPathComponent(
-    "Library/Application Support/com.apple.wallpaper/aerials/videos")
-  var candidates: [URL] = []
-  if let explicitPath, !explicitPath.isEmpty {
-    candidates.append(URL(fileURLWithPath: explicitPath))
-  }
-  candidates.append(contentsOf: [
-    assetsDir.appendingPathComponent("golden-gate-dark.png"),
-    aerialsDir.appendingPathComponent("C6AECFD2-A365-4504-9E2C-F86343F9421F.mov"),
-    aerialsDir.appendingPathComponent("731140AB-82EF-47B5-B62C-285BA7E112FD.mov"),
-    URL(fileURLWithPath: "/System/Library/Desktop Pictures/Sonoma.heic"),
-  ])
-  for candidate in candidates {
-    guard fileManager.fileExists(atPath: candidate.path) else { continue }
-    let ext = candidate.pathExtension.lowercased()
-    if ext == "mov" || ext == "mp4" {
-      if let image = extractVideoFrame(from: candidate) {
-        return image
+  var locales: [StoreLocale] = [.finnish]
+  var platforms = Platform.allCases
+  var output: URL
+  var wallpaper: String?
+
+  var assets: URL { output.appendingPathComponent("assets") }
+
+  init() throws {
+    output = URL(fileURLWithPath: CommandLine.arguments[0])
+      .deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("build/store-screenshots/output")
+    wallpaper = ProcessInfo.processInfo.environment["STORE_SCREENSHOT_WALLPAPER"]
+    var args = CommandLine.arguments.dropFirst().makeIterator()
+    while let option = args.next() {
+      if option == "-h" || option == "--help" {
+        print(Self.usage)
+        exit(EXIT_SUCCESS)
       }
-    } else if let image = NSImage(contentsOf: candidate) {
-      return image
+      guard let value = args.next(), !value.isEmpty, value != "-h", !value.hasPrefix("--") else {
+        throw CompositionError("Missing value for an option")
+      }
+      switch option {
+      case "--locale":
+        if value == "all" {
+          locales = StoreLocale.allCases
+        } else if let locale = StoreLocale(rawValue: value) {
+          locales = [locale]
+        } else {
+          throw CompositionError("Unsupported locale")
+        }
+      case "--platform":
+        if value == "all" {
+          platforms = Platform.allCases
+        } else if let platform = Platform(rawValue: value) {
+          platforms = [platform]
+        } else {
+          throw CompositionError("Unsupported platform")
+        }
+      case "--output-dir":
+        output = URL(fileURLWithPath: value, isDirectory: true)
+      case "--wallpaper":
+        wallpaper = value
+      default:
+        throw CompositionError("Unknown argument")
+      }
     }
+  }
+}
+
+/// Capture inputs are complete PNGs.
+///
+/// Portrait crops use the native pixel grid requested from the simulator.
+struct Capture {
+  let image: NSImage
+  let size: CGSize
+
+  init(url: URL, platform: Platform) throws {
+    guard let bytes = try? Data(contentsOf: url),
+      let pixels = PNG.decode(bytes)
+    else { throw CompositionError("Missing or unreadable capture \(url.lastPathComponent)") }
+    size = CGSize(width: pixels.width, height: pixels.height)
+    guard platform == .macos || size == platform.bounds.size else {
+      throw CompositionError("Wrong screen dimensions for \(url.lastPathComponent)")
+    }
+    image = NSImage(cgImage: pixels, size: size)
+  }
+
+}
+
+enum PNG {
+  static func decode(_ bytes: Data) -> CGImage? {
+    guard
+      let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+      CGImageSourceGetType(source) == UTType.png.identifier as CFString,
+      Self.hasCompleteChunks(bytes),
+      CGImageSourceGetCount(source) == 1, CGImageSourceGetStatus(source) == .statusComplete,
+      let pixels = CGImageSourceCreateImageAtIndex(
+        source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
+      CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+    else { return nil }
+    return pixels
+  }
+
+  /// ImageIO can recover part of a truncated image and still report success.
+  ///
+  /// Require intact chunks through the final IEND before decoding. ImageIO
+  /// identifies the PNG signature and decodes the pixels. W3C PNG 3rd ed.
+  /// sections 5.2, 5.3, 5.5 and 11.2.4 (https://www.w3.org/TR/png-3/).
+  private static func hasCompleteChunks(_ data: Data) -> Bool {
+    let signatureBytes = 8
+    let endType = Data("IEND".utf8)
+    let wordBytes = MemoryLayout<UInt32>.size
+    let overhead = wordBytes + endType.count + wordBytes
+    var remainder = data.dropFirst(signatureBytes)
+    while remainder.count >= overhead {
+      let length = remainder.prefix(wordBytes).reduce(0) { ($0 << UInt8.bitWidth) | Int($1) }
+      guard length <= Int(Int32.max), length <= remainder.count - overhead else { return false }
+      remainder = remainder.dropFirst(wordBytes)
+      let checked = remainder.prefix(endType.count + length)
+      remainder = remainder.dropFirst(checked.count)
+      let expected = remainder.prefix(wordBytes).reduce(UInt32.zero) {
+        ($0 << UInt8.bitWidth) | UInt32($1)
+      }
+      let checksum = checked.withUnsafeBytes { bytes in
+        crc32(0, bytes.bindMemory(to: Bytef.self).baseAddress, uInt(bytes.count))
+      }
+      guard checksum == expected else { return false }
+      remainder = remainder.dropFirst(wordBytes)
+      if checked.starts(with: endType) { return length == 0 && remainder.isEmpty }
+    }
+    return false
+  }
+}
+
+func background(at url: URL) async -> NSImage? {
+  guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+  switch url.pathExtension.lowercased() {
+  case "mov", "mp4":
+    let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+    generator.appliesPreferredTrackTransform = true
+    generator.requestedTimeToleranceBefore = .zero
+    generator.requestedTimeToleranceAfter = .zero
+    guard let first = try? await generator.image(at: .zero) else { return nil }
+    return NSImage(cgImage: first.image, size: .zero)
+  default:
+    guard let bytes = try? Data(contentsOf: url) else { return nil }
+    if url.pathExtension.lowercased() == "png"
+      || CGImageSourceCreateWithData(bytes as CFData, nil).flatMap(CGImageSourceGetType)
+        == UTType.png.identifier as CFString
+    {
+      guard let pixels = PNG.decode(bytes) else { return nil }
+      return NSImage(cgImage: pixels, size: .zero)
+    }
+    guard let image = NSImage(data: bytes), image.isValid,
+      image.size.width > 0, image.size.height > 0
+    else { return nil }
+    return image
+  }
+}
+
+func loadWallpaper(_ options: Options) async throws -> NSImage? {
+  let local = options.assets.appendingPathComponent("golden-gate-dark.png")
+  let selected: URL?
+  if let path = options.wallpaper, !path.isEmpty {
+    selected = URL(fileURLWithPath: path)
+  } else {
+    selected = FileManager.default.fileExists(atPath: local.path) ? local : nil
+  }
+  if let selected {
+    guard let image = await background(at: selected) else {
+      throw CompositionError("Cannot read the requested wallpaper")
+    }
+    return image
+  }
+  let aerials = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
+    "Library/Application Support/com.apple.wallpaper/aerials/videos")
+  let candidates = [
+    aerials.appendingPathComponent("C6AECFD2-A365-4504-9E2C-F86343F9421F.mov"),
+    aerials.appendingPathComponent("731140AB-82EF-47B5-B62C-285BA7E112FD.mov"),
+    URL(fileURLWithPath: "/System/Library/Desktop Pictures/Sonoma.heic"),
+  ]
+  for candidate in candidates {
+    if let image = await background(at: candidate) { return image }
   }
   return nil
 }
 
-let (locales, platforms, customOutputDir, wallpaperOverride) = parseArgs()
-let scriptURL = URL(fileURLWithPath: CommandLine.arguments[0])
-let repoRoot = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
-let outputRoot =
-  customOutputDir ?? repoRoot.appendingPathComponent("build/store-screenshots/output")
-let assetsDir = outputRoot.appendingPathComponent("assets")
+/// Art direction in Documentation/app-store-screenshots.md, expressed in
+/// canvas pixels.
+enum Palette {
+  typealias Components = (red: CGFloat, green: CGFloat, blue: CGFloat)
+  static let veil: Components = (red: 0.05, green: 0.06, blue: 0.10)
+  static let bezel: Components = (red: 0.12, green: 0.12, blue: 0.14)
+  static let rim: Components = (red: 0.32, green: 0.33, blue: 0.36)
+  static let fallback: (red: UInt8, green: UInt8, blue: UInt8) = (red: 28, green: 28, blue: 30)
+  static let desktopCaption: CGFloat = 0.84
+  static let mobileCaption: CGFloat = 0.88
+  static let rimOpacity: CGFloat = 0.85
+  static let shadowOpacity: CGFloat = 0.65
+  static let edgeOpacity: CGFloat = 0.25
+  static let veilMidpoint: CGFloat = 0.45
 
-guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
-  FileHandle.standardError.write(Data("Error: Failed to obtain sRGB color space.\n".utf8))
-  exit(1)
+  static var solid: NSColor {
+    let full = CGFloat(UInt8.max)
+    return NSColor(
+      calibratedRed: CGFloat(fallback.red) / full,
+      green: CGFloat(fallback.green) / full, blue: CGFloat(fallback.blue) / full, alpha: 1)
+  }
+
+  static func color(_ rgb: Components, alpha: CGFloat = 1) -> NSColor {
+    NSColor(calibratedRed: rgb.red, green: rgb.green, blue: rgb.blue, alpha: alpha)
+  }
 }
 
-let wallpaperImage = loadWallpaper(explicitPath: wallpaperOverride, assetsDir: assetsDir)
-
-func renderMacOS(locale: String, slide: SlideData) {
-  let width = 2880
-  let height = 1800
-  let targetDir = outputRoot.appendingPathComponent("\(locale)/APP_DESKTOP")
-  try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
-
-  guard
-    let context = CGContext(
-      data: nil,
-      width: width,
-      height: height,
-      bitsPerComponent: 8,
-      bytesPerRow: width * 4,
-      space: colorSpace,
-      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-    )
-  else { fatalError("Failed to allocate CGContext") }
-
-  let nsContext = NSGraphicsContext(cgContext: context, flipped: false)
-  NSGraphicsContext.current = nsContext
-
-  // 1. Wallpaper
-  if let bg = wallpaperImage {
-    let imgW = bg.size.width
-    let imgH = bg.size.height
-    let scale = max(CGFloat(width) / imgW, CGFloat(height) / imgH)
-    let drawW = imgW * scale
-    let drawH = imgH * scale
-    let drawX = (CGFloat(width) - drawW) / 2
-    let drawY = (CGFloat(height) - drawH) / 2
-    bg.draw(in: CGRect(x: drawX, y: drawY, width: drawW, height: drawH))
-
-    // Dark top veil
-    context.saveGState()
-    let veilColors =
-      [
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.82).cgColor,
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.35).cgColor,
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.0).cgColor,
-      ] as CFArray
-    if let gradient = CGGradient(
-      colorsSpace: colorSpace, colors: veilColors, locations: [0.0, 0.45, 1.0])
-    {
-      context.drawLinearGradient(
-        gradient, start: CGPoint(x: width / 2, y: height), end: CGPoint(x: width / 2, y: 0),
-        options: [])
-    }
-    context.restoreGState()
-  } else {
-    NSColor(calibratedRed: 28.0 / 255.0, green: 28.0 / 255.0, blue: 30.0 / 255.0, alpha: 1.0)
-      .setFill()
-    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+extension CGRect {
+  /// Fit a window or fill the backdrop while preserving the original aspect ratio.
+  func centered(_ size: CGSize, scale: CGFloat) -> CGRect {
+    let width = size.width * scale
+    let height = size.height * scale
+    let target = CGRect(x: 0, y: 0, width: width, height: height)
+    return target.offsetBy(dx: midX - target.midX, dy: midY - target.midY)
   }
-
-  var currentTopY = CGFloat(height) - 150
-
-  // 2. Title
-  let titleFontSize: CGFloat = slide.title.count > 45 ? 68 : 76
-  let titleFont = NSFont.systemFont(ofSize: titleFontSize, weight: .bold)
-  let titleStyle = NSMutableParagraphStyle()
-  titleStyle.alignment = .center
-  titleStyle.lineBreakMode = .byWordWrapping
-  let titleAttr: [NSAttributedString.Key: Any] = [
-    .font: titleFont,
-    .foregroundColor: NSColor.white,
-    .paragraphStyle: titleStyle,
-  ]
-  let titleRect = CGRect(x: 120, y: currentTopY - 110, width: CGFloat(width - 240), height: 110)
-  (slide.title as NSString).draw(in: titleRect, withAttributes: titleAttr)
-  currentTopY -= 130
-
-  // 3. Subtitle; a slide without one keeps its space, so every window
-  // in the carousel sits at the same height.
-  let subtitle = slide.subtitle ?? ""
-  let subFontSize: CGFloat = subtitle.count > 80 ? 36 : 40
-  let subFont = NSFont.systemFont(ofSize: subFontSize, weight: .medium)
-  let subStyle = NSMutableParagraphStyle()
-  subStyle.alignment = .center
-  subStyle.lineBreakMode = .byWordWrapping
-  let subAttr: [NSAttributedString.Key: Any] = [
-    .font: subFont,
-    .foregroundColor: NSColor(calibratedWhite: 0.84, alpha: 1.0),
-    .paragraphStyle: subStyle,
-  ]
-  let subRect = CGRect(x: 180, y: currentTopY - 100, width: CGFloat(width - 360), height: 100)
-  (subtitle as NSString).draw(in: subRect, withAttributes: subAttr)
-  currentTopY -= 110
-
-  // 4. Window Asset
-  let windowURL = assetsDir.appendingPathComponent(slide.assetName)
-  if let winImg = NSImage(contentsOf: windowURL) {
-    let maxAvailableWidth = CGFloat(width) - 300
-    let maxAvailableHeight = currentTopY - 60
-    // Sized by pixels, not points: a Retina capture says 144 dpi, which
-    // would otherwise halve the window on the canvas.
-    let pixels = winImg.representations.first
-    let imgW = CGFloat(pixels?.pixelsWide ?? Int(winImg.size.width))
-    let imgH = CGFloat(pixels?.pixelsHigh ?? Int(winImg.size.height))
-    var scale = min(maxAvailableWidth / imgW, maxAvailableHeight / imgH)
-    if scale > 2.05 { scale = 2.05 }
-    let drawW = imgW * scale
-    let drawH = imgH * scale
-    let drawX = (CGFloat(width) - drawW) / 2
-    let drawY = max(50, (currentTopY - drawH) / 2 + 25)
-    winImg.draw(in: CGRect(x: drawX, y: drawY, width: drawW, height: drawH))
-  }
-
-  // 5. Output
-  guard let cgImage = context.makeImage() else { fatalError("Failed to render CGImage") }
-  let rep = NSBitmapImageRep(cgImage: cgImage)
-  guard let pngData = rep.representation(using: .png, properties: [:]) else {
-    fatalError("Failed to encode PNG")
-  }
-  let destination = targetDir.appendingPathComponent(slide.filename)
-  try? pngData.write(to: destination)
-  print("Wrote \(destination.path) [\(width)x\(height), 0% alpha]")
 }
 
-func renderIOS(locale: String, slide: SlideData) {
-  let width = 1290
-  let height = 2796
-  let targetDir = outputRoot.appendingPathComponent("\(locale)/APP_IPHONE_67")
-  try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
+func drawBackdrop(
+  _ wallpaper: NSImage?, platform: Platform, context: CGContext,
+  colorSpace: CGColorSpace
+) throws {
+  let frame = platform.bounds
+  guard let wallpaper else {
+    Palette.solid.setFill()
+    context.fill(frame)
+    return
+  }
+  let scale = max(frame.width / wallpaper.size.width, frame.height / wallpaper.size.height)
+  wallpaper.draw(in: frame.centered(wallpaper.size, scale: scale))
 
+  let desktop: (top: CGFloat, middle: CGFloat) = (top: 0.82, middle: 0.35)
+  let mobile: (top: CGFloat, middle: CGFloat) = (top: 0.90, middle: 0.50)
+  let opacity = platform == .macos ? desktop : mobile
+  let colors = [opacity.top, opacity.middle, 0].map {
+    Palette.color(Palette.veil, alpha: $0).cgColor
+  }
   guard
-    let context = CGContext(
-      data: nil,
-      width: width,
-      height: height,
-      bitsPerComponent: 8,
-      bytesPerRow: width * 4,
-      space: colorSpace,
-      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-    )
-  else { fatalError("Failed to allocate CGContext") }
+    let gradient = CGGradient(
+      colorsSpace: colorSpace, colors: colors as CFArray, locations: [0, Palette.veilMidpoint, 1])
+  else { throw CompositionError("Cannot create the wallpaper gradient") }
+  let depth: CGFloat
+  switch platform {
+  case .macos: depth = frame.height
+  case .ios: depth = Phone.veilDepth
+  case .ipad: depth = Tablet.veilDepth
+  }
+  context.drawLinearGradient(
+    gradient, start: CGPoint(x: frame.midX, y: frame.maxY),
+    end: CGPoint(x: frame.midX, y: frame.maxY - depth), options: [])
+}
 
-  let nsContext = NSGraphicsContext(cgContext: context, flipped: false)
-  NSGraphicsContext.current = nsContext
+/// Measure and draw with the same width, font and line breaking.
+struct TextBlock {
+  let text: NSString
+  let attributes: [NSAttributedString.Key: Any]
+  let frame: CGRect
+  let wraps: Bool
 
-  // 1. Wallpaper
-  if let bg = wallpaperImage {
-    let imgW = bg.size.width
-    let imgH = bg.size.height
-    let scale = max(CGFloat(width) / imgW, CGFloat(height) / imgH)
-    let drawW = imgW * scale
-    let drawH = imgH * scale
-    let drawX = (CGFloat(width) - drawW) / 2
-    let drawY = (CGFloat(height) - drawH) / 2
-    bg.draw(in: CGRect(x: drawX, y: drawY, width: drawW, height: drawH))
-
-    // Dark top veil
-    context.saveGState()
-    let veilColors =
-      [
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.90).cgColor,
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.50).cgColor,
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.0).cgColor,
-      ] as CFArray
-    if let gradient = CGGradient(
-      colorsSpace: colorSpace, colors: veilColors, locations: [0.0, 0.45, 1.0])
-    {
-      context.drawLinearGradient(
-        gradient, start: CGPoint(x: width / 2, y: height),
-        end: CGPoint(x: width / 2, y: height - 1150), options: [])
+  init(
+    _ value: String, in bounds: CGRect, top: CGFloat, inset: CGFloat,
+    font: NSFont, ink: NSColor, reservedHeight: CGFloat? = nil
+  ) throws {
+    let style = NSMutableParagraphStyle()
+    style.alignment = .center
+    style.lineBreakMode = .byWordWrapping
+    let styleAttributes: [NSAttributedString.Key: Any] = [
+      .font: font, .foregroundColor: ink, .paragraphStyle: style,
+    ]
+    let column = bounds.insetBy(dx: inset, dy: 0)
+    let measured = (value as NSString).boundingRect(
+      with: CGSize(width: column.width, height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: styleAttributes)
+    let height = reservedHeight ?? ceil(measured.height)
+    guard ceil(measured.height) <= height, top >= height else {
+      throw CompositionError("Text does not fit its reserved area")
     }
-    context.restoreGState()
-  } else {
-    NSColor(calibratedRed: 28.0 / 255.0, green: 28.0 / 255.0, blue: 30.0 / 255.0, alpha: 1.0)
-      .setFill()
-    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    self.text = value as NSString
+    attributes = styleAttributes
+    frame = CGRect(x: column.minX, y: top - height, width: column.width, height: height)
+    wraps = measured.height > ceil(NSLayoutManager().defaultLineHeight(for: font))
   }
 
-  // 2. Title metrics
-  let titleLength = slide.title.count
-  let titleFontSize: CGFloat = titleLength > 36 ? 94 : (titleLength > 25 ? 100 : 108)
-  let titleFont = NSFont.systemFont(ofSize: titleFontSize, weight: .bold)
-  let titleStyle = NSMutableParagraphStyle()
-  titleStyle.alignment = .center
-  titleStyle.lineBreakMode = .byWordWrapping
-  let titleAttr: [NSAttributedString.Key: Any] = [
-    .font: titleFont,
-    .foregroundColor: NSColor.white,
-    .paragraphStyle: titleStyle,
-  ]
-  let titleBounding = (slide.title as NSString).boundingRect(
-    with: CGSize(width: CGFloat(width - 100), height: 500),
-    options: [.usesLineFragmentOrigin, .usesFontLeading],
-    attributes: titleAttr
-  )
-  let titleHeight = ceil(titleBounding.height)
+  func draw() {
+    text.draw(in: frame, withAttributes: attributes)
+  }
+}
 
-  // 3. Subtitle metrics
-  let subtitle = slide.subtitle ?? ""
-  let subLength = subtitle.count
-  let subFontSize: CGFloat = subLength > 50 ? 58 : 64
-  let subFont = NSFont.systemFont(ofSize: subFontSize, weight: .medium)
-  let subStyle = NSMutableParagraphStyle()
-  subStyle.alignment = .center
-  subStyle.lineBreakMode = .byWordWrapping
-  let subAttr: [NSAttributedString.Key: Any] = [
-    .font: subFont,
-    .foregroundColor: NSColor(calibratedWhite: 0.88, alpha: 1.0),
-    .paragraphStyle: subStyle,
-  ]
-  let subBounding = (subtitle as NSString).boundingRect(
-    with: CGSize(width: CGFloat(width - 120), height: 400),
-    options: [.usesLineFragmentOrigin, .usesFontLeading],
-    attributes: subAttr
-  )
-  let subHeight = ceil(subBounding.height)
+/// Keep window placement fixed across Mac slides, even with a short caption.
+enum Desktop {
+  static let topMargin: CGFloat = 150
+  static let title = (inset: 120.0, height: 110.0)
+  static let caption = (inset: 180.0, height: 100.0)
+  static let captionGap: CGFloat = 20
+  static let windowGap: CGFloat = 10
+  static let horizontalMargin: CGFloat = 150
+  static let bottomMargin: CGFloat = 50
+  static let maximumCaptureScale: CGFloat = 2.05
 
-  // 4. Spatial Geometry & Hierarchy
-  // Harmonized top-anchored alignment: Title starts at the exact same level across all slides (titleTopMargin = 236)
-  let titleTopMargin: CGFloat = 236
-  let titleToSubGap: CGFloat = titleHeight > 150 ? 56 : 64
-  let phoneY: CGFloat = titleHeight > 150 ? 250 : 330
+  static func draw(copy: Copy, capture: Capture) throws {
+    let frame = Platform.macos.bounds
+    let heading = try TextBlock(
+      copy.title, in: frame, top: frame.maxY - topMargin,
+      inset: title.inset, font: .systemFont(ofSize: copy.heading.mac, weight: .bold),
+      ink: .white, reservedHeight: title.height)
+    let subtitle = try TextBlock(
+      copy.desktopCaption, in: frame, top: heading.frame.minY - captionGap,
+      inset: caption.inset, font: .systemFont(ofSize: copy.caption.mac, weight: .medium),
+      ink: NSColor(calibratedWhite: Palette.desktopCaption, alpha: 1),
+      reservedHeight: caption.height)
+    let column = frame.insetBy(dx: horizontalMargin, dy: 0)
+    let slot = CGRect(
+      x: column.minX, y: bottomMargin, width: column.width,
+      height: subtitle.frame.minY - windowGap - bottomMargin)
+    // Keep an extra gap for the captured window's own shadow.
+    let scale = min(
+      maximumCaptureScale, slot.width / capture.size.width,
+      (slot.height - windowGap) / capture.size.height)
+    guard scale > 0 else { throw CompositionError("No room for the captured window") }
+    heading.draw()
+    subtitle.draw()
+    capture.image.draw(in: slot.centered(capture.size, scale: scale))
+  }
+}
 
-  let rawCropHeight: CGFloat = 1920
-  let targetWidth: CGFloat = 1160
-  let targetHeight = targetWidth * (rawCropHeight / 1290.0)  // ~1726.5 px
-  let phoneX = (CGFloat(width) - targetWidth) / 2
-  let cornerRadius: CGFloat = 56.0
+/// Documented portrait layouts.
+///
+/// Each crop is measured in the source
+/// screen's native pixels. The two bottom anchors preserve the spacing
+/// between the caption and device for a single or wrapped headline.
+protocol Portrait {
+  static var platform: Platform { get }
+  static var topMargin: CGFloat { get }
+  static var titleInset: CGFloat { get }
+  static var captionInset: CGFloat { get }
+  static var captionGap: (single: CGFloat, wrapped: CGFloat) { get }
+  static var screenBottom: (single: CGFloat, wrapped: CGFloat) { get }
+  static var cropHeight: CGFloat { get }
+  static var screenWidth: CGFloat { get }
+  static var cornerRadius: CGFloat { get }
+  static var bezelWidth: CGFloat { get }
+  static var shadowBlur: CGFloat { get }
+  static var shadowDrop: CGFloat { get }
+  static var veilDepth: CGFloat { get }
+  static var fontSize: KeyPath<Copy.Sizes, CGFloat> { get }
+}
 
-  let titleTopY = CGFloat(height) - titleTopMargin
-  let titleBottomY = titleTopY - titleHeight
-  let subTopY = titleBottomY - titleToSubGap
-  let subBottomY = subTopY - subHeight
+enum Phone: Portrait {
+  static let platform = Platform.ios
+  static let topMargin: CGFloat = 236
+  static let titleInset: CGFloat = 50
+  static let captionInset: CGFloat = 60
+  static let captionGap: (single: CGFloat, wrapped: CGFloat) = (single: 64, wrapped: 56)
+  static let screenBottom: (single: CGFloat, wrapped: CGFloat) = (single: 330, wrapped: 250)
+  static let cropHeight: CGFloat = 1920
+  static let screenWidth: CGFloat = 1160
+  static let cornerRadius: CGFloat = 56
+  static let bezelWidth: CGFloat = 8
+  static let shadowBlur: CGFloat = 50
+  static let shadowDrop: CGFloat = 22
+  static let veilDepth: CGFloat = 1150
+  static let fontSize: KeyPath<Copy.Sizes, CGFloat> = \Copy.Sizes.phone
+}
 
-  let subRect = CGRect(x: 60, y: subBottomY, width: CGFloat(width - 120), height: subHeight)
-  let titleRect = CGRect(x: 50, y: titleBottomY, width: CGFloat(width - 100), height: titleHeight)
+enum Tablet: Portrait {
+  static let platform = Platform.ipad
+  static let topMargin: CGFloat = 280
+  static let titleInset: CGFloat = 80
+  static let captionInset: CGFloat = 100
+  static let captionGap: (single: CGFloat, wrapped: CGFloat) = (single: 72, wrapped: 64)
+  static let screenBottom: (single: CGFloat, wrapped: CGFloat) = (single: 580, wrapped: 520)
+  static let cropHeight: CGFloat = 1340
+  static let screenWidth: CGFloat = 1860
+  static let cornerRadius: CGFloat = 44
+  static let bezelWidth: CGFloat = 10
+  static let shadowBlur: CGFloat = 55
+  static let shadowDrop: CGFloat = 24
+  static let veilDepth: CGFloat = 1300
+  static let fontSize: KeyPath<Copy.Sizes, CGFloat> = \Copy.Sizes.tablet
+}
 
-  (slide.title as NSString).draw(in: titleRect, withAttributes: titleAttr)
-  (subtitle as NSString).draw(in: subRect, withAttributes: subAttr)
+extension Portrait {
+  static func draw(copy: Copy, capture: Capture, context: CGContext) throws {
+    let frame = platform.bounds
+    let heading = try TextBlock(
+      copy.title, in: frame, top: frame.maxY - topMargin,
+      inset: titleInset, font: .systemFont(ofSize: copy.heading[keyPath: fontSize], weight: .bold),
+      ink: .white)
+    let gap = heading.wraps ? captionGap.wrapped : captionGap.single
+    let subtitle = try TextBlock(
+      copy.mobileCaption, in: frame, top: heading.frame.minY - gap,
+      inset: captionInset,
+      font: .systemFont(ofSize: copy.caption[keyPath: fontSize], weight: .medium),
+      ink: NSColor(calibratedWhite: Palette.mobileCaption, alpha: 1))
+    let source = CGRect(
+      x: 0, y: capture.size.height - cropHeight,
+      width: capture.size.width, height: cropHeight)
+    let targetHeight = screenWidth * (source.height / source.width)
+    let bottom = heading.wraps ? screenBottom.wrapped : screenBottom.single
+    let target = CGRect(x: 0, y: bottom, width: screenWidth, height: targetHeight)
+    let screen = target.offsetBy(dx: frame.midX - target.midX, dy: 0)
+    let bezel = screen.insetBy(dx: -bezelWidth, dy: -bezelWidth)
+    guard source.minY >= 0, frame.contains(bezel), bezel.maxY < subtitle.frame.minY
+    else {
+      throw CompositionError("The device would cover its caption or extend beyond the canvas")
+    }
+    heading.draw()
+    subtitle.draw()
+    drawDevice(capture, source: source, screen: screen, bezel: bezel, context: context)
+  }
 
-  // 5. Phone Screen presentation
-  let phoneURL = assetsDir.appendingPathComponent(slide.assetName)
-  if let phoneImg = NSImage(contentsOf: phoneURL) {
-
-    // Bezel & Ambient Shadow
+  private static func drawDevice(
+    _ capture: Capture, source: CGRect, screen: CGRect,
+    bezel: CGRect, context: CGContext
+  ) {
+    let rimExpansion: CGFloat = 6
+    let highlightWidth: CGFloat = 1.5
+    let screenEdgeStrokeWidth: CGFloat = 1
+    let radius = cornerRadius + rimExpansion
+    let rim = NSBezierPath(roundedRect: bezel, xRadius: radius, yRadius: radius)
     context.saveGState()
-    let bezelRect = CGRect(
-      x: phoneX - 8, y: phoneY - 8, width: targetWidth + 16, height: targetHeight + 16)
-    let bezelRadius = cornerRadius + 6.0
-    let bezelPath = NSBezierPath(roundedRect: bezelRect, xRadius: bezelRadius, yRadius: bezelRadius)
-
     let shadow = NSShadow()
-    shadow.shadowColor = NSColor(calibratedWhite: 0.0, alpha: 0.65)
-    shadow.shadowBlurRadius = 50.0
-    shadow.shadowOffset = NSSize(width: 0, height: -22)
+    shadow.shadowColor = NSColor(calibratedWhite: 0, alpha: Palette.shadowOpacity)
+    shadow.shadowBlurRadius = shadowBlur
+    shadow.shadowOffset = NSSize(width: 0, height: -shadowDrop)
     shadow.set()
-
-    NSColor(calibratedRed: 0.12, green: 0.12, blue: 0.14, alpha: 1.0).setFill()
-    bezelPath.fill()
+    Palette.color(Palette.bezel).setFill()
+    rim.fill()
     context.restoreGState()
 
-    // Bezel Highlight Stroke
     context.saveGState()
-    let highlightPath = NSBezierPath(
-      roundedRect: bezelRect, xRadius: bezelRadius, yRadius: bezelRadius)
-    highlightPath.lineWidth = 1.5
-    NSColor(calibratedRed: 0.32, green: 0.33, blue: 0.36, alpha: 0.85).setStroke()
-    highlightPath.stroke()
+    rim.lineWidth = highlightWidth
+    Palette.color(Palette.rim, alpha: Palette.rimOpacity).setStroke()
+    rim.stroke()
     context.restoreGState()
 
-    // Clipped Screen
     context.saveGState()
-    let screenRect = CGRect(x: phoneX, y: phoneY, width: targetWidth, height: targetHeight)
-    let screenPath = NSBezierPath(
-      roundedRect: screenRect, xRadius: cornerRadius, yRadius: cornerRadius)
-    screenPath.addClip()
-
-    let imgW = phoneImg.size.width
-    let imgH = phoneImg.size.height
-    let sourceCropH = imgH * (rawCropHeight / 2796.0)
-    let fromRect = CGRect(x: 0, y: imgH - sourceCropH, width: imgW, height: sourceCropH)
-    phoneImg.draw(in: screenRect, from: fromRect, operation: .copy, fraction: 1.0)
-
-    NSColor(calibratedWhite: 0.0, alpha: 0.25).setStroke()
-    screenPath.lineWidth = 1.0
-    screenPath.stroke()
+    let clipped = NSBezierPath(roundedRect: screen, xRadius: cornerRadius, yRadius: cornerRadius)
+    clipped.addClip()
+    capture.image.draw(in: screen, from: source, operation: .copy, fraction: 1)
+    NSColor(calibratedWhite: 0, alpha: Palette.edgeOpacity).setStroke()
+    clipped.lineWidth = screenEdgeStrokeWidth
+    clipped.stroke()
     context.restoreGState()
   }
-
-  // 5. Output
-  guard let cgImage = context.makeImage() else { fatalError("Failed to render CGImage") }
-  let rep = NSBitmapImageRep(cgImage: cgImage)
-  guard let pngData = rep.representation(using: .png, properties: [:]) else {
-    fatalError("Failed to encode PNG")
-  }
-  let destination = targetDir.appendingPathComponent(slide.filename)
-  try? pngData.write(to: destination)
-  print("Wrote \(destination.path) [\(width)x\(height), 0% alpha]")
 }
 
-func renderIPad(locale: String, slide: SlideData) {
-  let width = 2048
-  let height = 2732
-  let targetDir = outputRoot.appendingPathComponent("\(locale)/APP_IPAD_PRO_3GEN_129")
-  try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
+struct Screenshot {
+  let destination: URL
+  let png: Data
 
-  guard
-    let context = CGContext(
-      data: nil,
-      width: width,
-      height: height,
-      bitsPerComponent: 8,
-      bytesPerRow: width * 4,
-      space: colorSpace,
-      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-    )
-  else { fatalError("Failed to allocate CGContext") }
+  init(
+    options: Options, platform: Platform, locale: StoreLocale, screen: Screen,
+    colorSpace: CGColorSpace, wallpaper: NSImage?
+  ) throws {
+    let source = platform.captureName(for: screen, language: locale.language)
+    let capture = try Capture(
+      url: options.assets.appendingPathComponent(source), platform: platform)
+    guard
+      let context = CGContext(
+        data: nil, width: platform.canvas.width, height: platform.canvas.height,
+        bitsPerComponent: UInt8.bitWidth, bytesPerRow: 0, space: colorSpace,
+        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { throw CompositionError("Could not allocate the screenshot canvas") }
 
-  let nsContext = NSGraphicsContext(cgContext: context, flipped: false)
-  NSGraphicsContext.current = nsContext
-
-  // 1. Wallpaper
-  if let bg = wallpaperImage {
-    let imgW = bg.size.width
-    let imgH = bg.size.height
-    let scale = max(CGFloat(width) / imgW, CGFloat(height) / imgH)
-    let drawW = imgW * scale
-    let drawH = imgH * scale
-    let drawX = (CGFloat(width) - drawW) / 2
-    let drawY = (CGFloat(height) - drawH) / 2
-    bg.draw(in: CGRect(x: drawX, y: drawY, width: drawW, height: drawH))
-
-    // Dark top veil
-    context.saveGState()
-    let veilColors =
-      [
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.90).cgColor,
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.50).cgColor,
-        NSColor(calibratedRed: 0.05, green: 0.06, blue: 0.10, alpha: 0.0).cgColor,
-      ] as CFArray
-    if let gradient = CGGradient(
-      colorsSpace: colorSpace, colors: veilColors, locations: [0.0, 0.45, 1.0])
-    {
-      context.drawLinearGradient(
-        gradient, start: CGPoint(x: width / 2, y: height),
-        end: CGPoint(x: width / 2, y: height - 1300), options: [])
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    try drawBackdrop(wallpaper, platform: platform, context: context, colorSpace: colorSpace)
+    let copy = locale.copy(for: screen)
+    switch platform {
+    case .macos: try Desktop.draw(copy: copy, capture: capture)
+    case .ios: try Phone.draw(copy: copy, capture: capture, context: context)
+    case .ipad: try Tablet.draw(copy: copy, capture: capture, context: context)
     }
-    context.restoreGState()
-  } else {
-    NSColor(calibratedRed: 28.0 / 255.0, green: 28.0 / 255.0, blue: 30.0 / 255.0, alpha: 1.0)
-      .setFill()
-    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    guard let image = context.makeImage(),
+      let encoded = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    else { throw CompositionError("Could not encode the screenshot") }
+    png = encoded
+    destination = options.output.appendingPathComponent(locale.rawValue)
+      .appendingPathComponent(platform.canvas.display)
+      .appendingPathComponent(platform.filename(for: screen))
   }
 
-  // 2. Title metrics
-  let titleLength = slide.title.count
-  let titleFontSize: CGFloat = titleLength > 45 ? 116 : (titleLength > 30 ? 126 : 136)
-  let titleFont = NSFont.systemFont(ofSize: titleFontSize, weight: .bold)
-  let titleStyle = NSMutableParagraphStyle()
-  titleStyle.alignment = .center
-  titleStyle.lineBreakMode = .byWordWrapping
-  let titleAttr: [NSAttributedString.Key: Any] = [
-    .font: titleFont,
-    .foregroundColor: NSColor.white,
-    .paragraphStyle: titleStyle,
-  ]
-  let titleBounding = (slide.title as NSString).boundingRect(
-    with: CGSize(width: CGFloat(width - 160), height: 550),
-    options: [.usesLineFragmentOrigin, .usesFontLeading],
-    attributes: titleAttr
-  )
-  let titleHeight = ceil(titleBounding.height)
-
-  // 3. Subtitle metrics
-  let subtitle = slide.subtitle ?? ""
-  let subLength = subtitle.count
-  let subFontSize: CGFloat = subLength > 55 ? 68 : 74
-  let subFont = NSFont.systemFont(ofSize: subFontSize, weight: .medium)
-  let subStyle = NSMutableParagraphStyle()
-  subStyle.alignment = .center
-  subStyle.lineBreakMode = .byWordWrapping
-  let subAttr: [NSAttributedString.Key: Any] = [
-    .font: subFont,
-    .foregroundColor: NSColor(calibratedWhite: 0.88, alpha: 1.0),
-    .paragraphStyle: subStyle,
-  ]
-  let subBounding = (subtitle as NSString).boundingRect(
-    with: CGSize(width: CGFloat(width - 200), height: 400),
-    options: [.usesLineFragmentOrigin, .usesFontLeading],
-    attributes: subAttr
-  )
-  let subHeight = ceil(subBounding.height)
-
-  // 4. Spatial Geometry & Hierarchy
-  // Harmonized top-anchored alignment: Title starts at the exact same level across all slides (titleTopMargin = 280)
-  let titleTopMargin: CGFloat = 280
-  let titleToSubGap: CGFloat = titleHeight > 200 ? 64 : 72
-  let ipadY: CGFloat = titleHeight > 200 ? 520 : 580
-
-  let rawCropHeight: CGFloat = 1340
-  let targetWidth: CGFloat = 1860
-  let targetHeight = targetWidth * (rawCropHeight / 2048.0)  // ~1217 px
-  let ipadX = (CGFloat(width) - targetWidth) / 2
-  let cornerRadius: CGFloat = 44.0
-
-  let titleTopY = CGFloat(height) - titleTopMargin
-  let titleBottomY = titleTopY - titleHeight
-  let subTopY = titleBottomY - titleToSubGap
-  let subBottomY = subTopY - subHeight
-
-  let subRect = CGRect(x: 100, y: subBottomY, width: CGFloat(width - 200), height: subHeight)
-  let titleRect = CGRect(x: 80, y: titleBottomY, width: CGFloat(width - 160), height: titleHeight)
-
-  (slide.title as NSString).draw(in: titleRect, withAttributes: titleAttr)
-  (subtitle as NSString).draw(in: subRect, withAttributes: subAttr)
-
-  // 5. iPad Screen presentation
-  let ipadURL = assetsDir.appendingPathComponent(slide.assetName)
-  if let ipadImg = NSImage(contentsOf: ipadURL) {
-
-    // Bezel & Ambient Shadow
-    context.saveGState()
-    let bezelRect = CGRect(
-      x: ipadX - 10, y: ipadY - 10, width: targetWidth + 20, height: targetHeight + 20)
-    let bezelRadius = cornerRadius + 6.0
-    let bezelPath = NSBezierPath(roundedRect: bezelRect, xRadius: bezelRadius, yRadius: bezelRadius)
-
-    let shadow = NSShadow()
-    shadow.shadowColor = NSColor(calibratedWhite: 0.0, alpha: 0.65)
-    shadow.shadowBlurRadius = 55.0
-    shadow.shadowOffset = NSSize(width: 0, height: -24)
-    shadow.set()
-
-    NSColor(calibratedRed: 0.12, green: 0.12, blue: 0.14, alpha: 1.0).setFill()
-    bezelPath.fill()
-    context.restoreGState()
-
-    // Bezel Highlight Stroke
-    context.saveGState()
-    let highlightPath = NSBezierPath(
-      roundedRect: bezelRect, xRadius: bezelRadius, yRadius: bezelRadius)
-    highlightPath.lineWidth = 1.5
-    NSColor(calibratedRed: 0.32, green: 0.33, blue: 0.36, alpha: 0.85).setStroke()
-    highlightPath.stroke()
-    context.restoreGState()
-
-    // Clipped Screen
-    context.saveGState()
-    let screenRect = CGRect(x: ipadX, y: ipadY, width: targetWidth, height: targetHeight)
-    let screenPath = NSBezierPath(
-      roundedRect: screenRect, xRadius: cornerRadius, yRadius: cornerRadius)
-    screenPath.addClip()
-
-    let imgW = ipadImg.size.width
-    let imgH = ipadImg.size.height
-    let sourceCropH = imgH * (rawCropHeight / 2732.0)
-    let fromRect = CGRect(x: 0, y: imgH - sourceCropH, width: imgW, height: sourceCropH)
-    ipadImg.draw(in: screenRect, from: fromRect, operation: .copy, fraction: 1.0)
-
-    NSColor(calibratedWhite: 0.0, alpha: 0.25).setStroke()
-    screenPath.lineWidth = 1.0
-    screenPath.stroke()
-    context.restoreGState()
-  }
-
-  // 5. Output
-  guard let cgImage = context.makeImage() else { fatalError("Failed to render CGImage") }
-  let rep = NSBitmapImageRep(cgImage: cgImage)
-  guard let pngData = rep.representation(using: .png, properties: [:]) else {
-    fatalError("Failed to encode PNG")
-  }
-  let destination = targetDir.appendingPathComponent(slide.filename)
-  try? pngData.write(to: destination)
-  print("Wrote \(destination.path) [\(width)x\(height), 0% alpha]")
-}
-
-/// Stops before drawing a slide whose capture is missing: a store image
-/// without its screen must never be written.
-func requireAsset(_ slide: SlideData) {
-  let asset = assetsDir.appendingPathComponent(slide.assetName)
-  guard FileManager.default.fileExists(atPath: asset.path) else {
-    FileHandle.standardError.write(Data("Error: missing capture \(asset.path)\n".utf8))
-    exit(1)
+  func write() throws {
+    let name = destination.lastPathComponent
+    do {
+      try FileManager.default.createDirectory(
+        at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try png.write(to: destination, options: .atomic)
+      print("Wrote \(name)")
+    } catch {
+      throw CompositionError("Cannot write \(name)")
+    }
   }
 }
 
-for locale in locales {
-  for platform in platforms {
-    let catalog =
-      platform == "macos" ? macosCatalog : (platform == "ios" ? iosCatalog : ipadCatalog)
-    catalog[locale]?.forEach(requireAsset)
+func compose(_ options: Options, wallpaper: NSImage?) throws {
+  guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
+    throw CompositionError("sRGB is unavailable")
   }
-}
-
-for locale in locales {
-  if platforms.contains("macos") {
-    if let slides = macosCatalog[locale] {
-      for slide in slides {
-        renderMacOS(locale: locale, slide: slide)
+  // Validate and render the entire requested batch before replacing any file.
+  var finished: [Screenshot] = []
+  for locale in options.locales {
+    for platform in options.platforms {
+      for screen in Screen.allCases {
+        let image = try autoreleasepool {
+          try Screenshot(
+            options: options, platform: platform, locale: locale, screen: screen,
+            colorSpace: colorSpace, wallpaper: wallpaper)
+        }
+        finished.append(image)
       }
     }
   }
+  for image in finished { try image.write() }
+}
 
-  if platforms.contains("ios") {
-    if let slides = iosCatalog[locale] {
-      for slide in slides {
-        renderIOS(locale: locale, slide: slide)
-      }
-    }
-  }
-
-  if platforms.contains("ipad") {
-    if let slides = ipadCatalog[locale] {
-      for slide in slides {
-        renderIPad(locale: locale, slide: slide)
-      }
-    }
-  }
+do {
+  let options = try Options()
+  let wallpaper = try await loadWallpaper(options)
+  try compose(options, wallpaper: wallpaper)
+} catch {
+  FileHandle.standardError.write(Data("Screenshot composition failed. \(error)\n".utf8))
+  exit(EXIT_FAILURE)
 }
