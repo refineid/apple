@@ -58,4 +58,34 @@ internal struct TravelDocumentAccessTests {
     #expect(!model.hasLocalTarget(in: [:], nearField: false))
     #expect(!model.hasLocalTarget(in: local, nearField: false))
   }
+
+  @Test("An organization card cannot open a travel tab, even for a manual read")
+  internal func readerTravelSelection() {
+    let organizationATR = TravelDocumentSlotsTests.organizationATR
+    let unknownATR = Data([0x3B, 0x00])
+    let organization = ReaderSlotObservation(
+      name: "Contact", state: .validCard, answerToReset: organizationATR)
+    let unknown = ReaderSlotObservation(
+      name: "Pad", state: .validCard, answerToReset: unknownATR)
+    #expect(!TravelTab.accepts(organization))
+    let inserted = LocalInsertion(observation: organization)
+    #expect(
+      TravelTab.from(insertion: inserted, printedSerial: nil, documentNumber: nil) == nil)
+    #expect(TravelTab.accepts(unknown))
+  }
+
+  @Test("automatic travel reads require an eligible ATR")
+  internal func automaticReadPolicy() {
+    typealias Policy = TravelDocumentReader.AutoReadPolicy
+    let organizationATR = TravelDocumentSlotsTests.organizationATR
+    let passportATR = TravelDocumentSlotsTests.passportATR
+    let unknownATR = Data([0x3B, 0x00])
+    #expect(Policy.evaluate(answerToResets: []) == .requireManualCan)
+    #expect(Policy.evaluate(answerToResets: [unknownATR]) == .requireManualCan)
+    #expect(
+      Policy.evaluate(answerToResets: [organizationATR, unknownATR]) == .blockedNotTravelDocument)
+    #expect(Policy.evaluate(answerToResets: [passportATR]) == .allowStoredCan)
+    #expect(
+      Policy.evaluate(answerToResets: [organizationATR, passportATR]) == .allowStoredCan)
+  }
 }

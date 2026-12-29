@@ -110,6 +110,13 @@ presentation. Saving either image requires an explicit export.
 
 ## Paired travel reads on iPad
 
+The phone can offer its empty NFC scanner for a passport. With a selected
+NFC identity it offers travel reads only for a Finnish citizen card.
+An attached reader follows the inserted document's capabilities. The phone
+checks the same rule again before asking for consent or a CAN, including
+when the requester still has an earlier offer. An organization card can
+authenticate and sign without offering travel data.
+
 With no local card, open **Travel Document** (**Matkustustiedot**) in the
 toolbar when the paired device offers a scanner. Opening the sheet
 requests the parsed text once. Reopening it makes a new request. The
@@ -157,6 +164,13 @@ clears the results.
 On an iPhone with NFC, a fresh install offers "Sign document",
 "Verify document", and "Log in to website" in that order.
 The **…** menu opens Travel Document both here and after setup.
+
+When the phone recognises a Finnish passport during personal card setup,
+it reads travel details in the same NFC session with the entered CAN.
+The setup state machine returns home and opens Travel Document. Images
+load only on request. Closing the view or leaving the app clears the
+result and CAN. A passport never creates a login or signing identity.
+An organization PIN cannot enter this path.
 Signing and logging in read the card over NFC. Verification needs no card. Sign opens Files for one or more
 documents and then shows the selection for review and explicit signing.
 Verify opens Files for one signed document and starts verification on

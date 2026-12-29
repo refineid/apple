@@ -172,9 +172,21 @@ extension CardCredentialsView {
       model.clearFailure()
       model.invalidateCardStatus()
       Task { @MainActor in
-        await primingModel.prime(entry: entry)
+        let travel = TravelDocumentModel.shared
+        let lifetime = travel.lifetime
+        let passport = await primingModel.prime(entry: entry)
         model.refresh()
-        finishIdentitySetup(entry: entry)
+        if let passport {
+          guard transition(.classificationPassport), !Task.isCancelled,
+            entry.matches(OrganizationCardStore.kind()), let access = entry.personalAccessNumber(),
+            UIApplication.shared.applicationState == .active,
+            UIApplication.shared.isProtectedDataAvailable,
+            travel.presentPassport(passport, access: access, lifetime: lifetime)
+          else { return }
+          documentRoute = .travelDocument
+        } else {
+          finishIdentitySetup(entry: entry)
+        }
       }
     }
 

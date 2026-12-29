@@ -34,6 +34,14 @@ extension DocumentRegistry {
   }
 
   #if os(iOS) && REFINEID_LOCAL_CARD
+    /// One selection supplies both the public identity and the travel capability.
+    ///
+    /// The two must never come from separate Keychain observations.
+    internal struct PhoneSelection {
+      internal let document: ServedDocument?
+      internal let travel: TravelDocumentReader.ReadSource?
+    }
+
     /// The route generation prevents a request from surviving a reader
     /// insertion even when the same phone registration is still selected.
     internal struct AntennaRegistration: Sendable {
@@ -68,6 +76,19 @@ extension DocumentRegistry {
       return PrimeStore.registration
     }
 
+    private static func publicDocument(_ prime: PhoneCardPrime) -> ServedDocument? {
+      let check: PrimedIdentity.SigningCheck?
+      switch prime {
+      case .personal(let identity):
+        check = identity.signingCheck
+      case .organization:
+        check = .eligible
+      }
+      return ServedDocument(
+        authentication: prime.authenticationCertificate,
+        signing: prime.signatureCertificate, check: check)
+    }
+
   #endif
 
   /// Refuse a late read, even after an identical retap in the same slot.
@@ -98,24 +119,49 @@ extension DocumentRegistry {
       AntennaRegistration(in: self, on: route)
     }
 
-    /// Read through the selected Keychain generation.
-    ///
-    /// Never retain a phone identity after locking, forgetting or switching cards.
-    internal func servedDocument(on route: CardSessionRoute) -> ServedDocument? {
-      servedDocument(on: route) {
-        guard UIApplication.shared.isProtectedDataAvailable, let prime = PhoneCardPrime.current
-        else { return nil }
-        let check: PrimedIdentity.SigningCheck?
-        switch prime {
-        case .personal(let identity):
-          check = identity.signingCheck
-        case .organization:
-          check = .eligible
-        }
-        return ServedDocument(
-          authentication: prime.authenticationCertificate,
-          signing: prime.signatureCertificate, check: check)
+    internal func phoneSelection(on route: CardSessionRoute) -> PhoneSelection? {
+      guard UIApplication.shared.isProtectedDataAvailable || route.usesReader else { return nil }
+      return phoneSelection(on: route, hasAntenna: SupportedCardTransports.offersNearField) {
+        PhoneCardPrime.current
       }
+    }
+
+    /// An empty antenna can scan a passport.
+    ///
+    /// A selected card offers only its own application.
+    internal func phoneSelection(
+      on route: CardSessionRoute, hasAntenna: Bool, selected: () -> PhoneCardPrime?
+    ) -> PhoneSelection? {
+      guard route.isCurrent(in: self) else { return nil }
+      switch route {
+      case .antenna:
+        let prime = selected()
+        let document = prime.flatMap(Self.publicDocument)
+        guard route.isCurrent(in: self) else { return nil }
+        let eligible: Bool
+        switch prime {
+        case nil:
+          eligible = true
+        case .organization:
+          eligible = false
+        case .personal(let identity):
+          eligible = identity.cardNumbering == .citizen
+        }
+        return PhoneSelection(
+          document: document, travel: hasAntenna && eligible ? .nearField : nil)
+      case .reader(let choice):
+        guard let slot = bindings.first(where: { $0.value == choice.document }) else { return nil }
+        let document = servedReader?.owner == choice ? servedReader?.document : nil
+        let travel = documents[choice.document]?.kind.capabilities.supportsCanTravelDocument == true
+        return PhoneSelection(
+          document: document, travel: travel ? .readerSlot(slot.key, choice.document) : nil)
+      case .unavailable:
+        return nil
+      }
+    }
+
+    internal func servedDocument(on route: CardSessionRoute) -> ServedDocument? {
+      phoneSelection(on: route)?.document
     }
   #endif
 }

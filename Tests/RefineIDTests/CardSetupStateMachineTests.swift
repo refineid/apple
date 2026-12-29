@@ -111,12 +111,15 @@ internal final class CardSetupStateMachineTests {
           .filter { $0.source == state }
           .map(\.event)
       )
-      #expect((handled) == (outcomes), "Incomplete classification outcomes for \(state)")
+      let expected =
+        state == .classifyingBrowser ? outcomes.union([.classificationPassport]) : outcomes
+      #expect((handled) == (expected), "Incomplete classification outcomes for \(state)")
     }
   }
 
   @Test
   internal func testCardOutcomeRoutesRespectPurpose() {
+    assertTransition(.classifyingBrowser, .classificationPassport, .home)
     assertTransition(.classifyingBrowser, .classificationActivated, .registeringBrowser)
     assertTransition(.classifyingManagementHome, .classificationActivated, .pinManagementHome)
     assertTransition(

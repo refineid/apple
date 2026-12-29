@@ -427,7 +427,13 @@ activation or holder identity.
 ## Why a scan result belongs to the workflow
 
 A travel scan can start before the document is known. The registry can
-offer a scanner before the first NFC tap. For a remote scan, the phone
+offer a scanner before the first NFC tap. With a selection, the registry
+offers only the travel application of that document. A reader takes
+precedence over the saved phone identity. An organization card has no
+travel application, even on a phone with NFC. RAPP resolves the same
+source for status, approval and execution. Removal invalidates the route.
+
+For a remote scan, the phone
 shows the request, obtains approval, collects the CAN and reads the chip.
 Only the approved data returns to the requesting device.
 

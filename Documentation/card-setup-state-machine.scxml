@@ -33,6 +33,7 @@
     <transition event="classification.recovery-required" target="pinManagementHome"/>
     <transition event="classification.activation-required" target="activationHome"/>
     <transition event="classification.wrong-can" target="home"/>
+    <transition event="classification.passport" target="home"/>
     <transition event="classification.failed" target="home"/>
   </state>
 

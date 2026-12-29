@@ -118,8 +118,9 @@
           #endif
           authorizationInbox.removeStaleNotifications()
           webEidCoordinator.checkExternalCancellation()
-        } else if scenePhase == .background {
-          webEidCoordinator.dismissCompletedIfNeeded()
+        } else {
+          TravelDocumentModel.shared.clearAll()
+          if scenePhase == .background { webEidCoordinator.dismissCompletedIfNeeded() }
         }
       }
       .sheet(
