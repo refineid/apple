@@ -59,8 +59,9 @@ own Remote Access pairing. Use **Forget** in the same menu to remove it.
 
 The [passport reader](../../Sources/App/MacTravelServer.swift) accepts
 standalone travel requests over the local network from that one peer.
-Each request names the device and fields. Choose **Share** and enter
-the passport CAN to approve it. The Mac reads the selected insertion
+Each request names the device and fields. Enter the passport CAN to
+approve that request. The last digit starts the read. When the Mac
+already holds the CAN, choose **Share** once. The Mac reads the selected insertion
 again and releases only the approved fields. Credential operations and
 requests bound to a login certificate are refused. **Stop**, switching
 or removing the passport, hiding or closing the window, or deactivating

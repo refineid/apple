@@ -24,6 +24,14 @@ internal enum LimitedDigits {
     Self.digits(text, maximumCount: CardAccessNumber.digitCount)
   }
 
+  /// Reject a whole malformed paste before it can submit a prefix.
+  internal static func travelAccessNumber(_ input: String) -> String {
+    guard input.utf8.count <= CardAccessNumber.digitCount,
+      Self.cardAccessNumber(input) == input
+    else { return "" }
+    return input
+  }
+
   /// Any PIN entry: ASCII digits up to the shared PIN maximum, which
   /// PIN1 and PIN2 both have.
   internal static func pin(_ text: String) -> String {

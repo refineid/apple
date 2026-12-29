@@ -134,16 +134,21 @@ match the initial details before the iPad adds the image. A missing
 signature leaves the other results intact. The raw machine-readable zone
 and the CAN stay on the device reading the document.
 
-When an iPhone uses a USB reader and a network connection, **Share**
-for all ten text fields also covers photo and signature on demand. Entering a CAN alone grants nothing.
+The phone shows the requesting device and the requested fields. When a
+CAN is needed, completing the six boxes approves this request and starts
+the read. Swipe down to decline. Each new request starts with empty
+boxes. If a local CAN is already available, tap **Share** once instead.
+
+When an iPhone uses a USB reader and a network connection, approval
+for all ten text fields also covers photo and signature on demand.
 After verified text delivery, an image request from that same session and
 pairing can proceed while the original reader insertion and certificate
-binding remain valid. The phone shows the request, progress and **Cancel**.
+binding remain valid. The phone shows the request and progress.
 It checks the original EF.SOD again before releasing the image.
 Changing the request scope, losing the reader or session, locking the
 phone, leaving the foreground, cancellation or failure ends permission.
 The built-in NFC antenna ends its session after each read. Bluetooth
-only confirms queueing the data. Both paths require a fresh **Share**.
+only confirms queueing the data. Both paths require fresh approval.
 
 [ICAO Doc 9303 Part 5, note j](https://www.icao.int/sites/default/files/publications/DocSeries/9303_p5_cons_en.pdf#page=25)
 places a continued TD1 document number and its check digit in the first

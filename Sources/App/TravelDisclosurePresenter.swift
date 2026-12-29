@@ -19,13 +19,14 @@
         .sheet(
           item: Binding(
             get: { disclosure.prompt },
-            set: { next in
-              if next == nil, let current = disclosure.prompt {
-                disclosure.resolve(current.identifier, allow: false, entered: nil)
+            set: { [presented = disclosure.prompt?.identifier] next in
+              if next == nil, let presented {
+                disclosure.resolve(presented, allow: false, entered: nil)
               }
             })
         ) { prompt in
           TravelDisclosureView(prompt: prompt)
+            .id(prompt.identifier)
             .onDisappear { disclosure.resolve(prompt.identifier, allow: false, entered: nil) }
         }
         .onChange(of: phase) { _, state in

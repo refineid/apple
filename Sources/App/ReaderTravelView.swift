@@ -58,7 +58,7 @@
           concealed: true,
           text: $number,
           refused: .constant(false),
-          filter: Self.acceptedDigits,
+          filter: LimitedDigits.travelAccessNumber,
           onComplete: submit,
           keyboardType: .numberPad
         )
@@ -70,14 +70,6 @@
         }
       }
       .padding()
-    }
-
-    /// Reject a whole malformed paste before it can submit a prefix.
-    nonisolated internal static func acceptedDigits(_ input: String) -> String {
-      guard input.utf8.count <= CardAccessNumber.digitCount,
-        LimitedDigits.cardAccessNumber(input) == input
-      else { return "" }
-      return input
     }
 
     private func submit(_ typed: String) {
