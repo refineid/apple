@@ -3,8 +3,11 @@
 
 #if REFINEID_REMOTE_CARD
   @testable import CardCore
+  import CryptoKit
   import Foundation
   import ImageIO
+  import Observation
+  import os
   import RappEngine
   import Testing
   import UniformTypeIdentifiers
@@ -25,6 +28,50 @@
       CGImageDestinationAddImage(destination, image, nil)
       try #require(CGImageDestinationFinalize(destination))
       return encoded as Data
+    }
+
+    @Test
+    @MainActor
+    internal func firstScannerReportInvalidatesAnEmptyPresentation() throws {
+      let key = Curve25519.KeyAgreement.PrivateKey()
+      let pair = try PairRecordFixture.makePairRecord(
+        localStaticPrivate: key.rawRepresentation,
+        localStaticPublic: key.publicKey.rawRepresentation,
+        localRole: .requester,
+        remotePublicKey: Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation)
+      let session = RappHeldRequesterSession(pair: pair) { _ in
+        // Model the report on the main actor below without starting a transport.
+      }
+      session.state.withLock { $0.established = true }
+      let registry = PersistentTokenRegistry.shared
+      let previous = registry.holderCardStatus
+      let priorSession = registry.holderSession
+      let backoff = registry.fetchBackoff
+      defer {
+        registry.holderSession = priorSession
+        registry.holderCardStatus = previous
+        registry.fetchBackoff = backoff
+      }
+      registry.holderSession = session
+      registry.holderCardStatus = nil
+      let invalidated = OSAllocatedUnfairLock(initialState: false)
+      let scanner = withObservationTracking {
+        RemoteTravelScanner(holder: nil)
+      } onChange: {
+        invalidated.withLock { $0 = true }
+      }
+      #expect(scanner == nil)
+      let status = RappCardStatus(
+        card: .absent, reader: .absent, signing: .unavailable, travel: true)
+      session.state.withLock { $0.observe(status) }
+      #expect(RemoteTravelScanner.currentBinding(in: registry) == nil)
+      registry.holderCardStatus = status
+      #expect(invalidated.withLock { $0 })
+      let bound = try #require(RemoteTravelScanner.currentBinding(in: registry))
+      #expect(session.cardBinding == nil)
+      #expect(bound == session.travelBinding)
+      session.state.withLock { $0.finished = true }
+      #expect(RemoteTravelScanner.currentBinding(in: registry) == nil)
     }
 
     #if REFINEID_LOCAL_CARD

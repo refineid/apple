@@ -28,8 +28,8 @@
       guard route.isCurrent, DocumentRegistry.shared.allowsPhone,
         !CardPresence.shared.blocksPhone, PersistentTokenRegistry.followsPhone,
         owner.phoneSelectionGeneration == generation, owner.holderSessionToken == token,
-        owner.pairedPhoneID == pairID, owner.holderSession?.travelBinding == binding,
-        owner.holderCardStatus == binding.status, !owner.sessionSlot.inBackground
+        owner.pairedPhoneID == pairID, Self.currentBinding(in: owner) == binding,
+        !owner.sessionSlot.inBackground
       else { return false }
       guard let identity else { return true }
       return owner.holderSession?.cardBinding == identity.binding
@@ -47,11 +47,11 @@
     internal init?(holder: String?) {
       let registry = DocumentRegistry.shared
       let owner = PersistentTokenRegistry.shared
-      guard !DemoMode.shared.isActive, PersistentTokenRegistry.followsPhone,
+      guard let selected = Self.currentBinding(in: owner),
+        !DemoMode.shared.isActive, PersistentTokenRegistry.followsPhone,
         registry.allowsPhone, CardPresence.shared.hasCompletedInitialScan,
         !CardPresence.shared.blocksPhone, registry.sessionRoute.isCurrent,
-        let session = owner.holderSession, let selected = session.travelBinding,
-        owner.holderCardStatus == selected.status, let current = owner.holderSessionToken,
+        let session = owner.holderSession, let current = owner.holderSessionToken,
         owner.pairedPhoneID == session.pairID, !owner.sessionSlot.inBackground
       else { return nil }
       if let holder {
@@ -68,6 +68,20 @@
       pairID = session.pairID
       binding = selected
       route = registry.sessionRoute
+    }
+
+    /// The session exists before its first status.
+    ///
+    /// Observe the status before consulting the session's lock-protected,
+    /// non-observable binding.
+    @MainActor
+    internal static func currentBinding(
+      in owner: PersistentTokenRegistry
+    ) -> RappHeldRequesterSession.TravelBinding? {
+      guard let status = owner.holderCardStatus, status.travel,
+        let candidate = owner.holderSession?.travelBinding, candidate.status == status
+      else { return nil }
+      return candidate
     }
 
     @MainActor
