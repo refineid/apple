@@ -3,19 +3,6 @@
 
 /// The encoding rules a travel document's files are written under.
 internal enum BerValues {
-  /// The byte that introduces a two-byte tag, rather than being one
-  /// (ISO 8825-1, the high-tag-number form for this tag class).
-  internal static let twoByteTagIntroducer: UInt8 = 0x5F
-
-  /// Bytes in a two-byte tag.
-  internal static let twoByteTagLength = 2
-
-  /// Bytes in an ordinary tag.
-  internal static let oneByteTagLength = 1
-
-  /// Bytes in the octet that opens a length.
-  internal static let lengthIntroducerLength = 1
-
   /// The bit set in a length octet when the length itself follows in
   /// further octets.
   internal static let longFormFlag: UInt8 = 0x80
@@ -23,8 +10,24 @@ internal enum BerValues {
   /// The remaining bits of that octet, which count those octets.
   internal static let longFormCountMask: UInt8 = 0x7F
 
-  /// The most length octets accepted: four bound every file a travel
-  /// document carries, and more would overflow the length into the
-  /// sign bit.
-  internal static let longFormMaximumOctets = 4
+  /// Travel document content lengths are bounded to an unsigned 32-bit value.
+  internal static let longFormMaximumOctets = MemoryLayout<UInt32>.size
+}
+
+extension IcaoTlv {
+  /// Complete identifiers from ICAO Doc 9303-10 sections 4.7.1, 4.7.2 and 4.7.7.
+  ///
+  /// The identifier includes the class and constructed bit.
+  internal enum Tag: UInt16 {
+    case biometricGroup = 0x7F61
+    case biometricTemplate = 0x7F60
+    case count = 0x02
+    case dataGroup1 = 0x61
+    case displayedSignature = 0x5F43
+    case firstHeader = 0xA1
+    case machineReadableZone = 0x5F1F
+    case portraitGroup = 0x75
+    case primitiveBlock = 0x5F2E
+    case signatureGroup = 0x67
+  }
 }

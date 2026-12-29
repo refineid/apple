@@ -100,16 +100,6 @@ internal enum FineidValues {
   /// EF.DG7: the displayed signature or usual mark.
   internal static let fileIdDisplayedSignature: UInt16 = 0x0107
 
-  /// The tag DG7 marks the whole displayed-signature template with.
-  internal static let displayedSignatureTag: UInt8 = 0x67
-
-  /// The first byte of the biometric image's two-byte tag, the
-  /// high-tag-number form's introducer.
-  internal static let biometricTemplateTag: UInt8 = 0x5F
-
-  /// The second byte, which names the image itself.
-  internal static let biometricImageTag: UInt8 = 0x43
-
   /// EF.CardAccess: the SecurityInfos a terminal reads BEFORE PACE to
   /// learn which variants the card supports, under the main file
   /// (ICAO 9303-11 section 9.2.11).

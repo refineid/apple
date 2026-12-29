@@ -72,15 +72,6 @@ internal enum TravelDocumentValues {
 
   // MARK: Data-group templates
 
-  /// EF.DG1 template tag.
-  internal static let dataGroup1Tag: UInt8 = 0x61
-
-  /// MRZ element inside EF.DG1, first byte of `5F 1F`.
-  internal static let machineReadableZoneTagFirst: UInt8 = 0x5F
-
-  /// MRZ element inside EF.DG1, second byte of `5F 1F`.
-  internal static let machineReadableZoneTagSecond: UInt8 = 0x1F
-
   /// EF.DG14 template tag (`[APPLICATION 14]`).
   internal static let dataGroup14Tag: UInt8 = 0x6E
 

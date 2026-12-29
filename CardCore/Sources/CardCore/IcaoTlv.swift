@@ -3,108 +3,70 @@
 
 import Foundation
 
-/// Walking the tag-length-value records a travel document uses.
+/// A bounded cursor over the definite-length BER records in ICAO Doc 9303-10.
 ///
-/// ICAO's files are BER, and several of their tags take the two-byte
-/// form: the LDS version, the Unicode version and the displayed
-/// signature image all announce themselves that way. A reader that
-/// takes one byte as the tag reads the second as a length, walks off
-/// by one, and parses nonsense confidently - EF.COM's data-group list
-/// simply disappears and the card is reported to carry nothing, which
-/// is what happened before this existed.
-///
-/// It is separate from `DerReader` on purpose: that is a DER walker
-/// for the PKCS#15 side and has no reason to grow BER's tag forms.
+/// Each nested reader sees only the value of its enclosing record.
 internal struct IcaoTlv {
-  /// One record: which tag introduced it, and where its content sits.
-  internal struct Record {
-    /// The byte that names the record - the whole tag when it is one
-    /// byte, the second byte when it is two.
-    internal let tag: UInt8
-
-    /// Whether the tag took the two-byte form.
-    internal let hasTwoByteTag: Bool
-
-    /// The content octets.
-    internal let content: Range<Int>
-
-    /// Where the next record begins.
-    internal let end: Int
+  internal enum RecordError: Error {
+    case malformed
+    case missingFirstRecord
   }
 
-  /// The file's octets.
-  private let bytes: [UInt8]
+  private var remaining: Data
 
-  /// The whole file as one record, when it is one.
-  internal var outermost: Record? {
-    self.record(at: bytes.startIndex)
+  internal var isEmpty: Bool { remaining.isEmpty }
+
+  internal init(_ bytes: Data) {
+    remaining = bytes
   }
 
-  /// Walks one file's content.
-  internal init(_ content: Data) {
-    self.bytes = Array(content)
+  /// A whole document group or template containing exactly one field.
+  internal static func exact(_ bytes: Data, tag: Tag) -> Data? {
+    var fields = Self(bytes)
+    guard let value = fields.take(tag), fields.isEmpty else { return nil }
+    return value
   }
 
-  /// One record's content, copied out.
-  internal func content(of record: Record) -> Data {
-    Data(bytes[record.content])
-  }
-
-  /// The records directly inside `range`.
-  internal func records(within range: Range<Int>) -> [Record] {
-    var found: [Record] = []
-    var cursor = range.lowerBound
-    while cursor < range.upperBound {
-      guard let record = self.record(at: cursor),
-        record.end > cursor
-      else {
-        break
-      }
-      found.append(record)
-      cursor = record.end
+  /// Both DG2 and DG7 prefix the list with a positive one-octet count.
+  ///
+  /// Only the first value is displayed, but the complete list must fit.
+  internal func firstRecord(_ tag: Tag) throws(RecordError) -> Data {
+    var fields = self
+    guard let count = fields.take(.count), count.count == 1,
+      let total = count.first, total > 0
+    else { throw .malformed }
+    guard let first = fields.take(tag) else { throw .missingFirstRecord }
+    for _ in 1..<total {
+      guard fields.take(tag) != nil else { throw .malformed }
     }
-    return found
+    guard fields.isEmpty else { throw .malformed }
+    return first
   }
 
-  /// One record beginning at `offset`.
-  internal func record(at offset: Int) -> Record? {
-    guard offset < bytes.count else { return nil }
-    let hasTwoByteTag = bytes[offset] == BerValues.twoByteTagIntroducer
-    let tagLength =
-      hasTwoByteTag ? BerValues.twoByteTagLength : BerValues.oneByteTagLength
-    guard offset + tagLength <= bytes.count else { return nil }
-    guard
-      let content = self.contentRange(from: offset + tagLength)
-    else {
-      return nil
+  /// Match the exact identifier before reading its length.
+  ///
+  /// A failed read leaves the cursor untouched, including when the
+  /// length extends past the parent.
+  internal mutating func take(_ tag: Tag) -> Data? {
+    var rest = remaining
+    if tag.rawValue > UInt8.max {
+      guard rest.popFirst() == UInt8(tag.rawValue >> UInt8.bitWidth) else { return nil }
     }
-    return Record(
-      tag: bytes[offset + tagLength - 1],
-      hasTwoByteTag: hasTwoByteTag,
-      content: content,
-      end: content.upperBound
-    )
-  }
+    guard rest.popFirst() == UInt8(truncatingIfNeeded: tag.rawValue),
+      let first = rest.popFirst()
+    else { return nil }
 
-  /// The content of an element whose length octets start at `offset`.
-  private func contentRange(from offset: Int) -> Range<Int>? {
-    guard offset < bytes.count else { return nil }
-    let first = bytes[offset]
-    var start = offset + BerValues.lengthIntroducerLength
     var length = Int(first)
     if first & BerValues.longFormFlag != 0 {
       let octets = Int(first & BerValues.longFormCountMask)
-      guard
-        octets > 0, octets <= BerValues.longFormMaximumOctets,
-        start + octets <= bytes.count
+      guard (1...BerValues.longFormMaximumOctets).contains(octets),
+        rest.count >= octets
       else { return nil }
-      length = 0
-      for index in start..<(start + octets) {
-        length = length << UInt8.bitWidth | Int(bytes[index])
-      }
-      start += octets
+      length = rest.prefix(octets).reduce(0) { ($0 << UInt8.bitWidth) | Int($1) }
+      rest = rest.dropFirst(octets)
     }
-    guard start + length <= bytes.count else { return nil }
-    return start..<(start + length)
+    guard length <= rest.count else { return nil }
+    remaining = rest.dropFirst(length)
+    return rest.prefix(length)
   }
 }
