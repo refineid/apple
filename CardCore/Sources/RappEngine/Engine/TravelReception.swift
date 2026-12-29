@@ -89,7 +89,7 @@ internal struct TravelReception {
     guard read, portrait.total == manifest.portrait, signature.total == manifest.signature,
       let result = RappTravelResult(
         request: request, portrait: portrait.image, signature: signature.image,
-        details: manifest.details),
+        signatureAvailability: manifest.signatureAvailability, details: manifest.details),
       result.manifest == manifest
     else { throw EngineError.authenticatedProtocolViolation(.invalidResult) }
     return result

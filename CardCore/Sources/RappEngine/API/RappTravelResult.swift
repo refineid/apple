@@ -8,6 +8,14 @@ import Foundation
 /// The peer reports matching group hashes, without
 /// asserting issuer trust. Decode images with pixel bounds before display.
 public struct RappTravelResult: Equatable, Sendable, CustomReflectable {
+  /// DG7 membership in the same EF.SOD inventory used to check DG1.
+  public enum SignatureAvailability: Equatable, Sendable {
+    /// The document lists a displayed signature, which may be requested separately.
+    case available
+    /// The document does not list a displayed signature.
+    case unavailable
+  }
+
   // ITU-T T.81, T.800 and T.804 image marker bytes (§9.4).
   private static let marker: UInt8 = 255
   private static let startImage: UInt8 = 216
@@ -25,6 +33,10 @@ public struct RappTravelResult: Equatable, Sendable, CustomReflectable {
   /// The complete handwritten signature image if requested and present.
   public let signature: Data?
   internal let manifest: TravelManifest
+  /// Reported only for the complete text-only selection.
+  ///
+  /// This information grants no image access.
+  public var signatureAvailability: SignatureAvailability? { manifest.signatureAvailability }
   /// Exactly the approved and available DG1 values.
   public var details: [RappTravelDetail: String] { manifest.details }
   /// Keeps document fields out of diagnostic reflection.
@@ -35,11 +47,13 @@ public struct RappTravelResult: Equatable, Sendable, CustomReflectable {
     request: RappTravelRequest,
     portrait: Data?,
     signature: Data?,
+    signatureAvailability: SignatureAvailability? = nil,
     details: [RappTravelDetail: String] = [:]
   ) {
     guard
       let response = try? TravelManifest(
-        portrait: portrait?.count, signature: signature?.count, details: details),
+        portrait: portrait?.count, signature: signature?.count,
+        signatureAvailability: signatureAvailability, details: details),
       response.answers(request),
       Self.supported(portrait), Self.supported(signature)
     else { return nil }

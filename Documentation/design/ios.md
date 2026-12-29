@@ -128,7 +128,10 @@ number when available, nationality, issuing country, document number and
 expiry date. Document type is used for matching only. Opening a paired
 identity binds the request to its authentication certificate fingerprint.
 
-**Load photo** and **Load signature** each start a separate RAPP request.
+The iPad and Mac show **Load signature** only when the paired reader
+reports DG7 in the EF.SOD inventory it used to check the text. Reading
+the text alone leaves both images on the document. **Load photo** and
+**Load signature** each start a separate RAPP request.
 The device holding the document shows the requester and the exact fields
 each time. An image request asks for that image, document
 number, issuing country and document type. All three identifiers must

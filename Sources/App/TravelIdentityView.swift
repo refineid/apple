@@ -13,7 +13,7 @@
 
     /// Virtual travel details have no chip or biometric data.
     private struct SampleImages: View {
-      @State private var samples = TravelDocumentMedia()
+      @State private var samples = TravelDocumentMedia(pending: [.portrait, .signature])
 
       var body: some View {
         TravelDocumentImages(media: samples, mrz: nil, loading: false) { item in

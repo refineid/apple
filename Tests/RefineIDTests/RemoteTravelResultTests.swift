@@ -75,31 +75,56 @@
     }
 
     #if REFINEID_LOCAL_CARD
-      @Test
-      internal func approvedFieldsRequireTheirOwnMatchingDigest() throws {
-        let image = try Self.jpeg(width: 2)
+      private func document(
+        _ groups: [DataGroupNumber],
+        inventory: [DataGroupNumber] = [.dg1, .dg2],
+        face: TravelDocumentImage? = nil
+      ) -> TravelDocumentData {
         let raw =
           "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<"
           + "L898902C36UTO7408122F1204159ZE184226B<<<<<10"
+        return TravelDocumentData(
+          mrzString: raw, parsedMrz: TravelDocumentMrz(rawMrz: raw), faceImage: face,
+          signatureImage: nil, dg7Bytes: nil, dg11Bytes: nil, dg12Bytes: nil, sodBytes: nil,
+          sodIntegrity: TravelDocumentIntegrity(
+            algorithm: .sha256, matchedGroups: groups, mismatchedGroups: []),
+          dataGroups: inventory, dg14Bytes: nil, dg15Bytes: nil,
+          chipAuthentication: nil, activeAuthentication: nil)
+      }
+
+      @Test(arguments: [false, true])
+      internal func checkedInventoryControlsLocalAndPairedActions(_ listed: Bool) throws {
+        let inventory: [DataGroupNumber] = listed ? [.dg1, .dg2, .dg7] : [.dg1, .dg2]
+        let source = document([.dg1], inventory: inventory)
+        let local = TravelDocumentMedia(document: source)
+        #expect(local.pending.contains(.portrait))
+        #expect(local.pending.contains(.signature) == listed)
+        let request = try #require(RappTravelRequest(fields: .details))
+        let result = try TravelTransfer.project(source, for: request)
+        #expect(result.signatureAvailability == (listed ? .available : .unavailable))
+        #expect(result.portrait == nil && result.signature == nil)
+        let remote = try #require(RemoteTravelResult(result))
+        #expect(remote.media.pending == local.pending)
+        #expect(remote.media.loaded.isEmpty)
+        #expect(throws: CancellationError.self) {
+          try TravelTransfer.project(document([], inventory: inventory), for: request)
+        }
+      }
+
+      @Test
+      internal func approvedFieldsRequireTheirOwnMatchingDigest() throws {
+        let image = try Self.jpeg(width: 2)
         let request = try #require(RappTravelRequest(fields: .images))
         let encoded = try #require(TravelDocumentImage.extract(from: image))
-        func document(_ groups: [DataGroupNumber], face: TravelDocumentImage) -> TravelDocumentData
-        {
-          TravelDocumentData(
-            mrzString: raw, parsedMrz: TravelDocumentMrz(rawMrz: raw), faceImage: face,
-            signatureImage: nil, dg7Bytes: nil, dg11Bytes: nil, dg12Bytes: nil, sodBytes: nil,
-            sodIntegrity: TravelDocumentIntegrity(
-              algorithm: .sha256, matchedGroups: groups, mismatchedGroups: []),
-            dataGroups: [.dg1, .dg2], dg14Bytes: nil, dg15Bytes: nil,
-            chipAuthentication: nil, activeAuthentication: nil)
-        }
         let result = try TravelTransfer.project(
           document([.dg1, .dg2], face: encoded), for: request)
         #expect(result.portrait == image)
         #expect(result.details.isEmpty && result.signature == nil)
         let all = try #require(RappTravelRequest(fields: .all))
         let projected = try TravelTransfer.project(document([.dg1, .dg2], face: encoded), for: all)
+        #expect(projected.signatureAvailability == nil)
         let complete = try #require(RemoteTravelResult(projected))
+        #expect(complete.media.pending.isEmpty)
         #expect(
           complete.details == [
             .surname: "ERIKSSON", .givenNames: "ANNA MARIA",
@@ -142,10 +167,7 @@
       #expect(values[.givenNames] == nil)
       #expect(values[.nationality] == "DEU" && values[.issuingCountry] == "DEU")
       #expect(values[.personalNumber] == nil)
-      let request = try #require(RappTravelRequest(fields: .details))
-      let complete = try #require(
-        RappTravelResult(request: request, portrait: nil, signature: nil, details: values))
-      let paired = try #require(RemoteTravelResult(complete))
+      let paired = try result(nil, values, nil, availability: .unavailable)
       #expect(paired.details == TravelDocumentFields.project(mrz))
       #expect(paired.details[.documentType] == "TD3")
     }
@@ -161,6 +183,21 @@
       #expect(RemoteTravelResult.fields(for: .signature) == required.union(.signature))
     }
 
+    private func result(
+      _ item: TravelDocumentMedia.Item?,
+      _ fields: [RappTravelDetail: String],
+      _ data: Data?,
+      availability: RappTravelResult.SignatureAvailability? = nil
+    ) throws -> RemoteTravelResult {
+      let request = try #require(RappTravelRequest(fields: RemoteTravelResult.fields(for: item)))
+      let complete = try #require(
+        RappTravelResult(
+          request: request, portrait: item == .portrait ? data : nil,
+          signature: item == .signature ? data : nil,
+          signatureAvailability: availability, details: fields))
+      return try #require(RemoteTravelResult(complete))
+    }
+
     @Test
     internal func boundImagesAccumulateWithoutChangingDetails() throws {
       let details: [RappTravelDetail: String] = [
@@ -173,20 +210,14 @@
       ]
       let face = try Self.jpeg(width: 2)
       let mark = try Self.jpeg(width: 3)
-      func result(
-        _ item: TravelDocumentMedia.Item?, _ fields: [RappTravelDetail: String], _ data: Data?
-      ) throws -> RemoteTravelResult {
-        let request = try #require(RappTravelRequest(fields: RemoteTravelResult.fields(for: item)))
-        let complete = try #require(
-          RappTravelResult(
-            request: request, portrait: item == .portrait ? data : nil,
-            signature: item == .signature ? data : nil, details: fields))
-        return try #require(RemoteTravelResult(complete))
-      }
-      let initial = try result(nil, details, nil)
+      let initial = try result(nil, details, nil, availability: .available)
       #expect(initial.media.pending == [.portrait, .signature])
       let photo = try result(.portrait, binding, face)
       let signature = try result(.signature, binding, mark)
+      let without = try result(nil, details, nil, availability: .unavailable)
+      let only = try #require(without.adding(photo, for: .portrait))
+      #expect(only.media.pending.isEmpty && only.portrait?.bytes == face)
+      #expect(only.adding(signature, for: .signature) == nil)
       let first = try #require(initial.adding(photo, for: .portrait))
       #expect(first.media.pending == [.signature])
       let both = try #require(first.adding(signature, for: .signature))

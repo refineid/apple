@@ -365,22 +365,6 @@
       "count": 1
     },
     {
-      "file": "CardCore/Sources/RappEngine/Storage/CardOperationResult.swift",
-      "command": "disable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/Storage/CardOperationResult.swift",
-      "command": "enable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
       "file": "CardCore/Sources/RappEngine/Storage/PairingOfferError.swift",
       "command": "disable",
       "rules": [
