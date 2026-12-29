@@ -23,7 +23,7 @@ internal struct BridgeDriveTests {
 
   /// A browser authentication the requester began and the custodian holds,
   /// with the card taken and the PIN asked for.
-  private static func authenticationAwaitingConsent(
+  internal static func authenticationAwaitingConsent(
     _ session: LiveSession, _ identifier: RappOperationIdentifier
   ) throws {
     let request = try session.requester.beginBrowserAuthentication(

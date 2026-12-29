@@ -37,6 +37,32 @@ extension RappOperationBridge {
     }
   }
 
+  /// Keep the original local deadline while an approved login waits for unlock.
+  public func loginDeadline(operationId: RappOperationIdentifier) throws -> UInt64 {
+    try locked {
+      guard !closed, case .proxy(let engine) = side,
+        engine.live?.stage == .executing, let request = engine.request(operationId)
+      else { throw RappBindingError.WrongPhase }
+      switch request.operation {
+      case .browserAuthenticate, .webEidAuthenticate:
+        return try request.localDeadlineMilliseconds(
+          maximumLifetimeMilliseconds: maximumLifetimeMilliseconds)
+      default:
+        throw RappBindingError.WrongPhase
+      }
+    }
+  }
+
+  /// The custodian established that no credential command was sent.
+  public func expireUnstartedLogin(operationId: RappOperationIdentifier, nowMs: UInt64) throws
+    -> RappBridgeAction
+  {
+    guard try loginDeadline(operationId: operationId) < nowMs else {
+      throw RappBindingError.WrongPhase
+    }
+    return try finishFailure(operationId: operationId, failure: .requestExpired)
+  }
+
   /// The holder declined (§8.2 item 3).
   public func deny(operationId: RappOperationIdentifier) throws -> RappBridgeAction {
     try finishFailure(operationId: operationId, failure: .userDenied)

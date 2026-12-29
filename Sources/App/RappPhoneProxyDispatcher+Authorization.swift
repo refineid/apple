@@ -53,8 +53,8 @@
       coordinator: RappConnectionCoordinator
     ) async {
       guard !sessionEnded else { return }
-      if operation.kind == .webEidAuthenticate || operation.kind == .signDocument
-        || operation.kind == .batchSignDocuments
+      if operation.kind == .webEidAuthenticate || operation.kind == .browserAuthenticate
+        || operation.kind == .signDocument || operation.kind == .batchSignDocuments
       {
         credentialCancellations[operationID] = WebEidCancellation()
       }
@@ -117,8 +117,8 @@
           session: traceOrdinal, "handleApproval: asking holder for the PIN for \(operation.kind)")
       #endif
       let decision = await ask(
-        operationID: operationID, operation: operation, action: action, notice: nil,
-        coordinator: coordinator)
+        operationID: operationID, operation: operation, action: action,
+        retry: nil, coordinator: coordinator)
       #if DEBUG
         HolderTrace.say(
           session: traceOrdinal, "handleApproval: holder decided \(decision.summary)")
@@ -142,52 +142,62 @@
       operationID: RappOperationIdentifier,
       operation: RappOperationDriver.Operation,
       action: RappAuthorizationRequest.Action,
-      notice: String?,
+      retry: (notice: String?, deadline: UInt64?)?,
       coordinator: RappConnectionCoordinator
     ) async -> RappAuthorizationDecision {
+      func expired() -> Bool {
+        guard let deadline = retry?.deadline else { return false }
+        return RappPlatformClock().monotonicMilliseconds() > deadline
+      }
       guard
         await awaitUnlock(operationID: operationID, action: action, coordinator: coordinator)
       else { return .denied }
-      guard await offered(operation), await RappCardRoute.current.isCurrent else { return .denied }
+      guard await offered(operation), await RappCardRoute.current.isCurrent, !expired()
+      else { return .denied }
       var request = RappAuthorizationRequest(
         requestID: requestID(for: operationID),
         requester: requesterName,
         action: action,
         documentNames: Self.promptDocuments(for: operation),
-        notice: notice
+        notice: retry?.notice
       )
       if operation.kind == .signDocument { request.containedFiles = operation.containedFiles }
       // A warm near field's system sheet would cover the prompt: the field
       // ends first, and the reader's pause after it runs while the holder
       // types.
       await RappNearFieldSessionHolder.shared.closeSession(.promptShown)
-      guard await RappCardRoute.current.isCurrent else { return .denied }
+      guard await RappCardRoute.current.isCurrent, !expired() else { return .denied }
       if promptedOperations.insert(operationID).inserted {
         try? await coordinator.reportProgress(operationID: operationID, event: .consentShown)
       }
-      guard await RappCardRoute.current.isCurrent else { return .denied }
+      guard await RappCardRoute.current.isCurrent, !expired() else { return .denied }
       return await inbox.ask(request)
     }
 
-    /// Spends the PIN 1 the phone holds on a browser authentication, with no
-    /// prompt (§11 item 2); false when none is held or the action needs
-    /// PIN 2.
+    /// Web eID and TLS share custody only on this paired computer and live card.
     private func takeHeldPin1(
       operationID: RappOperationIdentifier,
       operation: RappOperationDriver.Operation
     ) async -> Bool {
-      guard operation.kind == .browserAuthenticate,
-        let held = await MainActor.run(body: {
-          RappCardRoute.current.isCurrent
-            ? HeldPin1.shared.current(card: PhonePersistentTokenRelay.shared.servedCardFingerprint)
-            : nil
-        })
+      guard operation.kind == .browserAuthenticate || operation.kind == .webEidAuthenticate,
+        let scope = await loginScope(for: operation), !sessionEnded,
+        credentialCancellations[operationID]?.isCancelled == false,
+        let lease = HeldPin1.shared.lease(for: scope)
       else { return false }
-      #if DEBUG
-        HolderTrace.say(session: traceOrdinal, "handleApproval: using held PIN 1")
-      #endif
-      pin1ByOperation[operationID] = .heldPin1(held)
+      pin1ByOperation[operationID] = .heldPin1(lease)
       return true
+    }
+
+    internal func loginScope(for operation: RappOperationDriver.Operation) async -> HeldPin1.Scope?
+    {
+      let route = RappCardRoute.current
+      if !route.usesReader, await !RappNearFieldSessionHolder.shared.isWarm { return nil }
+      return await MainActor.run { [pairID] in
+        guard route.isCurrent, let card = PhonePersistentTokenRelay.shared.servedCardFingerprint,
+          operation.kind != .webEidAuthenticate || operation.certificate == card
+        else { return nil }
+        return HeldPin1.Scope(pairID: pairID, card: card, route: route)
+      }
     }
 
     /// Takes the holder's decision: a denial ends the operation, an approval
@@ -223,7 +233,7 @@
         guard operation.kind == .browserAuthenticate || operation.kind == .webEidAuthenticate else {
           return false
         }
-        guard operation.kind != .webEidAuthenticate || credentialCancellations[operationID] != nil
+        guard !sessionEnded, credentialCancellations[operationID]?.isCancelled == false
         else {
           return false
         }

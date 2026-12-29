@@ -66,11 +66,14 @@
     internal func execute(
       opening: NearFieldOpening,
       operation: NearFieldOperation,
+      requiresExistingField: Bool,
       _ work: @escaping @Sendable (CardOperations, Context) -> RappCardExecutor.Outcome
     ) async -> RappCardExecutor.Outcome? {
       let route = RappCardRoute.current
       let monitor = await DocumentRegistry.shared.routeMonitor
-      return await field.execute(opening: opening, operation: operation) { held, box in
+      return await field.execute(
+        opening: opening, operation: operation, requiresExistingField: requiresExistingField
+      ) { held, box in
         guard monitor.permits(route) else {
           return RappCardExecutor.Outcome.refusedBeforeCredentialTransmit(.cardUnavailable)
         }

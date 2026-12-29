@@ -30,6 +30,8 @@
     /// PIN 1 for each browser authentication, typed or held, until the card
     /// command spends it.
     internal var pin1ByOperation: [RappOperationIdentifier: RappCardExecutor.SigningPin] = [:]
+    /// A hold used to sign must still be live when its result leaves the phone.
+    internal var signedWithHold: [RappOperationIdentifier: HeldPin1.Lease] = [:]
     /// Survives handoff to the card executor so a close during NFC can revoke the entry.
     internal var credentialCancellations: [RappOperationIdentifier: WebEidCancellation] = [:]
     /// The personal card selected before the Web eID prompt.
@@ -143,13 +145,14 @@
       let waiting = Array(requestIDs.keys)
       sessionEnded = true
       travelAccess.removeAll()
-      await TravelDisclosure.shared.cancel(session: session, operation: nil)
       readCancellation?.trip()
       signingRead = nil
       selectedSigningOffer = nil
       for token in credentialCancellations.values { token.trip() }
       credentialCancellations.removeAll()
       registrations.removeAll()
+      signedWithHold.removeAll()
+      await TravelDisclosure.shared.cancel(session: session, operation: nil)
       pin1ByOperation.removeAll(keepingCapacity: false)
       pin2ByOperation.removeAll(keepingCapacity: false)
       requestIDs.removeAll(keepingCapacity: false)

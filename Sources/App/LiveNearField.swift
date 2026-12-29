@@ -11,9 +11,12 @@
   internal final class LiveNearField: NearField {
     /// The slot and its sheet.
     private let session: NearFieldCardSession
+    private let fieldID: UUID
 
     internal var holdsValidCard: Bool {
-      session.holdsValidCard
+      let valid = session.originalCardIsPresent
+      if !valid { HeldPin1.shared.lostField(fieldID) }
+      return valid
     }
 
     internal var isMissing: Bool {
@@ -30,6 +33,10 @@
 
     private init(session: NearFieldCardSession) {
       self.session = session
+      let identifier = UUID()
+      fieldID = identifier
+      HeldPin1.shared.openedField(identifier)
+      session.observePresenceLoss { HeldPin1.shared.lostField(identifier) }
     }
 
     /// A reused field skips acquisition and its positioning cue.
@@ -61,10 +68,13 @@
     }
 
     internal func end() {
+      HeldPin1.shared.lostField(fieldID)
       session.end()
     }
 
     internal func endChannel(_ channel: RappHeldCardChannel) {
+      // Replacing a channel can leave the same monitored field open.
+      // The presence observer and end() retire that field.
       channel.session.end()
     }
 

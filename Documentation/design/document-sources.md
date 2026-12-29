@@ -239,8 +239,9 @@ pairing keys. It uses the [shared container](https://developer.apple.com/documen
 to send a one-use HTTPS origin, nonce hash and authentication leaf
 fingerprint alongside its fresh PIN lease. The RAPP token checks these
 against the digest and its certificate before dialing the selected phone.
-Only a matching card status can start `web_eid_authenticate`. The phone
-shows the site and requires fresh PIN 1. The token verifies the signature
+Only a matching card status can start `web_eid_authenticate`. When
+[RAPP custody](rapp.md#security-and-credential-boundaries) requires entry,
+the phone shows the site and asks for PIN 1. The token verifies the signature
 and writes a receipt for Safari. Cancellation, changed pairing, card
 departure and missing proof end the attempt. A failed phone operation
 cannot start a second attempt through the app or the mTLS cache.

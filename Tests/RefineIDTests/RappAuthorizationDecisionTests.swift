@@ -28,7 +28,6 @@
         let signing = parameters(.pin2(second))
         #expect(signing.qualified)
         #expect(!signing.permitsPersonalPrime)
-        #expect(parameters(.heldPin1(first)).permitsPersonalPrime)
         var login = parameters(.enteredPin1(first))
         #expect(login.permitsPersonalPrime)
         login.expectedLeaf = RappCertificateFingerprint(certificate: Data("bound login".utf8))
@@ -36,19 +35,30 @@
       }
 
       @Test
-      internal func webLoginCannotPopulateTheTlsCache() throws {
+      internal func bothLoginActionsCanStartBoundCustody() throws {
         let entry = try #require(Pin1Entry(digits: Self.pin1Digits))
+        let card = try #require(RappCertificateFingerprint(certificate: Data("test card".utf8)))
         let outcome = RappCardExecutor.BrowserAuthenticationOutcome(
           outcome: .result(Data("answer".utf8)), preVerifyProbe: .verified,
-          pristineAllowance: RetryCount.pristineAllowance, authenticatedCard: nil)
+          pristineAllowance: RetryCount.pristineAllowance, authenticatedCard: card)
         let fresh = RappCardExecutor.SigningPin.enteredPin1(entry)
-        #expect(fresh.isFreshEntry)
-        #expect(!RappCardExecutor.SigningPin.heldPin1(entry).isFreshEntry)
-        guard case .probed = outcome.pin1Settlement(spending: fresh, for: .webEidAuthenticate),
-          case .accepted = outcome.pin1Settlement(spending: fresh, for: .browserAuthenticate)
-        else {
-          Issue.record("Fresh authorization and TLS cache settlement must stay distinct")
-          return
+        let custody = HeldPin1()
+        let scope = HeldPin1.Scope(
+          pairID: Data("test peer".utf8), card: card, route: .antenna(UUID()))
+        custody.openedField(UUID())
+        for action in [RappOperationDriver.OperationKind.browserAuthenticate, .webEidAuthenticate] {
+          custody.clear()
+          custody.settle(
+            outcome.pin1Settlement(spending: fresh, for: action),
+            for: scope, startingEpoch: custody.epoch)
+          let lease = try #require(custody.lease(for: scope))
+          #expect(custody.entry(for: lease) === entry)
+          let held = RappCardExecutor.SigningPin.heldPin1(lease)
+          #expect(held.matches(card))
+          guard case .probed = outcome.pin1Settlement(spending: held, for: action) else {
+            Issue.record("Reusing a lease cannot create a new one")
+            return
+          }
         }
       }
     #endif

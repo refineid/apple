@@ -28,17 +28,19 @@ public enum OrganizationCardOpening {
 
   /// PACE with PIN 1, then the FINEID application selected in the channel,
   /// where the authentication key signs.
+  ///
+  /// The optional check runs after retry admission and before the first
+  /// GENERAL AUTHENTICATE. Throwing here spends no PIN attempt.
   public static func pin1(
     over channel: any CardChannel,
     _ pin: consuming Pin1Transmission,
     spending: PinAdmission.Spending,
-    onPinState: ((RetryProbeOutcome) -> Void)? = nil
+    onPinState: ((RetryProbeOutcome) throws -> Void)? = nil
   ) throws -> Opened {
     let opened = try Self.opened(
       over: channel,
       password: PacePassword(pin1: pin, spending: spending),
-      role: .pin1, reset: nil)
-    onPinState?(opened.pinState)
+      role: .pin1, reset: nil, onPinState: onPinState)
     try opened.operations.selectCardApplication()
     return opened
   }
@@ -49,7 +51,8 @@ public enum OrganizationCardOpening {
     over channel: any CardChannel,
     _ pin: consuming Pin2Transmission
   ) throws -> Opened {
-    try Self.opened(over: channel, password: PacePassword(pin2: pin), role: .pin2, reset: nil)
+    try Self.opened(
+      over: channel, password: PacePassword(pin2: pin), role: .pin2, reset: nil, onPinState: nil)
   }
 
   /// PACE with the PUK; the card stays at the main file.
@@ -64,16 +67,19 @@ public enum OrganizationCardOpening {
   ) throws -> Opened {
     try CardOperations(channel: channel).checkOrganizationReset(target)
     return try Self.opened(
-      over: channel, password: PacePassword(puk: puk), role: .puk, reset: target)
+      over: channel, password: PacePassword(puk: puk), role: .puk, reset: target, onPinState: nil)
   }
 
   internal static func opened(
     over channel: any CardChannel,
     password: consuming PacePassword,
     role: CredentialRole,
-    reset: OrganizationReset?
+    reset: OrganizationReset?,
+    onPinState: ((RetryProbeOutcome) throws -> Void)?
   ) throws -> Opened {
-    let established = try PaceEstablishment(channel: channel).establish(with: password)
+    var handshake = PaceEstablishment(channel: channel)
+    handshake.beforePin1 = onPinState
+    let established = try handshake.establish(with: password)
     guard let pinState = established.pinState else {
       throw PaceEstablishment.Failure.malformedResponse
     }

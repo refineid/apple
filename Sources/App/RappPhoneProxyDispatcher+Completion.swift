@@ -54,22 +54,28 @@
     private func mayAnswerLogin(
       _ operationID: RappOperationIdentifier, operation: RappOperationDriver.Operation
     ) async -> Bool {
-      guard let token = credentialCancellations[operationID], !token.isCancelled,
-        let expected = operation.certificate
-      else { return false }
+      guard let token = credentialCancellations[operationID], !token.isCancelled else {
+        return false
+      }
       let login = registrations[operationID]
       let current = await MainActor.run {
-        guard PhonePersistentTokenRelay.shared.servedCardFingerprint == expected else {
-          return false
-        }
         let route = RappCardRoute.current
+        if operation.kind == .browserAuthenticate { return route.isCurrent }
+        guard let expected = operation.certificate,
+          PhonePersistentTokenRelay.shared.servedCardFingerprint == expected
+        else { return false }
         if !route.usesReader {
           guard let login, login.fingerprint == expected, login.isCurrent else { return false }
         }
         return route.isCurrent
       }
-      return current && !sessionEnded && !Task.isCancelled
-        && credentialCancellations[operationID] === token && !token.isCancelled
+      guard current, !sessionEnded, !Task.isCancelled,
+        credentialCancellations[operationID] === token, !token.isCancelled
+      else { return false }
+      if let lease = signedWithHold.removeValue(forKey: operationID) {
+        return lease.scope.pairID == pairID && HeldPin1.shared.entry(for: lease) != nil
+      }
+      return HeldPin1.shared.accepts(pairID: pairID)
     }
 
     internal func finishSignature(
@@ -79,7 +85,7 @@
       coordinator: RappConnectionCoordinator
     ) async {
       if case .result(let signature) = outcome {
-        if operation.kind == .webEidAuthenticate {
+        if operation.kind == .webEidAuthenticate || operation.kind == .browserAuthenticate {
           guard await mayAnswerLogin(operationID, operation: operation) else {
             try? await coordinator.cardError(operationID: operationID)
             return
@@ -122,15 +128,36 @@
     ) async -> RefusedPinStep {
       guard let request = pinRequest(after: outcome), let action = action(for: operation)
       else { return .outcomeStands }
+      var deadline: UInt64?
       if case .rejected(let rejection) = outcome {
         applyRejectedCredential(rejection)
+      } else if operation.kind == .browserAuthenticate || operation.kind == .webEidAuthenticate {
+        guard let limit = try? await coordinator.loginDeadline(operationID: operationID)
+        else { return .declined }
+        if let refusal = Self.preflightRetryRefusal(
+          kind: operation.kind, usesReader: RappCardRoute.current.usesReader,
+          now: RappPlatformClock().monotonicMilliseconds(), deadline: limit)
+        {
+          await finishRefusal(refusal, operationID: operationID, coordinator: coordinator)
+          return .declined
+        }
+        deadline = limit
       }
+      let timeout = deadline.map { limit in
+        loginTimeout(operationID, deadline: limit, prompt: requestID(for: operationID))
+      }
+      defer { timeout?.cancel() }
       pin1ByOperation.removeValue(forKey: operationID)
       pin2ByOperation.removeValue(forKey: operationID)
       let decision = await ask(
         operationID: operationID, operation: operation, action: action,
-        notice: request.notice, coordinator: coordinator)
-      guard await RappCardRoute.current.isCurrent else {
+        retry: (request.notice, deadline), coordinator: coordinator)
+      let current = await RappCardRoute.current.isCurrent
+      if let deadline, RappPlatformClock().monotonicMilliseconds() > deadline {
+        try? await coordinator.expireUnstartedLogin(operationID: operationID)
+        return .declined
+      }
+      guard current else {
         try? await coordinator.cardError(operationID: operationID)
         return .declined
       }
@@ -217,8 +244,11 @@
       coordinator: RappConnectionCoordinator
     ) async {
       switch refusal {
-      case .cardUnavailable:
+      case .cardUnavailable, .lockedBeforeCredential:
         try? await coordinator.cardError(operationID: operationID)
+
+      case .expiredBeforeCredential:
+        try? await coordinator.expireUnstartedLogin(operationID: operationID)
 
       case .credentialBlocked(let role):
         if role == .pin2 { await withdrawSigning() }
@@ -280,16 +310,17 @@
 
     internal func cancel(_ operationID: RappOperationIdentifier) async {
       travelAccess.removeValue(forKey: operationID)
-      await TravelDisclosure.shared.cancel(session: session, operation: operationID)
       #if DEBUG
         HolderTrace.say(session: traceOrdinal, "cancel: one operation")
       #endif
       credentialCancellations.removeValue(forKey: operationID)?.trip()
       registrations.removeValue(forKey: operationID)
+      signedWithHold.removeValue(forKey: operationID)
       pin1ByOperation.removeValue(forKey: operationID)
       pin2ByOperation.removeValue(forKey: operationID)
       promptedOperations.remove(operationID)
       await endUnlockWait(operationID)
+      await TravelDisclosure.shared.cancel(session: session, operation: operationID)
       if let requestID = requestIDs.removeValue(forKey: operationID) {
         await inbox.cancel(requestID)
       }

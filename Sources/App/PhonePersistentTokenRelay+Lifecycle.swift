@@ -26,6 +26,7 @@
     /// Paired computers learn it at once instead of waiting out a lost
     /// advertisement. The pairing remains.
     internal func withdrawAndStopServing() {
+      HeldPin1.shared.clear()
       TravelDisclosure.shared.endPresentation()
       withdrawService { [weak self] in self?.tearDownTransport() }
     }
@@ -33,6 +34,7 @@
     /// Drops the listener, the Bluetooth server and every open session,
     /// leaving the reconnect policy as the caller set it.
     internal func tearDownTransport() {
+      HeldPin1.shared.clear()
       TravelDisclosure.shared.endPresentation()
       stopListening()
       sessionListening.withdrawal?.cancel()
@@ -55,6 +57,7 @@
     /// no session over `pairID` is open or no close left, so the pairing is
     /// kept forgotten for its next session.
     internal func closeForRevocation(pairID: Data) async -> Bool {
+      HeldPin1.shared.revoke(pairID: pairID)
       let closing = sessions.values
         .filter { $0.pairID == pairID && $0.isEstablished }
       for session in closing {

@@ -74,6 +74,11 @@
     /// The system NFC session, which owns the sheet the holder sees.
     private let session: TKSmartCardSlotNFCSession
 
+    /// Installed once before a custodian session is handed to the field owner.
+    private var presenceObservation: NSKeyValueObservation?
+
+    internal var originalCardIsPresent: Bool { holdsValidCard && card.isValid }
+
     /// The card's answer to reset, empty when the slot reports none.
     ///
     /// This is what names the card for the prime store, so a slot that
@@ -210,6 +215,13 @@
       else { throw Failure.dismissed }
       guard state == .detected, let live else { throw Failure.cardNeverArrived }
       return live
+    }
+
+    internal func observePresenceLoss(_ lost: @escaping @Sendable () -> Void) {
+      presenceObservation = slot.observe(\.state, options: [.initial, .new]) {
+        [weak self] _, change in
+        if change.newValue != .validCard || self?.card.isValid != true { lost() }
+      }
     }
 
     /// Replaces the line of text on the system sheet.

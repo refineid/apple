@@ -118,6 +118,9 @@ public struct PaceEstablishment {
   /// The transport this run drives.
   internal let channel: any CardChannel
 
+  /// One last authorization after MSE:Set AT and before a PIN 1 attempt.
+  internal var beforePin1: ((RetryProbeOutcome) throws -> Void)?
+
   /// Where the phases of a run are reported, in development builds.
   internal let diagnostic: (@Sendable (String) -> Void)?
 
@@ -200,6 +203,9 @@ public struct PaceEstablishment {
   ) throws -> Established {
     let started = ContinuousClock.now
     let pinState = try setAuthenticationTemplate(suite: suite, password: password)
+    if password.credential == .pin1, let selected = pinState.selected {
+      try beforePin1?(selected)
+    }
     let nonce = try recoverNonce(with: password)
     reportPhase("nonce", since: started)
     CardOperationProgress.observer?(.pace(.nonce))
