@@ -9,6 +9,26 @@ import Security
 /// Looks up intermediate or root CA certificates from `ChainMaterialCache`
 /// as chain-building material only; never as trust anchors.
 public enum IssuerCertificate {
+  /// A browser may need the immediate issuer to match a TLS certificate
+  /// request.
+  ///
+  /// Only the exact, current, signature-linked intermediate is
+  /// presentation material. This grants no system or document trust.
+  public static func presents(_ issuer: Data, for leaf: Data, at date: Date) -> Bool {
+    guard
+      let subject = CertificateIssuer.parsed(leaf),
+      let authority = CertificateIssuer.parsed(issuer),
+      CertificateFacts(der: leaf)?.isAuthenticationLeaf == true,
+      CertificateFacts(der: issuer)?.isSelfIssued == false,
+      CertificateIssuer.canIssueCertificates(authority),
+      CertificateIssuer.namesMatch(subject: subject, issuer: authority),
+      CertificateIssuer.isValid(subject, at: date),
+      CertificateIssuer.isValid(authority, at: date)
+    else { return false }
+    return CertificatePath.anchored(leaf, candidates: [], anchors: [issuer], at: date)
+      == [leaf, issuer]
+  }
+
   /// Returns the matching intermediate in DER form from the chain material cache.
   public static func der(matching leafDER: Data) -> Data? {
     ChainMaterialCache.shared.der(matching: leafDER)

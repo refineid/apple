@@ -127,7 +127,15 @@
 
       guard let driver = driverConfiguration else { return .driverUnavailable }
       let instanceID = PersistentTokenIdentity.instanceID(for: certificateDER)
-      if driver.tokenConfigurations.count != 1
+      #if targetEnvironment(simulator)
+        let issuer = BrowserIssuer.provisioned(for: certificateDER)
+        let current = try? driver.tokenConfigurations[instanceID]?.certificate(
+          for: CardTokenNamespace.issuerCertificateObjectID)
+        let issuerChanged = current?.data != issuer?.data
+      #else
+        let issuerChanged = false
+      #endif
+      if driver.tokenConfigurations.count != 1 || issuerChanged
         || driver.tokenConfigurations[instanceID]?.configurationData != pairing.configurationData
         || publishedCertificateDER() != certificateDER
       {
@@ -136,7 +144,12 @@
         }
         let configuration = driver.addTokenConfiguration(for: instanceID)
         configuration.configurationData = pairing.configurationData
-        configuration.keychainItems = [certificateItem, keyItem]
+        let items: [TKTokenKeychainItem] = [certificateItem, keyItem]
+        #if targetEnvironment(simulator)
+          configuration.keychainItems = items + (issuer.map { [$0] } ?? [])
+        #else
+          configuration.keychainItems = items
+        #endif
       }
       guard publishedCertificateDER() == certificateDER, publishedPairID() == pairing.pairID else {
         withdrawPublishedIdentity()

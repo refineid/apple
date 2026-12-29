@@ -146,6 +146,61 @@ but whether the driver was asked at all:
 
 Asked and failed is ours. Never asked is not.
 
+## iPad Simulator Safari omits a DVV test card
+
+The iPad can show a paired card and sign a document even when Safari
+cannot build the card's TLS client certificate chain. A client
+certificate challenge answered with `credential=false` and no RAPP
+authentication request means the failure happened before phone
+approval. Check the published authentication certificate's issuer and
+validity on the iPad before changing the pairing.
+
+For an organization test card issued by **DVV TEST Certificates - G5R**,
+use a dedicated test simulator. If you need test trust, get **DVV TEST
+Root CA - G3 RSA** and **DVV TEST Certificates - G5R** from [DVV's test CA page](https://dvv.fi/en/test-ca-certificates).
+Verify both DER files against their SHA-256 values on that page before
+installing them. Stop on any mismatch. Adding a root changes trust for
+every app on that simulator. Keep both Macs' trust settings unchanged.
+
+```sh
+shasum -a 256 dvv-test-g3-rsa.cer dvv-test-g5r.cer
+# Set IPAD_UDID to the intended iPad from xcrun simctl list devices booted.
+xcrun simctl keychain "${IPAD_UDID:?}" add-root-cert dvv-test-g3-rsa.cer
+```
+
+Adding G5R with `simctl keychain add-cert` can leave it in the simulator
+bridge's access group. Safari then finds one identity, reports no
+matching issuer parent and filters the list down to zero. RefineID
+on the simulator can present the verified intermediate with the paired
+token instead. Install the app first. Provision the public certificate
+before connecting to the phone. For an existing offer, disconnect and
+reconnect so the token is published again. Never trust G5R as a root.
+
+```sh
+set -e
+app=$(xcrun simctl get_app_container "${IPAD_UDID:?}" fi.refineid.ReFineID data)
+support="${app:?}/Library/Application Support"
+mkdir -p "$support"
+install -m 600 dvv-test-g5r.cer "$support/fi.refineid.rapp-issuer.cer"
+```
+
+For the live regression test, use a dedicated Finnish simulator with
+only the paired test identity available and no saved login choice.
+Boot exactly one iPad, export its identifier as `IPAD_UDID`, open
+RefineID and wait for the test card to appear. With XcodeBuildMCP's
+`axe` on PATH, run the following command.
+
+```sh
+REFINEID_REAL_CARD_TESTS=1 python3.15 Scripts/TestIpadDvv.py
+```
+
+The check restarts simulator Safari without clearing tabs, opens the
+same HTTPS link as DVV's **Tunnistaudu** button, checks the DVV
+certificate sheet and stops Safari without pressing any buttons.
+It fails if the sheet never appears. It saves no screenshots or page
+text. For the separate live phone check, start a fresh test session with no cached
+PIN, select **Jatka** on the DVV sheet and cancel at the phone prompt.
+
 ## Safari can retain a dead client-identity path
 
 **Symptom.** The same live token signs in to one site, while another site

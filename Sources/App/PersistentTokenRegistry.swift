@@ -255,7 +255,7 @@
       withdrawPublishedIdentity()
     }
 
-    /// Removes the published identity.
+    /// Removes the published identity and any presented issuer together.
     ///
     /// The pairing and the session are separate: a card leaving the phone
     /// withdraws the borrowed certificate and leaves both so the next

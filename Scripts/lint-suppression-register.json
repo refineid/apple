@@ -1,14 +1,6 @@
 {
   "swiftlint": [
     {
-      "file": "CardCore/Sources/CardCore/CardTokenPublicationItems.swift",
-      "command": "disable:next",
-      "rules": [
-        "legacy_objc_type"
-      ],
-      "count": 1
-    },
-    {
       "file": "CardCore/Sources/CardCore/RappBleGattCentral+Delegate.swift",
       "command": "disable",
       "rules": [

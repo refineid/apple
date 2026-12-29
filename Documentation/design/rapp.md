@@ -62,6 +62,20 @@ encoding test (`StateConformanceTests`, `RappConformanceCorpusTests`,
     Both platforms embed it. Archive inspection checks the distinct
     driver class and the Mac pairing keychain group.
 
+### Safari issuer matching
+
+Safari can filter a paired identity out before asking the token to
+sign if the server requests a root and Safari only sees the leaf.
+On a test simulator, the operator can
+[provision a public issuer](../troubleshooting.md) before the app
+publishes the identity. The simulator app checks the CA constraints,
+dates, name and signature relationship offline. It includes a matching
+intermediate with the leaf and key in one CryptoTokenKit configuration.
+Withdrawal removes them together. A missing or invalid file leaves the
+ordinary offer intact. The issuer has no key on the token and grants
+no trust. No issuer download, RAPP change or change to physical
+devices is required.
+
 ## Security and credential boundaries
 
 - **No credential transport:** PIN 1, PIN 2, PUK, and CAN never cross RAPP
