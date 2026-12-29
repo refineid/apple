@@ -28,6 +28,9 @@ internal enum HardwareHarnessMain {
       print(HarnessCommand.usageText)
       return EXIT_SUCCESS
 
+    case .login(let probe):
+      return await probe.run() ? EXIT_SUCCESS : EXIT_FAILURE
+
     case .readers:
       let observations = try await LiveSlotOpener.collectObservations()
       print(HarnessReaderInventory.formatSummary(observations))
