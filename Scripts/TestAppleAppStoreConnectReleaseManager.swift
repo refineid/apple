@@ -1016,6 +1016,42 @@ private let lifecycleDriver = #"""
       }
     }
     print("synthetic-probe-timeout-ok")
+  case "owned-capture":
+    for phase in ["occupied", "failed", "early exit", "competing", "successful", "stuck"] {
+      var operations: [String] = []
+      let owned = "capture"
+      let failure = await storeWithMacLaunch(
+        idle: {
+          let initial = operations.isEmpty
+          operations.append("inspect")
+          return initial ? phase != "occupied" : phase != "competing"
+        },
+        launch: { () async -> String? in
+          operations.append("launch")
+          return phase == "failed" ? nil : owned
+        },
+        capture: { instance in
+          operations.append("read " + instance)
+          return ["early exit", "competing"].contains(phase) ? "closed" : nil
+        },
+        stop: { instance in
+          operations.append("stop " + instance)
+          return phase != "stuck"
+        },
+        unregister: { operations.append("unregister") })
+      var expected = ["inspect"]
+      if phase != "occupied" { expected.append("launch") }
+      if !["occupied", "failed"].contains(phase) {
+        expected += ["read capture", "stop capture"]
+        if phase != "stuck" {
+          expected.append("inspect")
+          if phase != "competing" { expected.append("unregister") }
+        }
+      }
+      guard operations == expected, (failure == nil) == (phase == "successful")
+      else { releaseFail("incorrect capture ownership") }
+    }
+    print("synthetic-owned-capture-ok")
   case "safari-configuration":
     let pointKey = "NSExtensionPointIdentifier"
     let handlerKey = "NSExtensionPrincipalClass"
@@ -1098,6 +1134,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("install-exit", successExitStatus, "synthetic-install-exit-ok", nil),
     ("install-extensions", successExitStatus, "synthetic-install-extensions-ok", nil),
     ("probe-timeout", successExitStatus, "synthetic-probe-timeout-ok", nil),
+    ("owned-capture", successExitStatus, "synthetic-owned-capture-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),
