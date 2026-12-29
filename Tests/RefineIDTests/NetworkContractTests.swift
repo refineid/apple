@@ -100,6 +100,27 @@ internal struct NetworkContractTests {
     )
   }
 
+  /// Isolate the opt-in iPad test from normal launches, physical devices and the LAN.
+  @Test
+  internal func simulatorScsRequiresDebugIPadAndLoopback() throws {
+    func source(_ name: String) throws -> String {
+      try String(
+        contentsOf: Self.root.appending(path: "Sources/App/\(name).swift"), encoding: .utf8)
+    }
+    let host = try source("SimulatorScsHost")
+    let fixture = try source("SimulatorScsFixture")
+    for file in [host, fixture] {
+      #expect(file.contains("#if DEBUG && os(iOS) && targetEnvironment(simulator)"))
+    }
+    #expect(host.contains("UIDevice.current.userInterfaceIdiom == .pad"))
+    #expect(host.contains("backend: fixture.reader"))
+    #expect(fixture.contains("parameters.requiredLocalEndpoint = NWEndpoint.hostPort("))
+    #expect(fixture.contains("host: .ipv4(.loopback), port: port"))
+    #expect(fixture.contains("reader = try VirtualScsReader("))
+    let entry = try source("RefineIDApp")
+    #expect(entry.contains("if args.contains(\"--test-ipad-scs\") {"))
+  }
+
   /// The Mac listens only for opt-in loopback signing or a foreground passport offer.
   @Test
   internal func macOSRestrictsListenersToSigningAndPassportOffers() throws {
@@ -135,7 +156,8 @@ internal struct NetworkContractTests {
       // Debug probes.
       "Sources/App/DebugListenProbe.swift": "#if DEBUG",
       // Only a holder opt-in starts the Mac loopback service.
-      "Sources/App/ScsServer.swift": "#if FEATURE_SCS",
+      "Sources/App/ScsServer.swift":
+        "#if (FEATURE_SCS && os(macOS)) || (DEBUG && os(iOS) && targetEnvironment(simulator))",
       "Sources/App/MacTravelServer.swift":
         "#if os(macOS) && REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD",
       // The card holder's half of a pairing, compiled only with the

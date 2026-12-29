@@ -209,6 +209,29 @@ while its VoiceOver label and value remain localized. Tests use identifiers,
 never translated visible text, except where the translation itself is the
 assertion.
 
+### iPad SCS loopback
+
+Boot exactly one development iPad simulator, install a Debug build
+through the release manager and set IPAD_UDID to that simulator.
+With Python 3.15, OpenSSL 3 and Node.js on PATH, run
+`python3.15 -B Scripts/TestIpadScs.py` on the simulator host.
+
+The script restarts the simulator app with `--test-ipad-scs`. It
+generates a short-lived TLS identity in a temporary directory, destroys
+the issuing key and trusts the test CA only in the two test clients.
+The Swift listener binds a temporary loopback port. Clients send the
+standard SCS Host header to the strict HTTP parser. This isolates the
+simulator from a Mac already serving port 53952. The test removes its
+files and restarts the app normally on exit.
+
+Two synthetic keys live only in the simulator process. The test checks
+HTTPS, preflight, version, origin and role refusals, direct signatures,
+signed begin replies, encrypted execute, detached CMS verification with
+OpenSSL and single use. No real card, pairing or credential is needed.
+A passing run covers a foreground iPad with native test clients. Safari
+foreground operation, cancellation and a paired phone remain separate
+acceptance checks.
+
 ### Physical-card tests
 
 Physical reader and NFC suites remain separate evidence. They verify Apple

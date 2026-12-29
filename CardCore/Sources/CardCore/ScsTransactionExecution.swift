@@ -16,23 +16,18 @@ internal enum ScsTransactionExecution {
   ) -> Result<String, ScsTransactionError> {
     if let refused = refusal(
       payload: payload,
-      purpose: state.purpose,
-      serverKey: state.serverKey,
-      origin: state.origin
+      state: state
     ) {
       return .failure(refused)
     }
-    guard
-      let hash = ScsKeyAlgorithm.hash(named: payload.hashAlgorithm),
-      let content = Data(base64Encoded: payload.content)
-    else {
-      return .failure(.badRequest("execute content is not base64"))
+    let chain = state.confirmedChain(backend)
+    guard !chain.isEmpty else {
+      return .failure(.forbidden("selected document changed"))
     }
     let produced: Data
     switch signature(
       payload: payload,
-      content: content,
-      hash: hash,
+      chain: chain,
       state: state,
       backend: backend
     ) {
@@ -42,10 +37,18 @@ internal enum ScsTransactionExecution {
     case .failure(let error):
       return .failure(error)
     }
-    let chain = backend.certificateChain(for: state.purpose)
-    guard !chain.isEmpty else {
-      return .failure(.internalError("signing backend returned no end-user certificate"))
+    guard backend.documentBinding == state.binding else {
+      return .failure(.forbidden("selected document changed"))
     }
+    return reply(payload: payload, produced: produced, chain: chain, state: state)
+  }
+
+  private static func reply(
+    payload: ScsExecuteDocument,
+    produced: Data,
+    chain: [Data],
+    state: ScsAgreedTransaction
+  ) -> Result<String, ScsTransactionError> {
     let response = ScsExecuteResponseDocument(
       version: ScsValues.version,
       signatureAlgorithm: payload.hashAlgorithm + "with" + payload.signatureAlgorithm,
@@ -69,14 +72,12 @@ internal enum ScsTransactionExecution {
   /// Why the decrypted `execute` payload is refused, or nil.
   internal static func refusal(
     payload: ScsExecuteDocument,
-    purpose: ScsSignPurpose,
-    serverKey: String,
-    origin: String
+    state: ScsAgreedTransaction
   ) -> ScsTransactionError? {
     guard payload.version == ScsValues.version else {
       return .badRequest("unsupported transaction version")
     }
-    guard ScsKeyAlgorithm.hash(named: payload.hashAlgorithm) != nil else {
+    guard let hash = ScsKeyAlgorithm.hash(named: payload.hashAlgorithm), hash != .sha1 else {
       return .notImplemented("unsupported hash algorithm")
     }
     guard
@@ -89,6 +90,20 @@ internal enum ScsTransactionExecution {
     else {
       return .notImplemented("unsupported signature type")
     }
+    let requested = payload.hashAlgorithm + "with" + payload.signatureAlgorithm
+    guard state.algorithm.scsName(hash: hash) == requested else {
+      return .badRequest("signature algorithm does not match the selected key")
+    }
+    if state.purpose == .authentication, payload.signatureType == "cms-pades" {
+      return .badRequest("CMS requires a qualified signing key")
+    }
+    return contentRefusal(
+      payload, purpose: state.purpose, serverKey: state.serverKey, origin: state.origin)
+  }
+
+  private static func contentRefusal(
+    _ payload: ScsExecuteDocument, purpose: ScsSignPurpose, serverKey: String, origin: String
+  ) -> ScsTransactionError? {
     switch payload.contentType {
     case "data":
       break
@@ -112,35 +127,35 @@ internal enum ScsTransactionExecution {
   /// Produces the signature bytes for one validated `execute`.
   internal static func signature(
     payload: ScsExecuteDocument,
-    content: Data,
-    hash: SigningHash,
+    chain: [Data],
     state: ScsAgreedTransaction,
     backend: any ScsSigningBackend
   ) -> Result<Data, ScsTransactionError> {
     let purpose = state.purpose
+    guard let leaf = chain.first, let hash = ScsKeyAlgorithm.hash(named: payload.hashAlgorithm),
+      let content = Data(base64Encoded: payload.content)
+    else { return .failure(.badRequest("invalid execute content")) }
     guard payload.signatureType == "cms-pades" else {
       do {
         return .success(
           try backend.sign(
             ScsSignRequest(
-              purpose: purpose, hash: hash, data: content, origin: state.origin)))
+              operation: purpose == .authentication
+                ? .authenticationChallenge(serverKey: state.serverKey)
+                : .document(serverKey: state.serverKey),
+              expectedLeaf: leaf, hash: hash, data: content, origin: state.origin)))
       } catch {
         return .failure(.wrapping(error))
       }
     }
-    let messageDigest: Data
-    if payload.contentType == "data" {
-      guard let hashed = computeDigest(of: content, hash: hash) else {
-        return .failure(.notImplemented("unsupported hash algorithm"))
-      }
-      messageDigest = hashed
-    } else {
-      messageDigest = content
+    let isDigest = payload.contentType == "digest"
+    guard let messageDigest = isDigest ? content : computeDigest(of: content, hash: hash) else {
+      return .failure(.notImplemented("unsupported hash algorithm"))
     }
     let cms: ScsDetachedCms
     switch ScsDetachedCms.prepare(
       digest: messageDigest,
-      certificates: backend.certificateChain(for: purpose),
+      certificates: chain,
       hashName: ScsKeyAlgorithm.scsName(hash: hash)
     ) {
     case .success(let prepared):
@@ -152,14 +167,13 @@ internal enum ScsTransactionExecution {
     do {
       let cardSignature = try backend.sign(
         ScsSignRequest(
-          purpose: purpose,
-          hash: hash,
+          operation: .cmsPades(documentDigest: messageDigest, serverKey: state.serverKey),
+          expectedLeaf: leaf, hash: hash,
           data: cms.signedAttributes,
-          origin: state.origin,
-          consentDigest: messageDigest
+          origin: state.origin
         )
       )
-      return .success(cms.signedData(signature: cardSignature))
+      return .success(try cms.signedData(signature: cardSignature, key: state.algorithm))
     } catch {
       return .failure(.wrapping(error))
     }

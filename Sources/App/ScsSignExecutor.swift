@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if FEATURE_SCS && os(macOS)
+#if (FEATURE_SCS && os(macOS)) || (DEBUG && os(iOS) && targetEnvironment(simulator))
   import CardCore
   import Foundation
   import os

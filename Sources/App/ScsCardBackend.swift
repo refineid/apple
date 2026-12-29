@@ -68,9 +68,8 @@
       return [leaf]
     }
 
-    internal func keyAlgorithm(for purpose: ScsSignPurpose) -> ScsKeyAlgorithm? {
+    internal func keyAlgorithm(for leaf: Data) -> ScsKeyAlgorithm? {
       guard
-        let leaf = currentLeaf(for: purpose),
         let cert = SecCertificateCreateWithData(nil, leaf as CFData),
         let profile = CardKeyProfile.resolve(fromCertificate: cert)
       else {
@@ -105,7 +104,7 @@
         leafCache.withLock { $0.invalidate() }
         throw ScsBackendFailure.signingUnavailable("no card session")
       }
-      return try outcome.get()
+      return try request.verifiedSignature(outcome.get())
     }
 
     internal func withCard<Answer: Sendable>(

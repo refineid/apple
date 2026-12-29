@@ -54,7 +54,7 @@ internal struct ScsConsentAndPolicyTests {
   internal func consentDetailsIncludeExactSha256AndSanitizeSigner() {
     let payload = Data("contract-bytes-to-sign".utf8)
     let request = ScsSignRequest(
-      purpose: .qualified,
+      operation: .document(serverKey: nil), expectedLeaf: ScsTestCertificate.make().der,
       hash: .sha256,
       data: payload,
       origin: "https://dvv.fineid.fi"
@@ -124,5 +124,23 @@ internal struct ScsConsentAndPolicyTests {
     #expect(cache.cachedLeaf(for: .qualified, serial: secondCard) == leafTwo)
     cache.invalidate()
     #expect(cache.cachedLeaf(for: .qualified, serial: secondCard) == nil)
+  }
+
+  @Test
+  internal func rejectsAReplySignedByAnotherKeyOrForOtherBytes() throws {
+    let signer = ScsTestCertificate.make()
+    let message = Data("request".utf8)
+    let request = ScsSignRequest(
+      operation: .document(serverKey: nil), expectedLeaf: signer.der,
+      hash: .sha256, data: message, origin: "https://example.test")
+    let signature = try signer.key.signature(for: message).rawRepresentation
+    let wrongKey = try ScsTestCertificate.make().key.signature(for: message).rawRepresentation
+    let wrongData = try signer.key.signature(for: Data("other".utf8)).rawRepresentation
+    #expect(try request.verifiedSignature(signature) == signature)
+    for invalid in [wrongKey, wrongData, Data()] {
+      #expect(throws: ScsBackendFailure.self) {
+        try request.verifiedSignature(invalid)
+      }
+    }
   }
 }

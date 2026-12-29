@@ -22,6 +22,10 @@ public enum ScsDispatcher {
     backend: any ScsSigningBackend,
     transactions: ScsTransactionManager
   ) -> Data {
+    if let required = backend.requiredOrigin, request.origin != required {
+      return ScsHttpResponse.text(
+        status: ScsValues.httpForbidden, body: "Forbidden", origin: nil)
+    }
     if let origin = request.origin,
       let refusal = ScsOriginPolicy.refusal(forPresentOrigin: origin)
     {
@@ -182,7 +186,21 @@ public enum ScsDispatcher {
         origin: origin
       )
     }
-    let purpose = document.purpose
+    guard document.signatureType ?? "signature" == "signature",
+      let hash = ScsKeyAlgorithm.hash(named: document.hashAlgorithm ?? "SHA256"),
+      hash != .sha1
+    else {
+      return signError(
+        reasonCode: ScsValues.reasonNotImplemented,
+        reasonText: "Unsupported JSON signature type or hash", origin: origin)
+    }
+    let purpose: ScsSignPurpose
+    switch ScsTransactionCodec.purpose(of: document.selector?.keyusages ?? []) {
+    case .success(let selected):
+      purpose = selected
+    case .failure(let error):
+      return signError(reasonCode: error.code, reasonText: error.message, origin: origin)
+    }
     if purpose == .authentication,
       let refusal = ScsAuthenticationChallenge.refusal(content: raw, origin: origin)
     {
@@ -192,27 +210,37 @@ public enum ScsDispatcher {
         origin: origin
       )
     }
-    return signedResponse(backend: backend, purpose: purpose, raw: raw, origin: origin)
+    return signedResponse(backend: backend, purpose: purpose, raw: raw, origin: origin, hash: hash)
   }
 
   private static func signedResponse(
-    backend: any ScsSigningBackend, purpose: ScsSignPurpose, raw: Data, origin: String?
+    backend: any ScsSigningBackend,
+    purpose: ScsSignPurpose,
+    raw: Data,
+    origin: String?,
+    hash: SigningHash
   ) -> Data {
     do {
       guard let binding = backend.documentBinding else {
         throw ScsBackendFailure.signingUnavailable("no selected document")
       }
-      let signature = try backend.sign(
-        ScsSignRequest(purpose: purpose, hash: .sha256, data: raw, origin: origin))
       let chain = backend.certificateChain(for: purpose)
-      guard !chain.isEmpty, let algorithm = backend.keyAlgorithm(for: purpose),
-        binding == backend.documentBinding
+      guard let leaf = chain.first,
+        let algorithm = backend.keyAlgorithm(for: leaf), backend.documentBinding == binding
       else {
+        throw ScsBackendFailure.signingUnavailable("no selected document")
+      }
+      let signature = try backend.sign(
+        ScsSignRequest(
+          operation: purpose == .authentication
+            ? .authenticationChallenge(serverKey: nil) : .document(serverKey: nil),
+          expectedLeaf: leaf, hash: hash, data: raw, origin: origin))
+      guard binding == backend.documentBinding else {
         throw ScsBackendFailure.signingUnavailable("selected document unavailable")
       }
       let response = ScsSignResponseDocument.ok(
         signature: signature.base64EncodedString(),
-        signatureAlgorithm: algorithm.scsName(hash: .sha256),
+        signatureAlgorithm: algorithm.scsName(hash: hash),
         chain: chain.map { certificate in
           certificate.base64EncodedString()
         }

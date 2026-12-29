@@ -351,6 +351,11 @@ internal struct RefineIDApp: App {
     #if DEBUG
       let args = ProcessInfo.processInfo.arguments
       #if os(iOS)
+        #if targetEnvironment(simulator)
+          if args.contains("--test-ipad-scs") {
+            SimulatorScsHost.start()
+          }
+        #endif
         if args.contains("--prime-mock-card") || args.contains("--prime-fake-card") {
           MockCardCertificate.primeSyntheticIdentity()
         }

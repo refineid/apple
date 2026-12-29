@@ -17,7 +17,7 @@ public final class ScsTransactionManager: Sendable {
   }
 
   private static func isExpired(_ state: ScsAgreedTransaction, at now: Date) -> Bool {
-    now.timeIntervalSince(state.createdAt) > ScsValues.transactionTimeToLiveSeconds
+    now.timeIntervalSince(state.createdAt) >= ScsValues.transactionTimeToLiveSeconds
       || now < state.createdAt.addingTimeInterval(-ScsValues.notBeforeClockSkewSeconds)
   }
 
@@ -67,6 +67,7 @@ public final class ScsTransactionManager: Sendable {
     guard hasAvailableSlot(at: now, selection: backend.documentBinding) else {
       return .failure(.forbidden("another signature request is already active"))
     }
+    let expiry = DispatchTime.now() + ScsValues.transactionTimeToLiveSeconds
     let outcome: ScsTransactionBegin.Outcome
     switch ScsTransactionBegin.perform(
       segments: segments, origin: requestOrigin, at: now, backend: backend)
@@ -80,8 +81,14 @@ public final class ScsTransactionManager: Sendable {
     guard backend.documentBinding == outcome.state.binding else {
       return .failure(.forbidden("selected document changed"))
     }
-    guard storeAgreed(outcome.state, at: now) else {
+    guard DispatchTime.now() < expiry, storeAgreed(outcome.state, at: now) else {
       return .failure(.forbidden("another signature request became active"))
+    }
+    let generation = outcome.state.generation
+    DispatchQueue.global().asyncAfter(deadline: expiry) { [weak self] in
+      self?.pending.withLock { current in
+        if current?.generation == generation { current = nil }
+      }
     }
     return .success(outcome.response)
   }

@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if os(macOS) && FEATURE_SCS
+#if (FEATURE_SCS && os(macOS)) || (DEBUG && os(iOS) && targetEnvironment(simulator))
   import OSLog
 
   /// Diagnostic and operational logging for the localhost SCS.

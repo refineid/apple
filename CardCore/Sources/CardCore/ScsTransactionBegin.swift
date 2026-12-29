@@ -66,18 +66,21 @@ internal enum ScsTransactionBegin {
     ) {
       return .failure(refusal)
     }
-    return agreed(payload: payload, origin: origin, at: now, backend: backend)
+    return agreed(
+      payload: payload, serviceRequest: Data(segments.joined(separator: ".").utf8),
+      origin: origin, at: now, backend: backend)
   }
 
   /// The key-agreement half, after JWS verification.
   private static func agreed(
     payload: ScsBeginDocument,
+    serviceRequest: Data,
     origin: String,
     at now: Date,
     backend: any ScsSigningBackend
   ) -> Result<Outcome, ScsTransactionError> {
     let purpose: ScsSignPurpose
-    switch ScsTransactionCodec.purpose(of: payload.selector) {
+    switch ScsTransactionCodec.purpose(of: payload.selector?.keyusages ?? []) {
     case .success(let selected):
       purpose = selected
 
@@ -87,10 +90,8 @@ internal enum ScsTransactionBegin {
     guard let binding = backend.documentBinding else {
       return .failure(.internalError("no selected document"))
     }
-    let chain = backend.certificateChain(for: purpose).map { certificate in
-      certificate.base64EncodedString()
-    }
-    guard !chain.isEmpty, let key = backend.keyAlgorithm(for: purpose) else {
+    let chain = backend.certificateChain(for: purpose)
+    guard let leaf = chain.first, let key = backend.keyAlgorithm(for: leaf) else {
       return .failure(.internalError("signing backend returned no end-user certificate"))
     }
     if let refusal = ScsTransactionCodec.selectorRefusal(payload, keyAlgorithm: key) {
@@ -109,7 +110,7 @@ internal enum ScsTransactionBegin {
     let response = ScsBeginResponseDocument(
       version: ScsValues.version,
       transaction: ephemeral.publicKey.derRepresentation.base64EncodedString(),
-      chain: chain,
+      chain: chain.map { $0.base64EncodedString() },
       status: "ok",
       reasonCode: ScsValues.reasonOk,
       reasonText: "Transaction started"
@@ -119,32 +120,33 @@ internal enum ScsTransactionBegin {
       origin: origin,
       binding: binding,
       purpose: purpose,
+      fingerprint: SHA256.hash(data: leaf),
+      algorithm: key,
       serverKey: payload.serverKey,
       createdAt: now
     )
-    return signed(response: response, key: key, backend: backend, state: state)
+    return signed(
+      response: response, serviceRequest: serviceRequest, leaf: leaf, backend: backend, state: state
+    )
   }
 
   /// Signs the response JWT with the card.
   private static func signed(
     response: ScsBeginResponseDocument,
-    key: ScsKeyAlgorithm,
+    serviceRequest: Data,
+    leaf: Data,
     backend: any ScsSigningBackend,
     state: ScsAgreedTransaction
   ) -> Result<Outcome, ScsTransactionError> {
-    let algorithm: String
-    let hash: SigningHash
-    switch key {
-    case .ecdsa:
-      algorithm = "ES384"
-      hash = .sha384
-
-    case .rsa:
-      algorithm = "RS256"
-      hash = .sha256
-    }
+    let suite: (algorithm: String, hash: SigningHash) =
+      switch state.algorithm {
+      case .ecdsa:
+        ("ES384", .sha384)
+      case .rsa:
+        ("RS256", .sha256)
+      }
     let header = ScsResponseHeaderDocument(
-      alg: algorithm,
+      alg: suite.algorithm,
       kid: ScsTransactionCodec.keyIdentifier(chain: response.chain),
       typ: "JWT"
     )
@@ -171,7 +173,13 @@ internal enum ScsTransactionBegin {
       }
       let signature = try backend.sign(
         ScsSignRequest(
-          purpose: state.purpose, hash: hash, data: Data(signingInput.utf8), origin: state.origin))
+          operation: .beginHandshake(state.purpose, serviceRequest: serviceRequest),
+          expectedLeaf: leaf, hash: suite.hash, data: Data(signingInput.utf8),
+          origin: state.origin)
+      )
+      guard backend.documentBinding == state.binding else {
+        return .failure(.forbidden("selected document changed"))
+      }
       return .success(
         Outcome(
           response: signingInput + "." + Base64Url.encode(signature),

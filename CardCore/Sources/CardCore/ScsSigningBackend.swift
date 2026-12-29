@@ -11,6 +11,9 @@ import Foundation
 /// drives a card session; tests supply canned material so the whole
 /// protocol surface is exercised without hardware.
 public protocol ScsSigningBackend {
+  /// An isolated service can restrict the origin before transaction dispatch.
+  var requiredOrigin: String? { get }
+
   /// One local selection across certificate reads, approval and execution.
   /// A missing binding cannot start or resume an operation.
   var documentBinding: ScsDocumentBinding? { get }
@@ -18,9 +21,8 @@ public protocol ScsSigningBackend {
   /// The DER certificate chain for `purpose`, leaf first.
   func certificateChain(for purpose: ScsSignPurpose) -> [Data]
 
-  /// The key algorithm behind `purpose`, for the response's
-  /// `signatureAlgorithm` field.
-  func keyAlgorithm(for purpose: ScsSignPurpose) -> ScsKeyAlgorithm?
+  /// Derive the algorithm from the selected leaf without another reader session.
+  func keyAlgorithm(for leaf: Data) -> ScsKeyAlgorithm?
 
   /// Signs `request` with the `purpose` key after hashing its data.
   /// Throws `ScsBackendFailure` so the protocol layer can answer the
@@ -31,4 +33,9 @@ public protocol ScsSigningBackend {
   /// travels with the sign rather than being re-read from the request
   /// later.
   func sign(_ request: ScsSignRequest) throws -> Data
+}
+
+extension ScsSigningBackend {
+  /// General-purpose listeners serve origins admitted by the dispatcher.
+  public var requiredOrigin: String? { nil }
 }

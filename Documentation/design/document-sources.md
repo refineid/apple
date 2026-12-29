@@ -208,6 +208,15 @@ for [app suspension](https://developer.apple.com/documentation/uikit/extending-y
 Keep iPad SCS unavailable until that entry point works. No extra scan
 button, always-running app server or LAN listener is part of the design.
 
+The [iPad simulator fixture](../virtual-id-card.md#ipad-scs-loopback)
+exercises the Swift host and a synthetic reader in the foreground.
+Direct and two-step requests retain the exact selected leaf. The Swift
+request distinguishes an authentication challenge, signed begin
+response, raw document and detached CMS. The begin request carries the
+verified service JWS as local evidence. Execute takes its public server
+key from that agreement. This evidence stays local. A changed leaf or
+key algorithm invalidates the agreement even on the same insertion.
+
 **Phone custodian.** iPhone and Android check the selected live key
 and the SCS operation before authorizing card access. Authentication
 uses PIN 1 and qualified signing uses PIN 2. Begin signs the response

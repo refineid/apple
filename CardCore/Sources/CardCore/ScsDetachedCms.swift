@@ -6,8 +6,8 @@ import Foundation
 /// Minimal detached CMS SignedData for the SCS `cms-pades` form.
 ///
 /// The caller supplies the document digest; the card signs the DER
-/// SET of signed attributes (content-type and message-digest, RFC
-/// 5652 section 5.4), and the finished SignedData carries the
+/// SET of signed attributes (RFC 5652 section 5.4 and RFC 5035
+/// section 3), and the finished SignedData carries the
 /// certificate chain and the signature with the content itself
 /// detached - the PAdES shape a signing service embeds into the
 /// document (DVV SCS specification v1.3 §2.6.2).
@@ -16,6 +16,7 @@ public struct ScsDetachedCms {
   private let issuerName: Data
   private let serialNumber: Data
   private let digestOid: String
+  private let ecdsaOid: String
 
   /// The DER SET of signed attributes: the exact bytes the card
   /// signs.
@@ -44,36 +45,30 @@ public struct ScsDetachedCms {
     else {
       return .failure(.badRequest("leaf certificate is not DER X.509"))
     }
-    let algorithmOid =
-      switch hash {
-      case .sha1:
-        SignOids.sha1
-
-      case .sha224, .sha256:
-        SignOids.sha256
-
-      case .sha384:
-        SignOids.sha384
-
-      case .sha512:
-        SignOids.sha512
-      }
-    let attributes = DerEncoder.setOf([
-      DerEncoder.sequence([
-        DerEncoder.objectIdentifier(SignOids.contentType),
-        DerEncoder.setOf([DerEncoder.objectIdentifier(SignOids.data)]),
-      ]),
-      DerEncoder.sequence([
-        DerEncoder.objectIdentifier(SignOids.messageDigest),
-        DerEncoder.setOf([DerEncoder.octetString(digest)]),
-      ]),
-    ])
+    let algorithms: (digest: String, ecdsa: String)
+    switch hash {
+    case .sha256:
+      algorithms = (SignOids.sha256, SignOids.ecdsaWithSha256)
+    case .sha384:
+      algorithms = (SignOids.sha384, SignOids.ecdsaWithSha384)
+    case .sha512:
+      algorithms = (SignOids.sha512, SignOids.ecdsaWithSha512)
+    case .sha1, .sha224:
+      return .failure(.badRequest("unsupported CMS digest algorithm"))
+    }
+    // RFC 5035 section 4 allows the certificate hash to be independent
+    // of the content hash. Use the ESSCertIDv2 default for SHA-512 too.
+    let attributes = QualifiedDocumentCms.signedAttributes(
+      byteRangeDigest: digest, signerCertificate: leaf,
+      digestAlgorithm: hash == .sha384 ? .sha384 : .sha256
+    )
     return .success(
       Self(
         certificates: certificates,
         issuerName: facts.issuerName,
         serialNumber: facts.serialNumber,
-        digestOid: algorithmOid,
+        digestOid: algorithms.digest,
+        ecdsaOid: algorithms.ecdsa,
         signedAttributes: attributes
       )
     )
@@ -81,7 +76,25 @@ public struct ScsDetachedCms {
 
   /// Assembles the finished SignedData around the card's signature
   /// over `signedAttributes`.
-  public func signedData(signature: Data) -> Data {
+  public func signedData(signature: Data, key: ScsKeyAlgorithm) throws -> Data {
+    let algorithm: Data
+    let encoded: Data
+    switch key {
+    case .ecdsa:
+      guard let der = EcdsaSignature.derFromRawConcatenation(signature) else {
+        throw ScsBackendFailure.signingUnavailable("invalid ECDSA signature")
+      }
+      encoded = der
+      algorithm = DerEncoder.sequence([DerEncoder.objectIdentifier(ecdsaOid)])
+    case .rsa:
+      guard !signature.isEmpty else {
+        throw ScsBackendFailure.signingUnavailable("empty RSA signature")
+      }
+      encoded = signature
+      algorithm = DerEncoder.sequence([
+        DerEncoder.objectIdentifier(SignOids.rsaEncryption), DerEncoder.null(),
+      ])
+    }
     let digestAlgorithm = DerEncoder.sequence([
       DerEncoder.objectIdentifier(digestOid),
       DerEncoder.null(),
@@ -95,8 +108,8 @@ public struct ScsDetachedCms {
       signerIdentifier,
       digestAlgorithm,
       DerEncoder.retagged(signedAttributes, to: DerValues.tagContext0Constructed),
-      digestAlgorithm,
-      DerEncoder.octetString(signature),
+      algorithm,
+      DerEncoder.octetString(encoded),
     ])
     let content = DerEncoder.sequence([
       DerEncoder.integer(SignOids.cmsVersion),
@@ -104,7 +117,7 @@ public struct ScsDetachedCms {
       DerEncoder.sequence([DerEncoder.objectIdentifier(SignOids.data)]),
       DerEncoder.tlv(
         DerValues.tagContext0Constructed,
-        certificates.reduce(Data(), +)
+        certificates.sorted { $0.lexicographicallyPrecedes($1) }.reduce(Data(), +)
       ),
       DerEncoder.setOf([signerInfo]),
     ])

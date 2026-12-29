@@ -25,9 +25,8 @@ internal enum ScsTransactionCodec {
   /// The card key the selector names; mixing both usages is
   /// refused.
   internal static func purpose(
-    of selector: ScsBeginSelectorDocument?
+    of usages: [String]
   ) -> Result<ScsSignPurpose, ScsTransactionError> {
-    let usages = selector?.keyusages ?? []
     let qualified = usages.contains { usage in
       usage.caseInsensitiveCompare("nonRepudiation") == .orderedSame
     }

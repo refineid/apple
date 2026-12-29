@@ -10,13 +10,12 @@ import Security
 public enum MockCardCertificate {
   // MARK: Static Properties
 
+  private static let qualifiedSerial = 2
   private static let commonNameOid = "2.5.4.3"
   private static let organizationNameOid = "2.5.4.10"
   private static let basicConstraintsOid = "2.5.29.19"
   private static let keyUsageOid = "2.5.29.15"
   private static let ecdsaSha256Oid = "1.2.840.10045.4.3.2"
-  private static let ecPublicKeyOid = "1.2.840.10045.2.1"
-  private static let secp256r1Oid = "1.2.840.10045.3.1.7"
   private static let x509V3Version = 2
   @usableFromInline internal static let defaultSerialNumber = 1
   private static let tagContextSpecific0: UInt8 = 160
@@ -71,10 +70,9 @@ public enum MockCardCertificate {
     serialNumber: Int,
     role: CardSigningKey
   ) throws -> Data {
-    let publicKeyBytes = privateKey.publicKey.x963Representation
     let sigAlg = DerEncoder.sequence([DerEncoder.objectIdentifier(ecdsaSha256Oid)])
     let tbsCertificate = buildTbsCertificate(
-      publicKeyBytes: publicKeyBytes,
+      subjectPublicKeyInfo: privateKey.publicKey.derRepresentation,
       subject: subjectName(commonName: commonName, organizationName: organizationName),
       serialNumber: serialNumber,
       sigAlg: sigAlg,
@@ -88,6 +86,23 @@ public enum MockCardCertificate {
       DerEncoder.tlv(tagBitString, Data([unusedBitsZeroByte]) + derSignature),
     ])
   }
+
+  #if DEBUG
+    /// Mint a role-specific virtual leaf for an ES384 transaction.
+    internal static func scsLeaf(
+      key: P384.Signing.PrivateKey, role: CardSigningKey
+    ) throws -> Data {
+      let algorithm = DerEncoder.sequence([DerEncoder.objectIdentifier(SignOids.ecdsaWithSha384)])
+      let certificate = buildTbsCertificate(
+        subjectPublicKeyInfo: key.publicKey.derRepresentation,
+        subject: subjectName(commonName: "Virtual SCS Card", organizationName: nil),
+        serialNumber: role == .authentication ? defaultSerialNumber : qualifiedSerial,
+        sigAlg: algorithm, role: role)
+      let signature = try key.signature(for: certificate).derRepresentation
+      let bits = DerEncoder.tlv(tagBitString, Data([unusedBitsZeroByte]) + signature)
+      return DerEncoder.sequence([certificate, algorithm, bits])
+    }
+  #endif
 
   /// A Name of one relative name per attribute: the organisation when
   /// given, then the common name.
@@ -130,7 +145,7 @@ public enum MockCardCertificate {
   }
 
   private static func buildTbsCertificate(
-    publicKeyBytes: Data,
+    subjectPublicKeyInfo: Data,
     subject name: Data,
     serialNumber: Int,
     sigAlg: Data,
@@ -141,13 +156,6 @@ public enum MockCardCertificate {
     let validity = DerEncoder.sequence([
       DerEncoder.tlv(tagGeneralizedTime, Data("20250101000000Z".utf8)),
       DerEncoder.tlv(tagGeneralizedTime, Data("20350101000000Z".utf8)),
-    ])
-    let subjectPublicKeyInfo = DerEncoder.sequence([
-      DerEncoder.sequence([
-        DerEncoder.objectIdentifier(ecPublicKeyOid),
-        DerEncoder.objectIdentifier(secp256r1Oid),
-      ]),
-      DerEncoder.tlv(tagBitString, Data([unusedBitsZeroByte]) + publicKeyBytes),
     ])
     let basicConstraints = DerEncoder.sequence([
       DerEncoder.objectIdentifier(basicConstraintsOid),

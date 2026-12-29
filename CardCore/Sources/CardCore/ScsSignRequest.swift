@@ -2,68 +2,74 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import Security
 
-/// One signature the SCS has been asked to produce.
+/// One validated, local SCS signing operation.
 ///
-/// The payload, the key that signs it, and the origin that asked are
-/// bound together because the holder must be shown the requesting
-/// origin and the SHA-256 fingerprint of the exact to-be-signed bytes
-/// before entering a PIN (DVV SCS specification v1.3 §2.1, §3.7).
+/// Keep the service evidence separate from the bytes to sign. A direct
+/// request has no agreement key. An execute uses the key from the verified
+/// begin. The transaction secret stays with the transaction manager.
 public struct ScsSignRequest: Sendable {
-  /// The key the sign uses.
-  public let purpose: ScsSignPurpose
+  /// Only a handshake can use either role.
+  public enum Operation: Sendable {
+    /// Direct or execute challenge for the authentication key.
+    case authenticationChallenge(serverKey: String?)
 
-  /// The hash applied to `data` before the card signs the digest.
+    /// Response JWT and the signed service request that selected the role.
+    case beginHandshake(ScsSignPurpose, serviceRequest: Data)
+
+    /// DER signed attributes for a qualified signature.
+    case cmsPades(documentDigest: Data, serverKey: String)
+
+    /// Direct or execute qualified signature over the payload.
+    case document(serverKey: String?)
+  }
+
+  /// The checked operation, independent of any UI label.
+  public let operation: Operation
+
+  /// The exact certificate selected before authorization.
+  public let expectedLeaf: Data
+
+  /// The hash applied to the message before signing.
   public let hash: SigningHash
 
-  /// The exact bytes to be hashed and signed by the card.
+  /// The exact bytes the card signs after hashing.
   public let data: Data
 
-  /// The Origin header of the request that asked, or nil when the
-  /// request carried none.
+  /// The requesting site's reported HTTPS origin, when present.
   public let origin: String?
 
-  /// Optional document digest to display in the consent prompt
-  /// when the payload to be signed by the card is a CMS container
-  /// rather than raw document data.
-  public let consentDigest: Data?
+  /// The only role this operation may use.
+  public var purpose: ScsSignPurpose {
+    switch operation {
+    case .authenticationChallenge:
+      .authentication
+    case .beginHandshake(let role, _):
+      role
+    case .cmsPades, .document:
+      .qualified
+    }
+  }
 
   /// Lowercase hexadecimal SHA-256 fingerprint for the consent prompt.
   public var sha256Hex: String {
-    if let consentDigest {
-      return ScsConsentDetails.sha256Hex(of: consentDigest)
+    if case .cmsPades(let digest, _) = operation {
+      return ScsConsentDetails.sha256Hex(of: digest)
     }
     return ScsConsentDetails.sha256Hex(of: data)
   }
 
-  /// Composes a sign to perform.
-  public init(
-    purpose: ScsSignPurpose,
-    hash: SigningHash,
-    data: Data,
-    origin: String?
-  ) {
-    self.init(
-      purpose: purpose,
-      hash: hash,
-      data: data,
-      origin: origin,
-      consentDigest: nil
-    )
-  }
-
-  /// Composes a sign to perform with an explicit consent document digest.
-  public init(
-    purpose: ScsSignPurpose,
-    hash: SigningHash,
-    data: Data,
-    origin: String?,
-    consentDigest: Data?
-  ) {
-    self.purpose = purpose
-    self.hash = hash
-    self.data = data
-    self.origin = origin
-    self.consentDigest = consentDigest
+  /// Check the card response against the selected leaf and exact message.
+  public func verifiedSignature(_ raw: Data) throws -> Data {
+    guard let certificate = SecCertificateCreateWithData(nil, expectedLeaf as CFData),
+      let key = SecCertificateCopyKey(certificate),
+      let profile = CardKeyProfile.resolve(fromCertificate: certificate),
+      let function = WebEidHashFunction.allCases.first(where: { $0.signingHash == hash }),
+      let digest = function.digest(data),
+      WebEidCrypto.verifyRawSignature(
+        raw, overDigest: digest, hashFunction: function, profile: profile, publicKey: key)
+    else { throw ScsBackendFailure.signingUnavailable("invalid SCS signature") }
+    return raw
   }
 }

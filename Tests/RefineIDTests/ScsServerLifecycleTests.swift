@@ -25,7 +25,7 @@
           [Data([0x30, 0x03, 0x02, 0x01, 0x01])]
         }
 
-        func keyAlgorithm(for _: ScsSignPurpose) -> ScsKeyAlgorithm? { .rsa }
+        func keyAlgorithm(for _: Data) -> ScsKeyAlgorithm? { .rsa }
 
         func sign(_: ScsSignRequest) -> Data {
           signEntered.signal()
