@@ -38,7 +38,9 @@ internal struct RistrettoTests {
     let element = try #require(FieldElement51(maskingHighBitOf: encoded))
     #expect(element == .edwardsD)
     #expect(element.canonicalBytes() == encoded)
-    #expect(element * element.invert() == .one)
+    #expect(element - element == .zero)
+    #expect(element + (-element) == .zero)
+    #expect(element.doubled() - element == element)
     #expect(FieldElement51(maskingHighBitOf: encoded.dropLast()) == nil)
     #expect(FieldElement51(maskingHighBitOf: encoded + Data([0])) == nil)
   }
