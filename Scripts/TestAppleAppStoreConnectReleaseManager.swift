@@ -183,6 +183,13 @@ private func commandCases() -> [CommandCase] {
     rejected(
       "candidate refuses bad versions first", ["candidate", "--build-number", "1.2.3.4"],
       "invalid build number"),
+    rejected(
+      "duplicate capture platform",
+      ["capture-screenshots", "--platform", "ios", "--platform", "unavailable"],
+      "usage: capture-screenshots"),
+    rejected(
+      "duplicate capture locale", ["capture-screenshots", "--locale", "fi", "--locale", "invalid"],
+      "usage: capture-screenshots"),
     rejected("duplicate selection", ["preflight", "ios", "macos"], "preflight accepts one"),
     rejected("unrecognized tag channel", ["stamp", "--tag", "other"], "--tag needs a channel"),
     rejected("unexpected tag operand", ["stamp", "--tag", "other", "wrong"], "usage: stamp"),
@@ -564,6 +571,89 @@ private let lifecycleDriver = #"""
       id("id=internal-team", collision) == "internal-team"
     else { releaseFail("group selection was ambiguous") }
     print("synthetic-complete-columns-ok")
+  case "store-pixels":
+    // App Store Connect display specifications, independent of the renderer.
+    let tablet = StorePixelSize(width: 2048, height: 2732)
+    guard StorePlatform.ipad.storeSize == tablet,
+      StorePlatform.ios.storeSize == StorePixelSize(width: 1290, height: 2796),
+      StorePlatform.macos.storeSize == StorePixelSize(width: 2880, height: 1800)
+    else { releaseFail("store display selection") }
+
+    // Render greyscale PNGs. Core Graphics chooses the source row padding.
+    func capture(_ size: StorePixelSize, marks: [CGRect]) -> StoreFrame {
+      guard let canvas = CGContext(
+        data: nil, width: size.width, height: size.height, bitsPerComponent: UInt8.bitWidth,
+        bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+        bitmapInfo: CGImageAlphaInfo.none.rawValue)
+      else { releaseFail("synthetic capture canvas") }
+      canvas.translateBy(x: 0, y: CGFloat(size.height))
+      canvas.scaleBy(x: 1, y: -1)
+      canvas.setFillColor(gray: 0, alpha: 1)
+      canvas.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height))
+      canvas.setFillColor(gray: 1, alpha: 1)
+      for rect in marks { canvas.fill(rect) }
+      let data = NSMutableData()
+      guard let image = canvas.makeImage(),
+        let output = CGImageDestinationCreateWithData(
+          data, UTType.png.identifier as CFString, 1, nil)
+      else { releaseFail("synthetic capture encoding") }
+      CGImageDestinationAddImage(output, image, nil)
+      guard CGImageDestinationFinalize(output), let frame = StoreFrame(data as Data)
+      else { releaseFail("synthetic capture decoding") }
+      return frame
+    }
+    let narrow = StorePixelSize(width: 37, height: 40)
+    let wide = StorePixelSize(width: narrow.height, height: narrow.width)
+    let content = CGRect(x: 6, y: 6, width: 14, height: 16)
+    let top = CGRect(x: 0, y: 0, width: 35, height: 2)
+    let blank = capture(narrow, marks: [])
+    let statusOnly = capture(narrow, marks: [top])
+    let pictured = capture(narrow, marks: [content])
+    let rotated = capture(wide, marks: [content])
+    guard !blank.showsContent, !statusOnly.showsContent, pictured.showsContent,
+      StoreFrame(Data()) == nil, StoreFrame(Data(pictured.source.prefix(1))) == nil,
+      blank != capture(wide, marks: []), pictured != rotated,
+      pictured == capture(narrow, marks: [content]), pictured.removingTabletDate() == nil
+    else { releaseFail("frame geometry, content or decode") }
+    var history = StoreCaptureHistory()
+    guard !history.record(pictured), !history.record(pictured), !history.record(nil),
+      !history.record(pictured), !history.record(blank), !history.record(pictured),
+      !history.record(rotated), !history.record(pictured), !history.record(pictured),
+      history.record(capture(narrow, marks: [content]))
+    else { releaseFail("consecutive visible frames") }
+
+    let directory = releaseFileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try releaseFileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? releaseFileManager.removeItem(at: directory) }
+    let file = directory.appendingPathComponent("prior.png")
+    let prior = Data("previous capture".utf8)
+    try prior.write(to: file)
+    let ipad = StoreCaptureTarget.simulator(.ipad)
+    let coarse = StoreCaptureTarget.desktop(windowWidth: Double(narrow.width))
+    guard ipad.publish(pictured, to: file) != nil, coarse.publish(pictured, to: file) != nil,
+      try Data(contentsOf: file) == prior else { releaseFail("rejected capture replaced a file") }
+    let desktop = StoreCaptureTarget.desktop(windowWidth: 18)
+    let link = directory.appendingPathComponent("link.png")
+    try releaseFileManager.createSymbolicLink(at: link, withDestinationURL: file)
+    guard desktop.publish(pictured, to: link) != nil, try Data(contentsOf: file) == prior,
+      desktop.publish(pictured, to: file) == nil, try Data(contentsOf: file) == pictured.source
+    else { releaseFail("desktop scale or publication") }
+
+    // Sixteen empty columns belong inside the time. A wider break starts
+    // the date. Right-side indicators and pixels below the bar must survive.
+    let hour = CGRect(x: 8, y: 2, width: 12, height: 24)
+    let minutes = CGRect(x: 36, y: 2, width: 16, height: 24)
+    let date = CGRect(x: 80, y: 3, width: 240, height: 50)
+    let indicators = CGRect(x: 1900, y: 4, width: 128, height: 30)
+    let below = CGRect(x: 72, y: 54, width: 300, height: 120)
+    let keep = [hour, minutes, indicators, below]
+    let before = capture(tablet, marks: keep + [date])
+    let expected = capture(tablet, marks: keep)
+    guard ipad.publish(expected, to: file) != nil, try Data(contentsOf: file) == pictured.source,
+      ipad.publish(before, to: file) == nil,
+      let after = StoreFrame(try Data(contentsOf: file)), after == expected, before != expected
+    else { releaseFail("date removal changed the wrong pixels") }
+    print("synthetic-store-pixels-ok")
   case "safari-configuration":
     let pointKey = "NSExtensionPointIdentifier"
     let handlerKey = "NSExtensionPrincipalClass"
@@ -639,6 +729,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("archive-profiles", successExitStatus, "synthetic-archive-profiles-ok", nil),
     ("release-numbers", successExitStatus, "synthetic-release-numbers-ok", nil),
     ("complete-columns", successExitStatus, "synthetic-complete-columns-ok", nil),
+    ("store-pixels", successExitStatus, "synthetic-store-pixels-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),
