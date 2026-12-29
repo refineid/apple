@@ -221,12 +221,12 @@ extension ProxyOperationEngine {
         .operationResult(
           .failure(operationIdentifier: operationIdentifier, failure: .unauthorized)))
     }
-    if case .readTravel(let travel) = request.operation, !travel.admitted(by: travelStatus) {
+    if case .readTravel(let travel) = request.operation,
+      let failure = travel.unavailable(on: travelStatus)
+    {
       return .send(
         .operationResult(
-          .rejection(
-            operationIdentifier: operationIdentifier, status: .rejected,
-            error: travelStatus?.travel == true ? .cardError : .unsupportedParameter)))
+          .failure(operationIdentifier: operationIdentifier, failure: failure)))
     }
     travelPrompt = false
     travelProgress = nil

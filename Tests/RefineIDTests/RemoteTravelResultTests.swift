@@ -56,7 +56,7 @@
       registry.holderCardStatus = nil
       let invalidated = OSAllocatedUnfairLock(initialState: false)
       let scanner = withObservationTracking {
-        RemoteTravelScanner(holder: nil)
+        RemoteTravelScanner(.standalone)
       } onChange: {
         invalidated.withLock { $0 = true }
       }
@@ -64,14 +64,14 @@
       let status = RappCardStatus(
         card: .absent, reader: .absent, signing: .unavailable, travel: true)
       session.state.withLock { $0.observe(status) }
-      #expect(RemoteTravelScanner.currentBinding(in: registry) == nil)
+      #expect(RemoteTravelScanner.currentBinding(in: registry, matching: nil) == nil)
       registry.holderCardStatus = status
       #expect(invalidated.withLock { $0 })
-      let bound = try #require(RemoteTravelScanner.currentBinding(in: registry))
+      let bound = try #require(RemoteTravelScanner.currentBinding(in: registry, matching: nil))
       #expect(session.cardBinding == nil)
-      #expect(bound == session.travelBinding)
+      #expect(bound == session.travelBinding(for: nil))
       session.state.withLock { $0.finished = true }
-      #expect(RemoteTravelScanner.currentBinding(in: registry) == nil)
+      #expect(RemoteTravelScanner.currentBinding(in: registry, matching: nil) == nil)
     }
 
     #if REFINEID_LOCAL_CARD

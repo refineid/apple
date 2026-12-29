@@ -23,6 +23,15 @@ reference implementation of the card stack and RAPP.
   UUIDs/UDIDs (discover hardware/simulators dynamically), private paths,
   or private repo names in commits, PRs, issues, logs, screenshots, or
   fixtures.
+- **Retire lint debt with every feature.** Fix at least one pre-existing
+  lint finding per feature. While exceptions remain, retire at least one
+  by fixing its cause, preferably in the code the feature touches. A paired
+  disable and enable count as one exception. Moving a suppression, weakening
+  a rule, or giving an unexplained literal a name does not count.
+  Remove obsolete directives and configuration exemptions. For inline
+  directives, review the output of `Scripts/lint.py regenerate-register`
+  and update `Scripts/lint-suppression-register.json` in the same commit.
+  Run `Scripts/lint.py check` and name the retired finding in the PR.
 - **No gate bypass:** enable hooks once (`git config core.hooksPath Scripts/githooks`;
   runs `Scripts/lint.py`, `Scripts/dss-gate.py`, and trailer checks);
   never `--no-verify` or weaken checks.

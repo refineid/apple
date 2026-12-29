@@ -74,6 +74,9 @@ extension RappOperationBridge {
     case .travelCompleted(let identifier, let result):
       .completed(identifier, .travel(result))
 
+    case .travelInterrupted:
+      closingAction()
+
     case .travelProgress(let identifier, let progress):
       .travelProgress(identifier, progress)
 

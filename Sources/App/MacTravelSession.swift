@@ -78,7 +78,9 @@
     private func announce() async {
       do {
         try await coordinator.reportCardStatus(
-          RappCardStatus(card: .absent, reader: .attached, signing: .unavailable, travel: true))
+          RappCardStatus(
+            card: .absent, reader: .attached, signing: .unavailable, travel: true, cardTravel: false
+          ))
       } catch {
         await coordinator.close()
       }

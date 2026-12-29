@@ -28,6 +28,11 @@ public final class RappPairRecord: @unchecked Sendable {
     }
   }
 
+  /// Travel offers require the card-status grant on this live pairing (RAPP 9.4).
+  public var grantsCardStatus: Bool {
+    locked { stored?.profiles.contains(.cardStatus) == true }
+  }
+
   internal init(record: PairRecord) {
     self.stored = record
     self.summary = Self.summary(of: record)

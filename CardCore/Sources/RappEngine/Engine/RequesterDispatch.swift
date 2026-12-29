@@ -25,6 +25,8 @@ internal enum RequesterDispatch: Equatable {
   /// `duplicate_operation`).
   case refused(operationIdentifier: RappOperationIdentifier, error: ResultError)
   case travelCompleted(RappOperationIdentifier, RappTravelResult)
+  /// A withdrawn offer returned before rejection. Close without resuming.
+  case travelInterrupted
   case travelProgress(RappOperationIdentifier, RappTravelProgress)
 
 }

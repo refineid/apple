@@ -79,8 +79,6 @@
       localeIdentifier: String
     ) async -> [AccessibleNode] {
       NSApp?.setValue(true, forKey: "accessibilityEnhancedUserInterface")
-      // As in the status scene, the optional passport panel needs the
-      // travel window selection. Keep the selection local to this host.
       let localizedView =
         view
         .environment(TravelDocumentWindow.Selection())
@@ -214,7 +212,10 @@
       demo.activate(scenario: .activatedReader)
       defer { demo.deactivate() }
 
+      #expect(DocumentRegistry.readersForDisplay == nil)
+      #expect(!TravelDocumentWindow.Selection.canOpen)
       let statusNodes = await Self.inspect(StatusView())
+      #expect(!statusNodes.hasIdentifier("passportCardAccessNumber"))
       #expect(!statusNodes.hasIdentifier("remoteUseSwitch"))
       let holderIndex = statusNodes.firstIndex { node in
         node.spokenText.contains(demo.holderName)

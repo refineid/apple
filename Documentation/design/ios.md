@@ -110,15 +110,17 @@ presentation. Saving either image requires an explicit export.
 
 ## Paired travel reads on iPad
 
-The phone can offer its empty NFC scanner for a passport. With a selected
-NFC identity it offers travel reads only for a Finnish citizen card.
-An attached reader follows the inserted document's capabilities. The phone
-checks the same rule again before asking for consent or a CAN, including
-when the requester still has an earlier offer. An organization card can
-authenticate and sign without offering travel data.
+The phone can offer a standalone NFC scan for a passport even when
+an organization identity is selected. Only a registered Finnish citizen
+card can offer an NFC read from its name. An occupied reader takes
+priority. A Finnish passport in the reader offers a standalone scan.
+A supported citizen card with a known authentication leaf offers a read
+bound to that card. An organization card in the reader offers neither.
+The phone checks the selected source again before asking for consent
+or a CAN and before releasing any data.
 
 With no local card, open **Travel Document** (**Matkustustiedot**) in the
-toolbar when the paired device offers a scanner. Opening the sheet
+toolbar when the paired device offers a standalone scan. Opening the sheet
 requests the parsed text once. Reopening it makes a new request. The
 [details view](../../Sources/App/TravelDocumentDetails.swift) shows
 the surname followed by all given names, date of birth, sex, personal

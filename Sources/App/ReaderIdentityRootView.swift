@@ -51,7 +51,7 @@
     internal var body: some View {
       #if REFINEID_REMOTE_CARD
         // The paired phone can advertise a scanner after the toolbar is built.
-        let scanner = RemoteTravelScanner(holder: nil)
+        let scanner = RemoteTravelScanner(.standalone)
       #endif
       NavigationStack {
         if case .passport(let tab) = travelRoute {

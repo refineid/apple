@@ -4,6 +4,13 @@
 import CardCore
 
 extension DocumentRegistry {
+  #if os(macOS)
+    /// A physical reader can stay connected while the status window shows a virtual card.
+    internal static var readersForDisplay: DocumentRegistry? {
+      DemoMode.shared.isActive ? nil : shared
+    }
+  #endif
+
   /// Travel reading depends on a local document, independently of eID activation.
   internal var hasReaderTravelDocument: Bool {
     insertions.values.contains { insertion in

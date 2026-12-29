@@ -6,29 +6,41 @@
   import RappEngine
 
   extension RappHeldRequesterSession {
-    /// An uninterrupted scanner offer.
-    ///
-    /// A passport needs no login identity.
+    /// One uninterrupted offer on a session, independent of the other travel capability.
     public struct TravelBinding: Equatable, Sendable {
-      /// Status observed on this session, including reader and card changes.
-      public let status: RappCardStatus
-      /// A local presentation key, never sent to the phone.
-      public let generation = UUID()
+      fileprivate let certificate: RappCertificateFingerprint?
+      private let generation = UUID()
 
-      internal static func observing(_ status: RappCardStatus, after prior: Self?) -> Self? {
-        guard status.travel else { return nil }
-        return prior?.status == status ? prior : Self(status: status)
-      }
-
-      internal func permits(_ request: RappTravelRequest) -> Bool {
-        guard let certificate = request.certificate else { return true }
-        return status.card == .present(certificate)
+      fileprivate init(_ certificate: RappCertificateFingerprint?) {
+        self.certificate = certificate
       }
     }
 
-    /// The current scanner generation, independent of certificate publication.
-    public var travelBinding: TravelBinding? {
-      state.withLock { $0.established && !$0.finished ? $0.travelBinding : nil }
+    internal struct TravelOffers: Sendable {
+      private var standalone: TravelBinding?
+      private var bound: TravelBinding?
+
+      internal mutating func observe(_ status: RappCardStatus) {
+        standalone = status.travel ? standalone ?? TravelBinding(nil) : nil
+        guard status.cardTravel, case .present(let leaf) = status.card else {
+          bound = nil
+          return
+        }
+        if bound?.certificate != leaf { bound = TravelBinding(leaf) }
+      }
+
+      internal func binding(for certificate: RappCertificateFingerprint?) -> TravelBinding? {
+        guard let certificate else { return standalone }
+        return bound?.certificate == certificate ? bound : nil
+      }
+    }
+
+    /// A nil certificate selects only the standalone scanner.
+    public func travelBinding(for certificate: RappCertificateFingerprint?) -> TravelBinding? {
+      guard pair.grantsCardStatus else { return nil }
+      return state.withLock { held in
+        held.established && !held.finished ? held.travelOffers.binding(for: certificate) : nil
+      }
     }
 
     /// Admit a user gesture only on an idle session.
@@ -46,7 +58,7 @@
       try Task.checkCancellation()
       let acquired = state.withLock { held in
         guard held.established, !held.finished, !held.operating,
-          held.travelBinding == selection, selection.permits(request)
+          held.travelOffers.binding(for: request.certificate) == selection
         else { return false }
         held.operating = true
         held.travelProgress = progress
@@ -62,13 +74,15 @@
           .readTravel(request), lifetime: policy.maximumOperationLifetimeMilliseconds,
           binding: nil, isolation: isolation
         ) {
-          travelBinding == selection && isSelected()
+          travelBinding(for: request.certificate) == selection && isSelected()
         }
       } onCancel: {
         self.finish(.localRequest)
       }
       try Task.checkCancellation()
-      guard travelBinding == selection, isSelected(), case .travel(let result) = response else {
+      guard travelBinding(for: request.certificate) == selection, isSelected(),
+        case .travel(let result) = response
+      else {
         throw OperationError.closed
       }
       return result

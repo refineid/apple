@@ -60,7 +60,9 @@
       ) { _ in
         clear()
       }
-      .onChange(of: DocumentRegistry.shared.singlePassport?.documentID) { _, _ in clear() }
+      .onChange(of: DocumentRegistry.readersForDisplay?.singlePassport?.documentID) { _, _ in
+        clear()
+      }
     }
 
     @ViewBuilder private var canPrompt: some View {
@@ -102,14 +104,14 @@
 
     private func current(_ token: UUID, document: DocumentID) -> Bool {
       attempt == token && !Task.isCancelled && phase == .active && NSApp.isActive
-        && DocumentRegistry.shared.singlePassport?.documentID == document
+        && DocumentRegistry.readersForDisplay?.singlePassport?.documentID == document
     }
 
     private func submit(_ digits: String) {
       guard attempt == nil, phase == .active, NSApp.isActive,
         let can = CardAccessNumber(digits: digits)
       else { return }
-      guard let passport = DocumentRegistry.shared.singlePassport else { return }
+      guard let passport = DocumentRegistry.readersForDisplay?.singlePassport else { return }
       let session = TravelDocumentModel.shared.lifetime
       let token = UUID()
       attempt = token

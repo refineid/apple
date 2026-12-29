@@ -82,7 +82,7 @@
       /// Whether an operation holds the session's turn (§8.1 item 1).
       internal var operating = false
       internal var cardBinding: CardBinding?
-      internal var travelBinding: TravelBinding?
+      internal var travelOffers = TravelOffers()
       internal var signingBinding: CardBinding?
       private var signingStatus: RappCardStatus.Signing?
 
@@ -95,7 +95,7 @@
 
       internal mutating func observe(_ status: RappCardStatus) {
         cardBinding = CardBinding.observing(status.card, after: cardBinding)
-        travelBinding = TravelBinding.observing(status, after: travelBinding)
+        travelOffers.observe(status)
         if signingStatus != status.signing { signingBinding = nil }
         signingStatus = status.signing
         signingBinding =

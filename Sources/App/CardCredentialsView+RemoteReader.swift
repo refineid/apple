@@ -144,7 +144,7 @@ import SwiftUI
 
     private func remoteIdentityRow(holder: String, pair: PersistentTokenPairing) -> some View {
       HStack {
-        let scanner = RemoteTravelScanner(holder: holder)
+        let scanner = RemoteTravelScanner(.identity(holder: holder))
         // Keep the text, icon and trailing space fixed while the phone reconnects.
         // The retained name is not a scanner and cannot start another read.
         let label = MenuRow(holder, systemImage: "person.fill.checkmark", tint: .accentColor) {
