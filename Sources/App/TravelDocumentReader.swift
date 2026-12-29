@@ -248,7 +248,7 @@ internal enum TravelDocumentReader {
 
       do {
         try Task.checkCancellation()
-        let status = NearFieldMeter.travelStatus(answerToReset: session.answerToReset)
+        let status = NearFieldMeter.Document(session.answerToReset).title
         session.update(message: NearFieldMeter.travel(status, received: 0))
         try await detected?()
         try Task.checkCancellation()

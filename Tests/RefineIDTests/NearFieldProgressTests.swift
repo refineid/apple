@@ -85,16 +85,19 @@ internal struct NearFieldProgressTests {
   @Test
   internal func travelCompletionWaitsForDocumentChecks() {
     #expect(NearFieldMeter.travelOpening.hasPrefix("0 %\n"))
-    let status = NearFieldMeter.travelStatus(answerToReset: CardAnswers.passport)
+    let status = NearFieldMeter.Document(CardAnswers.passport).title
     #expect(status == String(localized: "Reading passport"))
     #expect(!NearFieldMeter.travelOpening.contains(status))
-    for answer in [CardAnswers.thalesV51Contactless, nil] {
-      let other = NearFieldMeter.travelStatus(answerToReset: answer)
-      #expect(other == String(localized: "Hold still."))
+    let other = NearFieldMeter.Document(CardAnswers.thalesV51Contactless).title
+    #expect(other == NearFieldOperation.identity.title)
+    #expect(NearFieldMeter.Document(nil).title == String(localized: "Reading"))
+    for percent in [0, 1, 63, 99, 100] {
+      let count = "\(min(percent, 99)) %"
+      let expected = String(localized: "\(count) complete")
+      let message = NearFieldMeter.travel(status, received: percent)
+      #expect(message.components(separatedBy: "\n") == [status, "", expected])
     }
-    #expect(NearFieldMeter.travel(status, received: 0) == status + "\n\n0 %")
-    #expect(NearFieldMeter.travel(status, received: 63) == status + "\n\n63 %")
-    #expect(NearFieldMeter.travel(status, received: 100) == status + "\n\n99 %")
-    #expect(NearFieldMeter.travelComplete.hasSuffix("\n\n100 %"))
+    let full = "100 %"
+    #expect(NearFieldMeter.travelComplete.hasSuffix("\n\n" + String(localized: "\(full) complete")))
   }
 }

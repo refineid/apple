@@ -234,7 +234,9 @@ internal struct RappShippingConfigurationTests {
     #expect(source.contains("org.etsi.asic-e UTI missing on macOS; ASiC-E signing needs it"))
     #expect(source.contains("Settings.bundle present on macOS"))
     #expect(source.contains("Settings.bundle missing from the iOS app"))
-    #expect(source.contains("iPhone-only artifact requiring iOS 26.0 and an NFC antenna"))
+    #expect(source.contains("guard releaseSupportsUniversalApp(appPlist)"))
+    #expect(source.contains("requirements.contains(\"arm64\"), !requirements.contains(\"nfc\")"))
+    #expect(source.contains("universal iPhone and iPad artifact requiring iOS 26.0 and arm64"))
   }
 
   @Test("Test host listens on loopback and shares no state")

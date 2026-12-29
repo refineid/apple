@@ -6,10 +6,7 @@ import Testing
 
 @testable import RefineIDTestHost
 
-/// Every NFC operation draws one meter: the operation's name on the
-/// first line, then a ball per step and the completion percentage.
-///
-/// A failure turns its step red and its sentence follows.
+/// Setup shows a single percentage while other operations include a marker per step.
 @Suite
 internal struct NearFieldMeterTests {
   /// What a sheet drew, in order.
@@ -55,6 +52,39 @@ internal struct NearFieldMeterTests {
     }
   }
 
+  private static func completion(_ percent: Int) -> String {
+    String(localized: "\(NearFieldMeter.count(percent)) complete")
+  }
+
+  @Test("Setup identifies the document only after contact and uses a single counter")
+  internal func openingMeter() {
+    let opening = NearFieldSheet.opening(.setup)
+    #expect(opening == String(localized: "Reading") + "\n\n" + Self.completion(0))
+    let citizen = NearFieldOperation.identity.title
+    let office = String(localized: "Reading organization card")
+    for (answer, title) in [
+      (CardAnswers.thalesV51Contactless, citizen), (CardAnswers.gemaltoV42, citizen),
+      (CardAnswers.cosmoXContactless, office), (CardAnswers.idMeContactless, office),
+    ] {
+      let drawing = Drawing()
+      let sheet = NearFieldSheet(.setup, answerToReset: answer) { drawing.draw($0) }
+      sheet.found()
+      sheet.finish()
+      #expect(drawing.lines == [20, 100].map { title + "\n\n" + Self.completion($0) })
+    }
+  }
+
+  @Test("No identity progress before discovery or during passport setup")
+  internal func passportBypassesTheIdentityMeter() {
+    for answer in [CardAnswers.passport, CardAnswers.malformedCosmoX, Data()] {
+      let drawing = Drawing()
+      let sheet = NearFieldSheet(.setup, answerToReset: answer) { drawing.draw($0) }
+      sheet.found()
+      #expect(drawing.lines.isEmpty)
+      #expect(sheet.current.percentage == 0)
+    }
+  }
+
   @Test("Each operation has its steps in the order they happen")
   internal func stepLists() {
     #expect(
@@ -89,18 +119,11 @@ internal struct NearFieldMeterTests {
     #expect(NearFieldOperation.cardStatus.title == NearFieldOperation.setup.title)
   }
 
-  @Test("Setup opens with the name and white markers beside the placement picture")
-  internal func openingMeter() {
-    let operation = NearFieldOperation.setup
-    let white = Array(repeating: NearFieldMeter.waiting, count: operation.steps.count)
-    #expect(NearFieldSheet.opening(operation) == Self.message(white, operation, count: "0 %"))
-  }
-
   @Test("Placement, detection and completion are distinct across card operations")
   internal func guidanceTracksTheCard() {
-    for operation in NearFieldOperation.allCases {
+    for operation in NearFieldOperation.allCases where operation != .setup {
       let opening = NearFieldSheet.opening(operation)
-      if operation != .setup { #expect(opening.contains(NearFieldMeter.placement)) }
+      #expect(opening.contains(NearFieldMeter.placement))
       #expect(!opening.contains(NearFieldMeter.detected))
       #expect(opening.contains("  0 %"))
       var meter = NearFieldMeter(operation)
@@ -117,7 +140,7 @@ internal struct NearFieldMeterTests {
 
   @Test("Every step fits one status, one blank line and the progress row")
   internal func meterFitsTheSheet() {
-    for operation in NearFieldOperation.allCases {
+    for operation in NearFieldOperation.allCases where operation != .setup {
       var meter = NearFieldMeter(operation)
       for (index, step) in operation.steps.enumerated() {
         meter.reach(step)
@@ -206,7 +229,7 @@ internal struct NearFieldMeterTests {
     meter.reach(.secureChannel)
     #expect(
       meter.recoveryText(remainingSeconds: Self.countdownSeconds)
-        == NearFieldMeter.detected + "\n\n20 %"
+        == String(localized: "Reading") + "\n\n20 %"
         + NearFieldMeter.textGap + "\(Self.countdownSeconds)s")
     #expect(meter.recoveryText(remainingSeconds: .zero) == meter.text)
   }

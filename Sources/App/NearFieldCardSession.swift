@@ -236,8 +236,10 @@
     /// The meter of `operation` on this hold's sheet, with the card found
     /// and the secure channel running.
     internal func meter(_ operation: NearFieldOperation) -> NearFieldSheet {
-      let sheet = NearFieldSheet(operation) { [self] text in update(message: text) }
-      sheet.reach(.secureChannel)
+      let sheet = NearFieldSheet(operation, answerToReset: answerToReset) { [self] text in
+        update(message: text)
+      }
+      sheet.found()
       return sheet
     }
 

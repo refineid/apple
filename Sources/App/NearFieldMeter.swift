@@ -17,6 +17,48 @@ import Foundation
 /// drawing surface made of text, and a table of escapes hides what it
 /// actually draws. Each one still names its codepoint.
 internal struct NearFieldMeter: Equatable, Sendable {
+  /// The first contact can identify a document before any card command.
+  internal enum Document: Equatable, Sendable {
+    case identity
+    case organization
+    case passport
+    case unknown
+
+    internal var title: String {
+      switch self {
+      case .identity:
+        NearFieldOperation.identity.title
+      case .organization:
+        String(localized: "Reading organization card")
+      case .passport:
+        String(localized: "Reading passport")
+      case .unknown:
+        String(localized: "Reading")
+      }
+    }
+
+    internal init(_ bytes: Data?) {
+      guard let bytes, let answer = AnswerToReset(bytes: bytes) else {
+        self = .unknown
+        return
+      }
+      switch FineidCardModel.classify(answerToReset: answer) {
+      case .finnishPassport:
+        self = .passport
+      case .gemaltoMultiAppV4, .thalesMultiAppV5:
+        self = .identity
+      case .idemiaCosmoX:
+        self = .organization
+      case nil:
+        if answer.indicatesIdMeOrganization {
+          self = .organization
+        } else {
+          self = AnswerToReset.indicatesEstonian2018(bytes: bytes) ? .identity : .unknown
+        }
+      }
+    }
+  }
+
   /// U+1F535 LARGE BLUE CIRCLE: a step this hold has reached.
   internal static let reached = "🔵"
 
@@ -60,11 +102,13 @@ internal struct NearFieldMeter: Equatable, Sendable {
   }
 
   internal static var travelComplete: String {
-    String(localized: "Travel document read.") + markerBreak + count(complete)
+    documentProgress(String(localized: "Travel document read."), percentage: complete)
   }
 
   /// The operation drawn.
   internal let operation: NearFieldOperation
+
+  private let document: Document
 
   /// One state per step of ``operation``, in step order.
   internal private(set) var states: [NearFieldStep.State]
@@ -81,10 +125,12 @@ internal struct NearFieldMeter: Equatable, Sendable {
   ///
   /// A second status line can push the markers outside the system sheet.
   internal var text: String {
-    status + Self.markerBreak + markers + Self.textGap + Self.count(percentage)
+    if operation == .setup { return Self.documentProgress(status, percentage: percentage) }
+    return status + Self.markerBreak + markers + Self.textGap + Self.count(percentage)
   }
 
   private var status: String {
+    if operation == .setup { return document.title }
     guard states.first == .done, states.contains(.running), !hasBroken else {
       return operation.title
     }
@@ -108,6 +154,11 @@ internal struct NearFieldMeter: Equatable, Sendable {
 
   /// A meter with no step reached.
   internal init(_ operation: NearFieldOperation) {
+    self.init(operation, answerToReset: nil)
+  }
+
+  internal init(_ operation: NearFieldOperation, answerToReset: Data?) {
+    document = operation == .setup ? Document(answerToReset) : .unknown
     self.operation = operation
     states = Array(repeating: .waiting, count: operation.steps.count)
   }
@@ -116,22 +167,15 @@ internal struct NearFieldMeter: Equatable, Sendable {
     "\(percentage) %"
   }
 
-  /// Use the answer already supplied by the slot, without another chip command.
-  internal static func travelStatus(answerToReset: Data?) -> String {
-    if let answerToReset,
-      case .recognized(.finnishPassport, _) = FineidCardModel.travelAccess(
-        answerToReset: answerToReset)
-    {
-      return String(localized: "Reading passport")
-    }
-    return String(localized: "Hold still.")
-  }
-
   /// Travel files have a fixed byte total once all headers have arrived.
   ///
   /// The final bytes still need to pass the document integrity checks.
   internal static func travel(_ status: String, received: Int) -> String {
-    status + markerBreak + count(min(received, complete - 1))
+    documentProgress(status, percentage: min(received, complete - 1))
+  }
+
+  private static func documentProgress(_ status: String, percentage: Int) -> String {
+    status + markerBreak + String(localized: "\(count(percentage)) complete")
   }
 
   /// The marker a step's state is drawn as.
@@ -151,6 +195,12 @@ internal struct NearFieldMeter: Equatable, Sendable {
     case .waiting:
       Self.waiting
     }
+  }
+
+  /// Only identified cards start the setup meter at first contact.
+  internal mutating func found() {
+    if operation == .setup, document == .unknown || document == .passport { return }
+    reach(.secureChannel)
   }
 
   /// The delay replaces the dots so the progress row still fits.

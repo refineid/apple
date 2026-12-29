@@ -128,6 +128,12 @@ internal struct ReaderInstructionStringsTests {
         "et": "Aseta iPhone’i ülaosa vastu dokumenti.",
       ],
       "Hold still.": ["fi": "Pidä paikallaan.", "sv": "Håll stilla.", "et": "Hoia paigal."],
+      "Reading": ["fi": "Luetaan", "sv": "Läser", "et": "Lugemine"],
+      "Reading organization card": [
+        "fi": "Luetaan organisaatiokorttia", "sv": "Läser organisationskort",
+        "et": "Organisatsioonikaardi lugemine",
+      ],
+      "%@ complete": ["fi": "%@ valmis", "sv": "%@ klart", "et": "%@ valmis"],
       "Reading passport": ["fi": "Luetaan passia", "sv": "Läser pass", "et": "Passi lugemine"],
     ]
     for (key, translations) in expected {
