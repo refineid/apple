@@ -521,10 +521,17 @@ Scripts/apple-app-store-connect-release-manager.swift install-macos --configurat
 Scripts/apple-app-store-connect-release-manager.swift install-macos --check
 ```
 
-The install command stamps the current UTC version/build for its build, verifies the
-signature, installs only under `/Applications`, and manages competing local
-CryptoTokenKit bundle registrations. Do not replace it with raw `xcodebuild`
-and a manual copy.
+The installer stamps the current UTC version and build, verifies the signed
+product and prepares a second, verified copy on the target volume. It checks
+the app identifier and the three macOS extensions before asking the current
+app to quit. An atomic exchange publishes the new copy. A failed copy,
+invalid signature or unexpected target leaves the prior bundle in place.
+
+Only the installer's own build product and staging directory are removed.
+Other worktrees, archives, caches and temporary directories stay on disk.
+`purge-stale-registrations --dry-run` counts competing Mac app and extension
+records in Launch Services. An install unregisters stale records and registers
+the installed app again. Always use the installer for this operation.
 
 This local build is normally Apple Development signed. Call it a "local
 Release build", not a notarized build, App Store candidate, or production

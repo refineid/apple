@@ -3228,55 +3228,66 @@ private let installMacDerivedData = installBuildRoot.appendingPathComponent("ins
 private let installLSRegister =
   "/System/Library/Frameworks/CoreServices.framework/Frameworks/"
   + "LaunchServices.framework/Support/lsregister"
-private let installTokenExtensions = [
-  "RefineIDTokenExtension",
-  "RefineIDDiscoveryExtension",
-  "RefineIDRappTokenExtension",
-  "RefineIDSafariExtension",
-]
+/// These are the macOS products in the project's Embed Foundation Extensions
+/// phase.
+///
+/// The discovery extension is embedded only on iOS.
+private enum InstallMacExtension: String, CaseIterable {
+  case remote = "RefineIDRappTokenExtension"
+  case safari = "RefineIDSafariExtension"
+  case token = "RefineIDTokenExtension"
+
+  var identifier: String {
+    switch self {
+    case .token: bundleID + ".token"
+    case .remote: bundleID + ".rapp-token"
+    case .safari: bundleID + ".safari-extension"
+    }
+  }
+
+  func bundle(in app: URL) -> URL {
+    app.appendingPathComponent("Contents/PlugIns/\(rawValue).appex")
+  }
+}
 
 private func installNote(_ scope: String, _ message: String) {
   print("\(scope): \(message)")
 }
 
-/// Refuses anything the system will not launch: a broken seal, or a
-/// certificate revoked since the bundle was signed.
+/// Verify the copied bundle before publication as well as the build product.
 ///
-/// A revoked certificate
-/// does not merely warn: launchd refuses to spawn the token extension
-/// (POSIX 163), ctkd reports no token driver for a good card, and Safari
-/// is never offered an identity, which looks exactly like an app bug.
-private func installVerifySignature(_ bundle: URL, scope: String) {
-  let result = releaseRun(
-    "/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path],
-    capture: true, allowFailure: true)
-  guard result.status == 0 else {
-    print(result.combinedOutput)
-    if result.combinedOutput.contains("CSSMERR_TP_CERT_REVOKED") {
-      let identities = releaseRun(
-        "/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"],
-        capture: true, allowFailure: true)
-      print(identities.stdout)
-      releaseFail(
-        "the signing certificate is REVOKED: launchd will refuse to spawn the token "
-          + "extension and Safari will never be offered an identity. Issue a new "
-          + "development certificate and run this again.")
-    }
-    releaseFail("signature verification failed for \(bundle.path)")
+/// A revoked developer certificate prevents launchd from starting the driver.
+private func installSignatureError(_ bundle: URL) -> String? {
+  guard
+    let result = try? releaseExecute(
+      "/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path],
+      currentDirectory: nil, capture: true)
+  else { return "could not run codesign" }
+  if result.status == 0 { return nil }
+  if result.combinedOutput.contains("CSSMERR_TP_CERT_REVOKED") {
+    return "signing certificate revoked. Issue a new development certificate and try again."
   }
-  let details = releaseRun(
-    "/usr/bin/codesign", ["-dvv", bundle.path], capture: true, allowFailure: true)
-  let authority =
-    details.combinedOutput.split(separator: "\n")
-    .first { $0.hasPrefix("Authority=") }
-    .map { String($0.dropFirst("Authority=".count)) } ?? "unknown"
-  installNote(scope, "signature valid: \(authority)")
+  return "signature verification failed"
 }
 
-/// Build products are not documents. Left indexed, every configuration of
+private func installVerifySignature(_ bundle: URL, scope: String) {
+  if let error = installSignatureError(bundle) { releaseFail("\(scope): \(error)") }
+  installNote(scope, "signature verified")
+}
+
+private func installIdentifier(of bundle: URL) -> String? {
+  let manifest = bundle.appendingPathComponent("Contents/Info.plist")
+  guard let data = try? Data(contentsOf: manifest),
+    let info = try? PropertyListSerialization.propertyList(
+      from: data, options: [], format: nil
+    ) as? [String: Any]
+  else { return nil }
+  return info["CFBundleIdentifier"] as? String
+}
+
+/// Only mark the build roots used by this invocation before creating products.
 ///
-/// every checkout answers a search for the app by name. The marker goes in
-/// before the build, because a tree is indexed as it is written.
+/// Indexing them would put extra development copies in Spotlight.
 private func installHideFromSpotlight(_ directory: URL) {
   try? releaseFileManager.createDirectory(at: directory, withIntermediateDirectories: true)
   releaseFileManager.createFile(
@@ -3300,176 +3311,100 @@ private func installUnregister(_ bundle: URL) {
   }
 }
 
-/// Every copy outside /Applications is a competing CryptoTokenKit driver or
-/// Launch Services registration; the system picks one silently, and an
-/// iOS or simulator bundle claiming the identifier without a macOS icon draws
-/// nothing in the Dock.
+/// Remember the exact directory the operator is replacing.
 ///
-/// Active parallel device and simulator install scratch
-/// roots are spared until their own install step removes them.
-private func installRemoveStrayCopies(keeping built: URL) {
-  var candidates = Set<String>()
-  let spotlight = releaseRun(
-    "/usr/bin/mdfind", ["-name", installMacName], capture: true, allowFailure: true)
-  for line in spotlight.stdout.split(separator: "\n") where line.hasSuffix("/\(installMacName)") {
-    candidates.insert(String(line))
-  }
-  let worktrees =
-    releaseRun(
-      "/usr/bin/git", ["worktree", "list", "--porcelain"],
-      currentDirectory: releaseRepositoryRoot, capture: true, allowFailure: true
-    ).stdout.split(separator: "\n")
-    .filter { $0.hasPrefix("worktree ") }
-    .map { String($0.dropFirst("worktree ".count)) }
-  var roots = [
-    "/tmp", "/private/tmp",
-    releaseFileManager.homeDirectoryForCurrentUser.path + "/Library/Developer/Xcode/DerivedData",
-    installBuildRoot.path,
-    releaseRepositoryRoot.appendingPathComponent("build").path,
-    releaseRepositoryRoot.appendingPathComponent("derivedData").path,
-  ]
-  for worktree in worktrees {
-    let buildRoot = URL(fileURLWithPath: worktree).appendingPathComponent("build")
-    if releaseIsDirectory(buildRoot) {
-      installHideFromSpotlight(buildRoot)
-      roots.append(buildRoot.path)
-    }
-    roots.append(URL(fileURLWithPath: worktree).appendingPathComponent("derivedData").path)
-  }
-  for root in Set(roots).sorted() where releaseIsDirectory(URL(fileURLWithPath: root)) {
-    // Deep enough for a build nested in a scratch directory, which is
-    // already nine levels down.
-    let found = releaseRun(
-      "/usr/bin/find", [root, "-maxdepth", "12", "-name", installMacName, "-type", "d"],
-      capture: true, allowFailure: true)
-    for line in found.stdout.split(separator: "\n") { candidates.insert(String(line)) }
-  }
-  let hidden = releaseRun(
-    "/usr/bin/find",
-    ["/Applications", "-maxdepth", "1", "-name", ".*\(installMacName)*", "-type", "d"],
-    capture: true, allowFailure: true)
-  for line in hidden.stdout.split(separator: "\n") { candidates.insert(String(line)) }
+/// A symlink, unrelated copy or a transient error must never count as a vacant path.
+private enum InstallMacLocation: Equatable {
+  case application(dev_t, ino_t)
+  case unsafe
+  case vacant
 
-  let keep = built.resolvingSymlinksInPath().path
-  let activeScratchPrefixes = [
-    installBuildRoot.appendingPathComponent("install-ios-").path,
-    installBuildRoot.appendingPathComponent("install-ipad-sim/").path,
-    releaseRepositoryRoot.appendingPathComponent("build/install-ios-").path,
-    releaseRepositoryRoot.appendingPathComponent("build/install-ipad-sim/").path,
-    "/tmp/refineid-ios-", "/private/tmp/refineid-ios-",
-    "/tmp/refineid-ipad-sim/", "/private/tmp/refineid-ipad-sim/",
-  ]
-  let managedDeleteRoots = Set(roots).map {
-    let resolved = URL(fileURLWithPath: $0).resolvingSymlinksInPath().path
-    return resolved.hasSuffix("/") ? resolved : resolved + "/"
-  }
-  let hiddenSet = Set(hidden.stdout.split(separator: "\n").map(String.init))
-  var removed = 0
-  var unregisteredOnly = 0
-  for path in candidates.sorted() {
-    let stray = URL(fileURLWithPath: path)
-    let resolved = stray.resolvingSymlinksInPath().path
-    guard path != installMacTarget.path, !path.contains(".xcarchive/"),
-      resolved != keep,
-      !activeScratchPrefixes.contains(where: { path.hasPrefix($0) || resolved.hasPrefix($0) })
-    else { continue }
-    let plistURL =
-      releaseIsDirectory(stray.appendingPathComponent("Contents"))
-      ? stray.appendingPathComponent("Contents/Info.plist")
-      : stray.appendingPathComponent("Info.plist")
-    guard let plistData = try? Data(contentsOf: plistURL),
-      let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil)
-        as? [String: Any],
-      plist["CFBundleIdentifier"] as? String == "fi.refineid.ReFineID"
-    else { continue }
-    installUnregister(stray)
-    let inManagedRoot =
-      hiddenSet.contains(path)
-      || managedDeleteRoots.contains(where: { resolved.hasPrefix($0) })
-    guard inManagedRoot else {
-      installNote("install-macos", "unregistered external copy (left untouched): \(path)")
-      unregisteredOnly += 1
-      continue
+  init(_ path: URL) {
+    var entry = stat()
+    guard lstat(path.path, &entry) == 0 else {
+      self = errno == ENOENT ? .vacant : .unsafe
+      return
     }
-    do {
-      try releaseFileManager.removeItem(at: stray)
-      installNote("install-macos", "removed stray copy: \(path)")
-      removed += 1
-    } catch {
-      installNote(
-        "install-macos",
-        "could not remove stray copy \(path): \(error.localizedDescription)")
+    let folder = path.resolvingSymlinksInPath()
+    let executable = folder.appendingPathComponent("Contents/MacOS/RefineID")
+    let info = folder.appendingPathComponent("Contents/Info.plist")
+    guard (entry.st_mode & S_IFMT) == S_IFDIR,
+      executable.resolvingSymlinksInPath().path == executable.path,
+      info.resolvingSymlinksInPath().path == info.path,
+      releaseFileManager.isExecutableFile(atPath: executable.path),
+      installIdentifier(of: folder) == bundleID
+    else {
+      self = .unsafe
+      return
     }
-  }
-  if removed == 0, unregisteredOnly == 0 {
-    installNote("install-macos", "no stray copies found")
+    self = .application(entry.st_dev, entry.st_ino)
   }
 }
 
-/// Build trees older than a week in the temporary directory, which are
-/// scratch and not history.
+/// Verify all embedded macOS products against the expected bundle paths.
 ///
-/// Only directories matching known RefineID scratch prefixes with build
-/// directory markers are eligible; ordinary files, the tree this run uses,
-/// and every git worktree are spared.
-private func installRemoveStaleBuildTrees(sparing current: URL) {
-  let worktreeQuery = releaseRun(
-    "/usr/bin/git", ["worktree", "list", "--porcelain"],
-    currentDirectory: releaseRepositoryRoot, capture: true, allowFailure: true)
-  guard worktreeQuery.status == 0 else {
-    installNote("install-macos", "skipping stale build tree cleanup (could not list git worktrees)")
-    return
+/// Read property lists from disk because Foundation caches Bundle by URL.
+private func installCompleteApp(_ app: URL) -> Bool {
+  let expected = InstallMacExtension.allCases
+  guard case .application = InstallMacLocation(app),
+    installPlugIns(of: app).count == expected.count
+  else { return false }
+  let root = app.resolvingSymlinksInPath()
+  return expected.allSatisfy { product in
+    let bundle = product.bundle(in: root)
+    let binary = bundle.appendingPathComponent("Contents/MacOS/\(product.rawValue)")
+    return binary.resolvingSymlinksInPath().path == binary.path
+      && releaseFileManager.isExecutableFile(atPath: binary.path)
+      && installIdentifier(of: bundle) == product.identifier
   }
-  let worktrees = Set(
-    worktreeQuery.stdout.split(separator: "\n")
-      .filter { $0.hasPrefix("worktree ") }
-      .map {
-        URL(fileURLWithPath: String($0.dropFirst("worktree ".count)))
-          .resolvingSymlinksInPath().path
-      })
-  let currentResolved = current.resolvingSymlinksInPath().path
-  let managedPrefixes = [
-    "refineid-install-",
-    "refineid-ios-",
-    "refineid-ipad-sim",
-    "refineid-deriveddata",
-    "refineid-apple-cache-",
-  ]
-  let buildMarkers = ["Build", "ModuleCache.noindex", "Logs", "SourcePackages", "Index.noindex"]
-  let found = releaseRun(
-    "/usr/bin/find",
-    [
-      "/private/tmp", "-maxdepth", "1", "-mindepth", "1", "-type", "d", "-iname", "refineid*",
-      "-mmin", "+\(7 * 24 * 60)",
-    ],
-    capture: true, allowFailure: true)
-  var removed = 0
-  for path in found.stdout.split(separator: "\n").map(String.init).sorted() {
-    let url = URL(fileURLWithPath: path)
-    let resolved = url.resolvingSymlinksInPath().path
-    let name = url.lastPathComponent.lowercased()
-    let hasMarker = buildMarkers.contains {
-      releaseFileManager.fileExists(atPath: url.appendingPathComponent($0).path)
-    }
-    let touchesWorktree = worktrees.contains {
-      resolved == $0 || resolved.hasPrefix($0 + "/") || $0.hasPrefix(resolved + "/")
-    }
-    guard managedPrefixes.contains(where: { name.hasPrefix($0) }),
-      hasMarker,
-      resolved != currentResolved,
-      !touchesWorktree
-    else { continue }
-    do {
-      try releaseFileManager.removeItem(atPath: path)
-      installNote("install-macos", "removed stale build tree: \(path)")
-      removed += 1
-    } catch {
-      installNote(
-        "install-macos",
-        "could not remove stale build tree \(path): \(error.localizedDescription)")
+}
+
+/// Prepare a signed replacement on the same volume before stopping anything.
+///
+/// Darwin's exclusive rename handles a first installation. An exchange
+/// keeps the old app at its original path until the new one can take over.
+private func installReplaceApp(
+  from built: URL, at target: URL,
+  verify: (URL) -> String?, stop: () -> Bool
+) -> String? {
+  let current = InstallMacLocation(target)
+  let source = InstallMacLocation(built)
+  guard current != .unsafe, case .application = source, current != source
+  else { return "unexpected application or destination" }
+  let scratch = target.deletingLastPathComponent().appendingPathComponent(
+    ".refineid-install-\(UUID().uuidString)", isDirectory: true)
+  let staged = scratch.appendingPathComponent(installMacName, isDirectory: true)
+  do {
+    try releaseFileManager.createDirectory(
+      at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: S_IRWXU])
+  } catch { return "could not create installation staging directory" }
+  var clean = true
+  defer {
+    if clean {
+      do { try releaseFileManager.removeItem(at: scratch) } catch {
+        installNote("install-macos", "could not remove the temporary installation directory")
+      }
     }
   }
-  if removed == 0 { installNote("install-macos", "no stale build trees found") }
+  do { try releaseFileManager.copyItem(at: built, to: staged) } catch {
+    return "could not stage the replacement app"
+  }
+  guard installCompleteApp(staged) else { return "incomplete macOS app or extensions" }
+  if let error = verify(staged) { return error }
+  guard InstallMacLocation(target) == current, stop(), InstallMacLocation(target) == current else {
+    return "running copy could not stop or installation changed during preparation"
+  }
+  let mode = UInt32(current == .vacant ? RENAME_EXCL : RENAME_SWAP)
+  guard renamex_np(staged.path, target.path, mode) == 0 else {
+    return "could not publish the replacement app"
+  }
+  guard InstallMacLocation(staged) == current else {
+    // A concurrent replacement won the race with the exchange. Never
+    // delete an item that did not match the preflight identity.
+    clean = false
+    return "installation changed during exchange. Preserved the displaced item in staging."
+  }
+  return nil
 }
 
 /// Ends every macOS RefineID process so the bundle can be replaced. Only
@@ -3496,7 +3431,7 @@ private func installKillMacApp() {
 /// A process left running on a replaced bundle answers nothing; ctkd then
 /// waits ten seconds per request and the app hangs at launch.
 private func installStopExtensions() {
-  for name in installTokenExtensions {
+  for name in InstallMacExtension.allCases.map(\.rawValue) {
     releaseRun(
       "/usr/bin/pkill", ["-f", "/\(name).appex/Contents/MacOS/\(name)"], capture: true,
       allowFailure: true)
@@ -3544,25 +3479,22 @@ private func installReportRegistrations() {
   print(lines.isEmpty ? "  (none registered)" : lines.map { "  \($0)" }.joined(separator: "\n"))
 }
 
-private let installBundleIdentifier = "fi.refineid.ReFineID"
-
-/// Every Launch Services record of the app or one of its extensions whose
+/// Stale Launch Services records of the app or its macOS extensions whose
 /// bundle lies outside /Applications/RefineID.app, read from `lsregister -dump`.
 ///
 /// A record lists `path:` before `identifier:`; the path carries a trailing
 /// ` (0x...)` record reference. Local-network privacy resolves the app's
 /// executable through these records, so a leftover build product with the same
 /// identifier denies the installed copy its local network access.
-private func installStaleRegistrations() -> [String] {
-  guard releaseFileManager.isExecutableFile(atPath: installLSRegister) else { return [] }
-  let dump = releaseRun(installLSRegister, ["-dump"], capture: true, allowFailure: true)
+private func installStaleRegistrations(in dump: String, keeping target: URL) -> [String] {
+  let extensions = Set(InstallMacExtension.allCases.map(\.identifier))
   let recordSeparator = "--------"
   let pathKey = "path:"
   let identifierKey = "identifier:"
-  let installed = installMacTarget.path
+  let installed = target.resolvingSymlinksInPath().path
   var path: String?
   var stale = Set<String>()
-  for rawLine in dump.stdout.split(separator: "\n", omittingEmptySubsequences: false) {
+  for rawLine in dump.split(separator: "\n", omittingEmptySubsequences: false) {
     let line = String(rawLine)
     if line.hasPrefix(recordSeparator) {
       path = nil
@@ -3574,40 +3506,61 @@ private func installStaleRegistrations() -> [String] {
       path = value
     } else if line.hasPrefix(identifierKey), let recordPath = path {
       let identifier = line.dropFirst(identifierKey.count).trimmingCharacters(in: .whitespaces)
-      guard
-        identifier == installBundleIdentifier
-          || identifier.hasPrefix(installBundleIdentifier + ".")
+      path = nil
+      guard recordPath.hasPrefix("/"),
+        (identifier == bundleID && recordPath.hasSuffix(".app"))
+          || (extensions.contains(identifier) && recordPath.hasSuffix(".appex"))
       else { continue }
-      guard recordPath != installed, !recordPath.hasPrefix(installed + "/") else { continue }
+      let candidate = URL(fileURLWithPath: recordPath)
+      let resolved = candidate.resolvingSymlinksInPath().path
+      guard
+        ![recordPath, resolved].contains(where: {
+          $0 == installed || $0.hasPrefix(installed + "/") || $0.contains(".xcarchive/")
+            || $0.contains("/CoreSimulator/Devices/")
+        })
+      else { continue }
+      // A stale path may already belong to an entirely different app.
+      if releaseFileManager.fileExists(atPath: recordPath),
+        installIdentifier(of: candidate) != identifier
+      {
+        continue
+      }
       stale.insert(recordPath)
     }
   }
   return stale.sorted()
 }
 
-/// Unregisters every stale record, then registers the installed copy
-/// again so it is the only one Launch Services resolves.
+/// Remove only stale macOS registrations.
 ///
-/// Files are left
-/// where they are.
+/// No bundle or build tree outside
+/// the installer's own transaction is removed from disk.
 private func installPurgeStaleRegistrations(scope: String, dryRun: Bool) {
-  let stale = installStaleRegistrations()
+  let dump = releaseRun(installLSRegister, ["-dump"], capture: true, allowFailure: true)
+  guard dump.status == 0, !dump.stdout.isEmpty else {
+    releaseFail("\(scope): could not inspect Launch Services registrations")
+  }
+  let stale = installStaleRegistrations(in: dump.stdout, keeping: installMacTarget)
   if dryRun {
-    for path in stale { installNote(scope, "would unregister: \(path)") }
-    installNote(scope, "would unregister \(stale.count) stale copies")
+    installNote(scope, "would unregister \(stale.count) stale records")
     return
   }
-  for path in stale {
-    releaseRun(installLSRegister, ["-u", path], capture: true, allowFailure: true)
+  let removed = stale.filter { path in
+    releaseRun(installLSRegister, ["-u", path], capture: true, allowFailure: true).status == 0
   }
-  if releaseIsDirectory(installMacTarget) {
-    releaseRun(installLSRegister, ["-f", installMacTarget.path], capture: true, allowFailure: true)
+  if case .application = InstallMacLocation(installMacTarget) {
+    guard
+      releaseRun(
+        installLSRegister, ["-f", installMacTarget.path], capture: true, allowFailure: true
+      ).status == 0
+    else { releaseFail("\(scope): could not register the installed application") }
   }
-  installNote(scope, "unregistered \(stale.count) stale copies")
+  installNote(scope, "unregistered \(removed.count) of \(stale.count) stale records")
+  if removed.count != stale.count {
+    installNote(scope, "some stale records could not be unregistered")
+  }
 }
 
-/// `purge-stale-registrations`: the install step's Launch Services purge
-/// on its own, without building or installing.
 private func installPurgeStaleRegistrationsCommand(_ arguments: [String]) {
   switch arguments {
   case []:
@@ -3710,34 +3663,26 @@ private func installWebEidHost(_ browser: WebEidHostRegistration) {
 }
 
 /// `install-macos`: builds, verifies and installs RefineID into
-/// /Applications, the only place a copy may live, then launches it.
+/// /Applications.
 ///
-/// The signature is checked before anything is replaced, so a bad
-/// certificate leaves the working copy in place.
+/// Only the installed target and this build's products
+/// take part in the replacement.
 private func installMacOS(_ arguments: [String], stamp: Bool = true) {
-  var configuration = "Debug"
-  var checkOnly = false
-  var remaining = arguments[...]
-  while let argument = remaining.popFirst() {
-    switch argument {
-    case "--check":
-      checkOnly = true
-    case "--configuration":
-      guard let value = remaining.popFirst() else {
-        releaseFail("--configuration needs a value")
-      }
-      configuration = value
-    default:
-      releaseFail("usage: install-macos [--check] [--configuration NAME]")
-    }
-  }
-  if checkOnly {
-    guard releaseIsDirectory(installMacTarget) else {
-      releaseFail("nothing installed at \(installMacTarget.path)")
+  let configuration: String
+  switch ReleaseOperands(arguments) {
+  case .empty:
+    configuration = "Debug"
+  case .one("--check"):
+    guard installCompleteApp(installMacTarget) else {
+      releaseFail("no complete installation at \(installMacTarget.path)")
     }
     installVerifySignature(installMacTarget, scope: "install-macos")
     installReportRegistrations()
     return
+  case .pair("--configuration", let value) where ["Debug", "Profile", "Release"].contains(value):
+    configuration = value
+  default:
+    releaseFail("usage: install-macos [--check | --configuration Debug|Profile|Release]")
   }
   if stamp {
     releaseWithInstallStamp { _ in installMacOS(arguments, stamp: false) }
@@ -3746,13 +3691,6 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
 
   installHideFromSpotlight(installMacDerivedData)
   installHideFromSpotlight(installBuildRoot)
-  for directory in [
-    releaseFileManager.homeDirectoryForCurrentUser.appendingPathComponent(
-      "Library/Developer/Xcode/DerivedData"),
-    releaseRepositoryRoot.appendingPathComponent("derivedData"),
-  ] where releaseIsDirectory(directory) {
-    installHideFromSpotlight(directory)
-  }
 
   installNote("install-macos", "building \(configuration) for macOS")
   releaseRun(
@@ -3775,21 +3713,22 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
   guard releaseIsDirectory(built) else { releaseFail("build produced no \(installMacName)") }
   installVerifySignature(built, scope: "install-macos")
 
-  installRemoveStrayCopies(keeping: built)
-  installRemoveStaleBuildTrees(sparing: installMacDerivedData)
-  installKillMacApp()
   let cardInserted = installCardIsInserted()
-  installStopExtensions()
-
   installNote("install-macos", "installing to \(installMacTarget.path)")
-  installUnregister(installMacTarget)
-  try? releaseFileManager.removeItem(at: installMacTarget)
-  do {
-    try releaseFileManager.copyItem(at: built, to: installMacTarget)
-  } catch {
-    releaseFail("could not copy into \(installMacTarget.path): \(error.localizedDescription)")
+  if let failure = installReplaceApp(
+    from: built, at: installMacTarget, verify: installSignatureError,
+    stop: {
+      installKillMacApp()
+      installStopExtensions()
+      return true
+    })
+  {
+    releaseFail(failure)
   }
-  try? releaseFileManager.removeItem(at: built)
+  installUnregister(built)
+  do { try releaseFileManager.removeItem(at: built) } catch {
+    installNote("install-macos", "could not remove this build product")
+  }
   installVerifySignature(installMacTarget, scope: "install-macos")
 
   // Registered directly: launching the app only so the system notices the
@@ -4249,11 +4188,11 @@ private func printReleaseManagerUsage() {
       install-devices [--macos-only|--devices-only|--simulator-only|--no-simulator] [--prime-mock-card]
           Install one version on this Mac, every connected iPhone and iPad, and the
           iPad simulator. Run after a feature commit.
-      install-macos [--check] [--configuration NAME]
-          Build, verify and install into /Applications, removing every stray copy.
+      install-macos [--check | --configuration Debug|Profile|Release]
+          Build, verify and install into /Applications, or check an existing install.
       purge-stale-registrations [--dry-run]
-          Unregister every Launch Services record of the app or its extensions
-          outside /Applications/RefineID.app. --dry-run lists them only.
+          Unregister stale Launch Services records of the app and Mac extensions.
+          Keep all files in place. --dry-run reports the count only.
       install-ios [<device>] [--prime-mock-card]
           Build the optimized diagnostic build for one connected iPhone or iPad.
       install-nfc-timing [<device>]
