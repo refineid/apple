@@ -49,6 +49,7 @@ TYPECHECK_TARGETS: list[tuple[str, list[str]]] = [
     ("macOS notarized DMG builder", ["Scripts/macos-notarized-dmg-builder.swift"]),
     ("macOS notarized DMG builder tests", ["Scripts/TestMacosNotarizedDmgBuilder.swift"]),
     ("store screenshots", ["Scripts/generate-store-screenshots.swift"]),
+    ("artwork tests", ["Scripts/TestArtwork.swift"]),
     ("card logins", ["Scripts/test-card-logins.swift"]),
     ("icon", ["Scripts/generate-icon.swift"]),
     ("slack icon", ["Scripts/generate-slack-icon.swift"]),

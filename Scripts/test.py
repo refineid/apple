@@ -560,13 +560,18 @@ def main() -> None:
                     raise_on_error=True,
                 )
                 run_command(
+                    ["swift", "Scripts/TestArtwork.swift"],
+                    "The artwork command-line tests failed.",
+                    raise_on_error=True,
+                )
+                run_command(
                     ["swift", "Scripts/TestAppleAppStoreConnectReleaseManager.swift"],
                     "The App Store Connect release manager command-line tests failed.",
                     raise_on_error=True,
                 )
 
             collector.run(
-                "12. Running the direct-download DMG builder and release manager CLI tests",
+                "12. Running the DMG builder, artwork and release manager CLI tests",
                 run_release_cli_tests,
             )
 
