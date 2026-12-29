@@ -12,9 +12,10 @@ import Testing
 @MainActor
 internal struct DocumentRegistryTests {
   internal static func antenna(_ name: String) -> LocalInsertion {
-    LocalInsertion(
+    let emptyContactless = WireHex.data("3B80800101")
+    return LocalInsertion(
       observation: ReaderSlotObservation(
-        name: name, state: .validCard, answerToReset: Data([0x3B, 0x80, 0x80, 0x01, 0x01])))
+        name: name, state: .validCard, answerToReset: emptyContactless))
   }
 
   @Test

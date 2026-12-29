@@ -23,7 +23,7 @@ internal enum WireHex {
     while index < characters.endIndex {
       let pair = String(characters[index...index.advanced(by: 1)])
       guard let byte = UInt8(pair, radix: hexRadix) else {
-        preconditionFailure("invalid hex vector: \(hexDigits)")
+        preconditionFailure("invalid hex vector")
       }
       bytes.append(byte)
       index = index.advanced(by: digitsPerByte)
@@ -32,8 +32,10 @@ internal enum WireHex {
   }
 
   internal static func statusWord(_ hexDigits: String) -> StatusWord {
-    let bytes = Array(data(hexDigits))
-    precondition(bytes.count == digitsPerByte, "status word is exactly two bytes")
-    return StatusWord(sw1: bytes[0], sw2: bytes[1])
+    var iterator = data(hexDigits).makeIterator()
+    guard let first = iterator.next(), let second = iterator.next(), iterator.next() == nil else {
+      preconditionFailure("status word is exactly two bytes")
+    }
+    return StatusWord(sw1: first, sw2: second)
   }
 }

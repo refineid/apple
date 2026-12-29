@@ -29,12 +29,14 @@ public enum MockCardCertificate {
   private static let booleanTrueByte: UInt8 = 255
   private static let unusedBitsZeroByte: UInt8 = 0
   private static let digitalSignatureKeyUsageByte: UInt8 = 128
-  private static let defaultAtrByte1: UInt8 = 59
-  private static let defaultAtrByte2: UInt8 = 128
-  private static let defaultAtrByte3: UInt8 = 1
-  private static let defaultAtr = Data([
-    defaultAtrByte1, defaultAtrByte2, defaultAtrByte2, defaultAtrByte3, defaultAtrByte3,
-  ])
+  /// Empty-history PC/SC answer from the virtual contactless reader.
+  private static let defaultAtr: Data = {
+    typealias Format = AnswerToResetValues
+    let body = Data([
+      Format.announcesProtocol, Format.contactlessFirstProtocol, Format.contactlessLastProtocol,
+    ])
+    return Data([Format.directConvention]) + body + Data([body.reduce(0, ^)])
+  }()
 
   /// The chip serial a synthetic identity reports by default; an invalid
   /// constant is a programmer error caught at first use.

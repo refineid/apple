@@ -130,9 +130,10 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
   /// organizational card or a legacy non-eMRTD card) that must never receive a
   /// CAN-PACE attempt.
   public static func refusesCanTravelDocument(answerToReset: Data) -> Bool {
-    if let parsed = AnswerToReset(bytes: answerToReset),
-      let model = Self.classify(answerToReset: parsed)
-    {
+    // Absence permits manual entry. A reported but malformed frame must
+    // never turn a known refusal into permission to attempt PACE.
+    guard let parsed = AnswerToReset(bytes: answerToReset) else { return !answerToReset.isEmpty }
+    if let model = Self.classify(answerToReset: parsed) {
       return !DocumentKind(model: model).capabilities.supportsCanTravelDocument
     }
     if let identified = CardTypeIdentification.identify(answerToReset: answerToReset) {
