@@ -22,6 +22,22 @@ internal struct TravelCorpusTests {
     let outcome: String
   }
 
+  private static func refusal(_ request: OperationRequest, after response: RequesterDispatch)
+    throws -> String
+  {
+    guard case .readTravel(let scan) = request.operation,
+      case .cardStatus(let status) = response
+    else { throw EngineError.invalidLocalValue }
+    switch scan.unavailable(on: status) {
+    case .cardError:
+      return "card_error"
+    case .requestInvalidOrUnsupported:
+      return "unsupported"
+    default:
+      throw EngineError.invalidLocalValue
+    }
+  }
+
   private static func replay(_ scenario: Scenario, _ request: OperationRequest, session: Data)
     throws -> String
   {
@@ -36,8 +52,12 @@ internal struct TravelCorpusTests {
         continue
       }
       let message = try SessionMessageCodec.message(from: envelope, nowMilliseconds: 0)
+      #expect(message.wireBody() == envelope.body, "\(scenario.name)")
       let response = try engine.receive(message)
       switch response {
+      case .travelInterrupted:
+        #expect(engine.sessionClosed() == request.operationIdentifier)
+        return "interrupted"
       case .travelCompleted(_, let value):
         #expect((value.portrait != nil) == (scenario.name != "text-only"))
         #expect((value.signature != nil) == ["both-images", "all-fields"].contains(scenario.name))
@@ -51,8 +71,11 @@ internal struct TravelCorpusTests {
         break
       }
       if index == 1 {
-        do { _ = try engine.begin(request) } catch EngineError.invalidLocalValue {
-          return "unsupported"
+        do {
+          let outbound = try engine.begin(request)
+          #expect(outbound == .operationRequest(request))
+        } catch EngineError.invalidLocalValue {
+          return try refusal(request, after: response)
         }
       }
     }

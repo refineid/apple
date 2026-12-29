@@ -62,10 +62,11 @@ public struct RappTravelRequest: Equatable, Sendable {
     }
     return value
   }
-  internal func admitted(by status: RappCardStatus?) -> Bool {
-    guard let status, status.travel else { return false }
-    guard let certificate else { return true }
-    return status.card == .present(certificate)
-  }
 
+  /// Both peers use this precedence for admission and withdrawal (RAPP 9.4).
+  internal func unavailable(on status: RappCardStatus?) -> ProxyFailure? {
+    guard let status else { return .requestInvalidOrUnsupported }
+    if let certificate, status.card != .present(certificate) { return .cardError }
+    return status.offersTravel(matching: certificate) ? nil : .requestInvalidOrUnsupported
+  }
 }

@@ -119,7 +119,7 @@
         grant.approval.source.route == route, grant.approval.fields == request.fields,
         grant.approval.source.certificate == request.certificate,
         let selection = await DocumentRegistry.shared.phoneSelection(on: route),
-        let source = selection.travel
+        let source = selection.travelSource(matching: request.certificate)
       else {
         await TravelDisclosure.shared.cancel(session: session, operation: operationID)
         try? await coordinator.cardError(operationID: operationID)
@@ -129,7 +129,7 @@
         await refuseTravel(grant.approval, coordinator: coordinator)
         return
       }
-      let leaf = selection.document?.certificates.auth?.leafDER
+      let leaf = request.certificate == nil ? nil : selection.document?.certificates.auth?.leafDER
       do {
         try await TravelDisclosure.shared.run(session: session, operation: operationID) {
           let attempt = grant.approval

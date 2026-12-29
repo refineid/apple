@@ -426,16 +426,18 @@ activation or holder identity.
 
 ## Why a scan result belongs to the workflow
 
-A travel scan can start before the document is known. The registry can
-offer a scanner before the first NFC tap. With a selection, the registry
-offers only the travel application of that document. A reader takes
-precedence over the saved phone identity. An organization card has no
-travel application, even on a phone with NFC. RAPP resolves the same
-source for status, approval and execution. Removal invalidates the route.
+An iPhone can offer a standalone scan before the first tap, including
+while an organization identity is selected. That scan has no login
+binding. For a read opened from a name, the registry resolves the
+authentication leaf and registered card profile together. Only a
+supported profile on a usable reader qualifies. An occupied reader
+takes precedence over the saved phone identity.
 
-For a remote scan, the phone
-shows the request, obtains approval, collects the CAN and reads the chip.
-Only the approved data returns to the requesting device.
+The phone checks the selected source at approval, during the read and
+through delivery. Losing the source discards the pending result. The
+requester keeps independent selections for standalone scans and reads
+bound to an identity. A change to one leaves the other intact.
+See [paired travel reads](ios.md#paired-travel-reads-on-ipad).
 
 The NFC session can close while the holder is still looking at the result.
 The travel view keeps the result in memory until dismissal or loss of app
@@ -444,14 +446,13 @@ Neither a catalog entry nor a retained phone offer extends that lifetime.
 
 ## RAPP revision dependencies
 
-The source values use no new wire fields. These proposals need agreement
-in the [shared protocol](rapp.md#protocol-authority-and-conformance-gate)
+Proposed discovery changes need agreement in the
+[shared protocol](rapp.md#protocol-authority-and-conformance-gate)
 before a platform advertises them.
 
 | Proposal | Apple behavior to verify with both reference engines |
 |---|---|
 | [Rotating BLE hints](https://github.com/refineid/core/issues/48) | Use a hint to find a candidate. Authenticate the peer before accepting its offer. Test collisions, stale advertisements and multiple paired phones. |
-| [Consented travel reads](https://github.com/refineid/core/issues/89) | Offer a scanner only to supporting peers. Test consent, cancellation, wrong sessions and interrupted transfers. Release no partial data and clear an approved result on dismissal or loss of activity. |
 
 RAPP 26.12.29 presence alone cannot assert signing readiness. Retained
 offers cannot start operations. The separate [Web eID action](rapp.md#security-and-credential-boundaries) authorizes authentication only.

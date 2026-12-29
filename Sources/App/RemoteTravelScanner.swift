@@ -10,10 +10,15 @@
   ///
   /// Standalone scans require no authentication offer.
   internal struct RemoteTravelScanner: Equatable, Sendable {
+    internal enum Selection {
+      case identity(holder: String)
+      case standalone
+    }
+
     private let source: UUID
     private let route: CardSessionRoute
     private let token: UUID
-    private let generation: UInt64
+    private let generation: UInt64?
     private let pairID: Data
     private let binding: RappHeldRequesterSession.TravelBinding
     private let identity: RemoteDocumentReader.Selection?
@@ -28,12 +33,13 @@
         route.isCurrent, DocumentRegistry.shared.allowsPhone,
         CardPresence.shared.hasCompletedInitialScan,
         !CardPresence.shared.blocksPhone, PersistentTokenRegistry.followsPhone,
-        owner.phoneSelectionGeneration == generation, owner.holderSessionToken == token,
-        owner.pairedPhoneID == pairID, Self.currentBinding(in: owner) == binding,
+        owner.holderSessionToken == token, owner.pairedPhoneID == pairID,
+        Self.currentBinding(in: owner, matching: identity?.binding.fingerprint) == binding,
         !owner.sessionSlot.inBackground
       else { return false }
       guard let identity else { return true }
-      guard let reader = DocumentRegistry.shared.phone,
+      guard owner.phoneSelectionGeneration == generation,
+        let reader = DocumentRegistry.shared.phone,
         owner.certificatePairID == pairID, owner.holderSession?.cardBinding == identity.binding,
         owner.identityOffer.standing == .confirmed
       else { return false }
@@ -48,28 +54,30 @@
     }
 
     @MainActor
-    internal init?(holder: String?) {
+    internal init?(_ selection: Selection) {
       let registry = DocumentRegistry.shared
       let owner = PersistentTokenRegistry.shared
-      guard let selected = Self.currentBinding(in: owner),
+      let confirmed: RemoteDocumentReader.Selection?
+      switch selection {
+      case .identity(let holder):
+        guard let matching = registry.remoteSelection,
+          DistinguishedName.holderLine(fromCertificate: matching.authentication.leafDER) == holder
+        else { return nil }
+        confirmed = matching
+      case .standalone:
+        confirmed = nil
+      }
+      guard let selected = Self.currentBinding(in: owner, matching: confirmed?.binding.fingerprint),
         !DemoMode.shared.isActive, PersistentTokenRegistry.followsPhone,
         registry.allowsPhone, CardPresence.shared.hasCompletedInitialScan,
         !CardPresence.shared.blocksPhone, registry.sessionRoute.isCurrent,
         let session = owner.holderSession, let current = owner.holderSessionToken,
         owner.pairedPhoneID == session.pairID, !owner.sessionSlot.inBackground
       else { return nil }
-      if let holder {
-        guard let matching = registry.remoteSelection,
-          selected.status.card == .present(matching.binding.fingerprint),
-          DistinguishedName.holderLine(fromCertificate: matching.authentication.leafDER) == holder
-        else { return nil }
-        identity = matching
-      } else {
-        identity = nil
-      }
+      identity = confirmed
       source = DemoMode.shared.sourceID
       token = current
-      generation = owner.phoneSelectionGeneration
+      generation = identity == nil ? nil : owner.phoneSelectionGeneration
       pairID = session.pairID
       binding = selected
       route = registry.sessionRoute
@@ -81,12 +89,11 @@
     /// non-observable binding.
     @MainActor
     internal static func currentBinding(
-      in owner: PersistentTokenRegistry
+      in owner: PersistentTokenRegistry, matching certificate: RappCertificateFingerprint?
     ) -> RappHeldRequesterSession.TravelBinding? {
-      guard let status = owner.holderCardStatus, status.travel,
-        let candidate = owner.holderSession?.travelBinding, candidate.status == status
+      guard let status = owner.holderCardStatus, status.offersTravel(matching: certificate)
       else { return nil }
-      return candidate
+      return owner.holderSession?.travelBinding(for: certificate)
     }
 
     @MainActor

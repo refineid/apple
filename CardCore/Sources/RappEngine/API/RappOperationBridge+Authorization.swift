@@ -126,11 +126,11 @@ extension RappOperationBridge {
       guard !closed else { return .sessionClosed(reason: nil, endedOperation: nil) }
       guard case .proxy(var engine) = side else { throw RappBindingError.WrongPhase }
       if let live = engine.live, !live.isTerminal,
-        case .readTravel(let request) = live.request.operation, !request.admitted(by: status)
+        case .readTravel(let request) = live.request.operation,
+        let failure = request.unavailable(on: status)
       {
         engine.withdrawal = try engine.finishFailure(
-          operationIdentifier: live.operationIdentifier,
-          failure: status.travel ? .cardError : .requestInvalidOrUnsupported)
+          operationIdentifier: live.operationIdentifier, failure: failure)
       }
       engine.travelStatus = status
       side = .proxy(engine)

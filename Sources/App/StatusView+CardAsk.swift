@@ -9,7 +9,8 @@
   extension StatusView {
     /// One setup action per live contactless insertion.
     internal var accessPrompts: [ScopedDriverAsk] {
-      let eligible = DocumentRegistry.shared.prompts.values.filter { event in
+      guard let registry = DocumentRegistry.readersForDisplay else { return [] }
+      let eligible = registry.prompts.values.filter { event in
         event.ask != .cardSlot && !model.publishedSlotNames.contains(event.slotName)
       }
       return eligible.sorted { $0.slotName < $1.slotName }
@@ -18,13 +19,14 @@
     /// Whether a biometric passport rests on the antenna with no other ready
     /// identity card attached.
     internal var awaitsPassportAccess: Bool {
-      availability == .cardWithoutIdentity && DocumentRegistry.shared.singlePassport != nil
+      availability == .cardWithoutIdentity
+        && DocumentRegistry.readersForDisplay?.singlePassport != nil
     }
 
     /// Whether a biometric passport rests on the antenna alongside already
     /// ready identity cards.
     internal var showsInlinePassportAccess: Bool {
-      availability == .ready && DocumentRegistry.shared.singlePassport != nil
+      availability == .ready && DocumentRegistry.readersForDisplay?.singlePassport != nil
     }
 
     internal var awaitingAccessNumber: Bool { !accessPrompts.isEmpty }
@@ -45,7 +47,8 @@
     /// Whether the card on the antenna can be read only in the
     /// reader's card slot.
     internal var asksForCardSlot: Bool {
-      DocumentRegistry.shared.prompts.values.contains { event in
+      guard let registry = DocumentRegistry.readersForDisplay else { return false }
+      return registry.prompts.values.contains { event in
         event.ask == .cardSlot && !model.publishedSlotNames.contains(event.slotName)
       }
     }

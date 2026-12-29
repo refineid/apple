@@ -59,6 +59,12 @@
     private var pending: Attempt?
     private var approved = false
 
+    /// An identity change alone cannot interrupt a standalone scan on the same antenna.
+    internal func withdrawn(by status: RappCardStatus) -> Bool {
+      guard let source = pending?.source ?? grant?.source else { return false }
+      return !status.offersTravel(matching: source.certificate)
+    }
+
     /// Consume the previous decision even if the new operation fails or is refused.
     internal func begin(
       _ source: Source, operation: RappOperationIdentifier, fields: RappTravelRequest.Fields
