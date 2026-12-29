@@ -10,15 +10,12 @@
     internal let prompt: TravelDisclosure.Prompt
     @ObservedObject private var disclosure = TravelDisclosure.shared
     @State private var number = ""
-    #if os(iOS)
-      private var entering: Bool { !prompt.hasAccess }
-    #else
-      @State private var entering = false
-    #endif
+    @Environment(\.scenePhase)
+    private var phase
 
     internal var body: some View {
       VStack {
-        Text(verbatim: prompt.device).font(.headline)
+        Text("Share with \(prompt.device)").font(.headline)
         ViewThatFits(in: .vertical) {
           requestedFields
           ScrollView { requestedFields }
@@ -30,14 +27,14 @@
           .multilineTextAlignment(.center)
           .padding(.top)
         }
-        if prompt.automatic {
-          TravelDocumentMeter(percentage: disclosure.percentage)
-        }
-        if entering {
-          Text(verbatim: "CAN")
-          accessField
-        }
-        actions
+        response
+        #if os(macOS)
+          Button("Cancel", role: .cancel, action: cancel)
+        #else
+          if prompt.automatic {
+            Button("Cancel", role: .cancel, action: cancel)
+          }
+        #endif
       }
       .padding()
       .privacySensitive()
@@ -45,39 +42,25 @@
       .onDisappear { number = "" }
       #if os(iOS)
         .presentationDetents([.large])
+        .presentationCompactAdaptation(.none)
+        .presentationDragIndicator(.visible)
+        .accessibilityAction(.escape, cancel)
       #endif
     }
 
-    private var actions: some View {
-      HStack {
-        Button("Cancel", role: .cancel) {
-          number = ""
-          TravelDisclosure.shared.resolve(prompt.identifier, allow: false, entered: nil)
+    @ViewBuilder private var response: some View {
+      if prompt.automatic {
+        TravelDocumentMeter(percentage: disclosure.percentage)
+      } else if prompt.hasAccess {
+        Button("Share") {
+          guard phase == .active else { return }
+          disclosure.resolve(prompt.identifier, allow: true, entered: nil)
         }
-        #if os(iOS)
-          if !prompt.automatic {
-            Button("Share") {
-              let access = CardAccessNumber(digits: number)
-              number = ""
-              disclosure.resolve(prompt.identifier, allow: true, entered: access)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(
-              !disclosure.ready || (entering && number.count != CardAccessNumber.digitCount))
-          }
-        #else
-          if !entering {
-            Button("Share") {
-              if prompt.hasAccess {
-                TravelDisclosure.shared.resolve(prompt.identifier, allow: true, entered: nil)
-              } else {
-                entering = true
-              }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!disclosure.ready)
-          }
-        #endif
+        .buttonStyle(.borderedProminent)
+        .disabled(!disclosure.ready)
+      } else if disclosure.ready, phase == .active {
+        Text(verbatim: "CAN").accessibilityHidden(true)
+        accessField
       }
     }
 
@@ -93,23 +76,26 @@
         label: String(localized: "Card Access Number (CAN)"),
         identifier: "travelDisclosureCAN", caption: nil, length: CardAccessNumber.digitCount,
         groupSize: nil, concealed: true, text: $number, refused: .constant(false),
-        filter: { input in
-          guard input.utf8.count <= CardAccessNumber.digitCount,
-            input.allSatisfy({ $0.isASCII && $0.isNumber })
-          else { return "" }
-          return input
-        },
+        filter: LimitedDigits.travelAccessNumber,
         onComplete: { typed in
-          #if os(macOS)
-            number = ""
-            TravelDisclosure.shared.resolve(
-              prompt.identifier, allow: true, entered: CardAccessNumber(digits: typed))
-          #endif
+          number = ""
+          guard phase == .active, let access = CardAccessNumber(digits: typed) else { return }
+          disclosure.resolve(prompt.identifier, allow: true, entered: access)
         })
       #if os(iOS)
         field.keyboardType = .numberPad
+        return
+          field
+          .textContentType(.none)
+          .fixedSize(horizontal: false, vertical: true)
+      #else
+        return field
       #endif
-      return field
+    }
+
+    private func cancel() {
+      number = ""
+      disclosure.resolve(prompt.identifier, allow: false, entered: nil)
     }
   }
 #endif

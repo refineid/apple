@@ -196,7 +196,7 @@ internal struct TravelDocumentView: View {
           concealed: true,
           text: accessText(for: target),
           refused: $canRefused,
-          filter: ReaderTravelView.acceptedDigits,
+          filter: LimitedDigits.travelAccessNumber,
           onComplete: { _ in
             canRefused = false
             model.read(for: target)

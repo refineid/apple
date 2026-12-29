@@ -112,16 +112,23 @@ internal struct TravelDocumentSlotsTests {
   }
 
   #if os(iOS)
-    @Test("only a complete numeric edit submits a reader CAN")
+    @Test("the last digit submits a travel request once, rejecting malformed pastes")
     internal func readerAccessEntry() {
       let length = CardAccessNumber.digitCount
       let complete = String(repeating: "0", count: length)
       func submits(_ text: String) -> Bool {
         CodeBoxesField.edit(
-          from: "", to: text, length: length, filter: ReaderTravelView.acceptedDigits
+          from: "", to: text, length: length, filter: LimitedDigits.travelAccessNumber
         ).completes
       }
       #expect(submits(complete))
+      let last = CodeBoxesField.edit(
+        from: String(complete.dropLast()), to: complete, length: length,
+        filter: LimitedDigits.travelAccessNumber)
+      #expect(last.completes)
+      let repeated = CodeBoxesField.edit(
+        from: complete, to: complete, length: length, filter: LimitedDigits.travelAccessNumber)
+      #expect(!repeated.completes)
       #expect(!submits(String(complete.dropLast())))
       #expect(!submits(complete + "0"))
       #expect(!submits("A" + complete))

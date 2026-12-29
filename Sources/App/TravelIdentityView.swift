@@ -141,7 +141,7 @@
         concealed: true,
         text: $model.cardAccessNumber,
         refused: .constant(false),
-        filter: ReaderTravelView.acceptedDigits,
+        filter: LimitedDigits.travelAccessNumber,
         onComplete: { typed in
           model.cardAccessNumber = ""
           guard identity.isCurrent, phase == .active, model.slots == [tab],

@@ -13538,6 +13538,28 @@
         }
       }
     },
+    "Share with %@": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jaga seadmega %@"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jaa laitteelle %@"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dela med %@"
+          }
+        }
+      }
+    },
     "Share photo and signature on request during this session while the card stays in the reader.": {
       "localizations": {
         "et": {
