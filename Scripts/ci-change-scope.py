@@ -15,6 +15,7 @@ import sys
 APPLICATION_PREFIXES = (
     b"Sources/",
     b"CardCore/",
+    b"HardwareHarness/",
     b"PKCS11Bridge/",
     b"Config/",
     b"RefineID.xcodeproj/",

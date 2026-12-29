@@ -213,6 +213,7 @@ def check_testing_tools() -> None:
         "TestCheckTestFrameworks.py",
         "TestTartUITests.py",
         "TestTestGate.py",
+        "test-ci-change-scope.py",
     ):
         run_command(
             [sys.executable, "-B", f"Scripts/{script}"], "Testing-tool regression checks failed."

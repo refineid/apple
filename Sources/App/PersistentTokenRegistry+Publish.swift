@@ -3,7 +3,6 @@
 
 #if REFINEID_REMOTE_CARD
   import CardCore
-  import CryptoKit
   import CryptoTokenKit
   import Foundation
   import RappEngine
@@ -73,14 +72,6 @@
       return (certificateItem, keyItem)
     }
 
-    internal static func tokenInstanceID(for certificateDER: Data) -> String {
-      let hash =
-        SHA256.hash(data: certificateDER)
-        .map { String(format: "%02x", $0) }
-        .joined()
-      return PersistentTokenIdentity.instancePrefix + hash
-    }
-
     /// The pairing the published identity was offered for, as the token
     /// configuration the extension reads names it.
     internal static func publishedPairID() -> Data? {
@@ -135,7 +126,7 @@
       else { return .invalidCertificate(window: nil) }
 
       guard let driver = driverConfiguration else { return .driverUnavailable }
-      let instanceID = tokenInstanceID(for: certificateDER)
+      let instanceID = PersistentTokenIdentity.instanceID(for: certificateDER)
       if driver.tokenConfigurations.count != 1
         || driver.tokenConfigurations[instanceID]?.configurationData != pairing.configurationData
         || publishedCertificateDER() != certificateDER

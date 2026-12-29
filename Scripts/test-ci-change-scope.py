@@ -87,6 +87,8 @@ class ChangeScopeTests(unittest.TestCase):
             b"Sources/App.swift",
             b"CardCore/Sources/CardCore/File.swift",
             b"PKCS11Bridge/Sources/Bridge.swift",
+            b"HardwareHarness/Sources/HardwareHarnessLib/HarnessLogin.swift",
+            b"HardwareHarness/Tests/HardwareHarnessTests/HarnessLoginTests.swift",
             b"Config/Features.xcconfig",
             b"RefineID.xcodeproj/project.pbxproj",
             b"Version.xcconfig",
