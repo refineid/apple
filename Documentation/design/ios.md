@@ -34,7 +34,7 @@ All iOS/iPadOS build configurations share one Info.plist:
   `com.apple.developer.nfc.readersession.iso7816.select-identifiers` (FINEID
   personal + organization AIDs, EstEID AIDs, ICAO eMRTD LDS) for PACE and
   card communication.
-- `NSCameraUsageDescription` for on-device CAN OCR recognition.
+- `NSCameraUsageDescription` for on-device scanning of the CAN QR code.
 - `CFBundleURLTypes`: `refineid` URL scheme (`fi.refineid.ReFineID.web-eid`)
   bridging Safari Web eID (`RefineIDSafariExtension.appex` +
   `IOSWebEidCoordinator.swift`).
@@ -165,10 +165,22 @@ picker preserves the current selection or report.
 
 Setup shows no CAN field
 until a flow needs it: authentication prompts for the 6-digit CAN (typed or
-scanned via on-device camera OCR) and dismisses as scanning starts; signing
+read from the card’s QR code) and dismisses as scanning starts; signing
 collects documents first, then asks for the CAN beside PIN 2. Once an
 identity exists, the regular sections take over.
 
+- **Camera and cancellation.** A scan can start authentication, so a
+  result from a closed scanner must never fill the setup field. The
+  controller gives each appearance its own identity, checks it after
+  [camera permission](https://developer.apple.com/documentation/avfoundation/avcapturedevice/requestaccess(for:completionhandler:))
+  returns and accepts at most one result for the current capture. The
+  sheet also checks for cancellation before filling the field. Leaving
+  the screen revokes queued starts, focus and torch changes before
+  requesting a stop. The session queue stops the camera, turns off
+  the torch and removes the frame delegate. If the screen reappears
+  after an interrupted dismissal, the same queue installs a fresh
+  [frame delegate](https://developer.apple.com/documentation/avfoundation/avcapturevideodataoutput/setsamplebufferdelegate(_:queue:))
+  so a delayed stop cannot leave the preview without recognition.
 - **Personal and organization cards.** Organization cards are enabled across
   macOS and iOS builds (`FEATURE_ORGANIZATION_CARD`; see
   [pin-and-credentials.md](pin-and-credentials.md)). On iOS, Settings
