@@ -10,21 +10,6 @@
     /// Portrait rotation applied before the first camera frame.
     internal static let portraitRotationAngle: CGFloat = 90
 
-    // Normalized camera coordinates are necessarily numeric fractions.
-    // swiftlint:disable no_magic_numbers
-
-    /// Center of the card-scanning region in device coordinates.
-    private static let scanCenter = CGPoint(x: 0.5, y: 0.5)
-
-    /// Large central region in which the user is expected to place the QR.
-    private static let scanFocusRect = CGRect(
-      x: 0.2,
-      y: 0.2,
-      width: 0.6,
-      height: 0.6)
-
-    // swiftlint:enable no_magic_numbers
-
     /// Best rear camera for reading a small QR code at close range.
     ///
     /// Prefer a virtual multi-camera device so iPhone can preserve the
@@ -83,29 +68,33 @@
         return false
       }
 
-      session.beginConfiguration()
-      defer { session.commitConfiguration() }
-      if session.canSetSessionPreset(.hd4K3840x2160) {
-        session.sessionPreset = .hd4K3840x2160
-      } else {
-        session.sessionPreset = .high
+      do {
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        if session.canSetSessionPreset(.hd4K3840x2160) {
+          session.sessionPreset = .hd4K3840x2160
+        } else {
+          session.sessionPreset = .high
+        }
+
+        guard session.canAddInput(input), session.canAddOutput(output) else {
+          return false
+        }
+        session.addInput(input)
+
+        output.alwaysDiscardsLateVideoFrames = true
+        output.setSampleBufferDelegate(
+          recognizer,
+          queue: recognitionQueue)
+        session.addOutput(output)
+
+        if let connection = output.connection(with: .video) {
+          Self.orientPortrait(connection)
+        }
       }
 
-      guard session.canAddInput(input), session.canAddOutput(output) else {
-        return false
-      }
-      session.addInput(input)
-
-      output.alwaysDiscardsLateVideoFrames = true
-      output.setSampleBufferDelegate(
-        recognizer,
-        queue: recognitionQueue)
-      session.addOutput(output)
-
-      if let connection = output.connection(with: .video) {
-        Self.orientPortrait(connection)
-      }
-
+      // Committing a preset can change the active format, which resets
+      // focus and determines the minimum rectangle for this camera.
       configureCloseFocus(on: selectedCamera)
       camera = selectedCamera
       isConfigured = true
@@ -127,29 +116,41 @@
         }
         camera.videoZoomFactor = wideAngleZoomFactor(for: camera)
 
-        if camera.isFocusRectOfInterestSupported {
-          camera.focusRectOfInterest = Self.scanFocusRect
-        } else if camera.isFocusPointOfInterestSupported {
-          camera.focusPointOfInterest = Self.scanCenter
-        }
         if camera.isAutoFocusRangeRestrictionSupported {
           camera.autoFocusRangeRestriction = .near
         }
         if camera.isSmoothAutoFocusSupported {
           camera.isSmoothAutoFocusEnabled = false
         }
-        if camera.isFocusModeSupported(.continuousAutoFocus) {
-          camera.focusMode = .continuousAutoFocus
-        }
-
-        if camera.isExposurePointOfInterestSupported {
-          camera.exposurePointOfInterest = Self.scanCenter
-        }
-        if camera.isExposureModeSupported(.continuousAutoExposure) {
-          camera.exposureMode = .continuousAutoExposure
-        }
+        let minimumSize =
+          camera.isFocusRectOfInterestSupported
+          ? camera.minFocusRectOfInterestSize : nil
+        applyFocus(CardScanFocus(minimumSize: minimumSize), to: camera)
       } catch {
+        // The session can still scan with the device defaults. A later
+        // tap makes a fresh attempt to acquire the configuration lock.
         return
+      }
+    }
+
+    /// Applies a focus target while the caller holds the configuration lock.
+    ///
+    /// AVCaptureDevice applies the chosen region when the mode is set.
+    /// Setting a point after a rectangle would reset its size.
+    private func applyFocus(_ target: CardScanFocus, to camera: AVCaptureDevice) {
+      if let rectangle = target.rectangle {
+        camera.focusRectOfInterest = rectangle
+      } else if camera.isFocusPointOfInterestSupported {
+        camera.focusPointOfInterest = target.point
+      }
+      if camera.isFocusModeSupported(.continuousAutoFocus) {
+        camera.focusMode = .continuousAutoFocus
+      }
+      if camera.isExposurePointOfInterestSupported {
+        camera.exposurePointOfInterest = target.point
+      }
+      if camera.isExposureModeSupported(.continuousAutoExposure) {
+        camera.exposureMode = .continuousAutoExposure
       }
     }
 
@@ -214,26 +215,15 @@
       }
     }
 
-    /// Refocuses the active virtual camera at a preview-space point.
+    /// Refocuses at a tap converted by the preview layer to device coordinates.
     internal func focus(at devicePoint: CGPoint) {
+      guard let target = CardScanFocus(tap: devicePoint) else { return }
       queue.async { [self] in
         guard let camera else { return }
         do {
           try camera.lockForConfiguration()
           defer { camera.unlockForConfiguration() }
-
-          if camera.isFocusPointOfInterestSupported {
-            camera.focusPointOfInterest = devicePoint
-          }
-          if camera.isFocusModeSupported(.continuousAutoFocus) {
-            camera.focusMode = .continuousAutoFocus
-          }
-          if camera.isExposurePointOfInterestSupported {
-            camera.exposurePointOfInterest = devicePoint
-          }
-          if camera.isExposureModeSupported(.continuousAutoExposure) {
-            camera.exposureMode = .continuousAutoExposure
-          }
+          applyFocus(target, to: camera)
         } catch {
           return
         }
