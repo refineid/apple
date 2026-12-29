@@ -211,7 +211,9 @@ signature, not the artwork, provides verification):
   the caller's working directory. Use the optional flag to keep a PDF
   beside each PNG. Otherwise the PDFs stay in memory. The command stages
   the complete set and attempts to restore previous files after a write
-  failure. Run `swift Scripts/TestArtwork.swift` to check the proofs
+  failure. Existing files must be ordinary files without additional hard
+  links. Recovery errors leave hidden `.stamp-` files in that directory for
+  inspection. Run `swift Scripts/TestArtwork.swift` to check the proofs
   in a temporary directory.
   The page uses [ISO 32000-1, section 8.3.2.3](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=123)
   default user units and a [classic cross-reference table, section 7.5.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=49).

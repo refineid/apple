@@ -8,6 +8,7 @@ import Foundation
 import PDFKit
 
 enum RenderError: Error {
+  case cleanup
   case invalidRotation
   case output
   case recovery
@@ -70,6 +71,8 @@ struct SamplePDF {
     var reference: String { "\(rawValue) 0 R" }
   }
 
+  // ISO 32000-1, 7.5.2. The proof uses a classic table and PDF 1.4 syntax.
+  private static let version = "1.4"
   private let operators: String
 
   init(mark: StampMark) throws {
@@ -79,7 +82,7 @@ struct SamplePDF {
   }
 
   func data() -> Data {
-    var document = "\(PdfValues.filePrefix)1.4\n"
+    var document = "\(PdfValues.filePrefix)\(Self.version)\n"
     var offsets: [Int] = []
     for object in Object.allCases {
       offsets.append(document.utf8.count)
@@ -158,72 +161,114 @@ struct Sample {
   }
 }
 
-/// Render in memory first and stage every file on the destination volume.
+/// Keep operations relative to the original open directory, even if it is moved.
 ///
-/// Keep the original files until all replacements succeed. A failed
-/// rollback leaves its recovery directory in place.
+/// A same-volume swap leaves the previous file under the staging name.
+/// Refuse links and never remove an entry that has changed identity.
 struct ProofBatch {
   struct File {
     let name: String
     let bytes: Data
   }
 
+  private struct Entry {
+    let name: String
+    let staged: String
+    let generated: ino_t
+    var previous: ino_t?
+    var published = false
+
+    mutating func install(in directory: Int32) throws {
+      previous = try ProofBatch.identity(name, in: directory)
+      guard try ProofBatch.identity(staged, in: directory) == generated else {
+        throw RenderError.output
+      }
+      let operation = previous == nil ? RENAME_EXCL : RENAME_SWAP
+      guard renameatx_np(directory, staged, directory, name, UInt32(operation)) == 0 else {
+        throw RenderError.output
+      }
+      published = true
+    }
+
+    mutating func restore(in directory: Int32) throws {
+      guard published else { return }
+      guard try ProofBatch.identity(name, in: directory) == generated,
+        try ProofBatch.identity(staged, in: directory) == previous
+      else { throw RenderError.recovery }
+      let operation = previous == nil ? RENAME_EXCL : RENAME_SWAP
+      guard renameatx_np(directory, name, directory, staged, UInt32(operation)) == 0 else {
+        throw RenderError.recovery
+      }
+      published = false
+    }
+
+    func discardStaged(in directory: Int32) throws {
+      guard let expected = published ? previous : generated else { return }
+      guard try ProofBatch.identity(staged, in: directory) == expected,
+        unlinkat(directory, staged, 0) == 0
+      else { throw RenderError.cleanup }
+    }
+  }
+
   let files: [File]
 
+  private static func identity(_ file: String, in directory: Int32) throws -> ino_t? {
+    var info = stat()
+    if fstatat(directory, file, &info, AT_SYMLINK_NOFOLLOW) != 0 {
+      if errno == ENOENT { return nil }
+      throw RenderError.output
+    }
+    guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else {
+      throw RenderError.output
+    }
+    return info.st_ino
+  }
+
   func publish(to folder: URL) throws {
-    let manager = FileManager.default
-    try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-    let stage = folder.appendingPathComponent(".stamp-\(UUID().uuidString)", isDirectory: true)
-    try manager.createDirectory(at: stage, withIntermediateDirectories: false)
-    var removeStage = true
-    defer {
-      if removeStage { try? manager.removeItem(at: stage) }
-    }
-    let backups = stage.appendingPathComponent("previous", isDirectory: true)
-    try manager.createDirectory(at: backups, withIntermediateDirectories: false)
-    for file in files {
-      try file.bytes.write(
-        to: stage.appendingPathComponent(file.name), options: .withoutOverwriting)
-    }
-    // Serialize only the short replacement phase for generators sharing a directory.
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let directory = open(folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
     guard directory >= 0 else { throw RenderError.output }
     defer { close(directory) }
     guard flock(directory, LOCK_EX | LOCK_NB) == 0 else { throw RenderError.output }
 
-    var originals: Set<String> = []
-    for file in files {
-      let target = folder.appendingPathComponent(file.name)
-      do {
-        let attributes = try manager.attributesOfItem(atPath: target.path)
-        guard attributes[.type] as? FileAttributeType == .typeRegular else {
-          throw RenderError.output
-        }
-      } catch CocoaError.fileReadNoSuchFile {
-        continue
-      }
-      try manager.copyItem(at: target, to: backups.appendingPathComponent(file.name))
-      originals.insert(file.name)
-    }
-    var written: [String] = []
+    var entries: [Entry] = []
     do {
       for file in files {
-        let source = stage.appendingPathComponent(file.name)
-        let target = folder.appendingPathComponent(file.name)
-        guard rename(source.path, target.path) == 0 else { throw RenderError.output }
-        written.append(file.name)
+        let staged = ".stamp-\(UUID().uuidString)-\(file.name)"
+        let descriptor = openat(
+          directory, staged, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+          mode_t(S_IRUSR | S_IWUSR))
+        guard descriptor >= 0 else { throw RenderError.output }
+        let stream = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(descriptor, &info) == 0 else { throw RenderError.cleanup }
+        entries.append(Entry(name: file.name, staged: staged, generated: info.st_ino))
+        try stream.write(contentsOf: file.bytes)
+        try stream.close()
       }
+      for index in entries.indices { try entries[index].install(in: directory) }
     } catch {
-      for name in written.reversed() {
-        let target = folder.appendingPathComponent(name)
-        let backup = backups.appendingPathComponent(name)
-        let status =
-          originals.contains(name) ? rename(backup.path, target.path) : unlink(target.path)
-        if status != 0 { removeStage = false }
+      var pendingRecovery = false
+      for index in entries.indices.reversed() {
+        do {
+          try entries[index].restore(in: directory)
+          try entries[index].discardStaged(in: directory)
+        } catch {
+          pendingRecovery = true
+        }
       }
-      if !removeStage { throw RenderError.recovery }
+      if pendingRecovery { throw RenderError.recovery }
       throw error
     }
+    var pendingCleanup = false
+    for entry in entries {
+      do {
+        try entry.discardStaged(in: directory)
+      } catch {
+        pendingCleanup = true
+      }
+    }
+    if pendingCleanup { throw RenderError.cleanup }
   }
 }
 
@@ -239,9 +284,10 @@ enum RenderStampSamples {
     } catch RenderError.invalidRotation {
       let range = PdfStampRenderer.rotationDegreesRange
       fail("Rotation must be between \(range.lowerBound) and \(range.upperBound) degrees.")
+    } catch RenderError.cleanup {
+      fail("Cannot clean up all hidden .stamp- files in the selected output directory.")
     } catch RenderError.recovery {
-      fail(
-        "Cannot restore all proofs. Previous files remain in the hidden stamp staging directory.")
+      fail("Incomplete recovery. Check hidden .stamp- files in the selected output directory.")
     } catch RenderError.render {
       fail("Cannot render a stamp sample.")
     } catch {
