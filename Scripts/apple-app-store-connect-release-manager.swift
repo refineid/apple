@@ -3202,6 +3202,14 @@ private final class InstallCancellation: @unchecked Sendable {
   var pending: Bool { lock.withLock { cancelled } }
 
   func request() { lock.withLock { cancelled = true } }
+
+  /// Linearize the publication decision with signal delivery.
+  func publish(_ operation: () -> InstallPublication) -> InstallPublication {
+    lock.withLock {
+      guard !cancelled else { return .rejected }
+      return operation()
+    }
+  }
 }
 
 private let installCancellation = InstallCancellation()
@@ -3447,6 +3455,81 @@ private func installUnregister(_ bundle: URL) {
   }
 }
 
+/// Coordinate the shared version stamp, build products, installed bundle
+/// and per-user registries across all checkouts on this Mac.
+private final class InstallLease {
+  private let descriptor: Int32
+
+  init?(directory: URL) {
+    let path = directory.appendingPathComponent("fi.refineid.install.lock").path
+    let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+    guard fd >= 0 else { return nil }
+    guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+      close(fd)
+      return nil
+    }
+    descriptor = fd
+  }
+
+  static func reserve(for command: String) -> InstallLease? {
+    guard
+      [
+        "install-devices", "install-macos", "install-ios", "install-nfc-timing", "install-pkcs11",
+        "capture-screenshots", "purge-stale-registrations",
+      ].contains(command)
+    else { return nil }
+    guard
+      let directory = try? releaseFileManager.url(
+        for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true),
+      let lease = InstallLease(directory: directory)
+    else { releaseFail("local installation or capture is busy or could not be reserved") }
+    return lease
+  }
+
+  deinit { close(descriptor) }
+}
+
+/// Compare physical entries even if a concurrent replacement has an
+/// unrelated bundle identifier or is a link.
+private struct InstallEntry: Equatable {
+  let device: dev_t
+  let inode: ino_t
+
+  init?(_ url: URL) {
+    var entry = stat()
+    guard lstat(url.path, &entry) == 0 else { return nil }
+    device = entry.st_dev
+    inode = entry.st_ino
+  }
+}
+
+private enum InstallPublication {
+  case committed
+  case needsRecovery
+  case rejected
+  case restored
+
+  /// Put back a racing replacement only while both entries still match
+  /// the observed exchange.
+  ///
+  /// Preserve both on any further change.
+  static func exchange(
+    staged: URL, candidate: InstallEntry,
+    target: URL, previous: InstallMacLocation
+  ) -> Self {
+    let mode = UInt32(previous == .vacant ? RENAME_EXCL : RENAME_SWAP)
+    guard renamex_np(staged.path, target.path, mode) == 0 else { return .rejected }
+    guard InstallEntry(target) == candidate else { return .needsRecovery }
+    let displaced = InstallEntry(staged)
+    if InstallMacLocation(staged) == previous { return .committed }
+    guard let displaced, InstallEntry(target) == candidate, InstallEntry(staged) == displaced,
+      renamex_np(staged.path, target.path, UInt32(RENAME_SWAP)) == 0,
+      InstallEntry(staged) == candidate, InstallEntry(target) == displaced
+    else { return .needsRecovery }
+    return .restored
+  }
+}
+
 /// Remember the exact directory the operator is replacing.
 ///
 /// A symlink, unrelated copy or a transient error must never count as a vacant path.
@@ -3539,21 +3622,22 @@ private func installRetireProduct(
 /// Darwin's exclusive rename handles a first installation. An exchange
 /// keeps the old app at its original path until the new one can take over.
 private func installReplaceApp(
-  from built: URL, at target: URL,
+  from built: URL, at target: URL, owner: InstallMacLocation,
   verify: (URL) -> String?, stop: () -> Bool
 ) -> String? {
   // releaseFail and the signal handlers restore the stamp under this
   // same lock. Neither can exit while a private staging tree is live.
   releaseStampLock.lock()
+  var committed = false
   defer {
-    if installCancellation.pending && !releaseStampOriginals.isEmpty {
+    if !committed && installCancellation.pending && !releaseStampOriginals.isEmpty {
       exit(releaseRestoreStamp() ? releaseInterruptedExitStatus : EXIT_FAILURE)
     }
     releaseStampLock.unlock()
   }
   let current = InstallMacLocation(target)
   let source = InstallMacLocation(built)
-  guard current != .unsafe, case .application = source, current != source
+  guard current != .unsafe, case .application = source, current != source, source == owner
   else { return "unexpected application or destination" }
   let scratch = target.deletingLastPathComponent().appendingPathComponent(
     ".refineid-install-\(UUID().uuidString)", isDirectory: true)
@@ -3573,26 +3657,33 @@ private func installReplaceApp(
   do { try releaseFileManager.copyItem(at: built, to: staged) } catch {
     return "could not stage the replacement app"
   }
-  guard installCompleteApp(staged) else { return "incomplete macOS app or extensions" }
+  guard installCompleteApp(staged), let candidate = InstallEntry(staged),
+    InstallMacLocation(built) == owner
+  else { return "incomplete or changed macOS app or extensions" }
   if let error = verify(staged) { return error }
-  let candidate = InstallMacLocation(staged)
   guard !installCancellation.pending, InstallMacLocation(target) == current, stop(),
     !installCancellation.pending, InstallMacLocation(target) == current,
-    InstallMacLocation(staged) == candidate
+    InstallEntry(staged) == candidate
   else {
     return "running copy could not stop or installation changed during preparation"
   }
-  let mode = UInt32(current == .vacant ? RENAME_EXCL : RENAME_SWAP)
-  guard renamex_np(staged.path, target.path, mode) == 0 else {
+  let outcome = installCancellation.publish {
+    InstallPublication.exchange(
+      staged: staged, candidate: candidate, target: target, previous: current)
+  }
+  switch outcome {
+  case .committed:
+    committed = true
+    return nil
+  case .restored:
+    return "destination changed during installation and has been restored"
+  case .rejected:
     return "could not publish the replacement app"
-  }
-  guard InstallMacLocation(staged) == current else {
-    // A concurrent replacement won the race with the exchange. Never
-    // delete an item that did not match the preflight identity.
+  case .needsRecovery:
     clean = false
-    return "installation changed during exchange. Preserved the displaced item in staging."
+    return
+      "installation changed during exchange. Inspect \(scratch.lastPathComponent) beside the app."
   }
-  return nil
 }
 
 /// Request withdrawal through the installed app's normal quit path.
@@ -3989,8 +4080,17 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
 
   let cardInserted = installCardIsInserted()
   installNote("install-macos", "installing to \(installMacTarget.path)")
+  // Before commit a signal cancels installation. After commit, finish
+  // registration and normal launch before restoring the stamp and exiting.
+  releaseStampLock.lock()
+  defer {
+    if installCancellation.pending {
+      exit(releaseRestoreStamp() ? releaseInterruptedExitStatus : EXIT_FAILURE)
+    }
+    releaseStampLock.unlock()
+  }
   if let failure = installReplaceApp(
-    from: built, at: installMacTarget, verify: installSignatureError,
+    from: built, at: installMacTarget, owner: builtIdentity, verify: installSignatureError,
     stop: { installStopMacProducts(installMacTarget) })
   {
     releaseFail(failure)
@@ -5982,6 +6082,8 @@ let rest = Array(arguments.dropFirst())
 guard !rest.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
   releaseFail("empty command argument")
 }
+private let localOperation = InstallLease.reserve(for: command)
+defer { withExtendedLifetime(localOperation) {} }
 switch (command, ReleaseOperands(rest)) {
 case ("install-devices", _):
   installDevices(rest)

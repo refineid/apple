@@ -810,7 +810,7 @@ private let lifecycleDriver = #"""
     var events: [String] = []
     func install(_ destination: URL, failure: String? = nil, canQuit: Bool = true) -> String? {
       installReplaceApp(
-        from: built, at: destination,
+        from: built, at: destination, owner: InstallMacLocation(built),
         verify: { copy in
           events.append("verify")
           guard copy != built, copy != destination, installCompleteApp(copy) else {
@@ -840,7 +840,7 @@ private let lifecycleDriver = #"""
     if lifecycleMode == "exchange-interrupt" {
       releaseWithInstallStamp { _ in
         let result = installReplaceApp(
-          from: built, at: target, verify: { _ in nil },
+          from: built, at: target, owner: InstallMacLocation(built), verify: { _ in nil },
           stop: {
             FileHandle.standardOutput.write(Data("synthetic-signal-ready\n".utf8))
             let interrupted: Void? = macReady { _ in installCancellation.pending ? () : nil }
@@ -867,7 +867,7 @@ private let lifecycleDriver = #"""
     else { releaseFail("lost working copy on preflight failure") }
 
     let moved = installReplaceApp(
-      from: built, at: target, verify: { _ in nil },
+      from: built, at: target, owner: InstallMacLocation(built), verify: { _ in nil },
       stop: {
         do {
           try fm.moveItem(at: target, to: old)
@@ -887,7 +887,7 @@ private let lifecycleDriver = #"""
     let owner = InstallMacLocation(built)
     let replaced = scratch.appendingPathComponent("first-build.app")
     let result = installReplaceApp(
-      from: built, at: target, verify: { _ in nil },
+      from: built, at: target, owner: InstallMacLocation(built), verify: { _ in nil },
       stop: {
         do {
           try fm.moveItem(at: built, to: replaced)
@@ -895,6 +895,11 @@ private let lifecycleDriver = #"""
           return true
         } catch { return false }
       })
+    var retirementRequested = false
+    guard installReplaceApp(
+      from: built, at: target, owner: owner, verify: { _ in nil },
+      stop: { retirementRequested = true; return true }) != nil, !retirementRequested
+    else { releaseFail("staged the wrong build") }
     var retired: [URL] = []
     guard result == nil, InstallMacLocation(built) != owner,
       !installRetireProduct(built, owner: owner, unregister: { retired.append($0) }),
@@ -902,6 +907,27 @@ private let lifecycleDriver = #"""
       installRetireProduct(replaced, owner: owner, unregister: { retired.append($0) }),
       retired == [replaced], !fm.fileExists(atPath: replaced.path)
     else { releaseFail("retired another invocation's product") }
+    let observed = InstallMacLocation(target)
+    let raced = scratch.appendingPathComponent("raced.app")
+    try fm.moveItem(at: target, to: raced)
+    try fm.copyItem(at: unrelated, to: target)
+    guard let unexpected = InstallEntry(target), let candidate = InstallEntry(built),
+      InstallPublication.exchange(
+        staged: built, candidate: candidate, target: target, previous: observed) == .restored,
+      InstallEntry(target) == unexpected, InstallEntry(built) == candidate
+    else { releaseFail("lost a racing destination") }
+    let cancellation = InstallCancellation()
+    cancellation.request()
+    guard cancellation.publish({ .committed }) == .rejected else {
+      releaseFail("committed despite cancellation")
+    }
+    do {
+      guard let firstLease = InstallLease(directory: scratch) else { releaseFail("first lease") }
+      guard withExtendedLifetime(firstLease, { InstallLease(directory: scratch) == nil }) else {
+        releaseFail("overlapping install or capture")
+      }
+    }
+    guard InstallLease(directory: scratch) != nil else { releaseFail("lease not released") }
     print("synthetic-install-exchange-ok")
   case "install-records":
     let scratch = releaseFileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
