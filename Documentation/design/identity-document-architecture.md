@@ -466,6 +466,10 @@ Select a diagram to open the full-size SVG.
 
 ### Browser authentication
 
+[Signature Creation Service with a paired reader](document-sources.md#scs-over-rapp)
+describes the SCS backend boundary, separate from the mTLS and Web eID
+paths in the diagram.
+
 [![Browser authentication through mTLS, Web eID, and compile-gated DVV SCS, with certificate profiles and passport capabilities](diagrams/browser-auth-uml.svg)](diagrams/browser-auth-uml.svg)
 
 [Graphviz source](diagrams/browser-auth-uml.dot)
