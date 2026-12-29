@@ -50,8 +50,16 @@ No step is manual.
   install, in dark appearance with standard contrast and text size, with the
   status bar at `9:41` in the locale's format, full Wi-Fi and cellular signal
   and a charged battery. The simulator restarts for each locale, since its
-  status bar reads the region once per boot. The iPad status bar's date and app name
-  are painted over, keeping the time.
+  status bar reads the region once per boot. A duplicate name, unavailable device,
+  mismatched device type or transitional power state stops capture before any simulator is
+  reconfigured. After each device, the tool stops the demonstration and
+  restores its original boot state, including on rejected captures.
+
+The capture tool compares visible sRGB pixels at the same dimensions. On iPad
+it masks the date and app name starting inside the gap after the localized
+time, preserving the clock edges and indicators. If it cannot identify that
+gap, it leaves the previous capture in place. It checks display size and
+Mac scale before replacing each PNG atomically.
 
 ## Screens
 

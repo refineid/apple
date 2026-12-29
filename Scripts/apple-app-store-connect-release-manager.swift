@@ -72,6 +72,7 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 import ImageIO
+import UniformTypeIdentifiers
 
 // MARK: - Local release engineering
 
@@ -117,6 +118,26 @@ private func releaseRun(
   capture: Bool = false,
   allowFailure: Bool = false
 ) -> ReleaseProcessResult {
+  let result: ReleaseProcessResult
+  do {
+    result = try releaseExecute(
+      executable, arguments, currentDirectory: currentDirectory, capture: capture)
+  } catch {
+    releaseFail("could not run \(executable): \(error.localizedDescription)")
+  }
+  if result.status != 0 && !allowFailure {
+    let command = ([executable] + arguments).joined(separator: " ")
+    let detail = result.combinedOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+    releaseFail(
+      detail.isEmpty ? "command failed: \(command)" : "command failed: \(command)\n\(detail)")
+  }
+  return result
+}
+
+/// Callers that own resources can unwind before reporting a launch failure.
+private func releaseExecute(
+  _ executable: String, _ arguments: [String], currentDirectory: URL?, capture: Bool
+) throws -> ReleaseProcessResult {
   let process = Process()
   process.executableURL = URL(fileURLWithPath: executable)
   process.arguments = arguments
@@ -127,11 +148,7 @@ private func releaseRun(
   if let stdoutPipe { process.standardOutput = stdoutPipe }
   if let stderrPipe { process.standardError = stderrPipe }
 
-  do {
-    try process.run()
-  } catch {
-    releaseFail("could not run \(executable): \(error.localizedDescription)")
-  }
+  try process.run()
 
   let stdoutBytes = ReleasePipeBytes()
   let stderrBytes = ReleasePipeBytes()
@@ -151,18 +168,11 @@ private func releaseRun(
   let stdoutData = stdoutBytes.load()
   let stderrData = stderrBytes.load()
 
-  let result = ReleaseProcessResult(
+  return ReleaseProcessResult(
     status: process.terminationStatus,
     stdout: String(decoding: stdoutData, as: UTF8.self),
     stderr: String(decoding: stderrData, as: UTF8.self)
   )
-  if result.status != 0 && !allowFailure {
-    let command = ([executable] + arguments).joined(separator: " ")
-    let detail = result.combinedOutput.trimmingCharacters(in: .whitespacesAndNewlines)
-    releaseFail(
-      detail.isEmpty ? "command failed: \(command)" : "command failed: \(command)\n\(detail)")
-  }
-  return result
 }
 
 private let releaseFileManager = FileManager.default
@@ -177,21 +187,6 @@ private let bundleID = "fi.refineid.ReFineID"
 private let toolName = URL(fileURLWithPath: CommandLine.arguments.first ?? "release")
   .deletingPathExtension()
   .lastPathComponent
-
-private func releaseReplace(_ destination: URL, with source: URL) {
-  do {
-    if releaseFileManager.fileExists(atPath: destination.path) {
-      try releaseFileManager.removeItem(at: destination)
-    }
-    try releaseFileManager.createDirectory(
-      at: destination.deletingLastPathComponent(),
-      withIntermediateDirectories: true
-    )
-    try releaseFileManager.moveItem(at: source, to: destination)
-  } catch {
-    releaseFail("could not replace \(destination.path): \(error.localizedDescription)")
-  }
-}
 
 private func releaseIsDirectory(_ url: URL) -> Bool {
   var isDirectory: ObjCBool = false
@@ -2105,21 +2100,24 @@ private enum StorePlatform: String, CaseIterable {
   case ipad
   case macos
 
-  var displayType: String {
+  // Independent upload checks for the displays selected in
+  // Metadata/screenshots/README.md. App Store Connect screenshot specifications:
+  // https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications
+  private typealias Display = (name: String, width: Int, height: Int)
+  private static let desktop: Display = (name: "APP_DESKTOP", width: 2880, height: 1800)
+  private static let phone: Display = (name: "APP_IPHONE_67", width: 1290, height: 2796)
+  private static let tablet: Display = (name: "APP_IPAD_PRO_3GEN_129", width: 2048, height: 2732)
+
+  private var display: Display {
     switch self {
-    case .macos: "APP_DESKTOP"
-    case .ios: "APP_IPHONE_67"
-    case .ipad: "APP_IPAD_PRO_3GEN_129"
+    case .macos: Self.desktop
+    case .ios: Self.phone
+    case .ipad: Self.tablet
     }
   }
 
-  var storeSize: StorePixelSize {
-    switch self {
-    case .macos: StorePixelSize(width: 2880, height: 1800)
-    case .ios: StorePixelSize(width: 1290, height: 2796)
-    case .ipad: StorePixelSize(width: 2048, height: 2732)
-    }
-  }
+  var displayType: String { display.name }
+  var storeSize: StorePixelSize { StorePixelSize(width: display.width, height: display.height) }
 
   var screens: [StoreScreen] {
     switch self {
@@ -2244,28 +2242,222 @@ private func storeAsset(_ screen: StoreScreen, _ locale: StoreLocale) -> URL {
   storeAssets.appendingPathComponent("\(screen.asset)-\(locale.language).png")
 }
 
-private func storeImage(_ url: URL) -> CGImage? {
-  guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-  return CGImageSourceCreateImageAtIndex(source, 0, nil)
+/// Decode a single, complete PNG before examining its pixels.
+private func storeImage(_ bytes: Data) -> CGImage? {
+  guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+    CGImageSourceGetType(source) == UTType.png.identifier as CFString,
+    CGImageSourceGetCount(source) == 1, CGImageSourceGetStatus(source) == .statusComplete,
+    let image = CGImageSourceCreateImageAtIndex(
+      source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
+    CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+  else { return nil }
+  return image
 }
 
-/// Whether a capture shows anything between its top and bottom tenths.
-private func storeShowsContent(_ image: CGImage, pixels: Data) -> Bool {
-  let bytesPerPixel = image.bitsPerPixel / 8
-  let band = image.height / storeContentBandDivisor
-  let rowStride = storeContentSampleStride * image.bytesPerRow
-  let pixelStride = storeContentSampleStride * bytesPerPixel
-  return pixels.withUnsafeBytes { bytes in
-    let reference = band * image.bytesPerRow
-    for row in stride(from: reference, to: (image.height - band) * image.bytesPerRow, by: rowStride)
-    {
-      for offset in stride(from: row, to: row + image.width * bytesPerPixel, by: pixelStride) {
-        for byte in 0..<bytesPerPixel where bytes[offset + byte] != bytes[reference + byte] {
-          return true
-        }
+/// Compare decoded sRGB pixels with an explicit RGBA layout.
+///
+/// Redraw into packed rows. Source padding and colour models must not
+/// change whether the visible pixels are stable or show content.
+private struct StoreFrame: Equatable {
+  private typealias Pixel = SIMD4<UInt8>
+  private static let pixelBytes = MemoryLayout<Pixel>.stride
+  private static let layout =
+    CGBitmapInfo.byteOrder32Big.rawValue
+    | CGImageAlphaInfo.premultipliedLast.rawValue
+
+  private let rgba: Data
+  private let bytesPerRow: Int
+  private let space: CGColorSpace
+  let size: StorePixelSize
+  let source: Data
+
+  /// Examine the middle of the frame so system bars alone cannot settle a capture.
+  var showsContent: Bool {
+    let band = size.height / storeContentBandDivisor
+    let reference = pixel(x: 0, y: band)
+    for y in stride(from: band, to: size.height - band, by: storeContentSampleStride) {
+      for x in stride(from: 0, to: size.width, by: storeContentSampleStride)
+      where pixel(x: x, y: y) != reference {
+        return true
       }
     }
     return false
+  }
+
+  init?(_ bytes: Data) {
+    guard let image = storeImage(bytes), image.width > 0, image.height > 0,
+      let rgb = CGColorSpace(name: CGColorSpace.sRGB),
+      image.width <= Int.max / Self.pixelBytes
+    else { return nil }
+    let stride = image.width * Self.pixelBytes
+    guard image.height <= Int.max / stride else { return nil }
+    var samples = Data(count: image.height * stride)
+    let drawn = samples.withUnsafeMutableBytes { region -> Bool in
+      guard let base = region.baseAddress,
+        let context = CGContext(
+          data: base, width: image.width, height: image.height, bitsPerComponent: UInt8.bitWidth,
+          bytesPerRow: stride, space: rgb, bitmapInfo: Self.layout),
+        context.bytesPerRow == stride
+      else { return false }
+      context.setBlendMode(.copy)
+      context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+      context.flush()
+      return true
+    }
+    guard drawn else { return nil }
+    size = StorePixelSize(width: image.width, height: image.height)
+    source = bytes
+    space = rgb
+    rgba = samples
+    bytesPerRow = stride
+  }
+
+  static func == (left: Self, right: Self) -> Bool {
+    left.size == right.size && left.rgba == right.rgba
+  }
+
+  private func pixel(x: Int, y: Int) -> Pixel {
+    let offset = y * bytesPerRow + x * Self.pixelBytes
+    return rgba.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: Pixel.self) }
+  }
+
+  /// Preserve the time through its last stroke.
+  ///
+  /// A gap wider than any within the localized clock separates the date and app name.
+  func removingTabletDate() -> Data? {
+    guard size == StorePlatform.ipad.storeSize, storeIPadStatusBarHeight <= size.height else {
+      return nil
+    }
+    let background = pixel(x: 0, y: 0)
+    guard background.w == UInt8.max else { return nil }
+    let leftEdgeOfIndicators = Int(CGRect(x: 0, y: 0, width: size.width, height: size.height).midX)
+    let bar = 0..<storeIPadStatusBarHeight
+    func isInk(x: Int, y: Int) -> Bool {
+      let sample = pixel(x: x, y: y)
+      let difference =
+        abs(Int(sample.x) - Int(background.x))
+        + abs(Int(sample.y) - Int(background.y))
+        + abs(Int(sample.z) - Int(background.z))
+      return difference > storeInkThreshold
+    }
+    let ink = (0..<leftEdgeOfIndicators).filter { x in
+      bar.contains { isInk(x: x, y: $0) }
+    }
+    guard let first = ink.first else { return nil }
+    // A later gap between the date and application name cannot stand in
+    // for the clock boundary. Budget up to one square per character in
+    // the widest localized time, measured against the first digit.
+    let digit = (first..<leftEdgeOfIndicators).prefix { x in
+      bar.contains { isInk(x: x, y: $0) }
+    }
+    let rows = bar.filter { y in digit.contains { isInk(x: $0, y: y) } }
+    guard let top = rows.first, let bottom = rows.last else { return nil }
+    let clockWidthLimit = (top...bottom).count * "09:41 AM".count
+    var last = first
+    var eraseFrom: Int?
+    for column in ink.dropFirst() {
+      let gap = (last + 1)..<column
+      if gap.count > storeIPadTimeGap {
+        guard (first...last).count <= clockWidthLimit else { return nil }
+        // Split the empty space between the clusters to retain antialiased
+        // clock edges without leaving a faint leading edge of the date.
+        let clearBand = CGRect(
+          x: gap.lowerBound, y: 0, width: gap.count, height: storeIPadStatusBarHeight)
+        eraseFrom = Int(clearBand.midX)
+        break
+      }
+      last = column
+    }
+    guard let eraseFrom else { return nil }
+    var patched = rgba
+    patched.withUnsafeMutableBytes { bytes in
+      for y in bar {
+        for x in eraseFrom..<leftEdgeOfIndicators {
+          let offset = y * bytesPerRow + x * Self.pixelBytes
+          bytes.storeBytes(of: background, toByteOffset: offset, as: Pixel.self)
+        }
+      }
+    }
+    return png(from: patched)
+  }
+
+  private func png(from samples: Data) -> Data? {
+    let output = NSMutableData()
+    guard let provider = CGDataProvider(data: samples as CFData),
+      let image = CGImage(
+        width: size.width, height: size.height, bitsPerComponent: UInt8.bitWidth,
+        bitsPerPixel: Self.pixelBytes * UInt8.bitWidth, bytesPerRow: bytesPerRow,
+        space: space, bitmapInfo: CGBitmapInfo(rawValue: Self.layout), provider: provider,
+        decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+      let destination = CGImageDestinationCreateWithData(
+        output, UTType.png.identifier as CFString, 1, nil)
+    else { return nil }
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else { return nil }
+    return output as Data
+  }
+}
+
+/// Consecutive complete frames must agree on geometry and visible pixels.
+private struct StoreCaptureHistory {
+  private var previous: StoreFrame?
+  private var count = 0
+
+  mutating func record(_ frame: StoreFrame?) -> Bool {
+    guard let frame, frame.showsContent else {
+      previous = nil
+      count = 0
+      return false
+    }
+    count = previous == frame ? count + 1 : 1
+    previous = frame
+    return count >= storeStillCaptures
+  }
+}
+
+/// Validate the platform contract and finish any editing before publication.
+private enum StoreCaptureTarget {
+  case desktop(windowWidth: Double)
+  case simulator(StorePlatform)
+
+  func publish(_ frame: StoreFrame, to destination: URL) -> String? {
+    let name = destination.lastPathComponent
+    let png: Data
+    switch self {
+    case .desktop(let points):
+      guard points > 0, Double(frame.size.width) >= Double(storeMacMinimumScale) * points else {
+        return "\(name) is below \(storeMacMinimumScale)x. Capture on a Retina display."
+      }
+      png = frame.source
+    case .simulator(let platform):
+      guard platform != .macos, frame.size == platform.storeSize else {
+        return "\(name) must be \(platform.storeSize)"
+      }
+      if platform == .ipad {
+        guard let patched = frame.removingTabletDate() else {
+          return "\(name) has no recognizable time and date in the status bar"
+        }
+        png = patched
+      } else {
+        png = frame.source
+      }
+    }
+    do {
+      try releaseFileManager.createDirectory(
+        at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+      var info = stat()
+      if lstat(destination.path, &info) == 0 {
+        guard info.st_mode & S_IFMT == S_IFREG else {
+          return "refusing to replace non-file \(name)"
+        }
+      } else if errno != ENOENT {
+        return "could not inspect \(name)"
+      }
+      try png.write(to: destination, options: .atomic)
+      return nil
+    } catch {
+      return "could not save \(name)"
+    }
   }
 }
 
@@ -2282,8 +2474,9 @@ private func storeIsFrontmost(_ pid: pid_t) -> Bool {
 /// A named Mac copy is brought forward before every attempt and must stay
 /// frontmost for its frame to count. Answers why it failed, or nil.
 private func storeSettledCapture(
-  to destination: URL, frontmost pid: pid_t? = nil, activate: () -> Void = {},
-  capture: (URL) -> Void
+  to destination: URL, for target: StoreCaptureTarget,
+  frontmost pid: pid_t? = nil, activate: () -> Void = {},
+  capture: (URL) -> Bool
 ) -> String? {
   let scratch = releaseFileManager.temporaryDirectory
     .appendingPathComponent("refineid-store-\(UUID().uuidString)")
@@ -2293,32 +2486,18 @@ private func storeSettledCapture(
     return "could not create \(scratch.path): \(error.localizedDescription)"
   }
   defer { try? releaseFileManager.removeItem(at: scratch) }
-  var previous: Data?
-  var still = 0
+  var history = StoreCaptureHistory()
   for attempt in 0..<storeSettleAttempts {
     activate()
     Thread.sleep(forTimeInterval: storeSettleInterval)
     guard pid.map(storeIsFrontmost) ?? true else {
-      previous = nil
-      still = 0
+      history = StoreCaptureHistory()
       continue
     }
     let file = scratch.appendingPathComponent("\(attempt).png")
-    capture(file)
-    guard let image = storeImage(file), let data = image.dataProvider?.data,
-      storeShowsContent(image, pixels: data as Data)
-    else {
-      previous = nil
-      still = 0
-      continue
-    }
-    let pixels = data as Data
-    still = pixels == previous ? still + 1 : 1
-    previous = pixels
-    if still == storeStillCaptures {
-      releaseReplace(destination, with: file)
-      return nil
-    }
+    guard capture(file) else { return "could not capture \(destination.lastPathComponent)" }
+    let frame = autoreleasepool { (try? Data(contentsOf: file)).flatMap(StoreFrame.init) }
+    if history.record(frame), let frame { return target.publish(frame, to: destination) }
   }
   return "\(destination.lastPathComponent) never showed still content"
 }
@@ -2393,23 +2572,15 @@ private func storeCaptureMacWindow(app: URL, arguments: [String], to destination
   Thread.sleep(forTimeInterval: storeSettleInterval)
   releaseRun("/usr/bin/open", ["-a", app.path, "--args"] + arguments)
   guard let window = storeWaitForWindow(of: pid) else { return "the built copy showed no window" }
-  if let failure = storeSettledCapture(
-    to: destination,
-    frontmost: pid,
+  return storeSettledCapture(
+    to: destination, for: .desktop(windowWidth: window.width), frontmost: pid,
     activate: { releaseRun("/usr/bin/open", ["-a", app.path, "--args"] + arguments) },
     capture: { file in
-      releaseRun("/usr/sbin/screencapture", ["-x", "-l\(window.id)", file.path])
+      releaseRun(
+        "/usr/sbin/screencapture", ["-x", "-l\(window.id)", file.path],
+        capture: true, allowFailure: true
+      ).status == 0
     })
-  {
-    return failure
-  }
-  guard let image = storeImage(destination),
-    Double(image.width) >= Double(storeMacMinimumScale) * window.width
-  else {
-    return "\(destination.lastPathComponent) is below \(storeMacMinimumScale)x; "
-      + "capture on a Retina display"
-  }
-  return nil
 }
 
 /// Builds the Mac app and captures every Mac screen in every locale.
@@ -2462,7 +2633,7 @@ private func storeCaptureMac(_ locales: [StoreLocale]) {
 
 private func storeSimulatorListing() -> [[String: Any]] {
   let listing = releaseRun(
-    "/usr/bin/xcrun", ["simctl", "list", "devices", "available", "--json"], capture: true)
+    "/usr/bin/xcrun", ["simctl", "list", "devices", "--json"], capture: true)
   guard
     let root = try? JSONSerialization.jsonObject(with: Data(listing.stdout.utf8))
       as? [String: Any],
@@ -2497,13 +2668,38 @@ private func storeRuntime(for deviceType: String) -> String {
   return identifier
 }
 
-/// The simulator's identifier, created when missing, and whether it was
-/// already running.
+/// Do not uninstall or reconfigure a simulator selected by name alone.
+private enum StoreDeviceMatch: Equatable {
+  case available(String, wasBooted: Bool)
+  case missing
+  case unsafe
+
+  init(_ profile: StoreSimulator, in listing: [[String: Any]]) {
+    let named = listing.filter { $0["name"] as? String == profile.name }
+    if named.isEmpty {
+      self = .missing
+      return
+    }
+    guard named.count == 1, let device = named.first, device["isAvailable"] as? Bool == true,
+      device["deviceTypeIdentifier"] as? String == profile.deviceType,
+      let identifier = device["udid"] as? String, UUID(uuidString: identifier) != nil,
+      let state = device["state"] as? String, ["Booted", "Shutdown"].contains(state)
+    else {
+      self = .unsafe
+      return
+    }
+    self = .available(identifier, wasBooted: state == "Booted")
+  }
+}
+
 private func storeSimulatorDevice(_ simulator: StoreSimulator) -> (udid: String, wasBooted: Bool) {
-  if let device = storeSimulatorListing().first(where: { $0["name"] as? String == simulator.name }),
-    let udid = device["udid"] as? String
-  {
-    return (udid, device["state"] as? String == "Booted")
+  switch StoreDeviceMatch(simulator, in: storeSimulatorListing()) {
+  case .available(let identifier, let wasBooted):
+    return (identifier, wasBooted)
+  case .unsafe:
+    releaseFail("ambiguous, mismatched or busy screenshot simulator")
+  case .missing:
+    break
   }
   installNote(storeScope, "creating the simulator \(simulator.name)")
   let created = releaseRun(
@@ -2513,75 +2709,125 @@ private func storeSimulatorDevice(_ simulator: StoreSimulator) -> (udid: String,
       storeRuntime(for: simulator.deviceType),
     ],
     capture: true)
-  return (created.stdout.trimmingCharacters(in: .whitespacesAndNewlines), false)
+  let identifier = created.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+  guard UUID(uuidString: identifier) != nil else { releaseFail("invalid new simulator identifier") }
+  return (identifier, false)
 }
 
-/// Boots a simulator and settles everything a capture shows besides the
-/// app: dark, standard contrast and text size.
-private func storePrepareSimulator(_ udid: String) {
-  releaseRun("/usr/bin/xcrun", ["simctl", "bootstatus", udid, "-b"], capture: true)
-  for setting in [
-    ["appearance", "dark"], ["increase_contrast", "disabled"], ["content_size", "large"],
-  ] {
-    releaseRun("/usr/bin/xcrun", ["simctl", "ui", udid] + setting, capture: true)
-  }
-}
-
-/// Sets the simulator's language and region, which format the status
-/// bar's time, and puts the status bar in place.
+/// Access to one dedicated screenshot device.
 ///
-/// The status bar reads them
-/// once per boot, so the simulator restarts in between.
-private func storeSetSimulatorLocale(_ udid: String, _ locale: StoreLocale) {
-  for write in [
-    ["AppleLocale", "-string", locale.region], ["AppleLanguages", "-array", locale.language],
-  ] {
-    releaseRun(
-      "/usr/bin/xcrun", ["simctl", "spawn", udid, "defaults", "write", "-g"] + write,
-      capture: true)
+/// Complete cleanup before returning errors to the command entry point.
+/// Simulators in the rest of the batch are not booted until needed.
+private struct StoreSimulatorSession {
+  /// A failed probe is not evidence that the old data is gone.
+  private enum Installation {
+    case present
+    case absent
+    case unknown
   }
-  releaseRun("/usr/bin/xcrun", ["simctl", "shutdown", udid], capture: true)
-  releaseRun("/usr/bin/xcrun", ["simctl", "bootstatus", udid, "-b"], capture: true)
-  releaseRun(
-    "/usr/bin/xcrun", ["simctl", "status_bar", udid, "override"] + storeStatusBar, capture: true)
-}
 
-/// Captures one screen on a simulator.
-///
-/// Answers why it failed, or nil.
-private func storeCaptureSimulatorScreen(
-  _ udid: String, platform: StorePlatform, arguments: [String], to destination: URL
-) -> String? {
-  releaseRun(
-    "/usr/bin/xcrun",
-    ["simctl", "launch", "--terminate-running-process", udid, bundleID] + arguments,
-    capture: true)
-  if let failure = storeSettledCapture(
-    to: destination,
-    capture: { file in
-      releaseRun(
-        "/usr/bin/xcrun", ["simctl", "io", udid, "screenshot", "--type=png", file.path],
-        capture: true)
-    })
-  {
+  let identifier: String
+  let platform: StorePlatform
+  let wasBooted: Bool
+  let command: ([String]) -> ReleaseProcessResult?
+
+  static func simctl(_ arguments: [String]) -> ReleaseProcessResult? {
+    try? releaseExecute(
+      "/usr/bin/xcrun", ["simctl"] + arguments, currentDirectory: nil, capture: true)
+  }
+
+  func run(_ arguments: [String]) -> Bool {
+    command(arguments)?.status == 0
+  }
+
+  private func installation() -> Installation {
+    guard let result = command(["listapps", identifier]), result.status == 0,
+      let apps = try? PropertyListSerialization.propertyList(
+        from: Data(result.stdout.utf8), options: [], format: nil
+      ) as? [String: Any]
+    else { return .unknown }
+    return apps[bundleID] == nil ? .absent : .present
+  }
+
+  private func prepareForInstall() -> Bool {
+    switch installation() {
+    case .absent: true
+    case .present: run(["uninstall", identifier, bundleID]) && installation() == .absent
+    case .unknown: false
+    }
+  }
+
+  func capture(
+    _ locales: [StoreLocale], app: URL,
+    screen: (URL, StorePlatform, String) -> String?
+  ) -> String? {
+    var launched = false
+    let failure = perform(locales, app: app, launched: &launched, screen: screen)
+    let stopped = !launched || run(["terminate", identifier, bundleID])
+    // A shutdown stops an unresponsive demonstration. Only these dedicated
+    // devices may be rebooted, as during the per-locale setup below.
+    let shutdown = (wasBooted && stopped) || run(["shutdown", identifier])
+    let restored = !wasBooted || run(["bootstatus", identifier, "-b"])
+    guard shutdown && restored else {
+      return (failure.map { $0 + ". " } ?? "") + "Could not restore the capture simulator."
+    }
     return failure
   }
-  guard let image = storeImage(destination),
-    StorePixelSize(width: image.width, height: image.height) == platform.storeSize
-  else {
-    return "\(destination.lastPathComponent) is not \(platform.storeSize)"
+
+  private func perform(
+    _ locales: [StoreLocale], app: URL, launched: inout Bool,
+    screen: (URL, StorePlatform, String) -> String?
+  ) -> String? {
+    guard run(["bootstatus", identifier, "-b"]) else {
+      return "could not boot the capture simulator"
+    }
+    for setting in [
+      ["appearance", "dark"], ["increase_contrast", "disabled"], ["content_size", "large"],
+    ] {
+      guard run(["ui", identifier] + setting) else { return "could not set simulator appearance" }
+    }
+    // A fresh install starts every capture from the same empty state.
+    guard prepareForInstall() else { return "could not confirm a clean capture install" }
+    guard run(["install", identifier, app.path]) else { return "could not install the capture app" }
+    for locale in locales {
+      guard setLocale(locale) else { return "could not configure the simulator locale" }
+      launched = false
+      for state in platform.screens {
+        let arguments = storeLaunchArguments(state, locale)
+        guard arguments.contains(storeVirtualCardArgument) else { return "missing virtual card" }
+        let launch = ["launch", "--terminate-running-process", identifier, bundleID]
+        launched = true
+        guard run(launch + arguments) else { return "could not launch the capture app" }
+        let destination = storeAsset(state, locale)
+        if let failure = screen(destination, platform, identifier) { return failure }
+        installNote(storeScope, "captured \(destination.lastPathComponent)")
+      }
+    }
+    return nil
   }
-  return platform == .ipad ? storeRemoveIPadDate(destination) : nil
+
+  /// The status bar reads language and region once per boot.
+  private func setLocale(_ locale: StoreLocale) -> Bool {
+    for write in [
+      ["AppleLocale", "-string", locale.region], ["AppleLanguages", "-array", locale.language],
+    ] {
+      guard run(["spawn", identifier, "defaults", "write", "-g"] + write) else { return false }
+    }
+    return run(["shutdown", identifier])
+      && run(["bootstatus", identifier, "-b"])
+      && run(["status_bar", identifier, "override"] + storeStatusBar)
+  }
 }
 
 /// Builds the app for the simulator and captures every screen of the
 /// chosen platforms in every locale.
 private func storeCaptureSimulators(_ platforms: [StorePlatform], _ locales: [StoreLocale]) {
-  let devices = platforms.compactMap { platform -> (StorePlatform, String, Bool)? in
+  let devices = platforms.compactMap { platform -> StoreSimulatorSession? in
     guard let simulator = platform.simulator else { return nil }
     let device = storeSimulatorDevice(simulator)
-    storePrepareSimulator(device.udid)
-    return (platform, device.udid, device.wasBooted)
+    return StoreSimulatorSession(
+      identifier: device.udid, platform: platform, wasBooted: device.wasBooted,
+      command: StoreSimulatorSession.simctl)
   }
   guard let first = devices.first else { return }
   let derivedData = storeBuildRoot.appendingPathComponent("ios")
@@ -2592,7 +2838,7 @@ private func storeCaptureSimulators(_ platforms: [StorePlatform], _ locales: [St
       "-project", "RefineID.xcodeproj",
       "-scheme", "RefineID",
       "-configuration", "Debug",
-      "-destination", "platform=iOS Simulator,id=\(first.1)",
+      "-destination", "platform=iOS Simulator,id=\(first.identifier)",
       "-derivedDataPath", derivedData.path,
       "CLANG_COVERAGE_MAPPING=NO",
       "ENABLE_CODE_COVERAGE=NO",
@@ -2602,35 +2848,13 @@ private func storeCaptureSimulators(_ platforms: [StorePlatform], _ locales: [St
     currentDirectory: releaseRepositoryRoot)
   let app = derivedData.appendingPathComponent("Build/Products/Debug-iphonesimulator/RefineID.app")
   guard releaseIsDirectory(app) else { releaseFail("build produced no simulator RefineID.app") }
-  for (_, udid, _) in devices {
-    // A fresh install starts every capture from the same empty state.
-    releaseRun(
-      "/usr/bin/xcrun", ["simctl", "uninstall", udid, bundleID], capture: true,
-      allowFailure: true)
-    releaseRun("/usr/bin/xcrun", ["simctl", "install", udid, app.path], capture: true)
-  }
-  for (platform, udid, _) in devices {
-    for locale in locales {
-      storeSetSimulatorLocale(udid, locale)
-      for screen in platform.screens {
-        let destination = storeAsset(screen, locale)
-        if let failure = storeCaptureSimulatorScreen(
-          udid, platform: platform, arguments: storeLaunchArguments(screen, locale),
-          to: destination)
-        {
-          releaseFail(failure)
-        }
-        installNote(storeScope, "captured \(destination.lastPathComponent)")
+  for device in devices {
+    let failure = device.capture(locales, app: app) { destination, platform, identifier in
+      storeSettledCapture(to: destination, for: .simulator(platform)) { file in
+        device.run(["io", identifier, "screenshot", "--type=png", file.path])
       }
     }
-  }
-  for (_, udid, wasBooted) in devices {
-    releaseRun(
-      "/usr/bin/xcrun", ["simctl", "terminate", udid, bundleID], capture: true,
-      allowFailure: true)
-    if !wasBooted {
-      releaseRun("/usr/bin/xcrun", ["simctl", "shutdown", udid], capture: true, allowFailure: true)
-    }
+    if let failure { releaseFail(failure) }
   }
 }
 
@@ -2642,60 +2866,6 @@ private let storeIPadTimeGap = 16
 /// A pixel that differs from the background by more than this, summed
 /// over its three channels, is ink.
 private let storeInkThreshold = 60
-
-/// Paints over everything in the left half of an iPad status bar after the
-/// time with the bar's own colour: the date, which would date the
-/// screenshot, and the app's name.
-///
-/// The time and the indicators stay.
-/// Answers why it failed, or nil.
-private func storeRemoveIPadDate(_ url: URL) -> String? {
-  let channels = 4
-  guard let image = storeImage(url),
-    let space = CGColorSpace(name: CGColorSpace.sRGB),
-    let context = CGContext(
-      data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
-      bytesPerRow: image.width * channels, space: space,
-      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
-    let buffer = context.data
-  else { return "could not read \(url.lastPathComponent)" }
-  let width = image.width
-  let height = image.height
-  context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-  // Bitmap memory runs top down: row zero is the top of the screen.
-  let pixels = buffer.bindMemory(to: UInt8.self, capacity: width * height * channels)
-  let background = (0..<3).map { Int(pixels[$0]) }
-  let inkColumns = (0..<(width / 2)).map { x in
-    (0..<storeIPadStatusBarHeight).contains { y in
-      let offset = (y * width + x) * channels
-      return (0..<3).reduce(0) { $0 + abs(Int(pixels[offset + $1]) - background[$1]) }
-        > storeInkThreshold
-    }
-  }
-  guard let timeStart = inkColumns.firstIndex(of: true) else {
-    return "\(url.lastPathComponent) shows no time in its status bar"
-  }
-  var timeEnd = timeStart
-  var column = timeStart
-  while column < inkColumns.count, column - timeEnd <= storeIPadTimeGap {
-    if inkColumns[column] { timeEnd = column }
-    column += 1
-  }
-  let maximum = 255.0
-  context.setFillColor(
-    red: Double(background[0]) / maximum, green: Double(background[1]) / maximum,
-    blue: Double(background[2]) / maximum, alpha: 1)
-  context.fill(
-    CGRect(
-      x: timeEnd + storeIPadTimeGap, y: height - storeIPadStatusBarHeight,
-      width: width / 2 - timeEnd - storeIPadTimeGap, height: storeIPadStatusBarHeight))
-  guard let patched = context.makeImage(),
-    let destination = CGImageDestinationCreateWithURL(
-      url as CFURL, "public.png" as CFString, 1, nil)
-  else { return "could not write \(url.lastPathComponent)" }
-  CGImageDestinationAddImage(destination, patched, nil)
-  return CGImageDestinationFinalize(destination) ? nil : "could not write \(url.lastPathComponent)"
-}
 
 // MARK: Composition
 
@@ -2740,19 +2910,27 @@ private func storeVerify(_ platforms: [StorePlatform], _ locales: [StoreLocale])
 /// every chosen platform, screen and locale, captures the raw screens into
 /// build/store-screenshots/output/assets, composes the store images and checks them.
 private func releaseCaptureScreenshots(_ arguments: [String]) {
-  var platformChoice = "all"
-  var localeChoice = "all"
+  var selectedPlatform: String?
+  var selectedLocale: String?
   var remaining = arguments[...]
   while let argument = remaining.popFirst() {
     switch argument {
     case "--platform":
-      platformChoice = remaining.popFirst() ?? ""
+      guard selectedPlatform == nil else { releaseFail("duplicate --platform") }
+      guard let value = remaining.popFirst() else {
+        releaseFail(storeUsage)
+      }
+      selectedPlatform = value
     case "--locale":
-      localeChoice = remaining.popFirst() ?? ""
+      guard selectedLocale == nil else { releaseFail("duplicate --locale") }
+      guard let value = remaining.popFirst() else { releaseFail(storeUsage) }
+      selectedLocale = value
     default:
       releaseFail(storeUsage)
     }
   }
+  let platformChoice = selectedPlatform ?? "all"
+  let localeChoice = selectedLocale ?? "all"
   let platforms =
     platformChoice == "all"
     ? StorePlatform.allCases : StorePlatform(rawValue: platformChoice).map { [$0] } ?? []
