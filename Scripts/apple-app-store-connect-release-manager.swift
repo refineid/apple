@@ -2189,13 +2189,16 @@ private let storeSettleAttempts = 30
 private let storeContentBandDivisor = 10
 private let storeContentSampleStride = 8
 
-/// How long a launch may take to show its process and its window.
-private let storeLaunchPolls = 100
-private let storeLaunchPollInterval: TimeInterval = 0.2
+/// Permit a cold Debug launch or a new PlugInKit registration to settle.
+///
+/// Query at most five times per second while waiting for visible state.
+private let macReadinessBudget: TimeInterval = 20
+private let macReadinessInterval: TimeInterval = 0.2
 
-/// How long a capture copy gets to quit before it is made to.
-private let storeQuitPolls = 50
-private let storeQuitPollInterval: useconds_t = 100_000
+/// Normal app termination can wait for RAPP withdrawal.
+///
+/// Allow five seconds for orderly shutdown and retain the installed app on timeout.
+private let macQuitGraceSeconds: TimeInterval = 5
 
 /// A Mac window captured below this many pixels per point was drawn on a
 /// display too coarse for the store's canvas.
@@ -2504,22 +2507,79 @@ private func storeSettledCapture(
 
 // MARK: Mac window
 
-/// The process running this executable, once it runs.
-private func storeWaitForProcess(_ executable: String) -> pid_t? {
-  for _ in 0..<storeLaunchPolls {
-    let found = releaseRun("/usr/bin/pgrep", ["-f", executable], capture: true, allowFailure: true)
-    if let line = found.stdout.split(separator: "\n").first, let pid = pid_t(line) {
-      return pid
-    }
-    Thread.sleep(forTimeInterval: storeLaunchPollInterval)
-  }
+/// Bound polling by monotonic elapsed time, including the cost of the probe.
+private func macReady<Value>(probe: () -> Value?) -> Value? {
+  let deadline = ProcessInfo.processInfo.systemUptime + macReadinessBudget
+  repeat {
+    if let value = probe() { return value }
+    let remaining = deadline - ProcessInfo.processInfo.systemUptime
+    if remaining <= 0 { return nil }
+    Thread.sleep(forTimeInterval: min(remaining, macReadinessInterval))
+  } while ProcessInfo.processInfo.systemUptime < deadline
   return nil
+}
+
+/// Restrict matching to the current user's executable names.
+///
+/// The comm column excludes arguments, which can contain bundle paths.
+private struct MacProcess {
+  let identifier: pid_t
+  let executable: String
+
+  var application: NSRunningApplication? {
+    guard let app = NSRunningApplication(processIdentifier: identifier),
+      app.bundleIdentifier == bundleID,
+      app.executableURL?.resolvingSymlinksInPath().path == executable
+    else { return nil }
+    return app
+  }
+
+  init?(_ row: Substring) {
+    let columns = row.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+    guard let pid = columns.first.flatMap({ pid_t($0) }), pid > 0,
+      let path = columns.last?.drop(while: \.isWhitespace), path.hasPrefix("/")
+    else { return nil }
+    identifier = pid
+    executable = String(path)
+  }
+
+  static func list() -> [Self]? {
+    guard
+      let result = try? releaseExecute(
+        "/bin/ps", ["-ww", "-U", String(getuid()), "-o", "pid=,comm="],
+        currentDirectory: nil, capture: true), result.status == 0
+    else { return nil }
+    let rows = result.stdout.split(separator: "\n").compactMap(Self.init)
+    guard rows.contains(where: { $0.identifier == getpid() }) else { return nil }
+    return rows
+  }
+
+  static func appPath(_ bundle: URL) -> String {
+    bundle.appendingPathComponent("Contents/MacOS/RefineID").resolvingSymlinksInPath().path
+  }
+
+  /// Wait for the process event, independent of AppKit's cached run loop state.
+  func stop(request: () -> Bool) -> Bool {
+    let exited = DispatchSemaphore(value: 0)
+    let watch = DispatchSource.makeProcessSource(
+      identifier: identifier, eventMask: .exit, queue: .global())
+    watch.setEventHandler { exited.signal() }
+    watch.resume()
+    defer { watch.cancel() }
+    func gone() -> Bool { kill(identifier, 0) != 0 && errno == ESRCH }
+    if gone() { return true }
+    guard let current = Self.list() else { return false }
+    guard current.contains(where: { $0.identifier == identifier && $0.executable == executable })
+    else { return gone() }
+    guard request() else { return gone() }
+    return exited.wait(timeout: .now() + macQuitGraceSeconds) == .success || gone()
+  }
 }
 
 /// The status window of a process: its largest on-screen window at the
 /// normal level, and that window's size in points.
 private func storeWaitForWindow(of pid: pid_t) -> (id: CGWindowID, width: Double)? {
-  for _ in 0..<storeLaunchPolls {
+  macReady {
     let windows =
       CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
       as? [[String: Any]] ?? []
@@ -2536,51 +2596,61 @@ private func storeWaitForWindow(of pid: pid_t) -> (id: CGWindowID, width: Double
     if let window = candidates.max(by: { $0.area < $1.area }) {
       return (window.id, window.width)
     }
-    Thread.sleep(forTimeInterval: storeLaunchPollInterval)
+    return nil
   }
-  return nil
 }
 
-/// Quits a capture copy, and makes it quit if it will not.
-private func storeStop(_ pid: pid_t) {
-  kill(pid, SIGTERM)
-  for _ in 0..<storeQuitPolls {
-    if kill(pid, 0) != 0 { return }
-    usleep(storeQuitPollInterval)
-  }
-  kill(pid, SIGKILL)
-}
-
-/// Captures the status window of one launch of the built copy. Answers
+/// Launch a virtual-card copy beside the installed app.
 ///
-/// why it failed, or nil.
-///
-/// Every launch carries a virtual card, so the copy holds no card session
-/// and runs beside the installed one without asking it to quit.
+/// Only the process created for this capture may be asked to quit. A
+/// pre-existing instance at the build path would make ownership ambiguous.
 private func storeCaptureMacWindow(app: URL, arguments: [String], to destination: URL) -> String? {
   guard arguments.contains(storeVirtualCardArgument) else {
     return "a Mac capture launch must carry \(storeVirtualCardArgument)"
   }
-  let executable = app.appendingPathComponent("Contents/MacOS/RefineID").path
-  releaseRun("/usr/bin/pkill", ["-f", executable], capture: true, allowFailure: true)
-  releaseRun("/usr/bin/open", ["-n", "-a", app.path, "--args"] + arguments)
-  guard let pid = storeWaitForProcess(executable) else { return "the built copy did not start" }
-  defer { storeStop(pid) }
-  // Launched without saved state, the app presents no window. Opening the
-  // running copy again presents it, as a click on its Dock icon does; the
-  // arguments only matter should the copy have gone.
-  Thread.sleep(forTimeInterval: storeSettleInterval)
-  releaseRun("/usr/bin/open", ["-a", app.path, "--args"] + arguments)
-  guard let window = storeWaitForWindow(of: pid) else { return "the built copy showed no window" }
-  return storeSettledCapture(
-    to: destination, for: .desktop(windowWidth: window.width), frontmost: pid,
-    activate: { releaseRun("/usr/bin/open", ["-a", app.path, "--args"] + arguments) },
-    capture: { file in
-      releaseRun(
-        "/usr/sbin/screencapture", ["-x", "-l\(window.id)", file.path],
-        capture: true, allowFailure: true
-      ).status == 0
-    })
+  let path = MacProcess.appPath(app)
+  guard MacProcess.list()?.contains(where: { $0.executable == path }) == false else {
+    return "could not confirm the capture app is stopped"
+  }
+  func open(_ options: [String]) -> Bool {
+    let result = try? releaseExecute(
+      "/usr/bin/open", options + ["-a", app.path, "--args"] + arguments,
+      currentDirectory: nil, capture: true)
+    return result?.status == 0
+  }
+  guard open(["-n"]) else { return "could not launch the capture app" }
+  let process = macReady { () -> MacProcess? in
+    guard let found = MacProcess.list()?.filter({ $0.executable == path }), found.count == 1,
+      let only = found.first, only.application != nil
+    else { return nil }
+    return only
+  }
+  guard let process, let running = process.application else {
+    return "could not identify the launched capture app"
+  }
+  let pid = process.identifier
+  func takePhoto() -> String? {
+    // Reopening a launch without saved state presents its status window.
+    Thread.sleep(forTimeInterval: storeSettleInterval)
+    guard open([]), let window = storeWaitForWindow(of: pid) else {
+      return "the built copy showed no window"
+    }
+    return storeSettledCapture(
+      to: destination, for: .desktop(windowWidth: window.width), frontmost: pid,
+      activate: { _ = running.activate() },
+      capture: { file in
+        let photo = try? releaseExecute(
+          "/usr/sbin/screencapture", ["-x", "-l\(window.id)", file.path],
+          currentDirectory: nil, capture: true)
+        return photo?.status == 0
+      })
+  }
+  let failure = takePhoto()
+  guard
+    process.stop(request: { running.terminate() })
+      || process.stop(request: { running.forceTerminate() })
+  else { return (failure.map { $0 + ". " } ?? "") + "Could not stop the capture app." }
+  return failure
 }
 
 /// Builds the Mac app and captures every Mac screen in every locale.
@@ -3407,35 +3477,28 @@ private func installReplaceApp(
   return nil
 }
 
-/// Ends every macOS RefineID process so the bundle can be replaced. Only
+/// Request withdrawal through the installed app's normal quit path.
 ///
-/// the macOS layout has Contents/MacOS, so a simulator install is spared.
-private func installKillMacApp() {
-  let pattern = "/RefineID.app/Contents/MacOS/RefineID"
-  guard
-    releaseRun("/usr/bin/pgrep", ["-f", pattern], capture: true, allowFailure: true).status
-      == 0
-  else { return }
-  installNote("install-macos", "killing the running macOS app")
-  releaseRun("/usr/bin/pkill", ["-KILL", "-f", pattern], capture: true, allowFailure: true)
-  for _ in 0..<10 {
-    if releaseRun("/usr/bin/pgrep", ["-f", pattern], capture: true, allowFailure: true).status
-      != 0
-    {
-      return
-    }
-    usleep(100_000)
+/// Only signal extensions from the same bundle. Refuse replacement if
+/// an app or extension still uses an executable about to be exchanged.
+private func installStopMacProducts(_ target: URL) -> Bool {
+  let main = MacProcess.appPath(target)
+  let extensions = Set(
+    InstallMacExtension.allCases.map { product in
+      product.bundle(in: target).appendingPathComponent("Contents/MacOS/\(product.rawValue)")
+        .resolvingSymlinksInPath().path
+    })
+  guard let apps = MacProcess.list() else { return false }
+  for process in apps where process.executable == main {
+    guard process.stop(request: { process.application?.terminate() == true }) else { return false }
   }
-}
-
-/// A process left running on a replaced bundle answers nothing; ctkd then
-/// waits ten seconds per request and the app hangs at launch.
-private func installStopExtensions() {
-  for name in InstallMacExtension.allCases.map(\.rawValue) {
-    releaseRun(
-      "/usr/bin/pkill", ["-f", "/\(name).appex/Contents/MacOS/\(name)"], capture: true,
-      allowFailure: true)
+  guard let plugins = MacProcess.list() else { return false }
+  for process in plugins where extensions.contains(process.executable) {
+    guard process.stop(request: { kill(process.identifier, SIGTERM) == 0 }) else { return false }
   }
+  return MacProcess.list()?.contains {
+    $0.executable == main || extensions.contains($0.executable)
+  } == false
 }
 
 private func installCardIsInserted() -> Bool {
@@ -3470,13 +3533,35 @@ private func installRemintInsertedCard() {
   installNote("install-macos", "card not minted; re-insert it")
 }
 
-private func installReportRegistrations() {
-  installNote("install-macos", "registered CryptoTokenKit drivers for this app:")
-  let plugins = releaseRun(
-    "/usr/bin/pluginkit", ["-m", "-p", "com.apple.ctk-tokens", "-vvv"], capture: true,
-    allowFailure: true)
-  let lines = plugins.stdout.split(separator: "\n").filter { $0.contains("fi.refineid") }
-  print(lines.isEmpty ? "  (none registered)" : lines.map { "  \($0)" }.joined(separator: "\n"))
+/// Verify every expected path in PlugInKit's identifier-specific listing.
+///
+/// The final tab-separated field is the bundle path. A record for the
+/// same identifier in another checkout does not establish readiness.
+private func installPendingExtensions(
+  in app: URL, query: (String) -> ReleaseProcessResult?
+) -> [InstallMacExtension] {
+  InstallMacExtension.allCases.filter { product in
+    guard let result = query(product.identifier), result.status == 0 else { return true }
+    let path = product.bundle(in: app).path
+    return !result.stdout.split(separator: "\n").contains { line in
+      line.hasSuffix("\t" + path)
+    }
+  }
+}
+
+private func installCheckExtensions() {
+  let complete: Void? = macReady {
+    let pending = installPendingExtensions(in: installMacTarget) { identifier in
+      try? releaseExecute(
+        "/usr/bin/pluginkit", ["-m", "-A", "-D", "-v", "-i", identifier],
+        currentDirectory: nil, capture: true)
+    }
+    return pending.isEmpty ? () : nil
+  }
+  guard complete != nil else {
+    releaseFail("install-macos: could not verify all installed extension registrations")
+  }
+  installNote("install-macos", "verified all installed extension paths in PlugInKit")
 }
 
 /// Stale Launch Services records of the app or its macOS extensions whose
@@ -3677,7 +3762,7 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
       releaseFail("no complete installation at \(installMacTarget.path)")
     }
     installVerifySignature(installMacTarget, scope: "install-macos")
-    installReportRegistrations()
+    installCheckExtensions()
     return
   case .pair("--configuration", let value) where ["Debug", "Profile", "Release"].contains(value):
     configuration = value
@@ -3717,11 +3802,7 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
   installNote("install-macos", "installing to \(installMacTarget.path)")
   if let failure = installReplaceApp(
     from: built, at: installMacTarget, verify: installSignatureError,
-    stop: {
-      installKillMacApp()
-      installStopExtensions()
-      return true
-    })
+    stop: { installStopMacProducts(installMacTarget) })
   {
     releaseFail(failure)
   }
@@ -3731,29 +3812,19 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
   }
   installVerifySignature(installMacTarget, scope: "install-macos")
 
-  // Registered directly: launching the app only so the system notices the
-  // extensions put a window on screen and took it away on every install.
-  var registered = false
-  for plugIn in installPlugIns(of: installMacTarget)
-  where releaseRun("/usr/bin/pluginkit", ["-a", plugIn.path], capture: true, allowFailure: true)
-    .status == 0
-  {
-    installNote("install-macos", "extension registered: \(plugIn.lastPathComponent)")
-    registered = true
-  }
-  if !registered {
-    installNote("install-macos", "pluginkit refused; launching the app once so the system sees it")
-    releaseRun("/usr/bin/open", ["-g", "-a", installMacTarget.path])
-    sleep(3)
-    installKillMacApp()
+  // Request each registration directly and let the normal launch give
+  // Launch Services a second opportunity to discover the extensions.
+  for product in InstallMacExtension.allCases {
+    releaseRun(
+      "/usr/bin/pluginkit", ["-a", product.bundle(in: installMacTarget).path],
+      capture: true, allowFailure: true)
   }
   installPurgeStaleRegistrations(scope: "install-macos", dryRun: false)
   WebEidHostRegistration.allCases.forEach(installWebEidHost)
-  if cardInserted {
-    installRemintInsertedCard()
-  }
   installNote("install-macos", "launching \(installMacTarget.path)")
   releaseRun("/usr/bin/open", [installMacTarget.path])
+  installCheckExtensions()
+  if cardInserted { installRemintInsertedCard() }
   installNote("install-macos", "done.")
 }
 

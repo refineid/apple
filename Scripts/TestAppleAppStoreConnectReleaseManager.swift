@@ -887,6 +887,70 @@ private let lifecycleDriver = #"""
     guard installStaleRegistrations(in: dump, keeping: target) == [stale.path, driver.path].sorted()
     else { releaseFail("misidentified a stale registration") }
     print("synthetic-install-records-ok")
+  case "install-exit":
+    let installed = "/Applications/RefineID.app/Contents/MacOS/RefineID"
+    let path = "/work tree/RefineID.app/Contents/MacOS/RefineID"
+    let row = "    77   \(path)"
+    guard let exact = MacProcess(row[...]), exact.identifier == 77, exact.executable == path,
+      MacProcess(" 0 /not-a-process") == nil, MacProcess("-1 /invalid") == nil,
+      MacProcess("82 /other/tool")?.executable != installed,
+      MacProcess("83 /other/path/RefineID.app/Contents/MacOS/RefineID")?.executable != installed,
+      MacProcess("84 /Applications/RefineID.app/Contents/MacOS/RefineID")?.executable == installed
+    else { releaseFail("incorrect process identification") }
+    // Request termination only from the Process instance this test created.
+    let pipe = Pipe()
+    let child = Process()
+    child.executableURL = URL(fileURLWithPath: "/bin/cat")
+    child.standardInput = pipe
+    child.standardOutput = FileHandle.nullDevice
+    try child.run()
+    defer {
+      try? pipe.fileHandleForWriting.close()
+      if child.isRunning { child.terminate() }
+      child.waitUntilExit()
+    }
+    guard let process = MacProcess.list()?.first(where: { $0.identifier == child.processIdentifier }),
+      process.executable == "/bin/cat"
+    else { releaseFail("could not identify the test process") }
+    let mismatch = "\(child.processIdentifier) /a/different/command"
+    var requested = false
+    guard let other = MacProcess(mismatch[...]),
+      !other.stop(request: { requested = true; return true }), !requested, child.isRunning,
+      !process.stop(request: { false }), child.isRunning,
+      process.stop(request: { child.terminate(); return true })
+    else { releaseFail("incorrect process stop request") }
+    child.waitUntilExit()
+    guard process.stop(request: { requested = true; return true }), !requested
+    else { releaseFail("requested termination of an exited process") }
+    print("synthetic-install-exit-ok")
+  case "install-extensions":
+    let target = URL(fileURLWithPath: "/Applications/RefineID.app")
+    let paths = [
+      "fi.refineid.ReFineID.token": "RefineIDTokenExtension.appex",
+      "fi.refineid.ReFineID.rapp-token": "RefineIDRappTokenExtension.appex",
+      "fi.refineid.ReFineID.safari-extension": "RefineIDSafariExtension.appex",
+    ]
+    for mode in ["success", "failed", "partial", "suffix", "other"] {
+      var queried: [String] = []
+      let missing = installPendingExtensions(in: target) { id in
+        queried.append(id)
+        guard let file = paths[id] else { return nil }
+        if mode == "partial" && file.hasPrefix("RefineIDRapp") { return nil }
+        var record = "enabled\t/Applications/RefineID.app/Contents/PlugIns/" + file
+        if mode == "suffix" { record += ".old" }
+        if mode == "other" { record = "extra\t/tmp" + record.dropFirst("enabled\t".count) }
+        return ReleaseProcessResult(status: mode == "failed" ? 1 : 0, stdout: record + "\n", stderr: "")
+      }
+      let expected: [InstallMacExtension]
+      switch mode {
+      case "success": expected = []
+      case "partial": expected = [.remote]
+      default: expected = InstallMacExtension.allCases
+      }
+      guard queried.sorted() == paths.keys.sorted(), missing == expected
+      else { releaseFail("unexpected extension readiness") }
+    }
+    print("synthetic-install-extensions-ok")
   case "safari-configuration":
     let pointKey = "NSExtensionPointIdentifier"
     let handlerKey = "NSExtensionPrincipalClass"
@@ -966,6 +1030,8 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("capture-cleanup", successExitStatus, "synthetic-capture-cleanup-ok", nil),
     ("install-exchange", successExitStatus, "synthetic-install-exchange-ok", nil),
     ("install-records", successExitStatus, "synthetic-install-records-ok", nil),
+    ("install-exit", successExitStatus, "synthetic-install-exit-ok", nil),
+    ("install-extensions", successExitStatus, "synthetic-install-extensions-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),

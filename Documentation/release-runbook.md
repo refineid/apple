@@ -533,6 +533,12 @@ Other worktrees, archives, caches and temporary directories stay on disk.
 records in Launch Services. An install unregisters stale records and registers
 the installed app again. Always use the installer for this operation.
 
+The Mac app receives a normal quit request so it can finish remote session
+withdrawal. If the installed process does not exit, installation stops.
+After launch, both installation and `install-macos --check` verify that
+PlugInKit lists the token, remote token and Safari extensions at the
+installed paths. A live card login requires separate hardware testing.
+
 This local build is normally Apple Development signed. Call it a "local
 Release build", not a notarized build, App Store candidate, or production
 distribution.

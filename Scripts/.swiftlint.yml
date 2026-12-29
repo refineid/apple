@@ -26,7 +26,6 @@ disabled_rules:
   - multiline_function_chains
   - multiline_parameters
   - no_empty_block
-  - no_magic_numbers
   - number_separator
   - one_declaration_per_file
   - optional_data_string_conversion
