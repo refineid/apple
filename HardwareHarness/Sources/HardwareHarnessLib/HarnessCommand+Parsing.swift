@@ -47,6 +47,9 @@ extension HarnessCommand {
     if verb == "-h" || verb == "--help" || verb == "help" {
       return .help
     }
+    if verb == "login" {
+      return .login(try HarnessLogin(arguments: arguments.dropFirst()))
+    }
     let flags = try parseFlags(Array(arguments.dropFirst()))
     return try buildCommand(verb: verb, flags: flags)
   }

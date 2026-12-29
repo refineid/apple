@@ -238,6 +238,32 @@ saves only a long-term archival signature, so the gate requires:
     unblock & PIN verify, contact auth/qualified signing, and NFC `PACE(PUK)`
     resets plus self-restoring `PACE(PIN1)`/`PACE(PIN2)` changes.
 
+### Client certificate probe
+
+The macOS hardware harness includes the HTTPS diagnostic. Use
+`refineid-hw login --site card`, `--site suomi`, `--site all`, or specify
+one direct HTTPS URL with no credentials, query or fragment. The probe
+requires an explicit site. It can prompt for a real card operation.
+Only run it for an intended relying party with a test identity.
+
+The probe queries the [external token access group](https://developer.apple.com/documentation/security/ksecattraccessgrouptoken)
+and requires exactly one published RefineID identity with a current
+authentication certificate. It binds a remote identity to its published
+leaf and rechecks certificate validity at each offer. It never selects by
+subject. Each site gets
+a new ephemeral session. The probe offers a [client certificate](https://developer.apple.com/documentation/foundation/urlcredential/init%28identity%3Acertificates%3Apersistence%3A%29)
+at most once, on a challenge from the selected HTTPS origin. It uses
+system server trust, blocks redirects and sends no application credentials.
+The relying party receives the public client certificate during mutual TLS.
+
+A passing result requires a certificate offer and a [2xx response](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.3)
+from the selected origin. That observation alone cannot establish that the site
+created a login session. A public landing page without a challenge fails.
+`--verbose` distinguishes an offer from a later refusal or blocked redirect
+and reports an available same-origin HTTP status. Diagnostics omit
+certificate subjects, token identifiers, request URLs and response content.
+The offline tests use synthetic certificates and do not contact any site.
+
 ### Paired passport scanner
 
 Use a paired development phone with NFC enabled and no login identity.

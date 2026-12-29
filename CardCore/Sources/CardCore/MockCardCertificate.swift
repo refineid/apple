@@ -28,7 +28,6 @@ public enum MockCardCertificate {
   private static let tagOctetString: UInt8 = 4
   private static let booleanTrueByte: UInt8 = 255
   private static let unusedBitsZeroByte: UInt8 = 0
-  private static let digitalSignatureKeyUsageByte: UInt8 = 128
   /// Empty-history PC/SC answer from the virtual contactless reader.
   private static let defaultAtr: Data = {
     typealias Format = AnswerToResetValues
@@ -56,11 +55,12 @@ public enum MockCardCertificate {
   public static func makeCertificate(
     commonName: String = "DOE JANE 12345678N",
     organizationName: String? = nil,
-    serialNumber: Int = defaultSerialNumber
+    serialNumber: Int = defaultSerialNumber,
+    role: CardSigningKey = .authentication
   ) throws -> Data {
     try makeCertificate(
       key: P256.Signing.PrivateKey(), commonName: commonName, organizationName: organizationName,
-      serialNumber: serialNumber)
+      serialNumber: serialNumber, role: role)
   }
 
   /// Lets a synthetic card sign a test challenge with the certificate's key.
@@ -68,7 +68,8 @@ public enum MockCardCertificate {
     key privateKey: P256.Signing.PrivateKey,
     commonName: String,
     organizationName: String?,
-    serialNumber: Int
+    serialNumber: Int,
+    role: CardSigningKey
   ) throws -> Data {
     let publicKeyBytes = privateKey.publicKey.x963Representation
     let sigAlg = DerEncoder.sequence([DerEncoder.objectIdentifier(ecdsaSha256Oid)])
@@ -76,7 +77,8 @@ public enum MockCardCertificate {
       publicKeyBytes: publicKeyBytes,
       subject: subjectName(commonName: commonName, organizationName: organizationName),
       serialNumber: serialNumber,
-      sigAlg: sigAlg
+      sigAlg: sigAlg,
+      role: role
     )
     let signature = try privateKey.signature(for: tbsCertificate)
     let derSignature = signature.derRepresentation
@@ -104,11 +106,35 @@ public enum MockCardCertificate {
     ])
   }
 
+  private static func keyUsage(for role: CardSigningKey) -> Data {
+    // RFC 5280, section 4.2.1.3. Give each test leaf only its own usage.
+    let bit =
+      switch role {
+      case .authentication:
+        CertificateFacts.digitalSignatureKeyUsageBit
+      case .qualifiedSignature:
+        CertificateFacts.contentCommitmentKeyUsageBit
+      }
+    return DerEncoder.sequence([
+      DerEncoder.objectIdentifier(keyUsageOid),
+      DerEncoder.tlv(tagBoolean, Data([booleanTrueByte])),
+      DerEncoder.tlv(
+        tagOctetString,
+        DerEncoder.tlv(
+          tagBitString,
+          Data([
+            UInt8(bit.trailingZeroBitCount), bit,
+          ]))
+      ),
+    ])
+  }
+
   private static func buildTbsCertificate(
     publicKeyBytes: Data,
     subject name: Data,
     serialNumber: Int,
-    sigAlg: Data
+    sigAlg: Data,
+    role: CardSigningKey
   ) -> Data {
     let version = DerEncoder.tlv(tagContextSpecific0, DerEncoder.integer(x509V3Version))
     let serial = DerEncoder.integer(serialNumber)
@@ -128,21 +154,9 @@ public enum MockCardCertificate {
       DerEncoder.tlv(tagBoolean, Data([booleanTrueByte])),
       DerEncoder.tlv(tagOctetString, DerEncoder.sequence([])),
     ])
-    let keyUsage = DerEncoder.sequence([
-      DerEncoder.objectIdentifier(keyUsageOid),
-      DerEncoder.tlv(tagBoolean, Data([booleanTrueByte])),
-      DerEncoder.tlv(
-        tagOctetString,
-        DerEncoder.tlv(
-          tagBitString,
-          Data([
-            UInt8(digitalSignatureKeyUsageByte.trailingZeroBitCount), digitalSignatureKeyUsageByte,
-          ]))
-      ),
-    ])
     let extensions = DerEncoder.tlv(
       tagContextSpecific3,
-      DerEncoder.sequence([basicConstraints, keyUsage])
+      DerEncoder.sequence([basicConstraints, keyUsage(for: role)])
     )
     return DerEncoder.sequence([
       version,

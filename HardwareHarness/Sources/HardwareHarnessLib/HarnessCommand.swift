@@ -21,6 +21,9 @@ public enum HarnessCommand: Equatable, Sendable {
   /// Inspects a card over contact or NFC.
   case inspect(interface: HarnessInterface, slotFilter: String?, credentials: HarnessCredentialSet)
 
+  /// Requests a client-certificate challenge at explicitly selected HTTPS sites.
+  case login(HarnessLogin)
+
   /// Executes the full parity test matrix for one card profile and interface.
   case matrix(MatrixOptions)
 
@@ -111,6 +114,8 @@ public enum HarnessCommand: Equatable, Sendable {
     Subcommands:
       readers                                  List slots, mute diagnosis, and card models
       inspect  [--interface contact|nfc]       Inspect card state (counters, EF.DIR, EF.5007)
+      login    --site <card|suomi|all|https-url> [--verbose]
+                                               Probe the selected HTTPS site with one published identity
       certs    [--interface contact|nfc]       Read certificate slots (byte counts & key types only)
       emrtd    --can-file <path>               Read eMRTD (DG1/DG2/DG7/SOD/DG14 CA/DG15 AA)
       unblock  [--role pin1|pin2] [...]        Unblock PIN via PUK (contact, CAN-NFC, or --org)
