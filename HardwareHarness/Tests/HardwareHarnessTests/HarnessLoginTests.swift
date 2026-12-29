@@ -48,6 +48,10 @@ internal struct HarnessLoginTests {
     #expect(card.targets + identification.targets == both.targets)
     let direct = try Self.probe(["--verbose", "--site", Self.custom])
     #expect(direct.targets.map(\.url.absoluteString) == [Self.custom])
+    let padded = try Self.probe(["--site", "https://probe.invalid:08443/path"])
+    #expect(
+      padded.targets.first?.matches(scheme: "https", host: Self.host, port: Self.customPort) == true
+    )
   }
 
   @Test
@@ -57,7 +61,8 @@ internal struct HarnessLoginTests {
       ["--site", "all", "--site", "card"], ["--site", "card", "-v", "-v"],
       ["--site", "card", Self.marker], ["--" + Self.marker],
       ["--site", "http://probe.invalid"], ["--site", "https://"],
-      ["--site", "https://probe.invalid:/"], ["--site", "https://probe.invalid:\(UInt.max)0/"],
+      ["--site", "https://probe.invalid:+443/"], ["--site", "https://probe.invalid:/"],
+      ["--site", "https://probe.invalid:\(UInt.max)0/"],
       ["--site", "https://%70robe.invalid/"],
       ["--site", "https://probe.invalid:0/"], ["--site", "https://probe.invalid:65536/"],
       ["--site", "https://\(Self.marker)@probe.invalid"],
@@ -81,7 +86,8 @@ internal struct HarnessLoginTests {
     let correct = Self.space(host: Self.host, port: Self.customPort)
     for date in [Date.distantFuture, Date.distantPast] {
       var result = LoginSession.Result(target: target, validity: Self.valid)
-      let accepted = result.allow(space: correct, previousFailures: 0, failure: nil, at: date)
+      let accepted = result.allow(
+        space: correct, previousFailures: 0, failure: nil, stillSelected: true, at: date)
       #expect(!accepted)
       #expect(!result.offered)
       #expect(result.blocked == .challenge)
@@ -94,17 +100,17 @@ internal struct HarnessLoginTests {
     let correct = Self.space(host: Self.host.uppercased(), port: Self.customPort)
     var state = LoginSession.Result(target: target, validity: Self.valid)
     let offered = state.allow(
-      space: correct, previousFailures: 0, failure: nil, at: Self.observation)
+      space: correct, previousFailures: 0, failure: nil, stillSelected: true, at: Self.observation)
     #expect(offered)
     #expect(state.offered)
     let duplicate = state.allow(
-      space: correct, previousFailures: 0, failure: nil, at: Self.observation)
+      space: correct, previousFailures: 0, failure: nil, stillSelected: true, at: Self.observation)
     #expect(!duplicate)
     #expect(state.offered)
     #expect(state.blocked == .challenge)
     var retry = LoginSession.Result(target: target, validity: Self.valid)
     let retried = retry.allow(
-      space: correct, previousFailures: 1, failure: nil, at: Self.observation)
+      space: correct, previousFailures: 1, failure: nil, stillSelected: true, at: Self.observation)
     #expect(!retried)
 
     let invalid = [
@@ -123,10 +129,11 @@ internal struct HarnessLoginTests {
     for space in invalid {
       var mismatch = LoginSession.Result(target: target, validity: Self.valid)
       let unexpected = mismatch.allow(
-        space: space, previousFailures: 0, failure: nil, at: Self.observation)
+        space: space, previousFailures: 0, failure: nil, stillSelected: true, at: Self.observation)
       #expect(!unexpected)
       let laterOffer = mismatch.allow(
-        space: correct, previousFailures: 0, failure: nil, at: Self.observation)
+        space: correct, previousFailures: 0, failure: nil, stillSelected: true, at: Self.observation
+      )
       #expect(!laterOffer)
     }
     let direct = try HarnessLogin.Target(label: "Synthetic", address: "https://probe.invalid/")
@@ -150,7 +157,7 @@ internal struct HarnessLoginTests {
     #expect(unchallenged.status == found)
     #expect(!unchallenged.passed)
     let offered = state.allow(
-      space: correct, previousFailures: 0, failure: nil, at: Self.observation)
+      space: correct, previousFailures: 0, failure: nil, stillSelected: true, at: Self.observation)
     #expect(offered)
     var redirected = state
     redirected.blockRedirect(redirect)
@@ -166,7 +173,8 @@ internal struct HarnessLoginTests {
       authenticationMethod: NSURLAuthenticationMethodHTTPBasic)
     let response = try Self.http(unauthorized, url: target.url)
     let allowed = state.allow(
-      space: basic, previousFailures: 0, failure: response, at: Self.observation)
+      space: basic, previousFailures: 0, failure: response, stillSelected: true,
+      at: Self.observation)
     #expect(!allowed)
     #expect(state.offered)
     #expect(state.blocked == .challenge)
@@ -190,7 +198,7 @@ internal struct HarnessLoginTests {
     ]
     var offered = LoginSession.Result(target: target, validity: Self.valid)
     let authorized = offered.allow(
-      space: correct, previousFailures: 0, failure: nil, at: Self.observation)
+      space: correct, previousFailures: 0, failure: nil, stillSelected: true, at: Self.observation)
     #expect(authorized)
     #expect(!offered.passed)
     for status in failures {
@@ -210,7 +218,8 @@ internal struct HarnessLoginTests {
       #expect(!report.contains(Self.host))
       #expect(!report.contains("/path"))
       let denied = result.allow(
-        space: correct, previousFailures: 1, failure: nil, at: Self.observation)
+        space: correct, previousFailures: 1, failure: nil, stillSelected: true, at: Self.observation
+      )
       #expect(!denied)
       #expect(!result.passed)
     }

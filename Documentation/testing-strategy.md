@@ -249,9 +249,9 @@ Only run it for an intended relying party with a test identity.
 The probe queries the [external token access group](https://developer.apple.com/documentation/security/ksecattraccessgrouptoken)
 and requires exactly one published RefineID identity with a current
 authentication certificate. It binds a remote identity to its published
-leaf and rechecks certificate validity at each offer. It never selects by
-subject. Each site gets
-a new ephemeral session. The probe offers a [client certificate](https://developer.apple.com/documentation/foundation/urlcredential/init%28identity%3Acertificates%3Apersistence%3A%29)
+leaf. At each offer it rechecks uniqueness, the original token and leaf, and
+certificate validity. A replacement or second eligible identity stops the offer.
+It never selects by subject. Each site gets a new ephemeral session. The probe offers a [client certificate](https://developer.apple.com/documentation/foundation/urlcredential/init%28identity%3Acertificates%3Apersistence%3A%29)
 at most once, on a challenge from the selected HTTPS origin. It uses
 system server trust, blocks redirects and sends no application credentials.
 The relying party receives the public client certificate during mutual TLS.

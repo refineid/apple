@@ -14,13 +14,17 @@ internal struct LoginIdentityTests {
     internal let der: Data?
   }
 
-  private static func selected(_ rows: [Row], at date: Date) -> String? {
+  private static func binding(_ rows: [Row], at date: Date) -> LoginIdentity.Binding? {
     LoginIdentity.select(
       from: rows, at: date, identifier: \.token,
-      certificate: { row in
+      certificate: { row -> (handle: String, der: Data)? in
         guard let der = row.der, let token = row.token else { return nil }
         return (token, der)
-      })?.handle
+      })?.binding
+  }
+
+  private static func selected(_ rows: [Row], at date: Date) -> String? {
+    binding(rows, at: date)?.token
   }
 
   @Test
@@ -49,6 +53,35 @@ internal struct LoginIdentityTests {
     #expect(Self.selected([Row(token: displaced, der: leaf)], at: now) == nil)
     #expect(Self.selected([local], at: .distantFuture) == nil)
     #expect(Self.selected([local], at: .distantPast) == nil)
+  }
+
+  @Test
+  internal func recheckRejectsRemovedReplacedOrAmbiguousIdentities() throws {
+    let instance = try #require(
+      TokenInstanceID(chipSerial: MockCardCertificate.syntheticChipSerial))
+    let token = CardTokenNamespace.tokenIdentifier(for: instance)
+    let leaf = try MockCardCertificate.makeCertificate(commonName: "Synthetic Developer")
+    let replacement = try MockCardCertificate.makeCertificate(commonName: "Synthetic Developer")
+    let profile = try #require(CertBundle(leafDER: leaf, issuerDER: nil, role: .authentication))
+    let now = profile.validity.lowerBound
+    let phone = PersistentTokenIdentity.tokenPrefix + PersistentTokenIdentity.instanceID(for: leaf)
+    let remote = Row(token: phone, der: leaf)
+    let local = Row(token: token, der: leaf)
+    let original = try #require(Self.binding([local], at: now))
+    let target = try HarnessLogin.Target(label: "Synthetic", address: "https://probe.invalid")
+    let httpsPort = 443  // RFC 9110 section 4.2.2.
+    let origin = URLProtectionSpace(
+      host: "probe.invalid", port: httpsPort, protocol: "https", realm: nil,
+      authenticationMethod: NSURLAuthenticationMethodClientCertificate)
+    for rows in [[], [remote], [local, remote], [Row(token: token, der: replacement)], [local]] {
+      var result = LoginSession.Result(target: target, validity: profile.validity)
+      let granted = result.allow(
+        space: origin, previousFailures: 0, failure: nil,
+        stillSelected: original == Self.binding(rows, at: now), at: now)
+      let unchanged = rows.count == 1 && rows.first?.token == token && rows.first?.der == leaf
+      #expect(granted == unchanged)
+      #expect(result.offered == unchanged)
+    }
   }
 
   @Test

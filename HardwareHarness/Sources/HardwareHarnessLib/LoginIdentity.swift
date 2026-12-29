@@ -7,8 +7,17 @@ import Security
 
 /// Select only a published RefineID identity, without inspecting subject names.
 internal struct LoginIdentity: Sendable {
+  internal struct Binding: Equatable, Sendable {
+    internal let token: String
+    internal let profile: CertBundle
+
+    internal func isStillUnique() -> Bool {
+      self == LoginIdentity.published()?.binding
+    }
+  }
+
   internal let credential: URLCredential
-  internal let validity: ClosedRange<Date>
+  internal let binding: Binding
 
   /// Filter eligibility before counting.
   ///
@@ -19,8 +28,8 @@ internal struct LoginIdentity: Sendable {
     at date: Date,
     identifier: (Row) -> String?,
     certificate: (Row) -> (handle: Handle, der: Data)?
-  ) -> (handle: Handle, profile: CertBundle)? {
-    var result: (Handle, CertBundle)?
+  ) -> (handle: Handle, binding: Binding)? {
+    var result: (Handle, Binding)?
     for row in rows {
       guard let token = identifier(row), !token.isEmpty else { return nil }
       let local = CardTokenNamespace.isPublishedCardIdentity(tokenIdentifier: token)
@@ -39,7 +48,7 @@ internal struct LoginIdentity: Sendable {
         profile.isCurrent(at: date)
       else { continue }
       guard result == nil else { return nil }
-      result = (leaf.handle, profile)
+      result = (leaf.handle, Binding(token: token, profile: profile))
     }
     return result
   }
@@ -56,7 +65,7 @@ internal struct LoginIdentity: Sendable {
     return (identity, SecCertificateCopyData(certificate) as Data)
   }
 
-  internal static func current() -> Self? {
+  private static func published() -> (handle: SecIdentity, binding: Binding)? {
     let query: [CFString: Any] = [
       kSecClass: kSecClassIdentity,
       kSecAttrAccessGroup: kSecAttrAccessGroupToken,
@@ -66,16 +75,20 @@ internal struct LoginIdentity: Sendable {
     ]
     var found: CFTypeRef?
     guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess,
-      let matches = found as? [[CFString: Any]],
-      let match = select(
-        from: matches, at: Date(), identifier: { $0[kSecAttrTokenID] as? String }, certificate: read
-      ),
-      let certificate = SecCertificateCreateWithData(nil, match.profile.leafDER as CFData)
+      let matches = found as? [[CFString: Any]]
+    else { return nil }
+    return select(
+      from: matches, at: Date(), identifier: { $0[kSecAttrTokenID] as? String }, certificate: read)
+  }
+
+  internal static func current() -> Self? {
+    guard let match = published(),
+      let certificate = SecCertificateCreateWithData(nil, match.binding.profile.leafDER as CFData)
     else { return nil }
     let issuers = intermediates(for: certificate)
     let selected = URLCredential(
       identity: match.handle, certificates: issuers.isEmpty ? nil : issuers, persistence: .none)
-    return Self(credential: selected, validity: match.profile.validity)
+    return Self(credential: selected, binding: match.binding)
   }
 
   /// URLCredential takes intermediate certificates, with the leaf in the identity.

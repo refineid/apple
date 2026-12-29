@@ -35,12 +35,16 @@ internal final class LoginSession: NSObject, URLSessionTaskDelegate {
     }
 
     internal mutating func allow(
-      space: URLProtectionSpace, previousFailures: Int, failure: URLResponse?, at date: Date
+      space: URLProtectionSpace,
+      previousFailures: Int,
+      failure: URLResponse?,
+      stillSelected: @autoclosure () -> Bool,
+      at date: @autoclosure () -> Date
     ) -> Bool {
       guard !offered, blocked == nil, previousFailures == 0, !space.isProxy(),
         space.authenticationMethod == NSURLAuthenticationMethodClientCertificate,
         target.matches(scheme: space.protocol, host: space.host, port: space.port),
-        validity.contains(date)
+        stillSelected(), validity.contains(date())
       else {
         blocked = .challenge
         record(failure)
@@ -74,16 +78,18 @@ internal final class LoginSession: NSObject, URLSessionTaskDelegate {
   }
 
   private actor Observation {
+    private let binding: LoginIdentity.Binding
     private var result: Result
 
-    init(_ initial: Result) {
-      result = initial
+    init(target: HarnessLogin.Target, binding: LoginIdentity.Binding) {
+      self.binding = binding
+      result = Result(target: target, validity: binding.profile.validity)
     }
 
     func offer(_ challenge: URLAuthenticationChallenge) -> Bool {
       result.allow(
         space: challenge.protectionSpace, previousFailures: challenge.previousFailureCount,
-        failure: challenge.failureResponse, at: Date())
+        failure: challenge.failureResponse, stillSelected: binding.isStillUnique(), at: Date())
     }
 
     func redirect(_ response: HTTPURLResponse) {
@@ -103,7 +109,7 @@ internal final class LoginSession: NSObject, URLSessionTaskDelegate {
   internal init(target: HarnessLogin.Target, identity: LoginIdentity) {
     self.target = target
     credential = identity.credential
-    state = Observation(Result(target: target, validity: identity.validity))
+    state = Observation(target: target, binding: identity.binding)
   }
 
   internal func perform() async -> Result {

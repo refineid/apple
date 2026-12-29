@@ -29,20 +29,26 @@ public struct HarnessLogin: Equatable, Sendable {
         parsed.user() == nil, parsed.password() == nil, parsed.fragment() == nil,
         parsed.query() == nil, !address.contains("\\")
       else { throw Self.invalid }
-      // An empty or overflowing port can parse as an absent port. Require
-      // the entire authority to round-trip before using the default.
+      // Never default an empty or overflowing explicit port to HTTPS.
       let scheme = "https://"
       let authority = address.dropFirst(scheme.count).prefix { $0 != "/" }
-      let expected = hostname + (parsed.port.map { ":\($0)" } ?? "")
-      let endpoint = parsed.port ?? Self.defaultPort
       guard address.lowercased().hasPrefix(scheme), !hostname.contains("%"),
-        authority.lowercased() == expected.lowercased(),
-        let number = UInt16(exactly: endpoint), number > 0
+        authority.prefix(hostname.count).lowercased() == hostname.lowercased()
       else { throw Self.invalid }
+      let suffix = authority.dropFirst(hostname.count)
+      if suffix.isEmpty {
+        guard parsed.port == nil else { throw Self.invalid }
+        port = Self.defaultPort
+      } else {
+        let digits = suffix.dropFirst()
+        guard suffix.first == ":", digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+          let explicit = UInt16(digits), explicit > 0, Int(explicit) == parsed.port
+        else { throw Self.invalid }
+        port = Int(explicit)
+      }
       self.label = label
       url = parsed
       host = hostname.lowercased()
-      port = endpoint
     }
 
     internal func matches(scheme: String?, host: String, port: Int) -> Bool {
