@@ -174,10 +174,11 @@ The **…** menu opens Travel Document both here and after setup.
 
 For a travel read, the system sheet starts at 0% and points to the top
 edge of the iPhone. The first valid contact triggers a tap and click.
-The sheet says “Reading passport” for a recognised Finnish passport
-and “Hold still.” otherwise. It uses the slot’s existing answer to reset
-before waiting for the paired computer. The percentage reaches 100%
-only after the document checks pass.
+Setup opens with “Reading” and 0% complete. After contact the sheet
+names a recognised identity card, organization card or passport using the
+slot's answer to reset. Unknown documents keep the neutral title. A passport
+goes directly to travel progress without starting the identity meter.
+The percentage reaches 100% only after the document checks pass.
 
 When the phone recognises a Finnish passport during personal card setup,
 it reads travel details in the same NFC session with the entered CAN.
@@ -270,10 +271,10 @@ The mark stays in place through token publication so the extension can
 observe setup approval before the app releases the card.
 
 Use one status line and leave one empty line above the progress row.
-A second status line can hide the dots on the system sheet. Card reads
-show the hold instruction after detection. PIN and PUK operations keep
-their title visible. Markers turn blue as each step starts and red on
-failure. The opening message includes **0 %** before detection, including
+Setup and travel show only the percentage complete below the title.
+Other card reads show the hold instruction after detection. PIN and PUK
+operations keep their title visible. For these operations markers turn
+blue as each step starts and red on failure. The opening message includes **0 %** before detection, including
 when a document read starts or a paired computer reuses a warm field.
 A new tap starts its own count. **100 %** requires a successful operation.
 For travel documents see [file progress](nfc-reads.md#travel-document-progress).
@@ -288,7 +289,7 @@ The meter sends no card commands and makes no time estimates.
 
 | Operation | Name | Steps |
 |---|---|---|
-| First setup | `"Reading Identity Card"` | card found, secure channel, certificate, stored, registered |
+| Identity card setup | `"Reading Identity Card"` | card found, secure channel, certificate, stored, registered |
 | Browser authentication for a computer | `"Authenticating"` | card found, secure channel, certificate, PIN, signature |
 | Signature with PIN 2, local or for a computer | `"Signing"` | card found, secure channel, certificate, PIN, signature |
 | Certificate read / counters / activation state | `"Reading Identity Card"` | card found, secure channel, certificate |

@@ -51,11 +51,18 @@ internal final class NearFieldSheet: @unchecked Sendable {
 
   /// A sheet for `operation` that draws through `draw`; nothing is drawn
   /// until the first change.
+  internal convenience init(
+    _ operation: NearFieldOperation, draw: @escaping @Sendable (String) -> Void
+  ) {
+    self.init(operation, answerToReset: nil, draw: draw)
+  }
+
   internal init(
     _ operation: NearFieldOperation,
+    answerToReset: Data?,
     draw: @escaping @Sendable (String) -> Void
   ) {
-    meter = NearFieldMeter(operation)
+    meter = NearFieldMeter(operation, answerToReset: answerToReset)
     self.draw = draw
   }
 
@@ -64,6 +71,10 @@ internal final class NearFieldSheet: @unchecked Sendable {
     if operation == .setup { return NearFieldMeter(operation).text }
     return operation.title + NearFieldMeter.textGap + NearFieldMeter.count(0)
       + NearFieldMeter.lineBreak + NearFieldMeter.placement
+  }
+
+  internal func found() {
+    change { $0.found() }
   }
 
   /// Scope updates to this operation's worker, including when a channel stays open.

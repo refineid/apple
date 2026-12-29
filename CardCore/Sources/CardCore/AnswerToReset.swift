@@ -23,6 +23,11 @@ public struct AnswerToReset: Equatable, Sendable {
   /// The historical bytes, in order.
   public let historicalBytes: [UInt8]
 
+  /// This organization profile is distinct from Cosmo X and has no travel application.
+  public var indicatesIdMeOrganization: Bool {
+    FineidCardTypeValues.idMeHistories.contains(historicalBytes)
+  }
+
   /// Checks the convention, interface groups, historical count and TCK
   /// before any historical bytes can be used to select a card model.
   public init?(bytes: Data) {
