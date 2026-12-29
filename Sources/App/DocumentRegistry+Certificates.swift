@@ -9,6 +9,30 @@ import Foundation
 #endif
 
 extension DocumentRegistry {
+  /// An uninterrupted selection of the phone antenna, including before any login exists.
+  internal struct Antenna: Equatable, Sendable {
+    private let route: CardSessionRoute
+    private let monitor: CardSessionRoute.Monitor
+
+    internal var isCurrent: Bool { monitor.permits(route) }
+
+    @MainActor
+    internal init?(in registry: DocumentRegistry) {
+      let selection = registry.sessionRoute
+      guard case .antenna = selection, selection.isCurrent(in: registry) else { return nil }
+      route = selection
+      monitor = registry.routeMonitor
+    }
+
+    internal static func == (lhs: Self, rhs: Self) -> Bool {
+      lhs.route == rhs.route && lhs.monitor === rhs.monitor
+    }
+
+    internal func matches(_ selection: CardSessionRoute) -> Bool {
+      route == selection && isCurrent
+    }
+  }
+
   /// One source's immutable public leaves and the last signing observation.
   ///
   /// The inventory has no credential, retry count or authority to use a key.

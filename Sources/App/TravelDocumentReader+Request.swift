@@ -8,13 +8,12 @@ import os
 extension TravelDocumentReader {
   private struct ReadChannel: CardChannel {
     let source: any CardChannel
-    let cancelled: OSAllocatedUnfairLock<Bool>
-    let storedAccess: StoredAccess?
+    let request: Request
 
     var readChunkLength: ReadChunkLength { source.readChunkLength }
 
     func transmit(_ payload: Data) throws -> Data {
-      guard !cancelled.withLock({ $0 }), storedAccess?.isCurrent != false
+      guard request.isActive
       else { throw CancellationError() }
       return try source.transmit(payload)
     }
@@ -34,6 +33,11 @@ extension TravelDocumentReader {
     internal let expectedSecurityObject: Data?
     internal let progress: @Sendable (TravelDocumentProgress) -> Void
     internal let cancelled = OSAllocatedUnfairLock(initialState: false)
+    internal var antenna: DocumentRegistry.Antenna?
+
+    internal var isActive: Bool {
+      !cancelled.withLock { $0 } && storedAccess?.isCurrent != false && antenna?.isCurrent != false
+    }
 
     /// Check on the worker queue before the desktop reader can be reset.
     internal func prepareReader<Card>(_ prepare: () -> Card?) throws(ReadError) -> Card {
@@ -47,6 +51,7 @@ extension TravelDocumentReader {
     ///
     /// Stored access cannot fall back to manual.
     internal func checkAccess(answerToReset bytes: Data?) throws(ReadError) {
+      guard antenna?.isCurrent != false else { throw .noCardPresent }
       if let storedAccess {
         try storedAccess.check(answerToReset: bytes)
       } else if let bytes {
@@ -66,7 +71,7 @@ extension TravelDocumentReader {
     ) throws -> Capture {
       try checkAccess(answerToReset: answerToReset)
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
-      let channel = ReadChannel(source: source, cancelled: cancelled, storedAccess: storedAccess)
+      let channel = ReadChannel(source: source, request: self)
       try? CardOperations(channel: channel).selectMainFile()
       let secure = try CardOperations.openTravelDocumentChannel(
         over: channel, password: PacePassword(cardAccessNumber: access))
@@ -101,11 +106,11 @@ extension TravelDocumentReader {
       if case .readerSlot(_, let identifier) = source, binding != identifier {
         throw .noCardPresent
       }
-      guard !Task.isCancelled, !cancelled.withLock({ $0 }) else {
+      guard !Task.isCancelled, isActive else {
         throw .communicationInterrupted
       }
       progress(capture.terminal)
-      guard !Task.isCancelled, !cancelled.withLock({ $0 }) else {
+      guard !Task.isCancelled, isActive else {
         throw .communicationInterrupted
       }
       return ReadResult(document: capture.document, source: source, storedAccess: storedAccess)

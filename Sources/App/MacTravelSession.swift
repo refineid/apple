@@ -167,7 +167,7 @@
         hasAccess: false)
       do {
         guard active(token),
-          let answer = await server.disclosure.ask(prompt, access: nil, coordinator: coordinator),
+          case .entered(let answer)? = await server.disclosure.ask(prompt, coordinator: coordinator),
           active(token)
         else {
           try? await coordinator.deny(operationID: token)

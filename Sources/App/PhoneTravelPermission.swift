@@ -24,19 +24,13 @@
       internal var customMirror: Mirror { Mirror(self, children: EmptyCollection()) }
     }
 
-    /// A primed passport supplies local access, never a sharing decision.
-    internal struct Passport: Equatable, Sendable {
-      internal let lifetime: UUID
-      internal let securityObject: Data
-    }
-
     internal struct Attempt: Sendable {
       fileprivate let token = UUID()
       internal let source: Source
       internal let operation: RappOperationIdentifier
       internal let fields: RappTravelRequest.Fields
       internal let prior: Evidence?
-      internal let passport: Passport?
+      internal let passport: TravelDocumentModel.Passport?
 
       internal var includesImages: Bool {
         source.confirmedStream && source.route.usesReader && fields == .details
@@ -71,19 +65,13 @@
       self.model = model
     }
 
-    private func passport(for source: Source) -> Passport? {
-      guard case .antenna = source.route, source.certificate == nil,
-        model.expectedCertificate == nil, model.slots.isEmpty, model.registry.bindings.isEmpty,
-        !model.isReading, let access = model.state(for: nil).access, access.storedAccess == nil,
-        let document = model.document, document.parsedMrz?.format == .td3,
-        let integrity = document.sodIntegrity, integrity.allMatched,
-        integrity.matchedGroups.contains(.dg1), let sod = document.sodBytes, !sod.isEmpty
-      else { return nil }
-      return Passport(lifetime: model.lifetime, securityObject: sod)
+    private func passport(for source: Source) -> TravelDocumentModel.Passport? {
+      guard source.certificate == nil else { return nil }
+      return model.openPassport(on: source.route)
     }
 
     internal func passportAccess(for attempt: Attempt) -> CardAccessNumber? {
-      guard attempt.passport != nil, awaitingDecision(attempt) else { return nil }
+      guard attempt.passport != nil, permits(attempt) else { return nil }
       return model.state(for: nil).access?.number
     }
 

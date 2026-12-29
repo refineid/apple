@@ -18,6 +18,10 @@ internal struct TravelDocumentView: View {
     static let tabBarTopPadding: CGFloat = 14
   }
 
+  #if os(iOS) && REFINEID_LOCAL_CARD
+    @ObservedObject private var demo = DemoMode.shared
+  #endif
+
   @ObservedObject private var model = TravelDocumentModel.shared
   @ObservedObject private var cardPresence = CardPresence.shared
   #if os(macOS)
@@ -92,7 +96,17 @@ internal struct TravelDocumentView: View {
             MacTravelOffer(passport: passport).id(passport.document)
           }
         #endif
-        documentContent
+        #if os(iOS) && REFINEID_LOCAL_CARD
+          if demo.isActive {
+            if scenePhase == .active {
+              TravelIdentityView.VirtualTravel(card: demo.state.card).id(demo.sourceID)
+            }
+          } else {
+            documentContent
+          }
+        #else
+          documentContent
+        #endif
       }
       .formStyle(.grouped)
       #if os(macOS)
@@ -188,7 +202,7 @@ internal struct TravelDocumentView: View {
         TravelDocumentMeter(percentage: model.percentage)
       } else if scenePhase == .active, let target = model.accessTarget {
         #if REFINEID_LOCAL_CARD
-          if target.slot == nil, SupportedCardTransports.offersNearField {
+          if target.slot == nil {
             SetupAuthenticationView.travelEntry(identifier: "travelDocumentCanField") { number in
               guard scenePhase == .active, model.accessTarget == target else { return }
               model.read(access: number)

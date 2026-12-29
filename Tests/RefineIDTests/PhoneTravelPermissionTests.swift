@@ -221,11 +221,11 @@
 
     @Test
     internal func openPassportSuppliesAccessOnlyForItsOwnStandaloneRead() throws {
+      model.registry.replace([])
       let target = Source(
-        session: session, pairing: pairing, route: .antenna(UUID()), certificate: nil,
+        session: session, pairing: pairing, route: model.registry.sessionRoute, certificate: nil,
         confirmedStream: true)
-      let unprimed = try begin(target, .details)
-      #expect(permission.passportAccess(for: unprimed) == nil)
+      #expect(try begin(target, .details).passport == nil)
       try primePassport(matched: false)
       #expect(try begin(target, .details).passport == nil)
       try primePassport(matched: true)
@@ -235,26 +235,29 @@
       #expect(try begin(bound, .details).passport == nil)
       #expect(try begin(source(), .details).passport == nil)
       let first = try begin(target, .details)
-      #expect(permission.passportAccess(for: first) != nil)
-      #expect(!permission.permits(first))
-      #expect(first.prior == nil && !first.includesImages)
+      #expect(first.prior == nil && !first.includesImages && !permission.permits(first))
       #expect(permission.approve(first))
-      #expect(permission.permits(first))
+      #expect(permission.passportAccess(for: first) != nil)
       let proof = try evidence()
       permission.delivered(first, evidence: proof)
       let next = try begin(target, portrait)
       #expect(next.image == nil && !permission.permits(next))
       #expect(next.passport?.securityObject == proof.securityObject)
-      #expect(permission.passportAccess(for: next) != nil)
       #expect(permission.approve(next))
+      #expect(permission.passportAccess(for: next) != nil)
       model.clearAll()
       #expect(!permission.permits(next))
       try primePassport(matched: true)
       #expect(!permission.permits(next))
       let dismissed = try begin(target, .details)
+      #expect(dismissed.passport != nil)
       model.clearAll()
-      #expect(permission.passportAccess(for: dismissed) == nil)
-      #expect(!permission.approve(dismissed))
+      #expect(!permission.approve(dismissed) && permission.passportAccess(for: dismissed) == nil)
+      try primePassport(matched: true)
+      model.registry.routeMonitor.interrupt()
+      model.registry.routeMonitor.beginScan()
+      model.registry.replace([])
+      #expect(model.openPassport(on: model.registry.sessionRoute) == nil)
     }
 
     private func primePassport(matched: Bool) throws {
@@ -273,7 +276,8 @@
         chipAuthentication: nil, activeAuthentication: nil)
       model.recordSuccess(
         .init(document: passport, source: .nearField, storedAccess: nil),
-        access: proof.access, fallbackSlot: nil)
+        access: proof.access, fallbackSlot: nil,
+        antenna: DocumentRegistry.Antenna(in: model.registry))
     }
   }
 #endif

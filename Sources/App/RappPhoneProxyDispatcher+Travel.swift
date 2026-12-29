@@ -31,32 +31,60 @@
     }
 
     @MainActor
+    private static func registeredAccess(_ source: PhoneTravelPermission.Source)
+      -> CardAccessNumber?
+    {
+      guard let expected = source.certificate,
+        let selected = DocumentRegistry.shared.antennaRegistration(on: source.route),
+        selected.registration.numbering == .citizen,
+        RappCertificateFingerprint(certificate: selected.registration.certificate) == expected
+      else { return nil }
+      return TravelIdentity.accessNumber(for: selected)
+    }
+
+    @MainActor
     private static func ask(
       _ attempt: PhoneTravelPermission.Attempt,
-      registered: CardAccessNumber?,
       device: String,
       coordinator: RappConnectionCoordinator
-    ) async -> CardAccessNumber? {
+    ) async -> TravelDisclosure.Decision? {
       let disclosure = TravelDisclosure.shared
       guard current(attempt.source), disclosure.phone.awaitingDecision(attempt) else { return nil }
-      let saved = disclosure.phone.passportAccess(for: attempt) ?? registered
+      let saved = attempt.passport != nil || registeredAccess(attempt.source) != nil
       let sharing: TravelDisclosure.Sharing
       if attempt.image != nil {
         sharing = .approvedImage
       } else if attempt.includesImages {
-        sharing = .withImages(hasAccess: saved != nil)
+        sharing = .withImages(hasAccess: saved)
       } else {
-        sharing = .oneRead(hasAccess: saved != nil)
+        sharing = .oneRead(hasAccess: saved)
       }
       let prompt = TravelDisclosure.Prompt(
         session: attempt.source.session, operation: attempt.operation, device: device,
         fields: attempt.fields, sharing: sharing)
       guard
-        let value = await disclosure.ask(
-          prompt, access: attempt.prior?.access ?? saved, coordinator: coordinator),
+        let value = await disclosure.ask(prompt, coordinator: coordinator),
         current(attempt.source), disclosure.phone.approve(attempt)
       else { return nil }
       return value
+    }
+
+    @MainActor
+    private static func resolve(
+      _ decision: TravelDisclosure.Decision, for attempt: PhoneTravelPermission.Attempt
+    ) -> CardAccessNumber? {
+      guard permitted(attempt) else { return nil }
+      switch decision {
+      case .entered(let number):
+        guard attempt.passport == nil, attempt.prior == nil else { return nil }
+        return number
+      case .useLocalAccess:
+        if let prior = attempt.prior { return prior.access }
+        if attempt.passport != nil {
+          return TravelDisclosure.shared.phone.passportAccess(for: attempt)
+        }
+        return registeredAccess(attempt.source)
+      }
     }
 
     private func refuseTravel(
@@ -85,23 +113,18 @@
         return
       }
       await RappNearFieldSessionHolder.shared.closeSession(.promptShown)
-      let saved =
-        request.certificate == nil
-        ? nil
-        : resolvedCardAccessNumber(isReader: target.route.usesReader).flatMap(
-          CardAccessNumber.init(digits:))
       let attempt = await TravelDisclosure.shared.phone.begin(
         target, operation: operationID, fields: request.fields)
       do {
         guard !sessionEnded,
-          let access = await Self.ask(
-            attempt, registered: saved, device: requesterName, coordinator: coordinator),
+          let decision = await Self.ask(
+            attempt, device: requesterName, coordinator: coordinator),
           !sessionEnded, await Self.permitted(attempt)
         else {
           await refuseTravel(attempt, coordinator: coordinator)
           return
         }
-        travelAccess[operationID] = (attempt, access)
+        travelAccess[operationID] = (attempt, decision)
         try await coordinator.approve(operationID: operationID)
       } catch {
         travelAccess.removeValue(forKey: operationID)
@@ -134,10 +157,12 @@
       do {
         try await TravelDisclosure.shared.run(session: session, operation: operationID) {
           let attempt = grant.approval
-          guard await Self.permitted(attempt) else { throw CancellationError() }
+          guard let access = await Self.resolve(grant.decision, for: attempt) else {
+            throw CancellationError()
+          }
           let transfer = TravelTransfer(coordinator: coordinator, operation: operationID)
           let read = try await transfer.acquire(
-            request, source: source, access: grant.access, leaf: leaf, approval: attempt)
+            request, source: source, access: access, leaf: leaf, approval: attempt)
           try Task.checkCancellation()
           guard await Self.permitted(attempt) else { throw CancellationError() }
           try await coordinator.completeTravel(
@@ -145,7 +170,7 @@
             onDelivery: {
               guard Self.permitted(attempt) else { return }
               TravelDisclosure.shared.delivered(
-                attempt, evidence: .init(access: grant.access, securityObject: read.securityObject))
+                attempt, evidence: .init(access: access, securityObject: read.securityObject))
             },
             isCurrent: { Self.permitted(attempt) })
         }

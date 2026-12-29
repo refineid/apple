@@ -67,20 +67,27 @@
     #if os(iOS)
       @Test
       @MainActor
-      internal func leavingSetupCancelsAndDiscardsALateFailure() async {
+      internal func leavingSetupCancelsAndDiscardsALateFailure() async throws {
         let model = TravelDocumentModel()
-        var interrupted = false
+        let number = try #require(
+          CardAccessNumber(digits: Self.digits(count: CardAccessNumber.digitCount)))
+        let request = TravelDocumentReader.Request(
+          access: number, storedAccess: nil, selection: [], expectedCertificate: nil,
+          expectedSecurityObject: nil, progress: { _ in Issue.record("Late progress") })
+        let token = WebEidCancellation()
         do {
-          _ = try await model.duringSetupRead(
-            lifetime: model.lifetime, cancel: { interrupted = true },
-            read: {
+          _ = try await WebEidCancellation.$acquisition.withValue(token) {
+            try await model.duringBoundRead(lifetime: model.lifetime, request: request) {
+              await Task.yield()
               model.clearAll()
+              #expect(token.isCancelled)
+              #expect(request.cancelled.withLock { $0 })
               throw TravelDocumentReader.ReadError.accessKeyRejected
-            })
+            }
+          }
           Issue.record("An interrupted read completed")
         } catch {
           #expect(error is CancellationError)
-          #expect(interrupted)
         }
       }
 
@@ -110,16 +117,26 @@
           chipAuthentication: nil, activeAuthentication: nil)
         let result = TravelDocumentReader.ReadResult(
           document: data, source: .nearField, storedAccess: nil)
-        let model = TravelDocumentModel()
+        let model = TravelDocumentModel(expectedCertificate: nil, registry: DocumentRegistry())
+        model.registry.replace([])
         let lifetime = model.lifetime
-        #expect(model.presentPassport(result, access: number, lifetime: lifetime))
+        let first = try #require(DocumentRegistry.Antenna(in: model.registry))
+        model.registry.routeMonitor.interrupt()
+        model.registry.routeMonitor.beginScan()
+        model.registry.replace([])
+        func present(_ selection: DocumentRegistry.Antenna) -> Bool {
+          model.presentPassport(result, access: number, lifetime: lifetime, antenna: selection)
+        }
+        #expect(!present(first))
+        let second = try #require(DocumentRegistry.Antenna(in: model.registry))
+        #expect(present(second))
         #expect(model.hasAttemptedAutoRead)
         #expect(model.media.pending == [.portrait, .signature])
         #expect(model.media.loaded.isEmpty)
         #expect(model.state(for: nil).access != nil)
         model.clearAll()
         #expect(model.state(for: nil).access == nil)
-        #expect(!model.presentPassport(result, access: number, lifetime: lifetime))
+        #expect(!present(second))
         #expect(model.document == nil)
       }
     #endif

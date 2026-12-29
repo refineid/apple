@@ -129,6 +129,29 @@ internal struct TravelDocumentAccessTests {
     #expect(!permission.matches(.readerSlot(blocked.slotName, blocked.documentID)))
   }
 
+  #if os(iOS) && REFINEID_LOCAL_CARD
+    @Test
+    internal func closedPassportStopsBeforeTheFirstCardCommand() async throws {
+      let model = TravelDocumentModel()
+      let digits = String(repeating: "1", count: CardAccessNumber.digitCount)
+      let request = TravelDocumentReader.Request(
+        access: try #require(CardAccessNumber(digits: digits)), storedAccess: nil,
+        selection: [.portrait], expectedCertificate: nil, expectedSecurityObject: Data([1]),
+        progress: { _ in Issue.record("A closed passport reported progress") })
+      do {
+        _ = try await model.duringBoundRead(lifetime: model.lifetime, request: request) {
+          await Task.yield()
+          model.clearAll()
+          _ = try request.read(NoCommands(), answerToReset: CardAnswers.passport, message: nil)
+          throw TravelDocumentReader.ReadError.readFailed
+        }
+        Issue.record("A closed passport was read")
+      } catch {
+        #expect(error is CancellationError)
+      }
+    }
+  #endif
+
   @Test
   internal func changedHistoryStopsBeforeTheFirstCardCommand() throws {
     let registry = DocumentRegistry()

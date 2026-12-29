@@ -16,7 +16,7 @@ internal enum TravelDocumentReader {
   internal enum Payload: Sendable {
     case details
     case image(TravelDocumentMedia.Item, securityObject: Data, storedAccess: StoredAccess? = nil)
-    case requested(TravelDocumentSelection, securityObject: Data?)
+    case requested(TravelDocumentSelection, passport: TravelDocumentModel.Passport?)
     case storedDetails(StoredAccess)
 
     internal var storedAccess: StoredAccess? {
@@ -41,12 +41,17 @@ internal enum TravelDocumentReader {
       }
     }
 
+    internal var antenna: DocumentRegistry.Antenna? {
+      guard case .requested(_, let passport?) = self else { return nil }
+      return passport.antenna
+    }
+
     internal var expectedSecurityObject: Data? {
       switch self {
       case .image(_, let sod, _):
         sod
-      case .requested(_, let sod):
-        sod
+      case .requested(_, let passport):
+        passport?.securityObject
       case .details, .storedDetails:
         nil
       }
@@ -94,10 +99,20 @@ internal enum TravelDocumentReader {
       access: accessNumber, storedAccess: payload.storedAccess, selection: payload.selection,
       expectedCertificate: expectedCertificate,
       expectedSecurityObject: payload.expectedSecurityObject,
-      progress: progress)
+      progress: progress, antenna: payload.antenna)
     do {
       let result = try await withTaskCancellationHandler {
-        try await perform(request, source: source)
+        #if REFINEID_LOCAL_CARD && os(iOS)
+          if case .requested(_, let passport?) = payload {
+            guard case .nearField = source else { throw ReadError.noCardPresent }
+            return try await TravelDocumentModel.shared.duringBoundRead(
+              lifetime: passport.lifetime, request: request
+            ) {
+              try await perform(request, source: source)
+            }
+          }
+        #endif
+        return try await perform(request, source: source)
       } onCancel: {
         request.cancelled.withLock { $0 = true }
       }
@@ -194,6 +209,7 @@ internal enum TravelDocumentReader {
     private static func readOverIosNearField(
       _ request: Request
     ) async throws(ReadError) -> ReadResult {
+      guard request.isActive else { throw .noCardPresent }
       let session: NearFieldCardSession
       do {
         session = try await NearFieldCardSession.open(message: NearFieldMeter.travelOpening)
@@ -214,14 +230,13 @@ internal enum TravelDocumentReader {
       let request = Request(
         access: access, storedAccess: nil, selection: Payload.details.selection,
         expectedCertificate: nil, expectedSecurityObject: nil, progress: { _ in () })
-      let cancel: @Sendable () -> Void = { request.cancelled.withLock { $0 = true } }
-      return try await TravelDocumentModel.shared.duringSetupRead(
-        lifetime: lifetime, cancel: cancel
+      return try await TravelDocumentModel.shared.duringBoundRead(
+        lifetime: lifetime, request: request
       ) {
         try await withTaskCancellationHandler {
           try await readDetected(request, in: session)
         } onCancel: {
-          cancel()
+          request.cancelled.withLock { $0 = true }
         }
       }
     }

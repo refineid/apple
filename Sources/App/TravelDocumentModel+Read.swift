@@ -5,6 +5,13 @@ import CardCore
 import Foundation
 
 extension TravelDocumentModel {
+  /// A primed passport supplies local access, never a sharing decision.
+  internal struct Passport: Equatable, Sendable {
+    internal let lifetime: UUID
+    internal let securityObject: Data
+    internal let antenna: DocumentRegistry.Antenna
+  }
+
   /// Scope both edits and submission to the source that presented the field.
   internal struct AccessTarget: Hashable {
     internal let lifetime: UUID
@@ -38,6 +45,7 @@ extension TravelDocumentModel {
     internal var isReading: Bool { read != nil }
     internal var media = TravelDocumentMedia()
     internal var access: DocumentAccess?
+    internal var antenna: DocumentRegistry.Antenna?
     internal var percentage: Int?
     internal var readingTask: Task<Void, Never>?
     internal var document: TravelDocumentData?
@@ -48,6 +56,18 @@ extension TravelDocumentModel {
   internal var accessTarget: AccessTarget? {
     accessTarget(
       in: registry.bindings, nearField: SupportedCardTransports.offersNearField)
+  }
+
+  internal func openPassport(on route: CardSessionRoute) -> Passport? {
+    guard case .antenna = route, route.isCurrent(in: registry),
+      expectedCertificate == nil, slots.isEmpty, registry.bindings.isEmpty, !isReading,
+      let antenna = state(for: nil).antenna, antenna.matches(route),
+      let access = state(for: nil).access,
+      access.storedAccess == nil, let document, document.parsedMrz?.format == .td3,
+      let integrity = document.sodIntegrity, integrity.allMatched,
+      integrity.matchedGroups.contains(.dg1), let sod = document.sodBytes, !sod.isEmpty
+    else { return nil }
+    return Passport(lifetime: lifetime, securityObject: sod, antenna: antenna)
   }
 
   internal func accessTarget(in bindings: [String: DocumentID], nearField: Bool) -> AccessTarget? {
@@ -83,13 +103,16 @@ extension TravelDocumentModel {
   #if os(iOS)
     /// Keep a local setup read only for the lifetime of the travel view.
     internal func presentPassport(
-      _ result: TravelDocumentReader.ReadResult, access: CardAccessNumber, lifetime: UUID
+      _ result: TravelDocumentReader.ReadResult,
+      access: CardAccessNumber,
+      lifetime: UUID,
+      antenna: DocumentRegistry.Antenna?
     ) -> Bool {
       guard case .nearField = result.source, result.storedAccess == nil, self.lifetime == lifetime,
         expectedCertificate == nil, !isReading, document == nil, slots.isEmpty,
-        registry.bindings.isEmpty
+        registry.bindings.isEmpty, antenna?.isCurrent != false
       else { return false }
-      recordSuccess(result, access: access, fallbackSlot: nil)
+      recordSuccess(result, access: access, fallbackSlot: nil, antenna: antenna)
       return true
     }
   #endif
@@ -103,7 +126,7 @@ extension TravelDocumentModel {
     refreshSlots(preferredSlotName: name)
     guard self.binding(name) == binding else { return false }
     selectedSlotName = name
-    recordSuccess(result, access: access, fallbackSlot: name)
+    recordSuccess(result, access: access, fallbackSlot: name, antenna: nil)
     return true
   }
 
@@ -176,9 +199,10 @@ extension TravelDocumentModel {
         if read.isAutomatic, !state(for: slot).hasAttemptedAutoRead {
           updateState(for: slot) { $0.hasAttemptedAutoRead = true }
         }
+        let antenna = slot == nil ? DocumentRegistry.Antenna(in: registry) : nil
         let result = try await scan(number, slot: slot, document: identifier, read: read)
-        guard current() else { return }
-        try accept(result, access: number, read: read, slot: slot)
+        guard current(), antenna?.isCurrent != false else { return }
+        try accept(result, access: number, read: read, slot: slot, antenna: antenna)
         return
       } catch TravelDocumentReader.ReadError.accessKeyRejected
         where read.isAutomatic
@@ -205,10 +229,11 @@ extension TravelDocumentModel {
     _ result: TravelDocumentReader.ReadResult,
     access: CardAccessNumber,
     read: Read,
-    slot: String?
+    slot: String?,
+    antenna: DocumentRegistry.Antenna?
   ) throws {
     guard case .image(let item, let sod, _) = read.payload else {
-      recordSuccess(result, access: access, fallbackSlot: slot)
+      recordSuccess(result, access: access, fallbackSlot: slot, antenna: antenna)
       return
     }
     guard let original = state(for: slot).document, original.sodBytes == sod,

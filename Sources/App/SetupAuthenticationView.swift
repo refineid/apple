@@ -104,7 +104,8 @@
           CredentialSecretField(
             name: fieldName,
             text: $entry,
-            revealIdentifier: "cardAccessNumberReveal"
+            revealIdentifier: "cardAccessNumberReveal",
+            fieldIdentifier: identifier
           ) {
             SecureField(fieldName, text: $entry, prompt: Text(verbatim: fieldName))
               .font(.body)
@@ -113,6 +114,8 @@
               .focused($isEntryFocused)
               .accessibilityLabel(Text(verbatim: fieldName))
               .accessibilityIdentifier(identifier)
+          } validation: {
+            EmptyView()
           }
           .lineLimit(1)
           .minimumScaleFactor(Layout.minimumScale)
@@ -149,7 +152,7 @@
       }
 
       @ViewBuilder private var canScanButton: some View {
-        if CardAccessNumberScanner.isAvailable {
+        if !DemoMode.shared.isActive, CardAccessNumberScanner.isAvailable {
           Button {
             scannerTorchEnabled = false
             isScanning = true
