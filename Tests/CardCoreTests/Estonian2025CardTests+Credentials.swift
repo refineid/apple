@@ -324,12 +324,4 @@ extension Estonian2025CardTests {
     )
     #expect(channel.isExhausted)
   }
-
-  @Test
-  internal func selectByPathRejectsEmptyAndOversizedPaths() {
-    let overflowCount = Int(UInt8.max) / 2 + 1
-    #expect(CommandApdu.selectByPath([]) == nil)
-    let oversized = Array(repeating: FileIdentifier.estonianAwpDirectory, count: overflowCount)
-    #expect(CommandApdu.selectByPath(oversized) == nil)
-  }
 }

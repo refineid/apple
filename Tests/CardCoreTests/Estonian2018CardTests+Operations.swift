@@ -145,7 +145,8 @@ extension Estonian2018CardTests {
       ),
       (EstonianEidTestFixture.selectRoot2018, success),
       (EstonianEidTestFixture.selectAwp, success),
-      (CommandApdu.selectEstonian2018AuthenticationEnvironment().encoded, success),
+      // ID1 Developer Guide 2025 section 9.6, MSE:SET AT.
+      (WireHex.data("002241A4098004FF200800840181"), success),
       (CommandApdu.internalAuthenticate(overDigest: padded256).encoded, sigResponse),
     ])
     let operations = CardOperations(channel: channel, numbering: .estonian2018)
@@ -182,7 +183,8 @@ extension Estonian2018CardTests {
         ),
         success
       ),
-      (CommandApdu.selectEstonian2018SigningEnvironment().encoded, success),
+      // ID1 Developer Guide 2025 section 9.5.1, MSE:SET DST.
+      (WireHex.data("002241B6098004FF15080084019F"), success),
       (CommandApdu.computeSignature(overDigest: sha384).encoded, sigResponse),
     ])
     let operations = CardOperations(channel: channel, numbering: .estonian2018)

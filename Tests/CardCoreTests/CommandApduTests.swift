@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
+import Foundation
 import Testing
 
 @Suite
@@ -11,6 +12,18 @@ internal struct CommandApduTests {
 
   /// ISO/IEC 7816-4 READ BINARY offset addressing requires the top P1 bit clear.
   private static let lastBinaryOffset: UInt16 = 0x7FFF
+
+  @Test("A SELECT path uses complete file identifiers within short Lc")
+  internal func pathLength() throws {
+    let fid = WireHex.data("ADF1")
+    let capacity = Int(UInt8.max) / fid.count
+    let path = Array(repeating: FileIdentifier.estonianAwpDirectory, count: capacity)
+    let expected = WireHex.data("00A4080CFE") + Data(path.flatMap { _ in fid })
+    let largest = try #require(CommandApdu.selectByPath(path))
+    #expect(largest.encoded == expected)
+    #expect(CommandApdu.selectByPath([]) == nil)
+    #expect(CommandApdu.selectByPath(path + [.estonianDocumentNumberPlain]) == nil)
+  }
 
   @Test
   internal func selectFineidApplicationMatchesTheWireVector() {

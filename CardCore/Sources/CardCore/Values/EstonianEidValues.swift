@@ -118,14 +118,15 @@ internal enum EstonianEidValues {
   /// EstEID 2018 qualified-signature private-key reference in ADF2 (ID1 Developer Guide 2025 section 9.5.1).
   internal static let qualifiedKeyReference2018: UInt8 = 0x9F
 
-  /// EstEID 2018 MSE:SET AT cryptographic mechanism reference for ECDSA authentication (`FF 20 08 00`).
-  internal static let authMechanismReference2018: [UInt8] = [0xFF, 0x20, 0x08, 0x00]
+  /// ID1 Developer Guide 2025 sections 9.6 and 9.5.1.
+  ///
+  /// These complete four-octet mechanism identifiers have separate AT and DST meanings.
+  internal static let authenticationMechanism2018: UInt32 = 0xFF20_0800
+  internal static let signatureMechanism2018: UInt32 = 0xFF15_0800
 
-  /// EstEID 2018 MSE:SET DST cryptographic mechanism reference for ECDSA signature (`FF 15 08 00`).
-  internal static let signatureMechanismReference2018: [UInt8] = [0xFF, 0x15, 0x08, 0x00]
-
-  /// Fixed P-384 digest length expected by EstEID 2018 INTERNAL AUTHENTICATE and PSO:CDS (`0x30` = 48 bytes).
-  internal static let p384DigestLength = 48
+  /// INTERNAL AUTHENTICATE and PSO:CDS expect a SHA-384-sized field
+  /// for EstEID 2018 even when the host used another permitted hash.
+  internal static let p384DigestLength = SigningHash.sha384.digestByteCount
 
   /// DER tag of EF.D003 on Cosmo X: `[APPLICATION 26]` primitive (ID1 Developer Guide 2025 section 6.1).
   internal static let documentNumberTagApplication26: UInt8 = 0x5A
