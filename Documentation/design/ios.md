@@ -51,8 +51,9 @@ All iOS/iPadOS build configurations share one Info.plist:
 
 ## The identity row
 
-The main screen's "Identity" section shows the holder as one row: the
-`person` symbol, then the holder's name. The row opens no other page.
+The **Identity** section shows a person symbol followed by the holder's
+name. Tap the name to open the identity. The row itself never reads or
+displays the holder's photo.
 
 - **Identity on the phone.** The row ends in a red `minus.circle` button,
   "Remove identity from phone". It removes the identity at once, with no
@@ -65,21 +66,27 @@ The main screen's "Identity" section shows the holder as one row: the
 - **Card in an attached reader.** Each card in the reader has the same row
   with no remove button; the name comes directly from the reader card.
 
-The identity row never reads or displays the holder's photo.
+## Reading identity details and images
 
-## Reading identity images
+For a registered citizen card on iPhone, tap **Read Identity Card**
+(**Lue henkilökortti**) and hold the card against the phone. A reader
+uses the selected card insertion. A card without a travel application
+shows only the name. Setup, web login and signing never start this read.
 
-Tap a holder name to open the identity. A travel-capable card in a
-reader stays bound to its insertion. For a registered citizen card on
-iPhone, tap the contactless symbol on the portrait outline to start NFC.
-A card without a travel application shows only the name. Setup, web
-login and signing never start this read.
+The first read shows the parsed text from DG1. The signed inventory
+determines which image buttons appear. Tap **Load photo** (**Lataa kuva**)
+to read DG2 or **Load signature** (**Lataa allekirjoitus**) to read DG7.
+Each tap reads only the selected image alongside the document checks.
+The text and any previously loaded image stay visible while the next
+read runs and if it fails.
 
-On a named read the live authentication certificate must equal the
-selected leaf on the same secure channel before the app selects the
-travel application. A replacement cannot contribute a portrait, even
-if the holder names match. An independent passport read requires no
-login certificate. See [file progress](nfc-reads.md#travel-document-progress).
+For a named identity, each read checks the live authentication certificate
+against the selected certificate on the same secure channel before
+selecting the travel application. A standalone passport needs no login
+certificate. Local follow-up reads compare EF.SOD with the first read
+before requesting image bytes. The app also checks the data group hashes
+and matches DG1's machine-readable text before displaying an image.
+See [file progress](nfc-reads.md#travel-document-progress).
 
 Tap or hold a decoded portrait or signature to copy just its pixels.
 The device-local pasteboard expires the copy after two minutes. On
@@ -98,23 +105,41 @@ The [reader view](../../Sources/App/ReaderTravelView.swift) belongs to one
 insertion. Removing or replacing the document or leaving the view clears
 input and results. The same applies when the app becomes inactive. A late
 result cannot populate a new view, even on a retap in the same slot.
-Travel data may include a portrait and signature image. Saving either
-requires an explicit export.
+The successful CAN remains in memory for image reads during this
+presentation. Saving either image requires an explicit export.
 
 ## Paired travel reads on iPad
 
-With no local card, open **Travel Document** in the toolbar when the
-paired device offers a scanner. Choose **Scan** to request the holder's
-name, document number, portrait and optional signature. A tap on an
-existing remote identity instead opens a sheet for images only. The
-request includes that identity's authentication certificate fingerprint.
+With no local card, open **Travel Document** (**Matkustustiedot**) in the
+toolbar when the paired device offers a scanner. Choose **Scan**
+(**Skannaa**) to request the parsed text. The
+[details view](../../Sources/App/TravelDocumentDetails.swift) shows
+the surname followed by all given names, date of birth, sex, personal
+number when available, nationality, issuing country, document type,
+document number and expiry date. An existing remote identity binds
+each request to its authentication certificate fingerprint.
 
-The device holding the document names the requester and shows the
-fields before seeking approval for this read. It checks the document
-locally and keeps the CAN. A session change, a changed card status,
-a local insertion or cancellation invalidates the request. The iPad
-displays the fields together once the response and images validate.
-Closing the sheet or leaving the foreground clears them.
+**Load photo** and **Load signature** each start a separate RAPP request.
+The device holding the document shows the requester and the exact fields
+for approval each time. An image request asks for that image, document
+number, issuing country and document type. All three identifiers must
+match the initial details before the iPad adds the image. A missing
+signature leaves the other results intact. The raw machine-readable zone
+and the CAN stay on the device reading the document.
+
+[ICAO Doc 9303 Part 5, note j](https://www.icao.int/sites/default/files/publications/DocSeries/9303_p5_cons_en.pdf#page=25)
+places a continued TD1 document number and its check digit in the first
+optional field. Exclude both from personal-number processing.
+Only a Finnish-issued document can supply a Finnish personal number.
+Match its birth date, century marker, individual number and check character
+under [decree 690/2022, section 2](https://www.finlex.fi/api/media/statute/17253/mainPdf/main.pdf).
+Omit an ambiguous or invalid value. A German MRZ country code of `D`
+becomes `DEU` for display and transfer.
+
+A session change, a changed card status, a local insertion or cancellation
+invalidates a pending request. Canceling an image request keeps the
+existing details on screen. Closing the sheet or leaving the foreground
+clears the results.
 
 ## Setting a card up
 

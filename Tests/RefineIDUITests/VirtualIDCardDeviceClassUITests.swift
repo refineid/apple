@@ -36,7 +36,7 @@
       let name = app.staticTexts[
         offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
       XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
-      let images = app.buttons["readIdentityImages"]
+      let images = app.buttons["readIdentityDetails"]
       let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
       XCTAssertFalse(images.exists)
       XCTAssertFalse(portrait.exists)
@@ -50,9 +50,24 @@
       } else {
         XCTAssertFalse(images.exists)
       }
+      let photo = app.buttons["loadTravelDocumentPortrait"]
+      let signature = app.buttons["loadTravelDocumentSignature"]
+      XCTAssertTrue(photo.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertTrue(signature.exists)
+      XCTAssertFalse(portrait.exists)
+      XCTAssertFalse(app.buttons["saveTravelDocumentSignature"].exists)
+      photo.tap()
       XCTAssertTrue(portrait.waitForExistence(timeout: Self.appearTimeout))
       XCTAssertTrue(app.buttons["saveTravelDocumentPortrait"].exists)
-      XCTAssertTrue(app.buttons["saveTravelDocumentSignature"].exists)
+      XCTAssertTrue(signature.exists)
+      XCTAssertFalse(app.buttons["saveTravelDocumentSignature"].exists)
+      signature.tap()
+      XCTAssertTrue(
+        app.buttons["saveTravelDocumentSignature"].waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(photo.exists)
+      XCTAssertFalse(signature.exists)
+      XCTAssertTrue(title.exists)
+      XCTAssertTrue(portrait.exists)
       portrait.tap()
       XCTAssertTrue(
         app.buttons["copyTravelDocumentPortrait"].waitForExistence(timeout: Self.appearTimeout))
@@ -68,7 +83,9 @@
       name.tap()
       XCTAssertTrue(
         app.staticTexts["travelIdentityName"].waitForExistence(timeout: Self.appearTimeout))
-      XCTAssertFalse(app.buttons["readIdentityImages"].exists)
+      XCTAssertFalse(app.buttons["readIdentityDetails"].exists)
+      XCTAssertFalse(app.buttons["loadTravelDocumentPortrait"].exists)
+      XCTAssertFalse(app.buttons["loadTravelDocumentSignature"].exists)
       XCTAssertFalse(app.buttons["saveTravelDocumentPortrait"].exists)
       XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
       app.buttons["closeTravelIdentity"].tap()

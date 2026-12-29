@@ -48,6 +48,29 @@ internal enum TravelDocumentReader {
     }
   }
 
+  /// An image added to a local presentation requires the original signed inventory.
+  internal enum Payload: Sendable {
+    case details
+    case image(TravelDocumentMedia.Item, securityObject: Data)
+    case requested(TravelDocumentSelection)
+
+    internal var selection: TravelDocumentSelection {
+      switch self {
+      case .details:
+        []
+      case .image(let item, _):
+        item.selection
+      case .requested(let fields):
+        fields
+      }
+    }
+
+    internal var expectedSecurityObject: Data? {
+      guard case .image(_, let sod) = self else { return nil }
+      return sod
+    }
+  }
+
   /// The reader connection that produced a document.
   internal enum ReadSource: Sendable {
     case nearField
@@ -84,6 +107,7 @@ internal enum TravelDocumentReader {
     let access: CardAccessNumber
     let selection: TravelDocumentSelection
     let expectedCertificate: Data?
+    let expectedSecurityObject: Data?
     let progress: @Sendable (TravelDocumentProgress) -> Void
     let cancelled = OSAllocatedUnfairLock(initialState: false)
 
@@ -98,7 +122,8 @@ internal enum TravelDocumentReader {
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
       var lastPercentage: Int?
       return try CardOperations.readTravelDocument(
-        over: secure, selection: selection, expectedCertificate: expectedCertificate
+        over: secure, selection: selection, expectedSecurityObject: expectedSecurityObject,
+        expectedCertificate: expectedCertificate
       ) { event in
         guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
         guard event.percentage != lastPercentage else { return }
@@ -133,14 +158,16 @@ internal enum TravelDocumentReader {
   internal static func read(
     accessNumber: CardAccessNumber,
     source: ReadSource,
-    selection: TravelDocumentSelection,
+    payload: Payload,
     expectedCertificate: Data?,
     progress: @escaping @Sendable (TravelDocumentProgress) -> Void
   ) async throws(ReadError) -> ReadResult {
     guard !Task.isCancelled, await !DemoMode.shared.isActive else { throw .noCardPresent }
     let request = Request(
-      access: accessNumber, selection: selection,
-      expectedCertificate: expectedCertificate, progress: progress)
+      access: accessNumber, selection: payload.selection,
+      expectedCertificate: expectedCertificate,
+      expectedSecurityObject: payload.expectedSecurityObject,
+      progress: progress)
     do {
       let result = try await withTaskCancellationHandler {
         try await perform(request, source: source)

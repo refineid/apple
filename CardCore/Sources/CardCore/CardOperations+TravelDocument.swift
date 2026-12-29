@@ -31,7 +31,8 @@ extension CardOperations {
     over secureChannel: SecureMessagingChannel,
     caScalarSource: PaceEphemeralScalarSource = .secureRandom,
     aaChallenge: Data? = nil,
-    selection: TravelDocumentSelection = .all,
+    selection: TravelDocumentSelection = [],
+    expectedSecurityObject: Data? = nil,
     expectedCertificate: Data? = nil,
     progress: (TravelDocumentProgress) throws -> Void = { _ in
       // No meter.
@@ -39,7 +40,8 @@ extension CardOperations {
   ) throws -> TravelDocumentData {
     let operations = Self(channel: secureChannel)
     try operations.selectTravelDocument(matching: expectedCertificate)
-    let files = try operations.readTravelFiles(selection: selection, progress: progress)
+    let files = try operations.readTravelFiles(
+      selection: selection, expectedSecurityObject: expectedSecurityObject, progress: progress)
     let groups = files.groups
     let chip = try groups[.dg14].flatMap { bytes in
       try evaluateChipAuthentication(

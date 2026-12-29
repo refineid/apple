@@ -5,7 +5,7 @@ import Foundation
 
 extension ProxyOperationEngine {
   /// The `card.status` message the custodian sends after `session.ready`
-  /// and on every change (RAPP v26.12.28 §8.4).
+  /// and on every change (RAPP v26.12.29 §8.4).
   internal static func reportCardStatus(_ status: RappCardStatus) -> TypedMessage {
     .cardStatus(status)
   }

@@ -78,7 +78,7 @@
     }
 
     /// Runs the one approved card command; a PIN the card refused is asked
-    /// for again on the phone while the retry floor allows (RAPP v26.12.28
+    /// for again on the phone while the retry floor allows (RAPP v26.12.29
     /// §10.2), and the requester learns only the outcome.
     internal func executeCardCommand(
       operationID: RappOperationIdentifier,

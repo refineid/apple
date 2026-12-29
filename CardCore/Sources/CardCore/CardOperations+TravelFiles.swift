@@ -24,9 +24,15 @@ extension CardOperations {
   /// File probes are retained
   /// even though another SFI probe changes the current elementary file.
   internal func readTravelFiles(
-    selection: TravelDocumentSelection, progress: (TravelDocumentProgress) throws -> Void
+    selection: TravelDocumentSelection,
+    expectedSecurityObject: Data?,
+    progress: (TravelDocumentProgress) throws -> Void
   ) throws -> TravelFiles {
     let sod = try readTravelDocumentFile(shortFile: .securityObject)
+    // Check the previous read's signed inventory before probing either image.
+    if let expectedSecurityObject, sod != expectedSecurityObject {
+      throw CardOperationError.travelDocumentMismatch
+    }
     let dg1 = try readTravelDocumentFile(shortFile: .machineReadableZone)
     guard let securityObject = SecurityObjectFile(bytes: sod),
       securityObject.inventory.contains(.dg1),

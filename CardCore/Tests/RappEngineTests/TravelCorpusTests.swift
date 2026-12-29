@@ -17,6 +17,7 @@ internal struct TravelCorpusTests {
 
   private struct Scenario: Decodable {
     let name: String
+    let request: String?
     let frames: [String]
     let outcome: String
   }
@@ -38,8 +39,11 @@ internal struct TravelCorpusTests {
       let response = try engine.receive(message)
       switch response {
       case .travelCompleted(_, let value):
-        #expect(value.portrait != nil)
-        #expect((value.signature != nil) == (scenario.name == "both-images"))
+        #expect((value.portrait != nil) == (scenario.name != "text-only"))
+        #expect((value.signature != nil) == ["both-images", "all-fields"].contains(scenario.name))
+        if ["all-fields", "text-only"].contains(scenario.name) {
+          #expect(value.details.count == RappTravelDetail.allCases.count)
+        }
         return "completed"
       case .ended(_, let status, _):
         return status.rawValue
@@ -60,18 +64,18 @@ internal struct TravelCorpusTests {
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
     let corpus = try decoder.decode(
-      Corpus.self, from: CorpusFile.data(named: "rapp-travel-v26.12.28.json", filePath: #filePath))
-    let envelope = try Envelope.decode(Data(hex: corpus.request))
-    guard
-      case .operationRequest(let request) = try SessionMessageCodec.message(
-        from: envelope, nowMilliseconds: 0)
-    else {
-      Issue.record("Missing travel request")
-      return
-    }
+      Corpus.self, from: CorpusFile.data(named: "rapp-travel-v26.12.29.json", filePath: #filePath))
     for scenario in corpus.cases {
       let outcome: String
       do {
+        let envelope = try Envelope.decode(Data(hex: scenario.request ?? corpus.request))
+        guard
+          case .operationRequest(let request) = try SessionMessageCodec.message(
+            from: envelope, nowMilliseconds: 0)
+        else {
+          Issue.record("Missing travel request")
+          return
+        }
         outcome = try Self.replay(scenario, request, session: Data(hex: corpus.sessionId))
       } catch {
         outcome = "violation"

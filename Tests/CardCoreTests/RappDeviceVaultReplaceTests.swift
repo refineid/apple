@@ -8,7 +8,7 @@
   import RappEngine
   import Testing
 
-  /// The confirmed record written over an unconfirmed one (RAPP v26.12.28
+  /// The confirmed record written over an unconfirmed one (RAPP v26.12.29
   /// §4.3 item 4) is stored exactly as the first write stored it.
   @Suite("Replacing a stored pairing")
   internal struct RappDeviceVaultReplaceTests {

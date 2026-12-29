@@ -6,7 +6,7 @@ import Foundation
 import RappEngine
 import Testing
 
-/// An offer lives five minutes from its creation (RAPP v26.12.28 §3.3 item 7).
+/// An offer lives five minutes from its creation (RAPP v26.12.29 §3.3 item 7).
 @Suite(.serialized)
 internal final class RappOfferExpiryTests {
   private static let startedAt: UInt64 = 1_000

@@ -25,10 +25,8 @@ public struct RappTravelResult: Equatable, Sendable, CustomReflectable {
   /// The complete handwritten signature image if requested and present.
   public let signature: Data?
   internal let manifest: TravelManifest
-  /// The requested DG1 name.
-  public var holderName: String? { manifest.holderName }
-  /// The requested DG1 document number.
-  public var documentNumber: String? { manifest.documentNumber }
+  /// Exactly the approved and available DG1 values.
+  public var details: [RappTravelDetail: String] { manifest.details }
   /// Keeps document fields out of diagnostic reflection.
   public var customMirror: Mirror { Mirror(self, children: EmptyCollection()) }
 
@@ -37,13 +35,12 @@ public struct RappTravelResult: Equatable, Sendable, CustomReflectable {
     request: RappTravelRequest,
     portrait: Data?,
     signature: Data?,
-    holderName: String?,
-    documentNumber: String?
+    details: [RappTravelDetail: String] = [:]
   ) {
     guard
       let response = try? TravelManifest(
-        portrait: portrait?.count, signature: signature?.count, holderName: holderName,
-        documentNumber: documentNumber), response.answers(request),
+        portrait: portrait?.count, signature: signature?.count, details: details),
+      response.answers(request),
       Self.supported(portrait), Self.supported(signature)
     else { return nil }
     self.portrait = portrait

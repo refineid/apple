@@ -6,6 +6,11 @@ import Foundation
 /// Century-resolved calendar dates and Finnish personal identity code (HETU)
 /// formatting derived from ``TravelDocumentMrz``.
 extension TravelDocumentMrz {
+  private struct Birth {
+    let date: Date
+    let number: String?
+  }
+
   private struct TwoDigitDate {
     let year: Int
     let month: Int
@@ -18,15 +23,8 @@ extension TravelDocumentMrz {
   /// Finnish 2000s HETU century markers (classic `A` plus 2023+ letters).
   private static let finnish2000sMarkers: Set<Character> = ["A", "B", "C", "D", "E", "F"]
 
-  private var isFinnishDocument: Bool {
-    issuingCountry == TravelDocumentValues.finlandCountryCode
-      || nationality == TravelDocumentValues.finlandCountryCode
-  }
-
-  private static func hetuDatePrefix(fromMrzDate yymmdd: String) -> String? {
-    guard let parts = parseTwoDigitDate(yymmdd) else { return nil }
-    return String(format: "%02d%02d%02d", parts.day, parts.month, parts.year)
-  }
+  private static let individualRange = 2...899
+  private static let checkCharacters = Array("0123456789ABCDEFHJKLMNPRSTUVWXY")
 
   private static func parseTwoDigitDate(_ yymmdd: String) -> TwoDigitDate? {
     guard yymmdd.count == TravelDocumentValues.mrzDateLength else { return nil }
@@ -62,14 +60,24 @@ extension TravelDocumentMrz {
     return date
   }
 
+  /// Finnish government decree 690/2022, section 2.
+  private static func validNumber(_ raw: String, prefix: String) -> Bool {
+    guard raw.count == TravelDocumentValues.finnishHetuLength, raw.hasPrefix(prefix) else {
+      return false
+    }
+    let digits = raw.dropFirst(TravelDocumentValues.finnishHetuSeparatorIndex + 1).dropLast()
+    guard digits.allSatisfy(\.isNumber), let serial = Int(digits), individualRange.contains(serial),
+      let combined = Int(prefix + digits)
+    else { return false }
+    return raw.last == checkCharacters[combined % checkCharacters.count]
+  }
+
   /// Resolves the two-digit MRZ birth date (`YYMMDD`) into a calendar `Date`.
   ///
   /// Uses a Finnish HETU century marker when present; otherwise resolves the
-  /// birth year to the most recent century not after `referenceDate`.
-  public func resolvedDateOfBirth(referenceDate: Date = Date()) -> Date? {
-    guard let parts = Self.parseTwoDigitDate(dateOfBirth) else { return nil }
-    let year = resolvedBirthYear(twoDigitYear: parts.year, referenceDate: referenceDate)
-    return Self.gregorianDate(year: year, month: parts.month, day: parts.day)
+  /// birth date to the latest valid day on or before the read day or an explicit `referenceDate`.
+  public func resolvedDateOfBirth(referenceDate: Date? = nil) -> Date? {
+    resolveBirth(reference: referenceDate)?.date
   }
 
   /// Resolves the two-digit MRZ expiry date (`YYMMDD`) into a calendar `Date`.
@@ -85,75 +93,60 @@ extension TravelDocumentMrz {
     return Self.gregorianDate(year: century + parts.year, month: parts.month, day: parts.day)
   }
 
-  /// Formats ``optionalData`` for display, reconstructing the Finnish HETU
-  /// century separator (`-`, `A`, or `+`) when a Finnish passport MRZ encodes
-  /// it with the `<` filler character.
-  public func formattedPersonalNumber(referenceDate: Date = Date()) -> String? {
-    guard let raw = optionalData else { return nil }
-    guard
-      isFinnishDocument,
-      raw.count == TravelDocumentValues.finnishHetuLength,
-      let expectedPrefix = Self.hetuDatePrefix(fromMrzDate: dateOfBirth),
-      raw.hasPrefix(expectedPrefix)
-    else {
-      return raw
-    }
-    let sepIndex = raw.index(
-      raw.startIndex, offsetBy: TravelDocumentValues.finnishHetuSeparatorIndex)
-    guard raw[sepIndex] == "<" else {
-      return raw
-    }
-    guard let parts = Self.parseTwoDigitDate(dateOfBirth) else {
-      return raw
-    }
-    let year = resolvedBirthYear(twoDigitYear: parts.year, referenceDate: referenceDate)
-    let separator: Character
-    if year >= TravelDocumentValues.century2000 {
-      separator = "A"
-    } else if year >= TravelDocumentValues.century1900 {
-      separator = "-"
-    } else {
-      separator = "+"
-    }
-    var formatted = raw
-    formatted.replaceSubrange(sepIndex...sepIndex, with: String(separator))
-    return formatted
+  /// Formats a validated Finnish personal number from the document issuer.
+  ///
+  /// Other optional data remains local to the parser.
+  public func formattedPersonalNumber(referenceDate: Date? = nil) -> String? {
+    resolveBirth(reference: referenceDate)?.number
   }
 
-  private func resolvedBirthYear(twoDigitYear: Int, referenceDate: Date) -> Int {
-    if let explicitCentury = explicitFinnishBirthCentury() {
-      return explicitCentury + twoDigitYear
+  private func resolveBirth(reference explicitDate: Date?) -> Birth? {
+    guard let parts = Self.parseTwoDigitDate(dateOfBirth),
+      let reference = explicitDate ?? Calendar(identifier: .gregorian).date(from: referenceDay)
+    else { return nil }
+    func candidate(in century: Int) -> Date? {
+      guard
+        let date = Self.gregorianDate(
+          year: century + parts.year, month: parts.month, day: parts.day),
+        date <= reference
+      else { return nil }
+      return date
     }
-    let calendar = Calendar(identifier: .gregorian)
-    let currentYear = calendar.component(.year, from: referenceDate)
-    let candidate2000 = TravelDocumentValues.century2000 + twoDigitYear
-    return candidate2000 <= currentYear
-      ? candidate2000
-      : TravelDocumentValues.century1900 + twoDigitYear
-  }
 
-  private func explicitFinnishBirthCentury() -> Int? {
-    guard
-      isFinnishDocument,
-      let raw = optionalData,
-      raw.count == TravelDocumentValues.finnishHetuLength,
-      let expectedPrefix = Self.hetuDatePrefix(fromMrzDate: dateOfBirth),
-      raw.hasPrefix(expectedPrefix)
-    else {
-      return nil
+    let earlier = candidate(in: TravelDocumentValues.century1900)
+    let later = candidate(in: TravelDocumentValues.century2000)
+    guard let latest = later ?? earlier else { return nil }
+    let fallback = Birth(date: latest, number: nil)
+    guard issuingCountry == TravelDocumentValues.finlandCountryCode, let optionalData
+    else { return fallback }
+
+    let prefix = String(format: "%02d%02d%02d", parts.day, parts.month, parts.year)
+    var match: Birth?
+    for field in optionalData.split(separator: " ") {
+      var raw = String(field)
+      guard Self.validNumber(raw, prefix: prefix) else { continue }
+      let index = raw.index(
+        raw.startIndex, offsetBy: TravelDocumentValues.finnishHetuSeparatorIndex)
+      // A filler cannot establish a modern century marker. Restore the dash
+      // only when the older date is the sole possible birth date.
+      let marker = raw[index]
+      let date: Date?
+      if marker == "<", later == nil {
+        date = earlier
+        raw.replaceSubrange(index...index, with: "-")
+      } else if Self.finnish1900sMarkers.contains(marker) {
+        date = earlier
+      } else if Self.finnish2000sMarkers.contains(marker) {
+        date = later
+      } else {
+        continue
+      }
+      guard let date else { continue }
+      if let match, match.number != raw {
+        return match.date == date ? Birth(date: date, number: nil) : fallback
+      }
+      match = Birth(date: date, number: raw)
     }
-    let sepIndex = raw.index(
-      raw.startIndex, offsetBy: TravelDocumentValues.finnishHetuSeparatorIndex)
-    let marker = raw[sepIndex]
-    if marker == "+" {
-      return TravelDocumentValues.century1800
-    }
-    if Self.finnish1900sMarkers.contains(marker) {
-      return TravelDocumentValues.century1900
-    }
-    if Self.finnish2000sMarkers.contains(marker) {
-      return TravelDocumentValues.century2000
-    }
-    return nil
+    return match ?? fallback
   }
 }

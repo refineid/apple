@@ -72,12 +72,13 @@
 
     @MainActor
     internal func read(
+      item: TravelDocumentMedia.Item?,
       progress: @escaping @Sendable (RappTravelProgress) -> Void
     ) async throws -> RemoteTravelResult {
       let owner = PersistentTokenRegistry.shared
       guard isSelected, let session = owner.holderSession,
         let request = RappTravelRequest(
-          fields: identity == nil ? .all : .images, certificate: identity?.binding.fingerprint),
+          fields: RemoteTravelResult.fields(for: item), certificate: identity?.binding.fingerprint),
         let lease = owner.sessionSlot.beginRequest()
       else { throw RappRequesterClientError.transport }
       defer {

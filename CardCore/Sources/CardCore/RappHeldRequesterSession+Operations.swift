@@ -9,7 +9,7 @@
   extension RappHeldRequesterSession {
     /// Runs one operation over the session and answers what it yields.
     ///
-    /// The session carries one operation at a time (RAPP v26.12.28 §8.1
+    /// The session carries one operation at a time (RAPP v26.12.29 §8.1
     /// item 1): one that arrives while another runs waits for it, first come
     /// first served, instead of being refused. The session must be
     /// established.

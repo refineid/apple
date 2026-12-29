@@ -204,7 +204,7 @@ leaf and a continuous card presence on one session. A retained entry alone
 cannot authorize a request. The app checks again after waiting for a turn
 and before accepting the response.
 
-RAPP v26.12.28 reports signing separately from authentication. Only
+RAPP v26.12.29 reports signing separately from authentication. Only
 `available` permits a qualified certificate request or a signature.
 `pin2_change_required` and `unavailable` both withdraw signing immediately.
 The phone keeps retry counts private. Login and document verification
@@ -446,5 +446,5 @@ before a platform advertises them.
 | [Rotating BLE hints](https://github.com/refineid/core/issues/48) | Use a hint to find a candidate. Authenticate the peer before accepting its offer. Test collisions, stale advertisements and multiple paired phones. |
 | [Consented travel reads](https://github.com/refineid/core/issues/89) | Offer a scanner only to supporting peers. Test consent, cancellation, wrong sessions and interrupted transfers. Release no partial data and clear an approved result on dismissal or loss of activity. |
 
-RAPP 26.12.28 presence alone cannot assert signing readiness. Retained
+RAPP 26.12.29 presence alone cannot assert signing readiness. Retained
 offers cannot start operations. The separate [Web eID action](rapp.md#security-and-credential-boundaries) authorizes authentication only.

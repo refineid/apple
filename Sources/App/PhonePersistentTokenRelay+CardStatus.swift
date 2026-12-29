@@ -22,7 +22,7 @@
     }
   }
 
-  /// The custodian's word on its card (RAPP v26.12.28 §8.4).
+  /// The custodian's word on its card (RAPP v26.12.29 §8.4).
   @MainActor
   extension PhonePersistentTokenRelay {
     /// The qualified leaf and card selected together on one uninterrupted offer.

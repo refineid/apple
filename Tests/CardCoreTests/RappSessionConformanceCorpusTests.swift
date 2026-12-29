@@ -8,7 +8,7 @@ import Testing
 internal struct RappSessionConformanceCorpusTests {
   // MARK: Static Properties
 
-  private static let supportedWireVersion: [UInt16] = [26, 12, 28]
+  private static let supportedWireVersion: [UInt16] = [26, 12, 29]
   /// The wire versions the corpus pins, accepted and refused.
   private static let wireVersionVectorCount = 15
 
@@ -23,7 +23,7 @@ internal struct RappSessionConformanceCorpusTests {
       repository
       .appendingPathComponent("Documentation")
       .appendingPathComponent("rapp-conformance")
-      .appendingPathComponent("rapp-v26.12.28.json")
+      .appendingPathComponent("rapp-v26.12.29.json")
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
     return try decoder.decode(

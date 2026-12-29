@@ -15,6 +15,17 @@ internal struct TravelDocumentSlotsTests {
     0x11, 0x82, 0x90, 0x00, 0x32,
   ])
 
+  @Test
+  internal func localReadsRequestOneImageAfterDetails() {
+    let identity = Data("synthetic signed inventory".utf8)
+    let details = TravelDocumentReader.Payload.details
+    #expect(details.selection.isEmpty && details.expectedSecurityObject == nil)
+    let portrait = TravelDocumentReader.Payload.image(.portrait, securityObject: identity)
+    let signature = TravelDocumentReader.Payload.image(.signature, securityObject: identity)
+    #expect(portrait.selection == .portrait && portrait.expectedSecurityObject == identity)
+    #expect(signature.selection == .signature && signature.expectedSecurityObject == identity)
+  }
+
   @Test("tab header prefers printed card number, then document number, then Passport/NFC/slot")
   internal func resolvedTitlePriority() {
     #expect(

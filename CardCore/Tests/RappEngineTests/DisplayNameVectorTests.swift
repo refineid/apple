@@ -6,7 +6,7 @@ import Testing
 
 @testable import RappEngine
 
-@Suite("RAPP v26.12.28 display names on pairing and on every session (sections 4.3 and 7.1)")
+@Suite("RAPP v26.12.29 display names on pairing and on every session (sections 4.3 and 7.1)")
 internal struct DisplayNameVectorTests {
   private static let sessionReady = "session.ready"
 

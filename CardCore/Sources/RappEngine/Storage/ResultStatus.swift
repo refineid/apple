@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// `operation-status-val` (RAPP v26.12.28 §7.1).
+/// `operation-status-val` (RAPP v26.12.29 §7.1).
 internal enum ResultStatus: String, Equatable {
   case completed = "completed"
   case rejected = "rejected"

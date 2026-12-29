@@ -21,8 +21,9 @@
         var items: [String] = []
         if fields.contains(.portrait) { items.append(String(localized: "Portrait")) }
         if fields.contains(.signature) { items.append(String(localized: "Signature image")) }
-        if fields.contains(.holderName) { items.append(String(localized: "Name")) }
-        if fields.contains(.documentNumber) { items.append(String(localized: "Document number")) }
+        for field in RappTravelDetail.documentOrder where fields.contains(field.selection) {
+          items.append(TravelDocumentDetails.label(TravelDocumentFields.local(field)))
+        }
         return items
       }
 

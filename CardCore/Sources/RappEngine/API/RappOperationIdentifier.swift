@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// An `operation_id` (RAPP v26.12.28 §7.1 `bstr .size 16`, §8.1 item 1):
+/// An `operation_id` (RAPP v26.12.29 §7.1 `bstr .size 16`, §8.1 item 1):
 /// fresh random bytes the requester draws for each operation, used once per
 /// session.
 ///

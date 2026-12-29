@@ -5,7 +5,7 @@ import Foundation
 
 /// TD1 and TD3 layout parsers and check-digit verifiers for ``TravelDocumentMrz``.
 extension TravelDocumentMrz {
-  internal static func parseTd1(_ data: Data) -> Self? {
+  internal static func parseTd1(_ data: Data, referenceDate: Date) -> Self? {
     let docSlice = slice(
       data,
       from: TravelDocumentValues.mrzTd1DocStart,
@@ -17,7 +17,8 @@ extension TravelDocumentMrz {
     let expirySlice = slice(data, from: TravelDocumentValues.mrzTd1ExpiryStart, to: expiryEnd)
 
     guard
-      verifyTd1CheckDigits(data, doc: docSlice, birth: birthSlice, expiry: expirySlice),
+      let number = td1DocumentNumber(in: data, first: docSlice),
+      verifyTd1CheckDigits(data, birth: birthSlice, expiry: expirySlice),
       let parsedSex = Sex(mrzByte: data[TravelDocumentValues.mrzTd1SexOffset])
     else {
       return nil
@@ -35,7 +36,7 @@ extension TravelDocumentMrz {
           data, from: TravelDocumentValues.mrzTd1CountryStart,
           to: TravelDocumentValues.mrzTd1DocStart)
       ),
-      documentNumber: trimFillers(docSlice),
+      documentNumber: number,
       nationality: trimFillers(
         slice(
           data,
@@ -48,11 +49,12 @@ extension TravelDocumentMrz {
       dateOfBirth: asciiString(birthSlice),
       sex: parsedSex,
       dateOfExpiry: asciiString(expirySlice),
-      optionalData: td1OptionalData(from: data)
+      optionalData: td1OptionalData(from: data),
+      referenceDate: referenceDate
     )
   }
 
-  internal static func parseTd3(_ data: Data) -> Self? {
+  internal static func parseTd3(_ data: Data, referenceDate: Date) -> Self? {
     let values = TravelDocumentValues.self
     let docSlice = slice(data, from: values.mrzTd3DocStart, to: values.mrzTd3DocCheckOffset)
     let birthSlice = slice(data, from: values.mrzTd3BirthStart, to: values.mrzTd3BirthCheckOffset)
@@ -87,18 +89,38 @@ extension TravelDocumentMrz {
       dateOfBirth: asciiString(birthSlice),
       sex: parsedSex,
       dateOfExpiry: asciiString(expirySlice),
-      optionalData: optionalTrimmed.isEmpty ? nil : optionalTrimmed
+      optionalData: optionalTrimmed.isEmpty ? nil : optionalTrimmed,
+      referenceDate: referenceDate
     )
   }
 
+  /// ICAO Doc 9303 Part 5, section 4.2.2 note j.
+  ///
+  /// A filler in the check position moves the rest of the number and its
+  /// check digit into the first optional field.
+  private static func td1DocumentNumber(in data: Data, first: Data) -> String? {
+    let values = TravelDocumentValues.self
+    let check = data[values.mrzTd1DocCheckOffset]
+    if check != values.mrzFillerByte {
+      return MrzAccessKey.checkDigitByte(for: first) == check ? trimFillers(first) : nil
+    }
+    let continuation = trimFillers(
+      slice(data, from: values.mrzTd1Optional1Start, to: values.mrzTd1Line2Start))
+    guard continuation.count > 1, let trailing = continuation.utf8.last,
+      !first.contains(values.mrzFillerByte), !continuation.contains("<")
+    else { return nil }
+    let full = first + Data(continuation.utf8.dropLast())
+    return MrzAccessKey.checkDigitByte(for: full) == trailing ? asciiString(full) : nil
+  }
+
   private static func td1OptionalData(from data: Data) -> String? {
-    let optional1 = trimFillers(
-      slice(
-        data,
-        from: TravelDocumentValues.mrzTd1Optional1Start,
-        to: TravelDocumentValues.mrzTd1Line2Start
-      )
-    )
+    let values = TravelDocumentValues.self
+    let extended = data[values.mrzTd1DocCheckOffset] == values.mrzFillerByte
+    let optional1 =
+      extended
+      ? ""
+      : trimFillers(
+        slice(data, from: values.mrzTd1Optional1Start, to: values.mrzTd1Line2Start))
     let optional2 = trimFillers(
       slice(
         data,
@@ -112,7 +134,6 @@ extension TravelDocumentMrz {
 
   private static func verifyTd1CheckDigits(
     _ data: Data,
-    doc: Data,
     birth: Data,
     expiry: Data
   ) -> Bool {
@@ -132,9 +153,7 @@ extension TravelDocumentMrz {
         to: TravelDocumentValues.mrzTd1CompositeOffset
       )
     )
-    return MrzAccessKey.checkDigitByte(for: doc)
-      == data[TravelDocumentValues.mrzTd1DocCheckOffset]
-      && MrzAccessKey.checkDigitByte(for: birth) == data[birthCheck]
+    return MrzAccessKey.checkDigitByte(for: birth) == data[birthCheck]
       && MrzAccessKey.checkDigitByte(for: expiry) == data[expiryCheck]
       && MrzAccessKey.checkDigitByte(for: composite)
         == data[TravelDocumentValues.mrzTd1CompositeOffset]
@@ -197,10 +216,11 @@ extension TravelDocumentMrz {
 
   private static func splitNames(_ data: Data) -> (primary: String, secondary: String) {
     let raw = asciiString(data)
-    let parts = raw.components(separatedBy: "<<")
-    let primary = normalizeNamePart(parts.first ?? "")
-    let secondary = parts.count > 1 ? normalizeNamePart(parts[1]) : ""
-    return (primary, secondary)
+    guard let separator = raw.range(of: "<<") else { return (normalizeNamePart(raw), "") }
+    return (
+      normalizeNamePart(String(raw[..<separator.lowerBound])),
+      normalizeNamePart(String(raw[separator.upperBound...]))
+    )
   }
 
   private static func normalizeNamePart(_ part: String) -> String {

@@ -15,7 +15,10 @@
     internal var body: some View {
       VStack {
         Text(verbatim: prompt.device).font(.headline)
-        ForEach(prompt.labels, id: \.self) { Text(verbatim: $0) }
+        ViewThatFits(in: .vertical) {
+          requestedFields
+          ScrollView { requestedFields }
+        }
         if entering {
           Text(verbatim: "CAN")
           accessField
@@ -43,8 +46,15 @@
       .task { await disclosure.appeared(prompt) }
       .onDisappear { number = "" }
       #if os(iOS)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
       #endif
+    }
+
+    private var requestedFields: some View {
+      VStack {
+        ForEach(prompt.labels, id: \.self) { Text(verbatim: $0) }
+      }
+      .fixedSize(horizontal: false, vertical: true)
     }
 
     private var accessField: some View {

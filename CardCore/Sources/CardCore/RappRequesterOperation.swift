@@ -14,7 +14,7 @@
       digest: Data
     )
     /// A document signature, of a single document or a package (RAPP
-    /// v26.12.28 §9.3).
+    /// v26.12.29 §9.3).
     case documentSigning(
       document: RappSigningDocument,
       keyProfile: RappOperationDriver.KeyProfile,
