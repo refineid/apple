@@ -109,7 +109,10 @@ and the name together once the phone supplies the identity. Omit the
 place the card as soon as the phone asks for it.
 
 An open session can provide a travel scan without a login identity.
-Keep the scanner available on its own. Never offer pairing again just
+Observe the phone's status before checking the live scanner binding.
+The first status can arrive after the iPad toolbar or Mac travel window
+opens. A remembered pairing alone cannot offer a scan.
+Never offer pairing again just
 because the certificate is still loading. If CryptoTokenKit repeatedly
 fails to publish the identity through both quick retries, ask the holder
 to close and reopen RefineID on the iPad. A card change, disconnect or

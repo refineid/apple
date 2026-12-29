@@ -238,6 +238,26 @@ saves only a long-term archival signature, so the gate requires:
     unblock & PIN verify, contact auth/qualified signing, and NFC `PACE(PUK)`
     resets plus self-restoring `PACE(PIN1)`/`PACE(PIN2)` changes.
 
+### Paired passport scanner
+
+Use a paired development phone with NFC enabled and no login identity.
+Open RefineID on the iPad simulator before the phone starts serving.
+On Mac, open **View → Travel Document** before the connection. Test one
+requester at a time so an idle session can stay with that requester.
+
+1. Check that the iPad has no `remoteTravelDocument` button before the
+   scanner report. Start serving on the phone. The button must appear
+   without navigating away. Tap it. On Mac the open window must update
+   without reopening it.
+2. Tap `requestRemoteTravel`. Verify that the phone asks for text fields
+   only. Cancel on the phone and verify that another scan is possible.
+3. For an approved read, check for `loadTravelDocumentPortrait` and
+   `loadTravelDocumentSignature`. Request one at a time. Stop serving
+   and confirm the old session no longer accepts requests.
+
+Use accessibility identifiers for automation. Keep screenshots, UI trees,
+document values and credentials out of test reports.
+
 ## Optional GitHub diagnostic run
 
 The Swift workflow runs only when explicitly dispatched. The mandatory local

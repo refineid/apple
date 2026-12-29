@@ -51,6 +51,7 @@
       XCTAssertFalse(element(UITestIdentifiers.signDocuments, in: app).exists)
       XCTAssertFalse(element(UITestIdentifiers.remoteCardHolder, in: app).exists)
       XCTAssertFalse(element(UITestIdentifiers.pairingCodeEntry, in: app).exists)
+      XCTAssertFalse(app.buttons["remoteTravelDocument"].exists)
       XCTAssertTrue(
         element(UITestIdentifiers.connectRemoteReader, in: app)
           .waitForExistence(timeout: UITestApp.appearTimeout))

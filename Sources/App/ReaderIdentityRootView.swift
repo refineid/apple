@@ -49,6 +49,10 @@
     }
 
     internal var body: some View {
+      #if REFINEID_REMOTE_CARD
+        // The paired phone can advertise a scanner after the toolbar is built.
+        let scanner = RemoteTravelScanner(holder: nil)
+      #endif
       NavigationStack {
         if case .passport(let tab) = travelRoute {
           ReaderTravelView(tab: tab)
@@ -60,7 +64,7 @@
                 ToolbarItem(placement: .topBarTrailing) { travelMenu }
               }
               #if REFINEID_REMOTE_CARD
-                if let scanner = RemoteTravelScanner(holder: nil) {
+                if let scanner {
                   ToolbarItem(placement: .topBarTrailing) {
                     RemoteTravelLink(scanner: scanner) {
                       Label("Travel Document", systemImage: "person.text.rectangle")
