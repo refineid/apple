@@ -11,12 +11,8 @@
   internal final class CardAccessNumberQRRecognizer:
     NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable
   {
-    /// Leave enough space between Vision passes to keep the preview fluid.
-    private static let recognitionIntervalNanoseconds: UInt64 = 150_000_000
-
     private let onRecognize: @MainActor @Sendable (String) -> Void
-    private var hasRecognized = false
-    private var lastRecognitionTime: UInt64 = 0
+    private var schedule = CardScanSchedule()
 
     /// Creates a recognizer that reports one parsed access number.
     internal init(
@@ -57,26 +53,15 @@
       didOutput sampleBuffer: CMSampleBuffer,
       from _: AVCaptureConnection
     ) {
-      guard !hasRecognized else { return }
-
-      let now = DispatchTime.now().uptimeNanoseconds
-      guard
-        lastRecognitionTime == 0
-          || now - lastRecognitionTime
-            >= Self.recognitionIntervalNanoseconds
-      else {
-        return
-      }
-      lastRecognitionTime = now
-
       guard
         let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
+        schedule.begin(at: .now),
         let digits = Self.accessNumber(in: imageBuffer)
       else {
         return
       }
 
-      hasRecognized = true
+      schedule.finish()
       Task { @MainActor [onRecognize] in
         onRecognize(digits)
       }
