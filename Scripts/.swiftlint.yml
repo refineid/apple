@@ -18,7 +18,6 @@ disabled_rules:
   - file_length
   - file_types_order
   - function_body_length
-  - function_parameter_count
   - identifier_name
   - large_tuple
   - legacy_objc_type
@@ -31,5 +30,3 @@ disabled_rules:
   - optional_data_string_conversion
   - prefer_condition_list
   - switch_case_on_newline
-  - unneeded_escaping
-  - unused_parameter

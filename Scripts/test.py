@@ -213,6 +213,7 @@ def check_testing_tools() -> None:
         "TestCheckTestFrameworks.py",
         "TestTartUITests.py",
         "TestTestGate.py",
+        "TestFormat.py",
         "test-ci-change-scope.py",
     ):
         run_command(
