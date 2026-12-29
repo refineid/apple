@@ -81,7 +81,8 @@ internal struct FieldSpec {
 
     case .cardStatus:
       [
-        Self("travel", .boolean), Self("card_present", .boolean), Self("reader_attached", .boolean),
+        Self("travel", .boolean), Self("card_travel", .boolean),
+        Self("card_present", .boolean), Self("reader_attached", .boolean),
         Self("signing", .text),
         Self("certificate_fingerprint", fingerprint),
       ]

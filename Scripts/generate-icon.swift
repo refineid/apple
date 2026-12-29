@@ -1,109 +1,182 @@
+#!/usr/bin/env swift
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
+// Usage: Scripts/generate-icon.swift <repo-root> | --slack [output-root]
+// The workspace export writes the two PNGs and a vector master under Metadata/slack.
+// Generates the flat layers and document in Sources/App/AppIcon.icon.
+// Icon Composer applies glass, shadows and the background gradient.
 
-// The RefineID app-icon source artwork, as code - SVG only.
-//
-// Design: an identity card and its gold chip, over the Finnish flag blue.
-//
-// Run: swift Scripts/generate-icon.swift <repo-root>
-// Emits the Icon Composer document Sources/App/AppIcon.icon/ (icon.json
-// plus the flat card and chip layers in Assets/). That bundle is the
-// single icon artifact; actool compiles it into every appearance.
-//
-// Rules the output obeys:
-//   - 1024 canvas: the App Store icon size and Icon Composer's point space
-//     (icon.json translation-in-points lives there), so viewBox is 1:1.
-//   - whole pixels only, and offsets rounded to tens where there is a choice.
-//   - the chip engraving is written as centre +/- offset, so its halves are
-//     exact mirrors and the figure is symmetric by construction.
-//   - the SVG is pretty-printed and each feature carries an <!-- --> comment.
-
+import AppKit
+import CoreGraphics
 import Foundation
 
+enum ArtworkError: Error {
+  case output
+  case render
+  case usage
+}
+
+struct Asset {
+  let path: String
+  let data: Data
+
+  init(_ path: String, _ text: String) {
+    self.path = path
+    data = Data(text.utf8)
+  }
+
+  init(_ path: String, data: Data) {
+    self.path = path
+    self.data = data
+  }
+
+  /// Validate the complete destination set before replacing individual files.
+  ///
+  /// The root belongs to the caller. Refuse links below it and leave files
+  /// outside the generated set alone.
+  static func write(_ assets: [Self], in root: URL) throws {
+    let manager = FileManager.default
+    try manager.createDirectory(at: root, withIntermediateDirectories: true)
+    var destinations: [URL] = []
+    for asset in assets {
+      var folder = root
+      let parts = asset.path.split(separator: "/")
+      for part in parts.dropLast() {
+        folder.appendPathComponent(String(part), isDirectory: true)
+        if let kind = try itemType(at: folder) {
+          guard kind == .typeDirectory else { throw ArtworkError.output }
+        } else {
+          try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        }
+      }
+      let file = root.appendingPathComponent(asset.path)
+      if let kind = try itemType(at: file), kind != .typeRegular { throw ArtworkError.output }
+      destinations.append(file)
+    }
+    for (asset, destination) in zip(assets, destinations) {
+      try asset.data.write(to: destination, options: .atomic)
+      print("Wrote \(asset.path)")
+    }
+  }
+
+  private static func itemType(at url: URL) throws -> FileAttributeType? {
+    do {
+      let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+      guard let type = attributes[.type] as? FileAttributeType else { throw ArtworkError.output }
+      return type
+    } catch CocoaError.fileReadNoSuchFile {
+      return nil
+    }
+  }
+}
+
+struct Panel {
+  let frame: CGRect
+  let radius: Int
+
+  func path(inset: CGFloat = 0) -> CGPath {
+    let curve = CGFloat(radius) - inset
+    return CGPath(
+      roundedRect: frame.insetBy(dx: inset, dy: inset),
+      cornerWidth: curve, cornerHeight: curve, transform: nil)
+  }
+
+  func svg(inset: CGFloat = 0, _ attributes: String = "") -> String {
+    func coordinate(_ value: CGFloat) -> String {
+      value == value.rounded() ? String(Int(value)) : String(Double(value))
+    }
+    let box = frame.insetBy(dx: inset, dy: inset)
+    let origin = "x=\"\(coordinate(box.minX))\" y=\"\(coordinate(box.minY))\""
+    let dimensions = "width=\"\(coordinate(box.width))\" height=\"\(coordinate(box.height))\""
+    let tail = attributes.isEmpty ? "" : " " + attributes
+    return "<rect \(origin) \(dimensions) rx=\"\(coordinate(CGFloat(radius) - inset))\"\(tail)/>"
+  }
+}
+
+// Icon Composer's point space is the 1024-pixel master, with whole-pixel
+// layer coordinates. A flipped SVG group keeps all design coordinates y-up.
 let canvas = 1024
+let board = CGRect(x: 0, y: 0, width: canvas, height: canvas)
+let cardSize = (width: 700, height: 440)
+let cardCorner = 45
+let cardBounds = CGRect(x: 0, y: 0, width: cardSize.width, height: cardSize.height)
+let card = Panel(
+  frame: cardBounds.offsetBy(dx: board.midX - cardBounds.midX, dy: board.midY - cardBounds.midY),
+  radius: cardCorner)
+let contact = (left: 240, bottom: 520, width: 150, height: 120)
+let contactCorner = 35
+let chip = Panel(
+  frame: CGRect(x: contact.left, y: contact.bottom, width: contact.width, height: contact.height),
+  radius: contactCorner)
+let chipIconOffset = (right: 35, down: 75)
 
-guard CommandLine.arguments.count == 2 else {
-  FileHandle.standardError.write(Data("usage: generate-icon.swift <repo-root>\n".utf8))
-  exit(1)
-}
-let repoRoot = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-let iconBundle = repoRoot.appendingPathComponent("Sources/App/AppIcon.icon", isDirectory: true)
-let iconAssets = iconBundle.appendingPathComponent("Assets", isDirectory: true)
-// Recreate the assets directory so a retired layer can never linger.
-try? FileManager.default.removeItem(at: iconAssets)
-do {
-  try FileManager.default.createDirectory(at: iconAssets, withIntermediateDirectories: true)
-} catch {
-  FileHandle.standardError.write(
-    Data("failed to create directory \(iconAssets.path): \(error)\n".utf8))
-  exit(1)
-}
-
-// ---------------------------------------------------------------- palette
-// Background: the law blue, applied as the .icon automatic-gradient fill
-// (see icon.json, sRGB #134483). Valtioneuvoston päätös Suomen lipun
-// väreistä (SDK 827/1993) defines the blue colorimetrically (§3, CIE
-// D65, d/2°: Y 5.86, x 0.1856, y 0.1696) and itself calls PMS 294C only
-// an approximation (§5) with a ΔE*ab ≤ 4 tolerance (§6). The primary xyY
-// definition converts to sRGB #134483 (ΔE 3.4 to the decree's own Lab
-// cross-definition - within its own tolerance).
-//
-// Flat layer fills (Liquid Glass: the system provides depth).
-let flatCard = "#FFFFFF"
-let flatChip = "#D9B96B"
-let chipEngraveColor = "#77602F"
+// The ring meets both band lines. Each dot sits halfway between a band
+// and its edge. Mirror the upper band about the pad's horizontal axis.
+let cx = Int(chip.frame.midX)
+let cy = Int(chip.frame.midY)
+let chipLeft = Int(chip.frame.minX)
+let chipRight = Int(chip.frame.maxX)
+let chipBottom = Int(chip.frame.minY)
+let chipTop = Int(chip.frame.maxY)
+let ringRadius = 30
+let bandTop = cy + ringRadius
+let bandBottom = cy - ringRadius
+let upperBand = CGRect(x: chipLeft, y: bandTop, width: contact.width, height: chipTop - bandTop)
+let dotGap = Int(upperBand.midY) - cy
+let dotRadius = 5
+let dome = (outer: 40, control: 30, inner: 10)
 let chipEngraveWidth = 6
 
-// ---------------------------------------------------------------- geometry
-// All coordinates are y-up (drawn inside a flipped group) and whole pixels.
-//
-// Card: centred on the 1024 canvas.
-let cardWidth = 700
-let cardHeight = 440
-let cardCornerRadius = 45
-let cardX = (canvas - cardWidth) / 2  // 162
-let cardY = (canvas - cardHeight) / 2  // 292
+// Color definitions are shared by Icon Composer, SVG and Core Graphics.
+// Our blue approximates the colorimetry in Finnish decree 827/1993,
+// section 3. The other colors are artwork choices.
+enum Palette {
+  typealias Components = (red: UInt8, green: UInt8, blue: UInt8)
 
-// Chip pad, upper-left on the card (Icon Composer nudges the whole chip
-// layer toward the card centre by chipOffset* when it composes).
-let chipWidth = 150
-let chipHeight = 120
-let chipCornerRadius = 35
-let chipX = 240
-let chipY = 520
-let chipLeft = chipX  // 240
-let chipRight = chipX + chipWidth  // 390
-let chipBottom = chipY  // 520  (y-up: the pad's lower edge)
-let chipTop = chipY + chipHeight  // 640  (the pad's upper edge)
-let cx = chipX + chipWidth / 2  // 315  the vertical mirror axis
-let cy = chipY + chipHeight / 2  // 580  the horizontal mirror axis
+  static let blue: Components = (red: 19, green: 68, blue: 131)
+  static let fieldTop: Components = (red: 31, green: 90, blue: 166)
+  static let fieldBottom: Components = (red: 16, green: 60, blue: 118)
+  static let paper: Components = (red: .max, green: .max, blue: .max)
+  static let gold: Components = (red: 217, green: 185, blue: 107)
+  static let etch: Components = (red: 119, green: 96, blue: 47)
+  static let highlightGold: Components = (red: 224, green: 196, blue: 122)
+  static let shadedGold: Components = (red: 205, green: 172, blue: 96)
 
-// Engraving offsets from the centre (cx, cy). Everything is drawn as
-// cx +/- <x-offset> and cy +/- <y-offset>, so both halves are identical.
-let bandGap = 30  // the two horizontal band lines sit at cy +/- bandGap
-let ringRadius = 30  // the central contact ring (touches both band lines)
-let domeOuterX = 40  // a corner dome arc leaves its band line here
-let domeCtrlX = 30  // the dome arc's quadratic control point
-let domeInnerX = 10  // and the dome arc meets the card edge here
-// Each index dot is centred in its band zone (between a band line at
-// cy +/- bandGap and the card edge at cy +/- chipHeight/2), so this is
-// derived, not rounded: (30 + 60) / 2 = 45, i.e. cy +/- 45.
-let dotGap = (bandGap + chipHeight / 2) / 2
-let dotRadius = 5
+  static let middle: (red: CGFloat, green: CGFloat, blue: CGFloat) = (0.97, 0.98, 0.99)
+  static let bottom: (red: CGFloat, green: CGFloat, blue: CGFloat) = (0.91, 0.94, 0.97)
+  static let deepShadow: (red: CGFloat, green: CGFloat, blue: CGFloat) = (0, 0.05, 0.15)
+  static let softShadow: (red: CGFloat, green: CGFloat, blue: CGFloat) = (0.1, 0.15, 0.2)
+}
 
-let bandTop = cy + bandGap  // 610
-let bandBottom = cy - bandGap  // 550
+struct Ink {
+  let rgb: (red: CGFloat, green: CGFloat, blue: CGFloat)
 
-let chipIconOffsetX = 35
-let chipIconOffsetY = 75
+  var hex: String {
+    func byte(_ value: CGFloat) -> Int { Int((value * CGFloat(UInt8.max)).rounded()) }
+    return String(format: "#%02X%02X%02X", byte(rgb.red), byte(rgb.green), byte(rgb.blue))
+  }
 
-// ---------------------------------------------------------------- helpers
-func roundedRect(x: Int, y: Int, width: Int, height: Int, radius: Int, _ attributes: String)
-  -> String
-{
-  let tail = attributes.isEmpty ? "" : " " + attributes
-  return
-    "<rect x=\"\(x)\" y=\"\(y)\" width=\"\(width)\" height=\"\(height)\" rx=\"\(radius)\"\(tail)/>"
+  var composer: String {
+    String(format: "extended-srgb:%.5f,%.5f,%.5f,%.5f", rgb.red, rgb.green, rgb.blue, CGFloat(1))
+  }
+
+  init(_ rgb: Palette.Components) {
+    let full = CGFloat(UInt8.max)
+    self.rgb = (CGFloat(rgb.red) / full, CGFloat(rgb.green) / full, CGFloat(rgb.blue) / full)
+  }
+
+  init(normalized components: (red: CGFloat, green: CGFloat, blue: CGFloat)) {
+    rgb = components
+  }
+
+  func color(alpha: CGFloat = 1) -> CGColor {
+    CGColor(srgbRed: rgb.red, green: rgb.green, blue: rgb.blue, alpha: alpha)
+  }
+}
+
+func disk(atX x: Int, y: Int, radius: Int) -> CGRect {
+  CGRect(x: x, y: y, width: 0, height: 0)
+    .insetBy(dx: -CGFloat(radius), dy: -CGFloat(radius))
 }
 
 func circle(cx: Int, cy: Int, radius: Int, fill: String) -> String {
@@ -121,95 +194,110 @@ func layer(_ body: [String]) -> String {
   return lines.joined(separator: "\n") + "\n"
 }
 
-func write(_ content: String, to url: URL) {
-  guard let data = content.data(using: .utf8) else {
-    FileHandle.standardError.write(Data("failed to encode UTF-8 content for \(url.path)\n".utf8))
-    exit(1)
+// Each segment has the same control points in the vector layers and raster export.
+enum Segment {
+  case dome(from: (x: Int, y: Int), control: Int, to: (x: Int, y: Int))
+  case horizontal(from: Int, to: Int, y: Int)
+  case ring
+  case vertical(from: Int, to: Int, x: Int)
+
+  var path: String {
+    switch self {
+    case .horizontal(let start, let end, let y): return "M \(start) \(y) H \(end)"
+    case .vertical(let start, let end, let x): return "M \(x) \(start) V \(end)"
+    case .dome(let start, let control, let end):
+      return "M \(start.x) \(start.y) Q \(control) \(end.y) \(end.x) \(end.y)"
+    case .ring:
+      let arc = "A \(ringRadius) \(ringRadius) 0 1 0"
+      return
+        "M \(cx - ringRadius) \(cy) \(arc) \(cx + ringRadius) \(cy) \(arc) \(cx - ringRadius) \(cy)"
+    }
   }
-  do {
-    try data.write(to: url)
-  } catch {
-    FileHandle.standardError.write(Data("failed to write \(url.path): \(error)\n".utf8))
-    exit(1)
+
+  func add(to context: CGContext) {
+    switch self {
+    case .horizontal(let start, let end, let y):
+      context.move(to: CGPoint(x: start, y: y))
+      context.addLine(to: CGPoint(x: end, y: y))
+    case .vertical(let start, let end, let x):
+      context.move(to: CGPoint(x: x, y: start))
+      context.addLine(to: CGPoint(x: x, y: end))
+    case .dome(let start, let control, let end):
+      context.move(to: CGPoint(x: start.x, y: start.y))
+      context.addQuadCurve(to: CGPoint(x: end.x, y: end.y), control: CGPoint(x: control, y: end.y))
+    case .ring:
+      context.addEllipse(in: disk(atX: cx, y: cy, radius: ringRadius))
+    }
   }
-  print("wrote \(url.path)")
 }
 
-// ---------------------------------------------------------------- chip path
-// The contact engraving as (comment, path) features. Each path holds the
-// mirrored commands for one feature, so left=right and top=bottom, and each
-// is emitted with an <!-- --> comment so the SVG explains itself.
-let engravingFeatures: [(label: String, path: String)] = [
+let dotCenters = [cy + dotGap, cy - dotGap]
+let corners: [Segment] = [(bandTop, chipTop), (bandBottom, chipBottom)].flatMap { band, edge in
+  [
+    Segment.dome(
+      from: (cx - dome.outer, band), control: cx - dome.control, to: (cx - dome.inner, edge)),
+    Segment.dome(
+      from: (cx + dome.outer, band), control: cx + dome.control, to: (cx + dome.inner, edge)),
+  ]
+}
+let engraving: [(label: String, segments: [Segment])] = [
   (
     "two full-width horizontal band lines (top, bottom)",
-    "M \(chipLeft) \(bandTop) H \(chipRight) M \(chipLeft) \(bandBottom) H \(chipRight)"
+    [
+      .horizontal(from: chipLeft, to: chipRight, y: bandTop),
+      .horizontal(from: chipLeft, to: chipRight, y: bandBottom),
+    ]
   ),
-  (
-    "central contact ring: two half-arcs back to the start point",
-    "M \(cx - ringRadius) \(cy) A \(ringRadius) \(ringRadius) 0 1 0 \(cx + ringRadius) \(cy) "
-      + "A \(ringRadius) \(ringRadius) 0 1 0 \(cx - ringRadius) \(cy)"
-  ),
+  ("central contact ring: two half-arcs back to the start point", [.ring]),
   (
     "short verticals joining each card edge to the ring (top, bottom)",
-    "M \(cx) \(chipTop) V \(bandTop) M \(cx) \(bandBottom) V \(chipBottom)"
+    [
+      .vertical(from: chipTop, to: bandTop, x: cx),
+      .vertical(from: bandBottom, to: chipBottom, x: cx),
+    ]
   ),
-  (
-    "four corner dome arcs, band line to card edge, mirrored on both axes",
-    "M \(cx - domeOuterX) \(bandTop) Q \(cx - domeCtrlX) \(chipTop) \(cx - domeInnerX) \(chipTop) "
-      + "M \(cx + domeOuterX) \(bandTop) Q \(cx + domeCtrlX) \(chipTop) \(cx + domeInnerX) \(chipTop) "
-      + "M \(cx - domeOuterX) \(bandBottom) Q \(cx - domeCtrlX) \(chipBottom) \(cx - domeInnerX) \(chipBottom) "
-      + "M \(cx + domeOuterX) \(bandBottom) Q \(cx + domeCtrlX) \(chipBottom) \(cx + domeInnerX) \(chipBottom)"
-  ),
+  ("four corner dome arcs, band line to card edge, mirrored on both axes", corners),
   (
     "mid contact lines from each card edge to the ring (left, right)",
-    "M \(chipLeft) \(cy) H \(cx - ringRadius) M \(cx + ringRadius) \(cy) H \(chipRight)"
+    [
+      .horizontal(from: chipLeft, to: cx - ringRadius, y: cy),
+      .horizontal(from: cx + ringRadius, to: chipRight, y: cy),
+    ]
   ),
 ]
 
-// ---------------------------------------------------------------- layers
-write(
-  layer([
-    "\t<!-- the card body -->",
-    "\t"
-      + roundedRect(
-        x: cardX, y: cardY, width: cardWidth, height: cardHeight, radius: cardCornerRadius,
-        "fill=\"\(flatCard)\""),
-  ]),
-  to: iconAssets.appendingPathComponent("layer-card.svg")
-)
-
-let chipPad = roundedRect(
-  x: chipX, y: chipY, width: chipWidth, height: chipHeight, radius: chipCornerRadius, "")
-var chipBody = [
-  "\t<defs>",
-  "\t\t<clipPath id=\"pad\">",
-  "\t\t\t\(chipPad)",
-  "\t\t</clipPath>",
-  "\t</defs>",
-  "\t<!-- gold contact pad -->",
-  "\t"
-    + roundedRect(
-      x: chipX, y: chipY, width: chipWidth, height: chipHeight, radius: chipCornerRadius,
-      "fill=\"\(flatChip)\""),
-  "\t<g clip-path=\"url(#pad)\" fill=\"none\" stroke=\"\(chipEngraveColor)\" stroke-width=\"\(chipEngraveWidth)\">",
-]
-for feature in engravingFeatures {
-  chipBody.append("\t\t<!-- \(feature.label) -->")
-  chipBody.append("\t\t<path d=\"\(feature.path)\"/>")
+func contacts(fill: String, rounded: Bool = false) -> [String] {
+  let pad = chip.svg()
+  let stroke = rounded ? " stroke-linecap=\"round\" stroke-linejoin=\"round\"" : ""
+  var body = [
+    "\t<defs>",
+    "\t\t<clipPath id=\"pad\">",
+    "\t\t\t\(pad)",
+    "\t\t</clipPath>",
+    "\t</defs>",
+    "\t<!-- gold contact pad -->",
+    "\t" + chip.svg("fill=\"\(fill)\""),
+    "\t<g clip-path=\"url(#pad)\" fill=\"none\" stroke=\"\(Ink(Palette.etch).hex)\" stroke-width=\"\(chipEngraveWidth)\"\(stroke)>",
+  ]
+  for feature in engraving {
+    let path = feature.segments.map(\.path).joined(separator: " ")
+    body.append("\t\t<!-- \(feature.label) -->")
+    body.append("\t\t<path d=\"\(path)\"/>")
+  }
+  body.append("\t\t<!-- the pad edge, on top of the engraving -->")
+  body.append("\t\t\(pad)")
+  body.append("\t\t<!-- index dots, one centred in each band zone -->")
+  for center in dotCenters {
+    body.append("\t\t" + circle(cx: cx, cy: center, radius: dotRadius, fill: Ink(Palette.etch).hex))
+  }
+  body.append("\t</g>")
+  return body
 }
-chipBody.append("\t\t<!-- the pad edge, on top of the engraving -->")
-chipBody.append("\t\t\(chipPad)")
-chipBody.append("\t\t<!-- index dots, one centred in each band zone -->")
-chipBody.append("\t\t" + circle(cx: cx, cy: cy + dotGap, radius: dotRadius, fill: chipEngraveColor))
-chipBody.append("\t\t" + circle(cx: cx, cy: cy - dotGap, radius: dotRadius, fill: chipEngraveColor))
-chipBody.append("\t</g>")
-write(layer(chipBody), to: iconAssets.appendingPathComponent("layer-chip.svg"))
 
-// ---------------------------------------------------------------- .icon
 let iconJson = """
   {
     "fill" : {
-      "automatic-gradient" : "extended-srgb:0.07451,0.26667,0.51373,1.00000"
+      "automatic-gradient" : "\(Ink(Palette.blue).composer)"
     },
     "groups" : [
       {
@@ -222,8 +310,8 @@ let iconJson = """
             "position" : {
               "scale" : 1,
               "translation-in-points" : [
-                \(chipIconOffsetX),
-                \(chipIconOffsetY)
+                \(chipIconOffset.right),
+                \(chipIconOffset.down)
               ]
             }
           },
@@ -249,8 +337,215 @@ let iconJson = """
     }
   }
   """
-// Byte-identical with Icon Composer's save: trim the multi-line
-// template's trailing newline, which the canonical file lacks.
-let canonicalJson = iconJson.hasSuffix("\n") ? String(iconJson.dropLast()) : iconJson
-write(canonicalJson, to: iconBundle.appendingPathComponent("icon.json"))
-print("wrote \(iconBundle.path)")
+
+func appArtwork() -> [Asset] {
+  let bundle = "Sources/App/AppIcon.icon"
+  let cardLayer = layer([
+    "\t<!-- the card body -->", "\t" + card.svg("fill=\"\(Ink(Palette.paper).hex)\""),
+  ])
+  return [
+    Asset("\(bundle)/Assets/layer-card.svg", cardLayer),
+    Asset("\(bundle)/Assets/layer-chip.svg", layer(contacts(fill: Ink(Palette.gold).hex))),
+    Asset("\(bundle)/icon.json", iconJson),
+  ]
+}
+
+// Workspace exports use high-resolution pixels. Keep the master x position
+// of the composed chip and center it vertically on the flat card.
+struct WorkspaceIcon {
+  struct Shadow {
+    let ink: Ink
+    let opacity: CGFloat
+    let drop: CGFloat
+    let blur: CGFloat
+
+    func apply(to context: CGContext) {
+      // Core Graphics shadows use device coordinates.
+      let offset = CGSize(width: 0, height: -drop)
+      context.setShadow(offset: offset, blur: blur, color: ink.color(alpha: opacity))
+    }
+
+    func filter(_ name: String) -> String {
+      // SVG filter dimensions are in the master viewBox. Use half the pixel blur
+      // for a visually similar Gaussian deviation in the SVG.
+      let deviation = blur / WorkspaceIcon.scale * WorkspaceIcon.sigmaPerBlur
+      return """
+        <filter id="\(name)" filterUnits="userSpaceOnUse" x="0" y="0" width="\(canvas)" height="\(canvas)" color-interpolation-filters="sRGB">
+          <feDropShadow dx="0" dy="\(drop / WorkspaceIcon.scale)" stdDeviation="\(deviation)" flood-color="\(ink.hex)" flood-opacity="\(opacity)"/>
+        </filter>
+        """
+    }
+  }
+
+  static let pixels = 4000
+  static let scale = CGFloat(pixels) / board.width
+  static let chipDrop = cy - Int(card.frame.midY)
+  static let cardShadowStyle: (opacity: CGFloat, drop: CGFloat, blur: CGFloat) = (0.38, 60, 140)
+  static let chipShadowStyle: (opacity: CGFloat, drop: CGFloat, blur: CGFloat) = (0.18, 12, 24)
+  static let sigmaPerBlur: CGFloat = 0.5
+  static let highlightOpacity: CGFloat = 0.75
+  static let highlightWidth: CGFloat = 6
+  static let highlightInset: CGFloat = 1
+  static let paperMiddle: CGFloat = 0.6
+  static let cardShadow = Shadow(
+    ink: Ink(normalized: Palette.deepShadow),
+    opacity: cardShadowStyle.opacity, drop: cardShadowStyle.drop, blur: cardShadowStyle.blur)
+  static let chipShadow = Shadow(
+    ink: Ink(normalized: Palette.softShadow),
+    opacity: chipShadowStyle.opacity, drop: chipShadowStyle.drop, blur: chipShadowStyle.blur)
+
+  let colorSpace: CGColorSpace
+
+  init() throws {
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { throw ArtworkError.render }
+    colorSpace = space
+  }
+
+  func files() throws -> [Asset] {
+    let name = "Metadata/slack/slack-icon"
+    let dimensions = "\(Self.pixels)x\(Self.pixels)"
+    return [
+      Asset("\(name)-\(dimensions).png", data: try render(gradient: false)),
+      Asset("\(name)-gradient-\(dimensions).png", data: try render(gradient: true)),
+      Asset("\(name).svg", svg()),
+    ]
+  }
+
+  private func gradient(
+    _ context: CGContext, in frame: CGRect,
+    top: Ink, bottom: Ink, middle: Ink? = nil
+  ) throws {
+    let inks = [top, middle, bottom].compactMap { $0?.color() }
+    let stops: [CGFloat] = middle == nil ? [0, 1] : [0, Self.paperMiddle, 1]
+    guard let fill = CGGradient(colorsSpace: colorSpace, colors: inks as CFArray, locations: stops)
+    else { throw ArtworkError.render }
+    context.drawLinearGradient(
+      fill, start: CGPoint(x: frame.midX, y: frame.maxY),
+      end: CGPoint(x: frame.midX, y: frame.minY), options: [])
+  }
+
+  private func render(gradient shaded: Bool) throws -> Data {
+    guard
+      let context = CGContext(
+        data: nil, width: Self.pixels, height: Self.pixels, bitsPerComponent: UInt8.bitWidth,
+        bytesPerRow: 0, space: colorSpace, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { throw ArtworkError.render }
+    context.scaleBy(x: Self.scale, y: Self.scale)
+    if shaded {
+      try gradient(context, in: board, top: Ink(Palette.fieldTop), bottom: Ink(Palette.fieldBottom))
+    } else {
+      context.setFillColor(Ink(Palette.blue).color())
+      context.fill(board)
+    }
+    try drawCard(context)
+    context.translateBy(x: CGFloat(chipIconOffset.right), y: -CGFloat(Self.chipDrop))
+    try drawChip(context)
+    guard let image = context.makeImage(),
+      let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    else { throw ArtworkError.render }
+    return data
+  }
+
+  private func drawCard(_ context: CGContext) throws {
+    let paper = Ink(Palette.paper)
+    context.saveGState()
+    Self.cardShadow.apply(to: context)
+    context.setFillColor(paper.color())
+    context.addPath(card.path())
+    context.fillPath()
+    context.restoreGState()
+    context.saveGState()
+    context.addPath(card.path())
+    context.clip()
+    try gradient(
+      context, in: card.frame, top: paper, bottom: Ink(normalized: Palette.bottom),
+      middle: Ink(normalized: Palette.middle))
+    context.addPath(card.path(inset: Self.highlightInset / Self.scale))
+    context.setStrokeColor(paper.color(alpha: Self.highlightOpacity))
+    context.setLineWidth(Self.highlightWidth / Self.scale)
+    context.strokePath()
+    context.restoreGState()
+  }
+
+  private func drawChip(_ context: CGContext) throws {
+    context.saveGState()
+    Self.chipShadow.apply(to: context)
+    context.setFillColor(Ink(Palette.gold).color())
+    context.addPath(chip.path())
+    context.fillPath()
+    context.restoreGState()
+    context.addPath(chip.path())
+    context.clip()
+    try gradient(
+      context, in: chip.frame,
+      top: Ink(Palette.highlightGold), bottom: Ink(Palette.shadedGold))
+    context.setLineWidth(CGFloat(chipEngraveWidth))
+    context.setLineCap(.round)
+    context.setLineJoin(.round)
+    context.setStrokeColor(Ink(Palette.etch).color())
+    for feature in engraving {
+      for segment in feature.segments { segment.add(to: context) }
+      context.strokePath()
+    }
+    context.setFillColor(Ink(Palette.etch).color())
+    for center in dotCenters {
+      context.fillEllipse(in: disk(atX: cx, y: center, radius: dotRadius))
+    }
+    context.addPath(chip.path())
+    context.strokePath()
+  }
+
+  private func svg() -> String {
+    let paper = Ink(Palette.paper).hex
+    let flip = "matrix(1,0,0,-1,0,\(canvas))"
+    let bands = contacts(fill: "url(#gold)", rounded: true).joined(separator: "\n")
+    // The chip's layer is flipped into y-up coordinates. Reverse the gold
+    // gradient with it so the light edge is on top in both exports.
+    return """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <!-- Copyright 2026 Petri Koistinen. SPDX-License-Identifier: Apache-2.0 -->
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 \(canvas) \(canvas)" width="\(Self.pixels)" height="\(Self.pixels)">
+      <defs>
+        <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="\(paper)"/>
+          <stop offset="\(Self.paperMiddle)" stop-color="\(Ink(normalized: Palette.middle).hex)"/>
+          <stop offset="1" stop-color="\(Ink(normalized: Palette.bottom).hex)"/>
+        </linearGradient>
+        <linearGradient id="gold" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stop-color="\(Ink(Palette.highlightGold).hex)"/>
+          <stop offset="1" stop-color="\(Ink(Palette.shadedGold).hex)"/>
+        </linearGradient>
+        \(Self.cardShadow.filter("card-shadow"))
+        \(Self.chipShadow.filter("chip-shadow"))
+        <clipPath id="card-edge">\(card.svg())</clipPath>
+      </defs>
+      <rect width="\(canvas)" height="\(canvas)" fill="\(Ink(Palette.blue).hex)"/>
+      \(card.svg("fill=\"url(#glass)\" filter=\"url(#card-shadow)\""))
+      \(card.svg(inset: Self.highlightInset / Self.scale, "clip-path=\"url(#card-edge)\" fill=\"none\" stroke=\"\(paper)\" stroke-opacity=\"\(Self.highlightOpacity)\" stroke-width=\"\(Self.highlightWidth / Self.scale)\""))
+      <g transform="translate(\(chipIconOffset.right),\(Self.chipDrop))" filter="url(#chip-shadow)">
+        <g transform="\(flip)">
+        \(bands)
+        </g>
+      </g>
+      </svg>
+      """
+  }
+}
+
+do {
+  var args = CommandLine.arguments.dropFirst().makeIterator()
+  let first = args.next()
+  let workspace = first == "--slack"
+  let root = workspace ? args.next() ?? "." : first
+  guard let path = root, !path.isEmpty, !path.hasPrefix("-"), args.next() == nil
+  else { throw ArtworkError.usage }
+  let assets = workspace ? try WorkspaceIcon().files() : appArtwork()
+  try Asset.write(assets, in: URL(fileURLWithPath: path, isDirectory: true))
+} catch ArtworkError.usage {
+  FileHandle.standardError.write(
+    Data("Usage: generate-icon.swift <repo-root> | --slack [output-root]\n".utf8))
+  exit(EXIT_FAILURE)
+} catch {
+  FileHandle.standardError.write(Data("Cannot generate the requested artwork.\n".utf8))
+  exit(EXIT_FAILURE)
+}

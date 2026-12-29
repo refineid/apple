@@ -60,7 +60,7 @@ internal struct CredentialSecretField<Field: View, Validation: View>: View {
 
   private var revealedInput: some View {
     TextField(name, text: $text)
-      .textContentType(.oneTimeCode)
+      .textContentType(.none)
       #if os(iOS)
         .keyboardType(.numberPad)
       #endif

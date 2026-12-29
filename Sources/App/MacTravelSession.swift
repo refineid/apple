@@ -78,7 +78,9 @@
     private func announce() async {
       do {
         try await coordinator.reportCardStatus(
-          RappCardStatus(card: .absent, reader: .attached, signing: .unavailable, travel: true))
+          RappCardStatus(
+            card: .absent, reader: .attached, signing: .unavailable, travel: true, cardTravel: false
+          ))
       } catch {
         await coordinator.close()
       }
@@ -165,7 +167,7 @@
         hasAccess: false)
       do {
         guard active(token),
-          let answer = await server.disclosure.ask(prompt, access: nil, coordinator: coordinator),
+          case .entered(let answer)? = await server.disclosure.ask(prompt, coordinator: coordinator),
           active(token)
         else {
           try? await coordinator.deny(operationID: token)

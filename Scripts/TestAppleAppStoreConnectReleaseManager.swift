@@ -135,6 +135,12 @@ private func isolatedEnvironment(home: URL, overrides: [String: String]) -> [Str
   return environment
 }
 
+private func rejected(_ name: String, _ arguments: [String], _ reason: String) -> CommandCase {
+  CommandCase(
+    name: name, arguments: arguments, envFile: nil, extraEnvironment: [:], files: [:],
+    expectedStatus: rejectedExitStatus, expectedOutput: { _ in "FAIL: \(reason)" })
+}
+
 private func commandCases() -> [CommandCase] {
   [
     CommandCase(
@@ -157,96 +163,95 @@ private func commandCases() -> [CommandCase] {
       expectedStatus: successExitStatus,
       expectedOutput: { _ in "would stamp " }
     ),
-    CommandCase(
-      name: "unknown command fails cleanly without credentials",
-      arguments: ["--not-a-command"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: unknown command or wrong arguments: '--not-a-command'" }
-    ),
-    CommandCase(
-      name: "unknown candidate flag fails cleanly",
-      arguments: ["candidate", "--not-a-flag"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: unknown candidate argument: --not-a-flag" }
-    ),
-    CommandCase(
-      name: "contradictory candidate upload flags fail cleanly",
-      arguments: ["candidate", "--upload", "--no-upload"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: cannot combine --upload and --no-upload" }
-    ),
-    CommandCase(
-      name: "preflight missing build number fails cleanly",
-      arguments: ["preflight", "--build-number"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: missing value for --build-number" }
-    ),
-    CommandCase(
-      name: "beta-groups rejects unknown flag cleanly",
-      arguments: ["beta-groups", "--bad-flag"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: usage: beta-groups [--json]" }
-    ),
-    CommandCase(
-      name: "beta-groups reports missing credentials cleanly",
-      arguments: ["beta-groups"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: ASC_KEY_ID is not set" }
-    ),
-    CommandCase(
-      name: "invalid JSON body fails before credentials",
-      arguments: ["api", "POST", "/v1/apps", "not-json"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: the body is not a JSON object" }
-    ),
-    CommandCase(
-      name: "relative API path is rejected before credentials",
-      arguments: ["api", "GET", "v1/apps"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: bad path: v1/apps" }
-    ),
-    CommandCase(
-      name: "foreign host URL is rejected before credentials",
-      arguments: ["get", "https://example.com/v1/apps"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: bad path: https://example.com/v1/apps" }
-    ),
-    CommandCase(
-      name: "store command reports missing ASC_KEY_ID",
-      arguments: ["app-id"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: ASC_KEY_ID is not set" }
-    ),
+    rejected(
+      "unknown command fails cleanly without credentials", ["--not-a-command"],
+      "unknown command or wrong arguments: '--not-a-command'"),
+    rejected(
+      "duplicate candidate build", ["candidate", "--build-number", "1", "--build-number", "2"],
+      "duplicate --build-number"),
+    rejected(
+      "duplicate preflight build", ["preflight", "--build-number", "1", "--build-number", "2"],
+      "duplicate --build-number"),
+    rejected("duplicate upload flag", ["candidate", "--upload", "--upload"], "duplicate --upload"),
+    rejected("preflight cannot upload", ["preflight", "--upload"], "unknown preflight argument"),
+    rejected(
+      "missing value before flag", ["candidate", "--build-number", "--upload"],
+      "missing value for --build-number"),
+    rejected(
+      "preflight refuses bad versions first", ["preflight", "--build-number", "1..2"],
+      "invalid build number"),
+    rejected(
+      "candidate refuses bad versions first", ["candidate", "--build-number", "1.2.3.4"],
+      "invalid build number"),
+    rejected(
+      "duplicate capture platform",
+      ["capture-screenshots", "--platform", "ios", "--platform", "unavailable"],
+      "duplicate --platform"),
+    rejected(
+      "duplicate capture locale", ["capture-screenshots", "--locale", "fi", "--locale", "invalid"],
+      "duplicate --locale"),
+    rejected("duplicate selection", ["preflight", "ios", "macos"], "preflight accepts one"),
+    rejected("unrecognized tag channel", ["stamp", "--tag", "other"], "--tag needs a channel"),
+    rejected("unexpected tag operand", ["stamp", "--tag", "other", "wrong"], "usage: stamp"),
+    rejected("missing version", ["submit", "macos"], "unknown command or wrong arguments"),
+    rejected("empty version", ["submit", "macos", " "], "empty command argument"),
+    rejected(
+      "too many operands", ["api", "GET", "/v1/apps", "{}", "extra"],
+      "unknown command or wrong arguments"),
+    rejected(
+      "refuse stray prune option", ["prune-assets", "--unexpected"],
+      "unknown command or wrong arguments"),
+    rejected(
+      "refuse incomplete attachment", ["attach-build", "macos", "26.2.1"],
+      "unknown command or wrong arguments"),
+    rejected(
+      "check exact attachment arity", ["attach-build", "macos", "26.2.1", "1", "unexpected"],
+      "unknown command or wrong arguments"),
+    rejected(
+      "reject invalid submit version locally", ["submit", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "validate the version report locally", ["version", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "reject invalid metadata version locally", ["metadata", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "reject invalid ensure-version version locally", ["ensure-version", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "reject invalid review-contact version locally", ["review-contact", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "reject invalid screenshots version locally", ["screenshots", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "reject invalid attach-build version locally", ["attach-build", "ios", "26.2", "opaque"],
+      "invalid marketing version"),
+    rejected(
+      "unknown candidate flag fails cleanly", ["candidate", "--not-a-flag"],
+      "unknown candidate argument: --not-a-flag"),
+    rejected(
+      "contradictory candidate upload flags fail cleanly",
+      ["candidate", "--upload", "--no-upload"], "cannot combine --upload and --no-upload"),
+    rejected(
+      "preflight missing build number fails cleanly", ["preflight", "--build-number"],
+      "missing value for --build-number"),
+    rejected(
+      "beta-groups rejects unknown flag cleanly", ["beta-groups", "--bad-flag"],
+      "usage: beta-groups [--json]"),
+    rejected(
+      "beta-groups reports missing credentials cleanly", ["beta-groups"], "ASC_KEY_ID is not set"),
+    rejected(
+      "invalid JSON body fails before credentials", ["api", "POST", "/v1/apps", "not-json"],
+      "the body is not a JSON object"),
+    rejected(
+      "relative API path is rejected before credentials", ["api", "GET", "v1/apps"],
+      "bad path: v1/apps"),
+    rejected(
+      "foreign host URL is rejected before credentials", ["get", "https://example.com/v1/apps"],
+      "bad path: https://example.com/v1/apps"),
+    rejected("store command reports missing ASC_KEY_ID", ["app-id"], "ASC_KEY_ID is not set"),
     CommandCase(
       name: "env file loads export and quoted values",
       arguments: ["app-id"],
@@ -380,6 +385,39 @@ private let lifecycleDriver = #"""
       result.stderr == String(repeating: lifecycleStderr, count: lifecycleRepeatCount)
     else { releaseFail("synthetic capture mismatch") }
     print("synthetic-capture-ok")
+  case "failed-binary-scan":
+    let result = releaseRun(
+      "/usr/bin/env", ["python3", "-c", lifecycleEmitter, String(lifecycleSingleOutputRepeatCount), String(EXIT_FAILURE)],
+      capture: true, allowFailure: true)
+    _ = releaseBinaryInspectionOutput(result)
+    releaseFail("accepted failed binary inspection")
+  case "malformed-pages", "malformed-items":
+    releaseReportSubmissions("first") { path in
+      if path == "first" {
+        let data: [[String: Any]] = [["id": "test", "attributes": ["state": "INCOMPLETE"]]]
+        if lifecycleMode == "malformed-pages" {
+          return ["data": data, "links": ["next": false]]
+        }
+        return ["data": data, "links": ["next": NSNull()]]
+      }
+      return ["data": [], "links": ["next": ["href": "invalid"]]]
+    }
+  case "incomplete-report":
+    releaseReportSubmissions("first") { path in
+      switch path {
+      case "first":
+        return ["data": [["id": "test", "attributes": ["state": "COMPLETE"]]],
+          "links": ["next": "/last"]]
+      case "/v1/reviewSubmissions/test/items":
+        return ["data": [["id": "one"]], "links": ["next": "/more-items"]]
+      case "/more-items":
+        return ["data": [["id": "two"]]]
+      case "/last":
+        releaseFail("synthetic later failure")
+      default:
+        releaseFail("unexpected synthetic request")
+      }
+    }
   case "capture-failure":
     releaseRun("/usr/bin/env", ["python3", "-c", lifecycleEmitter,
       String(lifecycleSingleOutputRepeatCount), String(EXIT_FAILURE)], capture: true)
@@ -398,6 +436,770 @@ private let lifecycleDriver = #"""
       FileHandle.standardOutput.write(Data("synthetic-signal-ready\n".utf8))
       DispatchSemaphore(value: lifecycleSemaphoreValue).wait()
     }
+  case "archive-profiles":
+    typealias AID = ReleaseApplicationIdentifier
+    // ISO 7816-5 permits a RID alone through a RID plus the full extension.
+    let provider = "A000000018"
+    let longest = "A0000000181002030000000000000001"
+    let invalid = [
+      "", "A0000000", provider + "A", longest + "00", "+000000018",
+      "A00000001G", "A00000001\u{FF18}", provider + "\n",
+    ]
+    guard let identifiers = AID.list([provider, longest]),
+      identifiers.contains(where: { $0.hex == provider }),
+      AID.list([provider.lowercased(), longest]) == identifiers,
+      AID.list([]) == nil, AID.list([provider, provider.lowercased()]) == nil,
+      invalid.allSatisfy({ AID($0) == nil && AID.list([provider, $0]) == nil })
+    else { releaseFail("archive AID checks") }
+
+    func universal(_ families: [Any], _ requirements: [String]) -> Bool {
+      releaseSupportsUniversalApp([
+        "UIDeviceFamily": families, "UIRequiredDeviceCapabilities": requirements,
+      ])
+    }
+    // UIDeviceFamily table in the Info.plist Key Reference.
+    let phone = 1
+    let tablet = 2
+    let universalFamily = [phone, tablet]
+    let arm = ["arm64"]
+    guard universal(universalFamily, arm), universal(universalFamily.reversed(), arm),
+      !universal([phone], arm), !universal([tablet], arm), !universal([true, tablet], arm),
+      !universal([phone, Double(tablet)], arm), !universal([phone, phone], arm),
+      !universal([phone, tablet, tablet], arm), !universal([phone, Int.max], arm),
+      !universal(universalFamily, []), !universal(universalFamily, arm + ["nfc"]),
+      !releaseSupportsUniversalApp([:])
+    else { releaseFail("universal archive requirements") }
+
+    let products = releaseFileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let app = products.appendingPathComponent("Applications/RefineID.app")
+    defer { try? releaseFileManager.removeItem(at: products) }
+    try releaseFileManager.createDirectory(at: app, withIntermediateDirectories: true)
+    guard releaseHasOnlyApp(app, in: products) else { releaseFail("missing expected app") }
+    for extra in ["Other.app", "Extra/Deep/Other.app", "Applications/RefineID.app/Extra.APP"] {
+      let foreign = products.appendingPathComponent(extra)
+      try releaseFileManager.createDirectory(at: foreign, withIntermediateDirectories: true)
+      guard !releaseHasOnlyApp(app, in: products) else { releaseFail("extra app was accepted") }
+      try releaseFileManager.removeItem(at: foreign)
+    }
+    try releaseFileManager.removeItem(at: app)
+    let alternate = products.appendingPathComponent("alternate")
+    try releaseFileManager.createDirectory(at: alternate, withIntermediateDirectories: true)
+    try releaseFileManager.createSymbolicLink(at: app, withDestinationURL: alternate)
+    guard !releaseHasOnlyApp(app, in: products) else { releaseFail("linked app was accepted") }
+    print("synthetic-archive-profiles-ok")
+  case "release-numbers":
+    typealias Number = ReleaseBundleNumber
+    let invalid = [
+      "", ".", "..", ".1", "1.", "1..2", "1.2.", "1.2.3.4", "1.2.x", "1.0.00", "01",
+      "+1", "-1", " 1", "1 ", "1\n", "\u{FF11}", "1234567890123456789",
+    ]
+    guard invalid.allSatisfy({ Number($0, as: .build) == nil }),
+      Number("123456789012345678", as: .build) != nil,
+      Number("26.3", as: .marketing) == nil,
+      Number("26.3.7", as: .marketing) != nil,
+      let short = Number("1", as: .build),
+      let middle = Number("1.0", as: .build),
+      let full = Number("1.0.0", as: .build),
+      let patch = Number("1.0.9", as: .build),
+      let next = Number("1.0.10", as: .build),
+      let minor = Number("1.2", as: .build),
+      let major = Number("2", as: .build),
+      short == middle, middle == full, full < patch, patch < next, next < minor, minor < major,
+      short.matchesStamp("1"), !short.matchesStamp("1.0"), !full.matchesStamp("2.0.0"),
+      !full.matchesStamp(nil)
+    else { releaseFail("bundle number parsing or numeric ordering failed") }
+
+    // UTC leap day 2024-02-29 at 05:07:09. The module uses HHMM, the app seconds.
+    let date = Date(timeIntervalSince1970: 1_709_183_229)
+    let stamp = releaseCalendarVersion(now: date)
+    let justAfterMidnight = Date(timeIntervalSince1970: 1_709_165_229)
+    guard stamp.marketing == "24.2.29", stamp.build == "1709183229",
+      stamp.moduleStamp == "24.2.29.507",
+      releaseCalendarVersion(now: justAfterMidnight).moduleStamp == "24.2.29.7"
+    else { releaseFail("UTC build stamp changed") }
+    let local = ReleaseCandidateRequest(.candidate, arguments: [])
+    let upload = ReleaseCandidateRequest(
+      .candidate, arguments: ["--build-number", "7.0", "--upload", "ios"])
+    let check = ReleaseCandidateRequest(.preflight, arguments: ["macos", "--build-number", "7"])
+    guard !local.upload, local.platforms == [.ios, .macos],
+      upload.upload, upload.platforms == [.ios], upload.build.text == "7.0",
+      !check.upload, check.platforms == [.macos], check.build == upload.build
+    else { releaseFail("release request parsing failed") }
+    print("synthetic-release-numbers-ok")
+  case "complete-columns":
+    let version = "123456789012345678"
+    let state = "PENDING_DEVELOPER_RELEASE"
+    let identifier = "id=synthetic"
+    let header = "  " + version + " " + state + " " + identifier
+    let lines = releaseTable([[version, state, identifier], ["1", "VALID", identifier]])
+    guard releaseTable([]).isEmpty,
+      lines.first == header, lines.last?.count == header.count,
+      lines.last?.hasSuffix(identifier) == true,
+      releaseTable([["Review\tGroup", "Line\nBreak"]]) == ["  Review\\tGroup Line\\nBreak"],
+      releaseDisplayField("Review\tGroup") != releaseDisplayField("Review\\tGroup"),
+      releaseDisplayField("Review\tGroup") != releaseDisplayField("Review Group")
+    else { releaseFail("operator report lost content or changed row boundaries") }
+    func group(_ id: String, _ name: String) -> [String: Any] {
+      ["id": id, "attributes": ["name": name]]
+    }
+    let internalTeam = group("internal-team", "Review\tGroup")
+    let externalTeam = group("external-team", "Review Group")
+    let groups = [internalTeam, externalTeam]
+    func id(_ selector: String, _ options: [[String: Any]]) -> String? {
+      ReleaseBetaGroups(options)?.matching(selector)?["id"] as? String
+    }
+    let ambiguous = groups + [group("other-team", "Review Group")]
+    let collision = groups + [group("other-team", "internal-team")]
+    let reserved = groups + [group("other-team", "id=external-team")]
+    let missingID: [String: Any] = ["attributes": ["name": "Review Group"]]
+    let whitespace = groups + [group("other-team", "Review Group ")]
+    guard let display = ReleaseBetaGroups(whitespace)?.lines,
+      display.contains(where: { $0.contains("\"Review\\tGroup\"") && $0.contains("id=internal-team") }),
+      display.contains(where: { $0.contains("\"Review Group\"") && $0.contains("id=external-team") }),
+      display.contains(where: { $0.contains("\"Review Group \"") && $0.contains("id=other-team") }),
+      id("id=external-team", reserved) == nil,
+      id("external-team", reserved) == "external-team",
+      id("Review Group", [missingID] + groups) == nil,
+      ReleaseBetaGroups([["id": "test"]]) == nil,
+      ReleaseBetaGroups(groups + [internalTeam]) == nil,
+      id("Review Group", groups) == "external-team",
+      id("Review\tGroup", groups) == nil,
+      id("Review\\tGroup", groups) == nil,
+      id("id=internal-team", groups) == "internal-team",
+      id("Review Group", ambiguous) == nil,
+      id("internal-team", collision) == nil,
+      id("id=internal-team", collision) == "internal-team"
+    else { releaseFail("group selection was ambiguous") }
+    print("synthetic-complete-columns-ok")
+  case "store-pixels":
+    // App Store Connect display specifications, independent of the renderer.
+    let tablet = StorePixelSize(width: 2048, height: 2732)
+    guard StorePlatform.ipad.storeSize == tablet,
+      StorePlatform.ios.storeSize == StorePixelSize(width: 1290, height: 2796),
+      StorePlatform.macos.storeSize == StorePixelSize(width: 2880, height: 1800)
+    else { releaseFail("store display selection") }
+
+    // Use padded greyscale rows for content sampling and distinguishable
+    // colour channels for the tablet. Coordinates are measured from the top.
+    let faintEdge: UInt8 = 15
+    func capture(_ size: StorePixelSize, marks: [CGRect]) -> StoreFrame {
+      let colour = size == tablet
+      guard let rgb = CGColorSpace(name: CGColorSpace.sRGB),
+        let canvas = CGContext(
+          data: nil, width: size.width, height: size.height, bitsPerComponent: UInt8.bitWidth,
+          bytesPerRow: 0, space: colour ? rgb : CGColorSpaceCreateDeviceGray(),
+          bitmapInfo: (colour ? CGImageAlphaInfo.noneSkipLast : .none).rawValue)
+      else { releaseFail("synthetic capture canvas") }
+      canvas.translateBy(x: 0, y: CGFloat(size.height))
+      canvas.scaleBy(x: 1, y: -1)
+      // Device RGB colours vary with the display profile. Specify sRGB
+      // coordinates here as well as on the independent readback below.
+      if colour {
+        canvas.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+      } else {
+        canvas.setFillColor(gray: 0, alpha: 1)
+      }
+      canvas.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height))
+      for rect in marks {
+        if colour {
+          if rect.minY >= 54 {
+            canvas.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+          } else if rect.minX > 1024 {
+            canvas.setFillColor(CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1))
+          } else {
+            canvas.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+          }
+        } else {
+          canvas.setFillColor(gray: 1, alpha: 1)
+        }
+        canvas.fill(rect)
+      }
+      if colour {
+        // Less contrast than the strong stroke detector, but still visible.
+        let edgeContrast = CGFloat(faintEdge) / CGFloat(UInt8.max)
+        canvas.setFillColor(CGColor(srgbRed: edgeContrast, green: 0, blue: 0, alpha: 1))
+        canvas.fill(CGRect(x: 52, y: 2, width: 1, height: 24))
+      }
+      let data = NSMutableData()
+      guard let image = canvas.makeImage(),
+        let output = CGImageDestinationCreateWithData(
+          data, UTType.png.identifier as CFString, 1, nil)
+      else { releaseFail("synthetic capture encoding") }
+      CGImageDestinationAddImage(output, image, nil)
+      guard CGImageDestinationFinalize(output), let frame = StoreFrame(data as Data)
+      else { releaseFail("synthetic capture decoding") }
+      return frame
+    }
+    let narrow = StorePixelSize(width: 37, height: 40)
+    let wide = StorePixelSize(width: narrow.height, height: narrow.width)
+    let content = CGRect(x: 6, y: 6, width: 14, height: 16)
+    let top = CGRect(x: 0, y: 0, width: 35, height: 2)
+    let blank = capture(narrow, marks: [])
+    let statusOnly = capture(narrow, marks: [top])
+    let pictured = capture(narrow, marks: [content])
+    let rotated = capture(wide, marks: [content])
+    guard !blank.showsContent, !statusOnly.showsContent, pictured.showsContent,
+      StoreFrame(Data()) == nil, StoreFrame(Data(pictured.source.prefix(1))) == nil,
+      blank != capture(wide, marks: []), pictured != rotated,
+      pictured == capture(narrow, marks: [content]), pictured.removingTabletDate() == nil
+    else { releaseFail("frame geometry, content or decode") }
+    var history = StoreCaptureHistory()
+    guard !history.record(pictured), !history.record(pictured), !history.record(nil),
+      !history.record(pictured), !history.record(blank), !history.record(pictured),
+      !history.record(rotated), !history.record(pictured), !history.record(pictured),
+      history.record(capture(narrow, marks: [content]))
+    else { releaseFail("consecutive visible frames") }
+
+    let directory = releaseFileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try releaseFileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? releaseFileManager.removeItem(at: directory) }
+    let file = directory.appendingPathComponent("prior.png")
+    let prior = Data("previous capture".utf8)
+    try prior.write(to: file)
+    let ipad = StoreCaptureTarget.simulator(.ipad)
+    let coarse = StoreCaptureTarget.desktop(windowWidth: Double(narrow.width))
+    guard ipad.publish(pictured, to: file) != nil, coarse.publish(pictured, to: file) != nil,
+      try Data(contentsOf: file) == prior else { releaseFail("rejected capture replaced a file") }
+    let desktop = StoreCaptureTarget.desktop(windowWidth: 18)
+    let link = directory.appendingPathComponent("link.png")
+    try releaseFileManager.createSymbolicLink(at: link, withDestinationURL: file)
+    guard desktop.publish(pictured, to: link) != nil, try Data(contentsOf: file) == prior,
+      desktop.publish(pictured, to: file) == nil, try Data(contentsOf: file) == pictured.source
+    else { releaseFail("desktop scale or publication") }
+
+    // Sixteen empty columns belong inside the time. A wider break starts
+    // the date. Right-side indicators and pixels below the bar must survive.
+    let hour = CGRect(x: 8, y: 2, width: 12, height: 24)
+    let minutes = CGRect(x: 36, y: 2, width: 16, height: 24)
+    let date = CGRect(x: 80, y: 3, width: 240, height: 50)
+    let indicators = CGRect(x: 1900, y: 4, width: 128, height: 30)
+    let below = CGRect(x: 72, y: 54, width: 300, height: 120)
+    let keep = [hour, minutes, indicators, below]
+    // If the date is too close to the time, a gap before the app name
+    // could be mistaken for the boundary and leave the full date behind.
+    let closeDate = CGRect(x: 68, y: 3, width: 240, height: 50)
+    let appName = CGRect(x: 340, y: 3, width: 128, height: 50)
+    let ambiguous = capture(tablet, marks: keep + [closeDate, appName])
+    guard ipad.publish(ambiguous, to: file) != nil, try Data(contentsOf: file) == pictured.source
+    else { releaseFail("ambiguous time boundary replaced the prior capture") }
+    let before = capture(tablet, marks: keep + [date])
+    let expected = capture(tablet, marks: keep)
+    guard ipad.publish(expected, to: file) != nil, try Data(contentsOf: file) == pictured.source,
+      ipad.publish(before, to: file) == nil,
+      let after = StoreFrame(try Data(contentsOf: file)), after == expected, before != expected
+    else { releaseFail("date removal changed the wrong pixels") }
+    // Read the encoded samples directly. Converting a calibrated NSColor
+    // to sRGB would apply a second transform to values already in sRGB.
+    guard let check = NSBitmapImageRep(data: after.source),
+      check.colorSpace == .sRGB, check.bitsPerSample == UInt8.bitWidth
+    else { releaseFail("colour readback") }
+    func matches(_ x: Int, _ y: Int, red: UInt8, green: UInt8, blue: UInt8) -> Bool {
+      var samples = [Int](repeating: 0, count: check.samplesPerPixel)
+      check.getPixel(&samples, atX: x, y: y)
+      return samples.starts(with: [Int(red), Int(green), Int(blue)])
+    }
+    guard matches(16, 10, red: .max, green: 0, blue: 0),
+      matches(52, 10, red: faintEdge, green: 0, blue: 0),
+      matches(90, 10, red: 0, green: 0, blue: 0),
+      matches(1910, 10, red: 0, green: .max, blue: 0),
+      matches(90, 54, red: 0, green: 0, blue: .max)
+    else { releaseFail("independent sRGB comparison failed") }
+    print("synthetic-store-pixels-ok")
+  case "capture-cleanup":
+    let profile = StoreSimulator(name: "synthetic", deviceType: "tablet")
+    let identifier = UUID().uuidString
+    let candidate: [String: Any] = [
+      "isAvailable": true, "udid": identifier, "name": profile.name, "deviceTypeIdentifier": profile.deviceType,
+      "state": "Booted",
+    ]
+    var different = candidate
+    different["deviceTypeIdentifier"] = "phone"
+    var unavailable = candidate
+    unavailable["isAvailable"] = false
+    var busy = candidate
+    busy["state"] = "Shutting Down"
+    guard StoreDeviceMatch(profile, in: [candidate]) == .available(identifier, wasBooted: true),
+      StoreDeviceMatch(profile, in: []) == .missing,
+      StoreDeviceMatch(profile, in: [different]) == .unsafe,
+      StoreDeviceMatch(profile, in: [candidate, different]) == .unsafe,
+      StoreDeviceMatch(profile, in: [unavailable]) == .unsafe,
+      StoreDeviceMatch(profile, in: [unavailable, candidate]) == .unsafe,
+      StoreDeviceMatch(profile, in: [busy]) == .unsafe
+    else { releaseFail("unintended capture device") }
+    let app = URL(fileURLWithPath: "synthetic.app")
+    let locale = StoreLocale(folder: "fi", language: "fi", region: "fi_FI")
+    for running in [false, true] {
+      for phase in [
+        "complete", "absent", "capture", "locale", "configuration", "launch", "query",
+        "uninstall", "retained", "termination", "capture and termination", "recovery",
+      ] {
+        var events: [String] = []
+        var installed = phase != "absent"
+        let needsShutdown = phase.contains("termination") || phase == "recovery"
+        let reject = phase.contains("capture") || phase == "recovery"
+        let session = StoreSimulatorSession(
+          identifier: "synthetic-device", platform: .ipad, wasBooted: running,
+          command: { args in
+            guard let operation = args.first else { return nil }
+            events.append(operation)
+            var reply = ""
+            switch operation {
+            case "listapps":
+              reply = installed ? "{ \"fi.refineid.ReFineID\" = {}; }" : "{}"
+              if phase == "query" { reply = "bad listing" }
+            case "uninstall":
+              guard phase != "uninstall" else { return nil }
+              installed = phase == "retained"
+            case "terminate" where needsShutdown:
+              return ReleaseProcessResult(status: 1, stdout: "", stderr: "")
+            case "shutdown" where phase == "recovery" && events.contains("terminate"):
+              return nil
+            case "status_bar" where phase == "locale", "ui" where phase == "configuration",
+              "launch" where phase == "launch":
+              return nil
+            default: break
+            }
+            return ReleaseProcessResult(status: 0, stdout: reply, stderr: "")
+          })
+        let failure = session.capture([locale], app: app) { _, _, _ in
+          reject ? "synthetic capture refusal" : nil
+        }
+        let launched = events.contains("launch")
+        var cleanup: [String] = launched ? ["terminate"] : []
+        if !running || needsShutdown { cleanup.append("shutdown") }
+        if running { cleanup.append("bootstatus") }
+        let success = ["complete", "absent", "termination"].contains(phase)
+        guard (failure == nil) == success,
+          Array(events.suffix(cleanup.count)) == cleanup,
+          (!reject || failure?.contains("synthetic capture refusal") == true),
+          (failure?.contains("Could not restore") == true) == (phase == "recovery"),
+          (phase != "absent" || !events.contains("uninstall")),
+          (!["query", "uninstall", "retained"].contains(phase) || !events.contains("install"))
+        else { releaseFail("simulator cleanup failed after \(phase)") }
+      }
+    }
+    print("synthetic-capture-cleanup-ok")
+  case "install-exchange", "exchange-interrupt":
+    let fm = releaseFileManager
+    let scratch = releaseRepositoryRoot.appendingPathComponent("exchange-fixture")
+    try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: scratch) }
+
+    func product(at url: URL, name: String, identifier: String) throws {
+      let contents = url.appendingPathComponent("Contents")
+      let mac = contents.appendingPathComponent("MacOS")
+      try fm.createDirectory(at: mac, withIntermediateDirectories: true)
+      let binary = mac.appendingPathComponent(name)
+      try Data("fixture".utf8).write(to: binary)
+      try fm.setAttributes([.posixPermissions: S_IRWXU], ofItemAtPath: binary.path)
+      let plist = try PropertyListSerialization.data(
+        fromPropertyList: ["CFBundleIdentifier": identifier, "CFBundleExecutable": name],
+        format: .xml, options: 0)
+      try plist.write(to: contents.appendingPathComponent("Info.plist"))
+    }
+    let built = scratch.appendingPathComponent("built.app")
+    let target = scratch.appendingPathComponent("RefineID.app")
+    let unrelated = scratch.appendingPathComponent("other.app")
+    let link = scratch.appendingPathComponent("link.app")
+    let old = scratch.appendingPathComponent("prior.app")
+    let competing = scratch.appendingPathComponent("refineid-deriveddata-backup/Build")
+    try fm.createDirectory(at: competing, withIntermediateDirectories: true)
+    try product(at: unrelated, name: "RefineID", identifier: "other")
+    try product(at: built, name: "RefineID", identifier: "fi.refineid.ReFineID")
+    try fm.createSymbolicLink(at: link, withDestinationURL: unrelated)
+    var events: [String] = []
+    func install(_ destination: URL, failure: String? = nil, canQuit: Bool = true) -> String? {
+      installReplaceApp(
+        from: built, at: destination, owner: InstallMacLocation(built),
+        verify: { copy in
+          events.append("verify")
+          guard copy != built, copy != destination, installCompleteApp(copy) else {
+            releaseFail("did not verify staged product")
+          }
+          return failure
+        }, stop: { events.append("stop"); return canQuit })
+    }
+    guard install(target) != nil, events.isEmpty, !fm.fileExists(atPath: target.path)
+    else { releaseFail("accepted missing extension products") }
+    for (name, suffix) in [
+      ("RefineIDTokenExtension", "token"), ("RefineIDRappTokenExtension", "rapp-token"),
+      ("RefineIDSafariExtension", "safari-extension"),
+    ] {
+      try product(
+        at: built.appendingPathComponent("Contents/PlugIns/\(name).appex"), name: name,
+        identifier: "fi.refineid.ReFineID." + suffix)
+    }
+    guard install(link) != nil, install(unrelated) != nil,
+      install(built) != nil, events.isEmpty,
+      installIdentifier(of: unrelated) == "other",
+      install(target) == nil, events == ["verify", "stop"], installCompleteApp(target)
+    else { releaseFail("unsafe or failed initial installation") }
+    let first = InstallMacLocation(target)
+    let marker = target.appendingPathComponent("original")
+    try Data("original".utf8).write(to: marker)
+    if lifecycleMode == "exchange-interrupt" {
+      releaseWithInstallStamp { _ in
+        let result = installReplaceApp(
+          from: built, at: target, owner: InstallMacLocation(built), verify: { _ in nil },
+          stop: {
+            FileHandle.standardOutput.write(Data("synthetic-signal-ready\n".utf8))
+            let interrupted: Void? = macReady { _ in installCancellation.pending ? () : nil }
+            return interrupted != nil
+          })
+        releaseFail(result ?? "unexpected publication on interrupt")
+      }
+    }
+
+    events = []
+    let plugin = target.appendingPathComponent(
+      "Contents/PlugIns/RefineIDTokenExtension.appex/Contents/MacOS/RefineIDTokenExtension")
+    let external = unrelated.appendingPathComponent("Contents/MacOS/RefineID")
+    let saved = scratch.appendingPathComponent("saved")
+    try fm.moveItem(at: plugin, to: saved)
+    try fm.createSymbolicLink(at: plugin, withDestinationURL: external)
+    guard InstallMacLocation(target) == .unsafe, install(target) != nil, events.isEmpty
+    else { releaseFail("stop attempted on a redirected extension") }
+    try fm.removeItem(at: plugin)
+    try fm.moveItem(at: saved, to: plugin)
+    guard install(target, failure: "rejected") == "rejected", events == ["verify"],
+      install(target, canQuit: false) != nil, events == ["verify", "verify", "stop"],
+      InstallMacLocation(target) == first, try Data(contentsOf: marker) == Data("original".utf8)
+    else { releaseFail("lost working copy on preflight failure") }
+
+    let moved = installReplaceApp(
+      from: built, at: target, owner: InstallMacLocation(built), verify: { _ in nil },
+      stop: {
+        do {
+          try fm.moveItem(at: target, to: old)
+          try fm.copyItem(at: unrelated, to: target)
+          return true
+        } catch { releaseFail("could not stage concurrent replacement") }
+      })
+    guard moved != nil, installIdentifier(of: target) == "other", InstallMacLocation(old) == first
+    else { releaseFail("overwrote a concurrent replacement") }
+    try fm.removeItem(at: target)
+    try fm.moveItem(at: old, to: target)
+    guard install(target) == nil, InstallMacLocation(target) != first, installCompleteApp(target),
+      !fm.fileExists(atPath: marker.path), fm.fileExists(atPath: competing.path),
+      installCompleteApp(built), try fm.destinationOfSymbolicLink(atPath: link.path) == unrelated.path,
+      try !fm.contentsOfDirectory(atPath: scratch.path).contains(where: { $0.hasPrefix(".refineid-install-") })
+    else { releaseFail("failed exchange or unexpected cleanup") }
+    for state in ["valid", "lost", "new", "foreign", "changed", "protected"] {
+      var registered = false
+      var attempts: [String] = []
+      var reassigned = false
+      let record = scratch.appendingPathComponent("alternate.app")
+      if state == "foreign" { try fm.copyItem(at: unrelated, to: record) }
+      if state == "changed" || state == "protected" { try fm.copyItem(at: built, to: record) }
+      let registry = InstallRegistrations { _, arguments in
+        var output = ""
+        switch arguments.first {
+        case "-dump":
+          let appPath = state == "lost" && registered ? unrelated.path : target.path
+          let identity = state == "lost" && registered ? "other" : "fi.refineid.ReFineID"
+          output = "--------\npath: \(appPath)\nidentifier: \(identity)\n"
+          if (state == "new" && registered) || ["foreign", "changed", "protected"].contains(state) {
+            output += "--------\npath: \(record.path)\nidentifier: fi.refineid.ReFineID\n"
+          }
+        case "-m":
+          if state == "changed" && !reassigned {
+            reassigned = true
+            do {
+              try fm.moveItem(at: record, to: scratch.appendingPathComponent("reassigned.app"))
+              try fm.copyItem(at: built, to: record)
+            } catch { releaseFail("could not replace test registration") }
+          }
+        case "-f":
+          registered = arguments.last == target.path
+        default:
+          attempts.append(arguments.first ?? "")
+        }
+        return ReleaseProcessResult(status: 0, stdout: output, stderr: "")
+      }
+      let response = registry.purge(
+        keeping: target, dryRun: false, protected: state == "protected" ? record : nil)
+      guard registered && attempts.isEmpty,
+        (response == .complete(0)) == (state == "valid"),
+        (state != "changed" || reassigned)
+      else { releaseFail("unsafe or incomplete registration check") }
+      if fm.fileExists(atPath: record.path) { try fm.removeItem(at: record) }
+    }
+    let owner = InstallMacLocation(built)
+    let replaced = scratch.appendingPathComponent("first-build.app")
+    let result = installReplaceApp(
+      from: built, at: target, owner: InstallMacLocation(built), verify: { _ in nil },
+      stop: {
+        do {
+          try fm.moveItem(at: built, to: replaced)
+          try fm.copyItem(at: replaced, to: built)
+          return true
+        } catch { return false }
+      })
+    var retirementRequested = false
+    guard installReplaceApp(
+      from: built, at: target, owner: owner, verify: { _ in nil },
+      stop: { retirementRequested = true; return true }) != nil, !retirementRequested
+    else { releaseFail("staged the wrong build") }
+    var retired: [URL] = []
+    guard result == nil, InstallMacLocation(built) != owner,
+      !installRetireProduct(built, owner: owner, unregister: { retired.append($0) }),
+      retired.isEmpty, installCompleteApp(built),
+      installRetireProduct(replaced, owner: owner, unregister: { retired.append($0) }),
+      retired == [replaced], !fm.fileExists(atPath: replaced.path)
+    else { releaseFail("retired another invocation's product") }
+    let observed = InstallMacLocation(target)
+    let raced = scratch.appendingPathComponent("raced.app")
+    try fm.moveItem(at: target, to: raced)
+    try fm.copyItem(at: unrelated, to: target)
+    guard let unexpected = InstallEntry(target), let candidate = InstallEntry(built),
+      InstallPublication.exchange(
+        staged: built, candidate: candidate, target: target, previous: observed) == .restored,
+      InstallEntry(target) == unexpected, InstallEntry(built) == candidate
+    else { releaseFail("lost a racing destination") }
+    let cancellation = InstallCancellation()
+    cancellation.request()
+    guard cancellation.publish({ .committed }) == .rejected else {
+      releaseFail("committed despite cancellation")
+    }
+    do {
+      guard let firstLease = InstallLease(directory: scratch) else { releaseFail("first lease") }
+      guard withExtendedLifetime(firstLease, { InstallLease(directory: scratch) == nil }) else {
+        releaseFail("overlapping install or capture")
+      }
+    }
+    guard InstallLease(directory: scratch) != nil else { releaseFail("lease not released") }
+    print("synthetic-install-exchange-ok")
+  case "install-records":
+    let scratch = releaseFileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let target = scratch.appendingPathComponent("RefineID.app")
+    let stale = scratch.appendingPathComponent("other/RefineID.app")
+    let driver = stale.appendingPathComponent("Contents/PlugIns/RefineIDTokenExtension.appex")
+    var ordinal = 0
+    func record(_ url: URL, id: String) -> String {
+      ordinal += 1
+      return "--------\npath:   \(url.path) (0x\(ordinal))\nidentifier:  \(id)\n"
+    }
+    let app = "fi.refineid.ReFineID"
+    let dump = [
+      record(target, id: app),
+      record(target.appendingPathComponent("Contents/PlugIns/RefineIDTokenExtension.appex"), id: app + ".token"),
+      record(stale, id: app), record(stale, id: app), record(driver, id: app + ".token"),
+      record(scratch.appendingPathComponent("tests.app"), id: app + ".testhost"),
+      record(scratch.appendingPathComponent("clone.app"), id: app + ".token"),
+      record(scratch.appendingPathComponent("foreign.app"), id: app + ".something"),
+      record(scratch.appendingPathComponent("test.xcarchive/Copy.app"), id: app),
+      record(scratch.appendingPathComponent("CoreSimulator/Devices/Copy.app"), id: app),
+      "--------\npath: /unmatched.app\n--------\nidentifier: \(app)\n",
+    ].joined()
+    let stalePaths = installServiceRecords(in: dump).filter { $0.competes(with: target) }.map(\.path)
+    guard stalePaths.sorted() == [stale.path, driver.path].sorted()
+    else { releaseFail("misidentified a stale registration") }
+    print("synthetic-install-records-ok")
+  case "install-exit":
+    let installed = "/Applications/RefineID.app/Contents/MacOS/RefineID"
+    let path = "/work tree/RefineID.app/Contents/MacOS/RefineID"
+    let row = "    77   \(path)"
+    guard let exact = MacProcess(row[...]), exact.identifier == 77, exact.executable == path,
+      MacProcess(" 0 /not-a-process") == nil, MacProcess("-1 /invalid") == nil,
+      MacProcess("82 /other/tool")?.executable != installed,
+      MacProcess("83 /other/path/RefineID.app/Contents/MacOS/RefineID")?.executable != installed,
+      MacProcess("84 /Applications/RefineID.app/Contents/MacOS/RefineID")?.executable == installed
+    else { releaseFail("incorrect process identification") }
+    // Request termination only from the Process instance this test created.
+    let pipe = Pipe()
+    let child = Process()
+    child.executableURL = URL(fileURLWithPath: "/bin/cat")
+    child.standardInput = pipe
+    child.standardOutput = FileHandle.nullDevice
+    try child.run()
+    defer {
+      try? pipe.fileHandleForWriting.close()
+      if child.isRunning { child.terminate() }
+      child.waitUntilExit()
+    }
+    guard let process = MacProcess.list()?.first(where: { $0.identifier == child.processIdentifier }),
+      process.executable == "/bin/cat"
+    else { releaseFail("could not identify the test process") }
+    let mismatch = "\(child.processIdentifier) /a/different/command"
+    var requested = false
+    guard let other = MacProcess(mismatch[...]),
+      !other.stop(request: { requested = true; return true }), !requested, child.isRunning,
+      !process.stop(request: { false }), child.isRunning,
+      process.stop(request: { child.terminate(); return true })
+    else { releaseFail("incorrect process stop request") }
+    child.waitUntilExit()
+    guard process.stop(request: { requested = true; return true }), !requested
+    else { releaseFail("requested termination of an exited process") }
+    print("synthetic-install-exit-ok")
+  case "install-extensions":
+    let target = URL(fileURLWithPath: "/Applications/RefineID.app")
+    let paths = [
+      "fi.refineid.ReFineID.token": "RefineIDTokenExtension.appex",
+      "fi.refineid.ReFineID.rapp-token": "RefineIDRappTokenExtension.appex",
+      "fi.refineid.ReFineID.safari-extension": "RefineIDSafariExtension.appex",
+    ]
+    for mode in ["success", "failed", "partial", "suffix", "other"] {
+      var queried: [String] = []
+      let missing = installPendingExtensions(in: target) { id in
+        queried.append(id)
+        guard let file = paths[id] else { return nil }
+        if mode == "partial" && file.hasPrefix("RefineIDRapp") { return nil }
+        var record = "enabled\t/Applications/RefineID.app/Contents/PlugIns/" + file
+        if mode == "suffix" { record += ".old" }
+        if mode == "other" { record = "extra\t/tmp" + record.dropFirst("enabled\t".count) }
+        return ReleaseProcessResult(status: mode == "failed" ? 1 : 0, stdout: record + "\n", stderr: "")
+      }
+      let expected: [InstallMacExtension]
+      switch mode {
+      case "success": expected = []
+      case "partial": expected = [.remote]
+      default: expected = InstallMacExtension.allCases
+      }
+      guard queried.sorted() == paths.keys.sorted(), missing == expected
+      else { releaseFail("unexpected extension readiness") }
+    }
+    print("synthetic-install-extensions-ok")
+  case "probe-timeout":
+    let probeBudget: TimeInterval = 0.1
+    let late = macReady(by: .now() + probeBudget) { _ in
+      Thread.sleep(forTimeInterval: probeBudget)
+      return "late success"
+    }
+    guard late == nil else { releaseFail("accepted late query") }
+    let inherited = Pipe()
+    let readers = DispatchGroup()
+    let pending = ReleasePipeBytes(inherited, readers: readers)
+    guard readers.wait(timeout: .now()) == .timedOut else { releaseFail("unexpected EOF") }
+    pending.cancel()
+    guard readers.wait(timeout: .now() + .seconds(1)) == .success else {
+      releaseFail("reader still running with an open writer")
+    }
+    try inherited.fileHandleForWriting.close()
+    let start = DispatchTime.now()
+    do {
+      _ = try releaseExecute(
+        "/bin/sleep", ["4"], currentDirectory: nil, capture: true, deadline: start + probeBudget)
+      releaseFail("accepted stalled query")
+    } catch ReleaseCommandError.timedOut {
+      guard DispatchTime.now() < start + .seconds(2) else {
+        releaseFail("probe held by process")
+      }
+    }
+    print("synthetic-probe-timeout-ok")
+  case "interrupt-capture":
+    var didStop = false
+    var didClean = false
+    let result = storeWithMacLaunch(
+      idle: { true },
+      launch: { "owned" },
+      capture: { _ in
+        FileHandle.standardOutput.write(Data("synthetic-signal-ready\n".utf8))
+        let received: Void? = macReady { _ in installCancellation.pending ? () : nil }
+        guard received != nil else { releaseFail("capture signal was missed") }
+        return nil
+      },
+      stop: { _ in didStop = true; return true },
+      unregister: { didClean = true; return true })
+    guard didStop && didClean && result == "capture interrupted" else {
+      releaseFail("capture abandoned during interruption")
+    }
+    print("synthetic-interrupt-capture-ok")
+  case "owned-capture":
+    guard let child = StoreMacChild(executable: "/bin/sleep", arguments: ["30"]),
+      child.process.isRunning, child.stop(), !child.process.isRunning
+    else { releaseFail("could not stop owned process before AppKit registration") }
+    for phase in ["occupied", "failed", "early exit", "competing", "successful", "stuck", "cleanup"] {
+      var operations: [String] = []
+      let owned = "capture"
+      let failure = storeWithMacLaunch(
+        idle: {
+          let initial = operations.isEmpty
+          operations.append("inspect")
+          return initial ? phase != "occupied" : phase != "competing"
+        },
+        launch: { () -> String? in
+          operations.append("launch")
+          return phase == "failed" ? nil : owned
+        },
+        capture: { instance in
+          operations.append("read " + instance)
+          return ["early exit", "competing", "cleanup"].contains(phase) ? "closed" : nil
+        },
+        stop: { instance in
+          operations.append("stop " + instance)
+          return phase != "stuck"
+        },
+        unregister: { operations.append("unregister"); return phase != "cleanup" })
+      if phase == "cleanup" {
+        guard failure?.contains("closed") == true, failure?.contains("unregistration") == true
+        else { releaseFail("lost cleanup failure") }
+      }
+      var expected = ["inspect"]
+      if phase != "occupied" { expected.append("launch") }
+      if !["occupied", "failed"].contains(phase) {
+        expected += ["read capture", "stop capture"]
+        if phase != "stuck" {
+          expected.append("inspect")
+          if phase != "competing" { expected.append("unregister") }
+        }
+      }
+      guard operations == expected, (failure == nil) == (phase == "successful")
+      else { releaseFail("incorrect capture ownership") }
+    }
+    print("synthetic-owned-capture-ok")
+  case "registry-reconciliation":
+    let base = releaseFileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let target = base.appendingPathComponent("RefineID.app")
+    let stale = base.appendingPathComponent("other/RefineID.app")
+    let token = "fi.refineid.ReFineID.token"
+    let path = stale.appendingPathComponent("Contents/PlugIns/RefineIDTokenExtension.appex")
+    for mode in ["success", "partial", "none", "concurrent", "unknown", "dry"] {
+      var removedApp = false
+      var removedExtension = false
+      let registry = InstallRegistrations { _, arguments in
+        var output = ""
+        var status: Int32 = 0
+        switch arguments.first {
+        case "-dump":
+          output = "--------\npath: \(target.path)\nidentifier: fi.refineid.ReFineID\n"
+          if !removedApp || mode == "none" {
+            output += "--------\npath: \(stale.path)\nidentifier: fi.refineid.ReFineID\n"
+          }
+        case "-m":
+          if mode == "unknown" { return nil }
+          if arguments.last == token, !removedExtension || ["partial", "none"].contains(mode) {
+            output = "\(token)\t\(path.path)\n"
+          }
+        case "-u":
+          guard arguments.last == stale.path else { releaseFail("unexpected application") }
+          removedApp = true
+          status = mode == "concurrent" ? 1 : 0
+        case "-r":
+          guard arguments.last == path.path else { releaseFail("unexpected extension") }
+          removedExtension = true
+          status = mode == "concurrent" ? 1 : 0
+        default: releaseFail("unexpected registration action")
+        }
+        return ReleaseProcessResult(status: status, stdout: output, stderr: "")
+      }
+      let reply = registry.purge(keeping: target, dryRun: mode == "dry")
+      let attempting = !["unknown", "dry"].contains(mode)
+      guard removedApp == attempting && removedExtension == attempting else {
+        releaseFail("unexpected removal attempt")
+      }
+      switch mode {
+      case "success", "concurrent", "dry":
+        guard reply == .complete(2) else { releaseFail("registration count") }
+      case "unknown":
+        guard case .failed = reply else { releaseFail("unknown registry state") }
+      default:
+        guard case .failed(let message) = reply,
+          message.contains("RefineIDTokenExtension"), !message.contains(stale.path),
+          message.contains("Launch Services") == (mode == "none")
+        else { releaseFail("unreported incomplete registration cleanup") }
+      }
+    }
+    print("synthetic-registry-reconciliation-ok")
   case "safari-configuration":
     let pointKey = "NSExtensionPointIdentifier"
     let handlerKey = "NSExtensionPrincipalClass"
@@ -470,12 +1272,30 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("show-simulator", successExitStatus, "synthetic-simulator-ok", nil),
     ("install-local", successExitStatus, "synthetic-local-ok", nil),
     ("install-temporary", successExitStatus, "synthetic-temporary-ok", nil),
+    ("archive-profiles", successExitStatus, "synthetic-archive-profiles-ok", nil),
+    ("release-numbers", successExitStatus, "synthetic-release-numbers-ok", nil),
+    ("complete-columns", successExitStatus, "synthetic-complete-columns-ok", nil),
+    ("store-pixels", successExitStatus, "synthetic-store-pixels-ok", nil),
+    ("capture-cleanup", successExitStatus, "synthetic-capture-cleanup-ok", nil),
+    ("install-exchange", successExitStatus, "synthetic-install-exchange-ok", nil),
+    ("install-records", successExitStatus, "synthetic-install-records-ok", nil),
+    ("install-exit", successExitStatus, "synthetic-install-exit-ok", nil),
+    ("install-extensions", successExitStatus, "synthetic-install-extensions-ok", nil),
+    ("probe-timeout", successExitStatus, "synthetic-probe-timeout-ok", nil),
+    ("interrupt-capture", successExitStatus, "synthetic-interrupt-capture-ok", SIGINT),
+    ("owned-capture", successExitStatus, "synthetic-owned-capture-ok", nil),
+    ("registry-reconciliation", successExitStatus, "synthetic-registry-reconciliation-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),
+    ("failed-binary-scan", rejectedExitStatus, "FAIL: binary string inspection failed", nil),
+    ("malformed-pages", rejectedExitStatus, "FAIL: malformed collection continuation", nil),
+    ("malformed-items", rejectedExitStatus, "FAIL: malformed collection continuation", nil),
+    ("incomplete-report", rejectedExitStatus, "FAIL: synthetic later failure", nil),
     ("capture-failure", rejectedExitStatus, "FAIL: command failed:", nil),
     ("stamp-success", successExitStatus, "synthetic-stamp-active", nil),
     ("stamp-failure", rejectedExitStatus, "FAIL: command failed: /usr/bin/false", nil),
+    ("exchange-interrupt", interruptedExitStatus, "synthetic-signal-ready", SIGTERM),
     ("stamp-interrupt", interruptedExitStatus, "synthetic-signal-ready", SIGINT),
     ("stamp-interrupt", interruptedExitStatus, "synthetic-signal-ready", SIGTERM),
     ("stamp-interrupt", interruptedExitStatus, "synthetic-signal-ready", SIGHUP),
@@ -495,6 +1315,17 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
       let result = run(
         executable, arguments, directory: root, environment: environment,
         signalAfterReady: interrupt)
+      if mode == "exchange-interrupt" {
+        let scratch = root.appendingPathComponent("exchange-fixture")
+        let marker = scratch.appendingPathComponent("RefineID.app/original")
+        let paths = try? FileManager.default.contentsOfDirectory(atPath: scratch.path)
+        guard (try? Data(contentsOf: marker)) == Data("original".utf8),
+          paths?.contains(where: { $0.hasPrefix(".refineid-install-") }) == false
+        else { fail("interrupted install changed the target or leaked staging") }
+        do { try FileManager.default.removeItem(at: scratch) } catch {
+          fail("could not clean up interrupted fixture")
+        }
+      }
       let restored =
         (try? Data(contentsOf: config)) == Data(fixtureConfig.utf8)
         && (try? Data(contentsOf: module)) == Data(fixtureModule.utf8)
@@ -502,7 +1333,18 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
         !["inherit", "capture-failure"].contains(mode)
         || (result.output.contains("synthetic-stdout\n")
           && result.output.contains("synthetic-stderr\n"))
-      guard result.status == status, result.output.contains(expected), restored, streams else {
+      let complete = !mode.hasPrefix("malformed-") || !result.output.contains("INCOMPLETE")
+      let redacted =
+        mode != "failed-binary-scan"
+        || (!result.output.contains("synthetic-stdout")
+          && !result.output.contains("synthetic-stderr"))
+      let retained =
+        mode != "incomplete-report"
+        || result.output.contains("COMPLETE versions=2")
+      guard result.status == status, result.output.contains(expected), restored, streams, complete,
+        redacted,
+        retained
+      else {
         failures += 1
         FileHandle.standardError.write(
           Data(

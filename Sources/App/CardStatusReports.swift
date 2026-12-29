@@ -36,4 +36,18 @@
       told[session] = nil
     }
   }
+
+  extension RappCardStatus {
+    /// A new registration can name the same leaf.
+    ///
+    /// A different insertion can also replace a standalone reader between reports.
+    internal func interruptingOffers(after previous: Self, routeChanged: Bool) -> Self {
+      let sameCard = previous.card == card
+      let dropSigning = sameCard && previous.signing == signing && signing.acceptsDocument
+      return Self(
+        card: card, reader: reader, signing: dropSigning ? .unavailable : signing,
+        travel: travel && !(routeChanged && previous.travel),
+        cardTravel: cardTravel && !(sameCard && previous.cardTravel))
+    }
+  }
 #endif

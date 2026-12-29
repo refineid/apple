@@ -133,7 +133,9 @@
                 .tint(.clear)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
               #else
-                .opacity(0)
+                // Keep the native field in the accessibility tree while
+                // the boxes provide its entire visual presentation.
+                .mask { Color.clear }
               #endif
               .autocorrectionDisabled()
               .focused($focused)

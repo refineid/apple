@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD
-  import CardCore
   import Foundation
   import RappEngine
   import Testing
 
+  @testable import CardCore
   @testable import RefineIDTestHost
 
   @Suite
@@ -15,72 +15,40 @@
     private typealias Source = PhoneTravelPermission.Source
     private typealias Attempt = PhoneTravelPermission.Attempt
 
-    private let permission = PhoneTravelPermission()
+    private let model: TravelDocumentModel
+    private let permission: PhoneTravelPermission
+
     private let session = UUID()
     private let pairing = Data([1])
     private let fingerprint = RappCertificateFingerprint(certificate: Data([2]))
     private let signature = RemoteTravelResult.fields(for: .signature)
     private let portrait = RemoteTravelResult.fields(for: .portrait)
 
-    #if os(iOS)
-      @Test("An NFC scanner follows the selected card and can scan a passport on its own")
-      internal func antennaTravelOffer() throws {
-        let serial = try #require(ChipSerial(value: "XA1234567"))
-        let leaf = Data("synthetic".utf8)
-        let organization = try #require(
-          OrganizationPrime(
-            certificate: leaf, issuer: nil, signatureCertificate: nil,
-            chipSerial: serial, activationCheck: .passed))
-        let registry = DocumentRegistry()
-        registry.replace([])
-        let route = registry.sessionRoute
-        func offered(_ prime: PhoneCardPrime?) -> Bool {
-          registry.phoneSelection(on: route, hasAntenna: true, selected: { prime })?.travel != nil
-        }
-        var first = true
-        let selection = registry.phoneSelection(on: route, hasAntenna: true) {
-          defer { first = false }
-          return first ? .organization(organization) : nil
-        }
-        #expect(selection != nil && selection?.travel == nil)
-        #expect(!first)
-        #expect(!offered(.organization(organization)))
-        #expect(offered(nil))
-        #expect(
-          registry.phoneSelection(on: route, hasAntenna: false, selected: { nil })?.travel == nil)
-        let profiles: [CredentialReferenceSet?] = [.citizen, .estonian2018, .estonian2025, nil]
-        for profile in profiles {
-          let personal = try #require(
-            PrimedIdentity(
-              can: "123456", certificate: leaf, issuer: nil, chipSerial: serial,
-              activationCheck: .passed, cardNumbering: profile))
-          #expect(offered(.personal(personal)) == (profile == .citizen))
-        }
-        registry.routeMonitor.interrupt()
-        #expect(!offered(nil))
-      }
+    internal init() {
+      model = TravelDocumentModel(expectedCertificate: nil, registry: DocumentRegistry())
+      permission = PhoneTravelPermission(model: model)
+    }
 
-      @Test("An occupied reader cannot fall back to the phone antenna")
-      internal func readerTravelOffer() {
-        let registry = DocumentRegistry()
-        func insert(_ atr: Data) -> CardSessionRoute {
-          let observation = ReaderSlotObservation(
-            name: "Reader", state: .validCard, answerToReset: atr)
-          registry.replace([LocalInsertion(observation: observation)])
-          return registry.sessionRoute
-        }
-        let passport = insert(CardAnswers.passport)
-        #expect(registry.phoneSelection(on: passport)?.travel?.slotName == "Reader")
-        let organization = insert(CardAnswers.idMe)
-        #expect(organization.usesReader)
-        #expect(registry.phoneSelection(on: passport) == nil)
-        #expect(
-          registry.phoneSelection(on: organization, hasAntenna: true, selected: { nil })?.travel
-            == nil)
-        _ = insert(CardAnswers.passport)
-        #expect(registry.phoneSelection(on: passport) == nil)
-      }
-    #endif
+    @Test
+    internal func onlyLossOfTheSelectedOfferWithdrawsPermission() throws {
+      let unbound = try source()
+      let leaf = try #require(fingerprint)
+      let bound = Source(
+        session: session, pairing: pairing, route: unbound.route, certificate: leaf,
+        confirmedStream: true)
+      let standaloneOnly = RappCardStatus(
+        card: .present(leaf), reader: .attached, signing: .unavailable, travel: true)
+      let boundOnly = RappCardStatus(
+        card: .present(leaf), reader: .attached, signing: .unavailable, cardTravel: true)
+      try approveDetails(unbound)
+      #expect(!permission.withdrawn(by: standaloneOnly))
+      #expect(permission.withdrawn(by: boundOnly))
+      try approveDetails(bound)
+      #expect(!permission.withdrawn(by: boundOnly))
+      #expect(permission.withdrawn(by: standaloneOnly))
+      _ = try begin(bound, portrait)
+      #expect(permission.withdrawn(by: standaloneOnly))
+    }
 
     @Test
     internal func eachImageNeedsTheExactMaskAndTheVerifiedInventory() throws {
@@ -249,6 +217,67 @@
       #expect(permission.approve(initial))
       permission.delivered(initial, evidence: try evidence())
       permission.cancel(session: session, operation: initial.operation)
+    }
+
+    @Test
+    internal func openPassportSuppliesAccessOnlyForItsOwnStandaloneRead() throws {
+      model.registry.replace([])
+      let target = Source(
+        session: session, pairing: pairing, route: model.registry.sessionRoute, certificate: nil,
+        confirmedStream: true)
+      #expect(try begin(target, .details).passport == nil)
+      try primePassport(matched: false)
+      #expect(try begin(target, .details).passport == nil)
+      try primePassport(matched: true)
+      let bound = Source(
+        session: session, pairing: pairing, route: target.route,
+        certificate: fingerprint, confirmedStream: true)
+      #expect(try begin(bound, .details).passport == nil)
+      #expect(try begin(source(), .details).passport == nil)
+      let first = try begin(target, .details)
+      #expect(first.prior == nil && !first.includesImages && !permission.permits(first))
+      #expect(permission.approve(first))
+      #expect(permission.passportAccess(for: first) != nil)
+      let proof = try evidence()
+      permission.delivered(first, evidence: proof)
+      let next = try begin(target, portrait)
+      #expect(next.image == nil && !permission.permits(next))
+      #expect(next.passport?.securityObject == proof.securityObject)
+      #expect(permission.approve(next))
+      #expect(permission.passportAccess(for: next) != nil)
+      model.clearAll()
+      #expect(!permission.permits(next))
+      try primePassport(matched: true)
+      #expect(!permission.permits(next))
+      let dismissed = try begin(target, .details)
+      #expect(dismissed.passport != nil)
+      model.clearAll()
+      #expect(!permission.approve(dismissed) && permission.passportAccess(for: dismissed) == nil)
+      try primePassport(matched: true)
+      model.registry.routeMonitor.interrupt()
+      model.registry.routeMonitor.beginScan()
+      model.registry.replace([])
+      #expect(model.openPassport(on: model.registry.sessionRoute) == nil)
+    }
+
+    private func primePassport(matched: Bool) throws {
+      let proof = try evidence()
+      let raw =
+        "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<"
+        + "L898902C36UTO7408122F1204159ZE184226B<<<<<10"
+      let passport = TravelDocumentData(
+        mrzString: raw, parsedMrz: TravelDocumentMrz(rawMrz: raw), faceImage: nil,
+        signatureImage: nil, dg7Bytes: nil, dg11Bytes: nil, dg12Bytes: nil,
+        sodBytes: proof.securityObject,
+        sodIntegrity: TravelDocumentIntegrity(
+          algorithm: .sha256, matchedGroups: matched ? [.dg1] : [],
+          mismatchedGroups: matched ? [] : [.dg1]),
+        dataGroups: [.dg1], dg14Bytes: nil, dg15Bytes: nil,
+        chipAuthentication: nil, activeAuthentication: nil)
+      model.recordSuccess(
+        .init(document: passport, source: .nearField, storedAccess: nil),
+        access: proof.access, fallbackSlot: nil,
+        antenna: DocumentRegistry.Antenna(in: model.registry))
     }
   }
 #endif

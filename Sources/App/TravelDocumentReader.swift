@@ -16,7 +16,7 @@ internal enum TravelDocumentReader {
   internal enum Payload: Sendable {
     case details
     case image(TravelDocumentMedia.Item, securityObject: Data, storedAccess: StoredAccess? = nil)
-    case requested(TravelDocumentSelection)
+    case requested(TravelDocumentSelection, passport: TravelDocumentModel.Passport?)
     case storedDetails(StoredAccess)
 
     internal var storedAccess: StoredAccess? {
@@ -36,14 +36,25 @@ internal enum TravelDocumentReader {
         []
       case .image(let item, _, _):
         item.selection
-      case .requested(let fields):
+      case .requested(let fields, _):
         fields
       }
     }
 
+    internal var antenna: DocumentRegistry.Antenna? {
+      guard case .requested(_, let passport?) = self else { return nil }
+      return passport.antenna
+    }
+
     internal var expectedSecurityObject: Data? {
-      guard case .image(_, let sod, _) = self else { return nil }
-      return sod
+      switch self {
+      case .image(_, let sod, _):
+        sod
+      case .requested(_, let passport):
+        passport?.securityObject
+      case .details, .storedDetails:
+        nil
+      }
     }
   }
 
@@ -88,10 +99,20 @@ internal enum TravelDocumentReader {
       access: accessNumber, storedAccess: payload.storedAccess, selection: payload.selection,
       expectedCertificate: expectedCertificate,
       expectedSecurityObject: payload.expectedSecurityObject,
-      progress: progress)
+      progress: progress, antenna: payload.antenna)
     do {
       let result = try await withTaskCancellationHandler {
-        try await perform(request, source: source)
+        #if REFINEID_LOCAL_CARD && os(iOS)
+          if case .requested(_, let passport?) = payload {
+            guard case .nearField = source else { throw ReadError.noCardPresent }
+            return try await TravelDocumentModel.shared.duringBoundRead(
+              lifetime: passport.lifetime, request: request
+            ) {
+              try await perform(request, source: source)
+            }
+          }
+        #endif
+        return try await perform(request, source: source)
       } onCancel: {
         request.cancelled.withLock { $0 = true }
       }
@@ -188,6 +209,7 @@ internal enum TravelDocumentReader {
     private static func readOverIosNearField(
       _ request: Request
     ) async throws(ReadError) -> ReadResult {
+      guard request.isActive else { throw .noCardPresent }
       let session: NearFieldCardSession
       do {
         session = try await NearFieldCardSession.open(message: NearFieldMeter.travelOpening)
@@ -208,14 +230,13 @@ internal enum TravelDocumentReader {
       let request = Request(
         access: access, storedAccess: nil, selection: Payload.details.selection,
         expectedCertificate: nil, expectedSecurityObject: nil, progress: { _ in () })
-      let cancel: @Sendable () -> Void = { request.cancelled.withLock { $0 = true } }
-      return try await TravelDocumentModel.shared.duringSetupRead(
-        lifetime: lifetime, cancel: cancel
+      return try await TravelDocumentModel.shared.duringBoundRead(
+        lifetime: lifetime, request: request
       ) {
         try await withTaskCancellationHandler {
           try await readDetected(request, in: session)
         } onCancel: {
-          cancel()
+          request.cancelled.withLock { $0 = true }
         }
       }
     }
@@ -226,12 +247,14 @@ internal enum TravelDocumentReader {
       try request.checkAccess(answerToReset: session.answerToReset)
 
       do {
+        try Task.checkCancellation()
+        let status = NearFieldMeter.Document(session.answerToReset).title
+        session.update(message: NearFieldMeter.travel(status, received: 0))
         try await detected?()
         try Task.checkCancellation()
       } catch {
         throw .communicationInterrupted
       }
-      session.update(message: NearFieldMeter.travel(NearFieldMeter.detected, received: 0))
       let outcome: Result<Capture, ReadError> = await withCheckedContinuation {
         continuation in
         DispatchQueue.global(qos: .userInitiated).async {

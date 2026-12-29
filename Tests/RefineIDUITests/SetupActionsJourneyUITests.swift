@@ -183,6 +183,23 @@
       XCTAssertTrue(travel.waitForExistence(timeout: UITestApp.appearTimeout))
       travel.tap()
       XCTAssertTrue(can.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(app.buttons["primeStartButton"].exists)
+      can.tap()
+      can.typeText(String(Self.virtualCardNumber.prefix(1)))
+      let reveal = app.buttons["cardAccessNumberReveal"]
+      XCTAssertTrue(reveal.waitForExistence(timeout: UITestApp.appearTimeout))
+      reveal.tap()
+      XCTAssertTrue(
+        app.textFields["travelDocumentCanField"].waitForExistence(timeout: UITestApp.appearTimeout))
+      reveal.tap()
+      XCTAssertTrue(can.waitForExistence(timeout: UITestApp.appearTimeout))
+      can.tap()
+      can.typeText(XCUIKeyboardKey.delete.rawValue)
+      can.typeText(Self.virtualCardNumber)
+      XCTAssertTrue(
+        app.buttons["loadTravelDocumentPortrait"].waitForExistence(timeout: UITestApp.appearTimeout)
+      )
+      XCTAssertTrue(app.buttons["loadTravelDocumentSignature"].exists)
     }
 
     internal func testCancelVerificationReturnsToSetup() throws {

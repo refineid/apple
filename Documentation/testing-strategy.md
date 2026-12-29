@@ -101,7 +101,13 @@ fixtures during the commit and push tiers.
 ## 1. Commit Tier (Local Formatting & Whitespace Control)
 
 - **Script**: `Scripts/test.py commit` (automatically driven by `Scripts/githooks/pre-commit`).
-- **Formatting Tool**: Run `Scripts/format.py` (or `Scripts/format.py --staged`) to format modified Swift files in-place using `swift-format` and Python helper scripts using `ruff format`.
+- Run `Scripts/format.py` to format the project's Swift sources and Python scripts.
+  Pass individual paths to limit the working files. The formatter preserves
+  Swift interpreter lines and executable permissions. With `--staged` it formats
+  only the index using the staged formatter settings, checking for concurrent
+  changes under Git's index lock. This leaves every working file untouched.
+  Review any resulting unstaged formatting differences with `git diff`.
+  Pass either explicit working paths or `--staged`.
 - **Whitespace Check**: `git diff --cached --check` prevents committing trailing whitespace, spaces before tabs, or spurious carriage returns.
 - **Lint Snapshot**: `Scripts/QualityReceipt.py lint-index` materializes Git blobs from the staged tree and runs `Scripts/lint.py` (`swift-format`, SwiftLint, `ruff format --check`, `ruff check`, `mypy --strict`, `swiftc -typecheck -warnings-as-errors` of every Swift script under `Scripts/`, and the suppression register) in that snapshot. A successful local receipt can skip the same lint run at push when the tree and toolchain still match. Receipts are a local speed optimization, never proof accepted by GitHub.
 - **Rule**: Diffs must remain focused and minimal. Zero noise diffs or accidental whitespace reformats across unrelated lines. Xcode builds rewrite the string catalogs: commit only the real extracted keys and discard junk diffs (empty keys, stale marks).
@@ -237,6 +243,32 @@ saves only a long-term archival signature, so the gate requires:
     `"Organisaatiokortti"`), certificates (`DF.ESIGN`), two-step contact PUK
     unblock & PIN verify, contact auth/qualified signing, and NFC `PACE(PUK)`
     resets plus self-restoring `PACE(PIN1)`/`PACE(PIN2)` changes.
+
+### Client certificate probe
+
+The macOS hardware harness includes the HTTPS diagnostic. Use
+`refineid-hw login --site card`, `--site suomi`, `--site all`, or specify
+one direct HTTPS URL with no credentials, query or fragment. The probe
+requires an explicit site. It can prompt for a real card operation.
+Only run it for an intended relying party with a test identity.
+
+The probe queries the [external token access group](https://developer.apple.com/documentation/security/ksecattraccessgrouptoken)
+and requires exactly one published RefineID identity with a current
+authentication certificate. It binds a remote identity to its published
+leaf. At each offer it rechecks uniqueness, the original token and leaf, and
+certificate validity. A replacement or second eligible identity stops the offer.
+It never selects by subject. Each site gets a new ephemeral session. The probe offers a [client certificate](https://developer.apple.com/documentation/foundation/urlcredential/init%28identity%3Acertificates%3Apersistence%3A%29)
+at most once, on a challenge from the selected HTTPS origin. It uses
+system server trust, blocks redirects and sends no application credentials.
+The relying party receives the public client certificate during mutual TLS.
+
+A passing result requires a certificate offer and a [2xx response](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.3)
+from the selected origin. That observation alone cannot establish that the site
+created a login session. A public landing page without a challenge fails.
+`--verbose` distinguishes an offer from a later refusal or blocked redirect
+and reports an available same-origin HTTP status. Diagnostics omit
+certificate subjects, token identifiers, request URLs and response content.
+The offline tests use synthetic certificates and do not contact any site.
 
 ### Paired passport scanner
 

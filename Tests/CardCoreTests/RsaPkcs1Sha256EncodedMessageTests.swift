@@ -7,94 +7,73 @@ import Testing
 
 @Suite
 internal struct RsaPkcs1Sha256EncodedMessageTests {
-  /// A recognizable but wholly synthetic SHA-256-sized value.
-  private static let syntheticDigest = Data((0..<32).map(UInt8.init))
+  private typealias Fixture = RsaEncodingFixture
+  private typealias Message = RsaPkcs1Sha256EncodedMessage
 
-  /// Fixed EMSA-PKCS1-v1_5 SHA-256 DigestInfo prefix.
-  private static let digestInfoPrefix: [UInt8] = [
-    0x30, 0x31, 0x30, 0x0D, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
-    0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20,
-  ]
-
-  /// Builds one exact modulus-wide encoded message without card data.
-  private static func validBlock(_ profile: CardKeyProfile) -> Data {
-    let trailerByteCount = Self.digestInfoPrefix.count + Self.syntheticDigest.count
-    let paddingByteCount = profile.rawSignatureLength - trailerByteCount - 3
-    var bytes: [UInt8] = [0, 1]
-    bytes.append(contentsOf: repeatElement(0xFF, count: paddingByteCount))
-    bytes.append(0)
-    bytes.append(contentsOf: Self.digestInfoPrefix)
-    bytes.append(contentsOf: Self.syntheticDigest)
-    return Data(bytes)
+  @Test(arguments: [SignatureFixture.rsa2048, .rsa3072])
+  internal func acceptsExactBlockAndNonzeroStartIndex(_ key: SignatureFixture) throws {
+    let encoded = Fixture.block(key)
+    let framing = Data("framing".utf8)
+    let slice = (framing + encoded).dropFirst(framing.count)
+    #expect(slice.startIndex != 0)
+    for input in [encoded, slice] {
+      let decoded = try #require(Message(encoded: input, profile: key.profile))
+      #expect(decoded.digest == Fixture.digest)
+    }
   }
 
-  @Test(arguments: [CardKeyProfile.rsa2048, .rsa3072])
-  internal func acceptsExactSyntheticSha256Block(
-    _ profile: CardKeyProfile
-  ) throws {
-    let decoded = try #require(
-      RsaPkcs1Sha256EncodedMessage(
-        encoded: Self.validBlock(profile),
-        profile: profile
-      )
-    )
-    #expect(decoded.digest == Self.syntheticDigest)
+  @Test(arguments: [SignatureFixture.rsa2048, .rsa3072])
+  internal func refusesEveryWrongWidthAndProfile(_ key: SignatureFixture) {
+    let encoded = Fixture.block(key)
+    for size in encoded.indices {
+      #expect(Message(encoded: encoded.prefix(size), profile: key.profile) == nil)
+    }
+    #expect(Message(encoded: encoded + Data("x".utf8), profile: key.profile) == nil)
+    for other in [CardKeyProfile.rsa2048, .rsa3072, .ecdsaP256, .ecdsaP384]
+    where other != key.profile {
+      #expect(Message(encoded: encoded, profile: other) == nil)
+    }
   }
 
-  @Test
-  internal func refusesAnotherRsaModulusWidth() {
-    let rsa2048 = Self.validBlock(.rsa2048)
-    let rsa3072 = Self.validBlock(.rsa3072)
-
-    #expect(
-      RsaPkcs1Sha256EncodedMessage(encoded: rsa3072, profile: .rsa2048)
-        == nil
-    )
-    #expect(
-      RsaPkcs1Sha256EncodedMessage(encoded: rsa2048, profile: .rsa3072)
-        == nil
-    )
+  @Test(arguments: [SignatureFixture.rsa2048, .rsa3072])
+  internal func requiresEveryByteBeforeTheDigest(_ key: SignatureFixture) {
+    let encoded = Fixture.block(key)
+    for index in encoded.dropLast(Fixture.digest.count).indices {
+      var damaged = encoded
+      damaged[index] ^= 1
+      #expect(Message(encoded: damaged, profile: key.profile) == nil)
+    }
+    // A caller can supply any digest of the stated width.
+    let other = Data(Fixture.digest.reversed())
+    let changed = Fixture.block(key, prefix: Fixture.sha256, digest: other)
+    #expect(Message(encoded: changed, profile: key.profile)?.digest == other)
   }
 
-  @Test
-  internal func refusesNonRsaProfile() {
-    #expect(
-      RsaPkcs1Sha256EncodedMessage(
-        encoded: Self.validBlock(.rsa2048),
-        profile: .ecdsaP384
-      ) == nil
-    )
+  @Test(arguments: [SignatureFixture.p256, .p384])
+  internal func matchingTheWidthIsInsufficientForAnEcProfile(_ key: SignatureFixture) {
+    let encoded = Fixture.block(key)
+    #expect(encoded.count == key.signatureBytes)
+    #expect(Message(encoded: encoded, profile: key.profile) == nil)
   }
 
   @Test
-  internal func refusesWrongWidth() {
-    var block = Self.validBlock(.rsa3072)
-    block.removeLast()
-    #expect(
-      RsaPkcs1Sha256EncodedMessage(encoded: block, profile: .rsa3072)
-        == nil
-    )
+  internal func requiresExactSeparatorAndDigestInfoAtConstantModulusWidth() {
+    // SHA-256 AlgorithmIdentifier without the RFC 8017 appendix B.1 NULL.
+    let omittedNull = WireHex.data("302F300B06096086480165030402010420")
+    let surplus = Data("x".utf8) + Fixture.sha256
+    let badTrailers = [omittedNull, surplus].map { prefix in
+      Fixture.block(.rsa2048, prefix: prefix, digest: Fixture.digest)
+    }
+    for block in Fixture.prematureSeparators + badTrailers {
+      #expect(block.count == SignatureFixture.rsa2048.signatureBytes)
+      #expect(Message(encoded: block, profile: .rsa2048) == nil)
+    }
   }
 
   @Test
-  internal func refusesNonFfPadding() {
-    var block = Self.validBlock(.rsa3072)
-    block[2] = 0
-    #expect(
-      RsaPkcs1Sha256EncodedMessage(encoded: block, profile: .rsa3072)
-        == nil
-    )
-  }
-
-  @Test
-  internal func refusesAnotherDigestInfoAlgorithm() {
-    var block = Self.validBlock(.rsa3072)
-    let digestInfoOffset =
-      block.count - Self.digestInfoPrefix.count - Self.syntheticDigest.count
-    block[digestInfoOffset] ^= 1
-    #expect(
-      RsaPkcs1Sha256EncodedMessage(encoded: block, profile: .rsa3072)
-        == nil
-    )
+  internal func refusesAnotherDigestInfoAlgorithmWithTheSameWidth() {
+    let different = Fixture.block(
+      .rsa3072, prefix: Fixture.sha512TruncatedTo256, digest: Fixture.digest)
+    #expect(Message(encoded: different, profile: .rsa3072) == nil)
   }
 }

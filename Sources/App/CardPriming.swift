@@ -170,20 +170,16 @@
       }
       OperationPhaseTrace.mark("priming-session-acquired")
       defer { session.end() }
-      // The meter lives on the sheet: the card is against the phone and
-      // Apple's panel is over the app, so this is the only surface the
-      // holder can actually see.
-      let sheet = session.meter(.setup)
-
+      // Only a confirmed identity card enters the five-step setup meter.
       switch entry.target(answerToReset: session.answerToReset) {
       case .passport:
         guard let access = entry.personalAccessNumber() else {
           return .identity(Self.failure(Failure.unidentifiedCard))
         }
         return await readPassport(
-          access: access, in: session, sheet: sheet, lifetime: travelLifetime)
+          access: access, in: session, lifetime: travelLifetime)
       case .incompatible:
-        sheet.fail(at: nil, saying: String(localized: "Not a supported identity card"))
+        session.update(message: String(localized: "Not a supported identity card"))
         return .identity(Self.failure(Failure.unidentifiedCard))
       case .identity:
         break
@@ -191,7 +187,7 @@
 
       let outcome = await Self.hold(
         session: session,
-        sheet: sheet,
+        sheet: session.meter(.setup),
         entry: entry,
         isRecovery: isRecovery)
       await CardPrimingFeedback.report(succeeded: outcome.stored && outcome.registered)
@@ -201,7 +197,6 @@
     private static func readPassport(
       access: CardAccessNumber,
       in session: NearFieldCardSession,
-      sheet: NearFieldSheet,
       lifetime: UUID
     ) async -> SetupResult {
       do {
@@ -218,7 +213,7 @@
         else {
           return .identity(Self.failure(NearFieldCardSession.Failure.dismissed))
         }
-        sheet.fail(at: nil, saying: failure.localizedDescription)
+        session.update(message: failure.localizedDescription)
         await CardPrimingFeedback.report(succeeded: false)
         return .passportFailed(failure)
       }

@@ -31,7 +31,8 @@
     }
 
     /// A change of family destroys the draft, scanner and pending submission together.
-    private struct SetupCredentialPrompt: View {
+    private struct CredentialEntry: View {
+      let identifier: String
       let kind: ContactlessCardKind
       let isBusy: Bool
       let onStart: (CardPriming.SetupEntry) -> Void
@@ -46,8 +47,6 @@
       @State private var isScanning = false
       @State private var scannerTorchEnabled = false
       @FocusState private var isEntryFocused: Bool
-      @Environment(\.dismiss)
-      private var dismiss
 
       /// What the field takes: a PIN 1 in organization mode, the printed
       /// digits otherwise.
@@ -60,31 +59,10 @@
       }
 
       var body: some View {
-        GeometryReader { geometry in
-          let cardWidth = max(0, geometry.size.width - Layout.totalHorizontalPadding)
-          ScrollView(.vertical) {
-            VStack(spacing: Layout.contentSpacing) {
-              if organizationMode {
-                OrganizationCardIllustration()
-                  .frame(width: cardWidth)
-              } else {
-                CardAccessNumberGuidanceView(containerWidth: cardWidth)
-              }
-              entryCard
-              if organizationMode || canStart {
-                startButton
-              }
-              Spacer(minLength: 0)
-            }
-            .padding(.top, Layout.contentSpacing)
-            .frame(minHeight: geometry.size.height)
-            .padding(.horizontal, Layout.horizontalPadding)
-          }
-          .scrollBounceBehavior(.basedOnSize)
+        VStack(spacing: Layout.contentSpacing) {
+          entryCard
+          if organizationMode { startButton }
         }
-        .background(Color(.systemGroupedBackground).ignoresSafeArea())
-        .navigationTitle(String(localized: "Log in to website"))
-        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
           isEntryFocused = true
         }
@@ -92,7 +70,7 @@
           entry =
             organizationMode
             ? LimitedDigits.pin(typed)
-            : LimitedDigits.cardAccessNumber(typed)
+            : LimitedDigits.travelAccessNumber(typed)
           if let submitted = SetupAuthenticationFlow.automaticEntry(digits: entry, kind: kind) {
             start(submitted)
           }
@@ -102,7 +80,7 @@
             torchEnabled: $scannerTorchEnabled,
             isScanning: $isScanning
           ) { digits in
-            entry = digits
+            entry = LimitedDigits.travelAccessNumber(digits)
           }
         }
       }
@@ -126,15 +104,18 @@
           CredentialSecretField(
             name: fieldName,
             text: $entry,
-            revealIdentifier: "cardAccessNumberReveal"
+            revealIdentifier: "cardAccessNumberReveal",
+            fieldIdentifier: identifier
           ) {
             SecureField(fieldName, text: $entry, prompt: Text(verbatim: fieldName))
               .font(.body)
               .keyboardType(.numberPad)
-              .textContentType(.oneTimeCode)
+              .textContentType(.none)
               .focused($isEntryFocused)
               .accessibilityLabel(Text(verbatim: fieldName))
-              .accessibilityIdentifier("cardAccessNumberField")
+              .accessibilityIdentifier(identifier)
+          } validation: {
+            EmptyView()
           }
           .lineLimit(1)
           .minimumScaleFactor(Layout.minimumScale)
@@ -171,7 +152,7 @@
       }
 
       @ViewBuilder private var canScanButton: some View {
-        if CardAccessNumberScanner.isAvailable {
+        if !DemoMode.shared.isActive, CardAccessNumberScanner.isAvailable {
           Button {
             scannerTorchEnabled = false
             isScanning = true
@@ -188,21 +169,58 @@
 
       private func start(_ submitted: CardPriming.SetupEntry) {
         entry = ""
-        guard !isBusy, submitted.matches(OrganizationCardStore.kind()) else { return }
-        dismiss()
+        guard !isBusy else { return }
         onStart(submitted)
       }
     }
 
+    @Environment(\.dismiss)
+    private var dismiss
     @EnvironmentObject private var cardSelection: OrganizationCardStore.Selection
 
     internal let isBusy: Bool
     internal let onStart: (CardPriming.SetupEntry) -> Void
 
     internal var body: some View {
-      SetupCredentialPrompt(kind: cardSelection.kind, isBusy: isBusy, onStart: onStart)
-        .id(cardSelection.kind)
-        .onAppear { cardSelection.refresh() }
+      GeometryReader { geometry in
+        let cardWidth = max(0, geometry.size.width - Layout.totalHorizontalPadding)
+        ScrollView(.vertical) {
+          VStack(spacing: Layout.contentSpacing) {
+            if cardSelection.kind == .organization {
+              OrganizationCardIllustration()
+                .frame(width: cardWidth)
+            } else {
+              CardAccessNumberGuidanceView(containerWidth: cardWidth)
+            }
+            CredentialEntry(
+              identifier: "cardAccessNumberField", kind: cardSelection.kind, isBusy: isBusy
+            ) { submitted in
+              guard submitted.matches(OrganizationCardStore.kind()) else { return }
+              dismiss()
+              onStart(submitted)
+            }
+            Spacer(minLength: 0)
+          }
+          .padding(.top, Layout.contentSpacing)
+          .frame(minHeight: geometry.size.height)
+          .padding(.horizontal, Layout.horizontalPadding)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+      }
+      .background(Color(.systemGroupedBackground).ignoresSafeArea())
+      .navigationTitle(String(localized: "Log in to website"))
+      .navigationBarTitleDisplayMode(.inline)
+      .id(cardSelection.kind)
+      .onAppear { cardSelection.refresh() }
+    }
+
+    /// Travel entry always accepts a CAN, including when login uses an organization PIN.
+    internal static func travelEntry(
+      identifier: String, onComplete: @escaping (CardAccessNumber) -> Void
+    ) -> some View {
+      CredentialEntry(identifier: identifier, kind: .personal, isBusy: false) { submitted in
+        if let number = submitted.personalAccessNumber() { onComplete(number) }
+      }
     }
   }
 #endif

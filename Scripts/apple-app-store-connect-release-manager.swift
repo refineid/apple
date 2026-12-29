@@ -42,7 +42,7 @@
 //   apple-app-store-connect-release-manager.swift state
 //   apple-app-store-connect-release-manager.swift builds <ios|macos>
 //   apple-app-store-connect-release-manager.swift version <ios|macos> <versionString>
-//   apple-app-store-connect-release-manager.swift distribute <ios|macos> [group]
+//   apple-app-store-connect-release-manager.swift distribute <ios|macos> [group [build-id]]
 //   apple-app-store-connect-release-manager.swift add-tester <email> [group]
 //   apple-app-store-connect-release-manager.swift invite <email>
 //   apple-app-store-connect-release-manager.swift ensure-version <ios|macos> <versionString>
@@ -72,6 +72,7 @@ import CoreGraphics
 import CryptoKit
 import Foundation
 import ImageIO
+import UniformTypeIdentifiers
 
 // MARK: - Local release engineering
 
@@ -95,17 +96,44 @@ private func releaseNote(_ message: String) {
   print("  ok: \(message)")
 }
 
-/// Captured pipe bytes cross reader queues only while holding the lock.
+/// Drain a child pipe while the process runs.
+///
+/// A command can exit while a descendant retains a writer. Dispatch I/O
+/// lets the caller cancel a pending read without leaving a blocked thread.
 private final class ReleasePipeBytes: @unchecked Sendable {
   private let lock = NSLock()
   private var bytes = Data()
+  private var readFailed = false
+  private let channel: DispatchIO?
 
-  func store(_ value: Data) {
-    lock.withLock { bytes = value }
+  init(_ pipe: Pipe?, readers: DispatchGroup) {
+    guard let input = pipe?.fileHandleForReading else {
+      channel = nil
+      return
+    }
+    let queue = DispatchQueue.global()
+    let stream = DispatchIO(type: .stream, fileDescriptor: input.fileDescriptor, queue: queue) {
+      _ in
+      try? input.close()
+    }
+    channel = stream
+    readers.enter()
+    stream.read(offset: 0, length: .max, queue: queue) { done, block, error in
+      self.lock.withLock {
+        if let block { self.bytes.append(contentsOf: block) }
+        if error != 0 { self.readFailed = true }
+      }
+      if done { readers.leave() }
+    }
   }
 
-  func load() -> Data {
-    lock.withLock { bytes }
+  func cancel() { channel?.close(flags: .stop) }
+
+  func load() throws -> Data {
+    try lock.withLock {
+      if readFailed { throw ReleaseCommandError.readFailed }
+      return bytes
+    }
   }
 }
 
@@ -117,7 +145,36 @@ private func releaseRun(
   capture: Bool = false,
   allowFailure: Bool = false
 ) -> ReleaseProcessResult {
+  let result: ReleaseProcessResult
+  do {
+    result = try releaseExecute(
+      executable, arguments, currentDirectory: currentDirectory, capture: capture)
+  } catch {
+    releaseFail("could not run \(executable): \(error.localizedDescription)")
+  }
+  if result.status != 0 && !allowFailure {
+    let command = ([executable] + arguments).joined(separator: " ")
+    let detail = result.combinedOutput.trimmingCharacters(in: .whitespacesAndNewlines)
+    releaseFail(
+      detail.isEmpty ? "command failed: \(command)" : "command failed: \(command)\n\(detail)")
+  }
+  return result
+}
+
+private enum ReleaseCommandError: Error {
+  case readFailed
+  case timedOut
+}
+
+/// Callers that own resources can unwind before reporting a launch failure.
+private func releaseExecute(
+  _ executable: String, _ arguments: [String], currentDirectory: URL?, capture: Bool,
+  deadline: DispatchTime = .distantFuture
+) throws -> ReleaseProcessResult {
+  guard DispatchTime.now() < deadline else { throw ReleaseCommandError.timedOut }
   let process = Process()
+  let finished = DispatchSemaphore(value: 0)
+  process.terminationHandler = { _ in finished.signal() }
   process.executableURL = URL(fileURLWithPath: executable)
   process.arguments = arguments
   process.currentDirectoryURL = currentDirectory
@@ -127,42 +184,32 @@ private func releaseRun(
   if let stdoutPipe { process.standardOutput = stdoutPipe }
   if let stderrPipe { process.standardError = stderrPipe }
 
-  do {
-    try process.run()
-  } catch {
-    releaseFail("could not run \(executable): \(error.localizedDescription)")
-  }
+  try process.run()
 
-  let stdoutBytes = ReleasePipeBytes()
-  let stderrBytes = ReleasePipeBytes()
   let readers = DispatchGroup()
-  if let stdoutPipe {
-    DispatchQueue.global().async(group: readers) {
-      stdoutBytes.store(stdoutPipe.fileHandleForReading.readDataToEndOfFile())
-    }
+  let stdoutBytes = ReleasePipeBytes(stdoutPipe, readers: readers)
+  let stderrBytes = ReleasePipeBytes(stderrPipe, readers: readers)
+  defer {
+    stdoutBytes.cancel()
+    stderrBytes.cancel()
   }
-  if let stderrPipe {
-    DispatchQueue.global().async(group: readers) {
-      stderrBytes.store(stderrPipe.fileHandleForReading.readDataToEndOfFile())
-    }
+  guard finished.wait(timeout: deadline) == .success else {
+    // This Process belongs to this invocation. Do not select by command name.
+    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+    throw ReleaseCommandError.timedOut
   }
-  process.waitUntilExit()
-  readers.wait()
-  let stdoutData = stdoutBytes.load()
-  let stderrData = stderrBytes.load()
+  // Descendants can hold a pipe open after the direct child has exited.
+  guard readers.wait(timeout: deadline) == .success, DispatchTime.now() < deadline else {
+    throw ReleaseCommandError.timedOut
+  }
+  let stdoutData = try stdoutBytes.load()
+  let stderrData = try stderrBytes.load()
 
-  let result = ReleaseProcessResult(
+  return ReleaseProcessResult(
     status: process.terminationStatus,
     stdout: String(decoding: stdoutData, as: UTF8.self),
     stderr: String(decoding: stderrData, as: UTF8.self)
   )
-  if result.status != 0 && !allowFailure {
-    let command = ([executable] + arguments).joined(separator: " ")
-    let detail = result.combinedOutput.trimmingCharacters(in: .whitespacesAndNewlines)
-    releaseFail(
-      detail.isEmpty ? "command failed: \(command)" : "command failed: \(command)\n\(detail)")
-  }
-  return result
 }
 
 private let releaseFileManager = FileManager.default
@@ -177,21 +224,6 @@ private let bundleID = "fi.refineid.ReFineID"
 private let toolName = URL(fileURLWithPath: CommandLine.arguments.first ?? "release")
   .deletingPathExtension()
   .lastPathComponent
-
-private func releaseReplace(_ destination: URL, with source: URL) {
-  do {
-    if releaseFileManager.fileExists(atPath: destination.path) {
-      try releaseFileManager.removeItem(at: destination)
-    }
-    try releaseFileManager.createDirectory(
-      at: destination.deletingLastPathComponent(),
-      withIntermediateDirectories: true
-    )
-    try releaseFileManager.moveItem(at: source, to: destination)
-  } catch {
-    releaseFail("could not replace \(destination.path): \(error.localizedDescription)")
-  }
-}
 
 private func releaseIsDirectory(_ url: URL) -> Bool {
   var isDirectory: ObjCBool = false
@@ -238,12 +270,16 @@ private func releasePlist(at url: URL) -> [String: Any] {
   }
 }
 
-private func releaseRegex(_ pattern: String, matches value: String) -> Bool {
-  guard let expression = try? NSRegularExpression(pattern: pattern) else {
-    releaseFail("invalid internal release regex: \(pattern)")
-  }
-  let range = NSRange(value.startIndex..<value.endIndex, in: value)
-  return expression.firstMatch(in: value, range: range) != nil
+/// Partial output from binary inspection must never reach the terminal.
+private func releaseBinaryStrings(_ executable: URL) -> String {
+  let output = releaseRun(
+    "/usr/bin/strings", ["-a", executable.path], capture: true, allowFailure: true)
+  return releaseBinaryInspectionOutput(output)
+}
+
+private func releaseBinaryInspectionOutput(_ output: ReleaseProcessResult) -> String {
+  guard output.status == 0 else { releaseFail("binary string inspection failed") }
+  return output.stdout
 }
 
 private struct ReleaseArchiveLayout {
@@ -408,31 +444,45 @@ private func releaseHasAIDKey(_ plistURL: URL) -> Bool {
   return attributes?["com.apple.ctk.aid"] != nil
 }
 
-private func releaseIsValidAidHex(_ value: String) -> Bool {
-  guard (10...32).contains(value.count), value.count.isMultiple(of: 2) else {
-    return false
+/// The release tool runs without linking CardCore.
+///
+/// Enforce the ISO 7816-5 octet limits used by ApplicationIdentifier.
+private struct ReleaseApplicationIdentifier: Hashable {
+  private static let registeredProviderBytes = 5
+  private static let maximumBytes = 16
+  let hex: String
+
+  init?(_ value: String) {
+    var digits = value.makeIterator()
+    var bytes = 0
+    while let high = digits.next() {
+      guard let low = digits.next(), high.isASCII, high.isHexDigit, low.isASCII, low.isHexDigit,
+        bytes < Self.maximumBytes
+      else { return nil }
+      bytes += 1
+    }
+    guard bytes >= Self.registeredProviderBytes else { return nil }
+    hex = value.uppercased()
   }
-  return value.unicodeScalars.allSatisfy { scalar in
-    ("0"..."9").contains(scalar)
-      || ("A"..."F").contains(scalar)
-      || ("a"..."f").contains(scalar)
+
+  static func list(_ strings: [String]) -> Set<Self>? {
+    var values: Set<Self> = []
+    for string in strings {
+      guard let identifier = Self(string), values.insert(identifier).inserted else { return nil }
+    }
+    return values.isEmpty ? nil : values
   }
 }
 
-private func releaseDiscoveryAIDs(_ plistURL: URL) -> [String]? {
+private func releaseDiscoveryAIDs(_ plistURL: URL) -> Set<ReleaseApplicationIdentifier>? {
   let plist = releasePlist(at: plistURL)
   let extensionDictionary = plist["NSExtension"] as? [String: Any]
   let attributes = extensionDictionary?["NSExtensionAttributes"] as? [String: Any]
   if let aid = attributes?["com.apple.ctk.aid"] as? String {
-    return releaseIsValidAidHex(aid) ? [aid] : nil
+    return ReleaseApplicationIdentifier.list([aid])
   }
-  if let aids = attributes?["com.apple.ctk.aid"] as? [String],
-    !aids.isEmpty,
-    aids.allSatisfy(releaseIsValidAidHex)
-  {
-    return aids
-  }
-  return nil
+  guard let aids = attributes?["com.apple.ctk.aid"] as? [String] else { return nil }
+  return ReleaseApplicationIdentifier.list(aids)
 }
 
 private func releaseTokenExtensionConfiguration(
@@ -461,6 +511,43 @@ private func releaseSafariExtensionConfigurationIsValid(in plist: [String: Any])
     return attributes is [String: Any]
   }
   return true
+}
+
+/// Apple's Info.plist Key Reference, UIDeviceFamily table.
+private enum ReleaseDeviceFamily: Int, CaseIterable {
+  case phone = 1
+  case tablet = 2
+}
+
+/// Every shipping configuration in Version.xcconfig is universal.
+///
+/// The phone checks NFC at run time and the tablet can use USB or RAPP.
+private func releaseSupportsUniversalApp(_ plist: [String: Any]) -> Bool {
+  guard let families = plist["UIDeviceFamily"] as? [NSNumber],
+    families.count == ReleaseDeviceFamily.allCases.count,
+    let requirements = plist["UIRequiredDeviceCapabilities"] as? [String],
+    requirements.contains("arm64"), !requirements.contains("nfc")
+  else { return false }
+  var remaining = Set(ReleaseDeviceFamily.allCases)
+  for raw in families {
+    guard CFGetTypeID(raw) == CFNumberGetTypeID(), !CFNumberIsFloatType(raw),
+      let code = Int(exactly: raw), let family = ReleaseDeviceFamily(rawValue: code),
+      remaining.remove(family) != nil
+    else { return false }
+  }
+  return remaining.isEmpty
+}
+
+/// A single app in Products/Applications is the entire shipping product.
+///
+/// Count nested apps too, including apps with no additional Mach-O file.
+private func releaseHasOnlyApp(_ expected: URL, in products: URL) -> Bool {
+  let apps = releaseDescendants(of: products).filter { $0.pathExtension.lowercased() == "app" }
+  guard apps.count == 1, let app = apps.first,
+    app.standardizedFileURL.path == expected.standardizedFileURL.path,
+    let info = try? app.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+  else { return false }
+  return info.isDirectory == true && info.isSymbolicLink == false
 }
 
 private func inspectReleaseArchive(
@@ -523,15 +610,8 @@ private func inspectReleaseArchive(
   }
 
   let products = archive.appendingPathComponent("Products")
-  let appCount = releaseDescendants(of: products).filter { url in
-    guard url.pathExtension == "app", releaseIsDirectory(url) else {
-      return false
-    }
-    let relative = url.path.dropFirst(products.path.count)
-    return relative.split(separator: "/").count <= 2
-  }.count
-  guard appCount == 1 else {
-    releaseFail("expected 1 .app in archive, found \(appCount)")
+  guard releaseHasOnlyApp(layout.app, in: products) else {
+    releaseFail("archive must contain only Products/Applications/RefineID.app")
   }
 
   let pluginCount: Int
@@ -553,8 +633,10 @@ private func inspectReleaseArchive(
   var unexpectedMachO: [String] = []
   let descendants = releaseDescendants(of: layout.app)
   for url in descendants {
-    let values = try? url.resourceValues(forKeys: [.isRegularFileKey])
-    guard values?.isRegularFile == true,
+    guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey]),
+      let regular = values.isRegularFile
+    else { releaseFail("could not inspect the type of an archive entry") }
+    guard regular,
       !expectedExecutablePaths.contains(url.standardizedFileURL.path)
     else {
       continue
@@ -565,20 +647,17 @@ private func inspectReleaseArchive(
       capture: true,
       allowFailure: true
     )
+    guard result.status == 0 else { releaseFail("could not identify an archive entry") }
     if result.stdout.contains("Mach-O") {
-      unexpectedMachO.append(url.path)
+      unexpectedMachO.append(url.lastPathComponent)
     }
   }
   guard unexpectedMachO.isEmpty else {
     releaseFail("unexpected Mach-O files:\n\(unexpectedMachO.joined(separator: "\n"))")
   }
   for forbidden in ["dylib", "framework", "so", "a"] {
-    let hits = descendants.filter { $0.pathExtension == forbidden }.prefix(5)
-    guard hits.isEmpty else {
-      releaseFail(
-        "forbidden *.\(forbidden) content:\n"
-          + hits.map(\.path).joined(separator: "\n")
-      )
+    if let hit = descendants.first(where: { $0.pathExtension.lowercased() == forbidden }) {
+      releaseFail("forbidden *.\(forbidden) content in \(hit.lastPathComponent)")
     }
   }
   releaseNote("no unexpected executables, libraries, or frameworks")
@@ -607,24 +686,18 @@ private func inspectReleaseArchive(
     + #"\[(persistent-relay|persistent-token)\]|"#
     + #"^(sign|session|discovery|mintFromPrime|createToken|supports|beginAuth|unseal|reader|prime): |"#
     + #"^--(diagnostics|trace|reset-card-state|forget-can|prime)$"#
+  guard let forbiddenPattern = try? NSRegularExpression(pattern: forbiddenStrings) else {
+    releaseFail("invalid internal diagnostic string pattern")
+  }
   for executable in executables {
-    let output = releaseRun(
-      "/usr/bin/strings",
-      ["-a", executable.path],
-      capture: true
-    ).stdout
-    let leaked = Array(
-      Set(
-        output.split(whereSeparator: \.isNewline)
-          .map(String.init)
-          .filter { releaseRegex(forbiddenStrings, matches: $0) }
-      ).sorted().prefix(10)
-    )
-    guard leaked.isEmpty else {
-      releaseFail(
-        "\(executable.lastPathComponent): diagnostic or logging strings present:\n"
-          + leaked.joined(separator: "\n")
-      )
+    let output = releaseBinaryStrings(executable)
+    if output.split(whereSeparator: \.isNewline).contains(where: { line in
+      let text = String(line)
+      let range = NSRange(text.startIndex..<text.endIndex, in: text)
+      return forbiddenPattern.firstMatch(in: text, range: range) != nil
+    }) {
+      // A matched binary string is untrusted and may itself contain sensitive text.
+      releaseFail("\(executable.lastPathComponent): diagnostic or logging strings present")
     }
   }
   releaseNote("no diagnostic or logging strings in any binary")
@@ -905,17 +978,17 @@ private func inspectReleaseArchive(
   else {
     releaseFail("app version or build is missing from \(layout.appPlist.path)")
   }
-  guard releaseParseVersionComponents(appVersion) != nil else {
+  guard ReleaseBundleNumber(appVersion, as: .marketing) != nil else {
     releaseFail("invalid CFBundleShortVersionString '\(appVersion)' in \(layout.appPlist.path)")
   }
-  guard releaseParseVersionComponents(appBuild) != nil else {
+  guard let archiveBuild = ReleaseBundleNumber(appBuild, as: .build) else {
     releaseFail("invalid CFBundleVersion '\(appBuild)' in \(layout.appPlist.path)")
   }
   if let expectedMarketingVersion, appVersion != expectedMarketingVersion {
     releaseFail(
       "archive version mismatch: expected \(expectedMarketingVersion), found \(appVersion)")
   }
-  if let expectedBuildNumber, appBuild != expectedBuildNumber {
+  if let expectedBuildNumber, !archiveBuild.matchesStamp(expectedBuildNumber) {
     releaseFail(
       "archive build mismatch: expected \(expectedBuildNumber), found \(appBuild)")
   }
@@ -924,7 +997,7 @@ private func inspectReleaseArchive(
     guard plist["CFBundleShortVersionString"] as? String == appVersion else {
       releaseFail("version mismatch: app \(appVersion) vs \(plistURL.path)")
     }
-    guard plist["CFBundleVersion"] as? String == appBuild else {
+    guard archiveBuild.matchesStamp(plist["CFBundleVersion"] as? String) else {
       releaseFail("build mismatch: app \(appBuild) vs \(plistURL.path)")
     }
   }
@@ -1035,26 +1108,11 @@ private func inspectReleaseArchive(
           + "configurations demand it (Version.xcconfig)"
       )
     }
-    guard let deviceFamily = appPlist["UIDeviceFamily"] as? [Int],
-      deviceFamily == [1] || deviceFamily == [1, 2]
-    else {
+    guard releaseSupportsUniversalApp(appPlist) else {
       releaseFail(
-        "the iOS artifact targeted device family is invalid (Version.xcconfig)"
-      )
+        "expected an arm64 iPhone and iPad app with no NFC requirement (Version.xcconfig)")
     }
-    guard let capabilities = appPlist["UIRequiredDeviceCapabilities"] as? [String],
-      capabilities.contains("arm64")
-    else {
-      releaseFail("the iOS artifact does not declare arm64 requirement")
-    }
-    if deviceFamily == [1] {
-      guard capabilities.contains("nfc") else {
-        releaseFail("iPhone-only artifact must declare nfc capability")
-      }
-      releaseNote("iPhone-only artifact requiring iOS 26.0 and an NFC antenna")
-    } else {
-      releaseNote("Universal iPhone + iPad artifact requiring iOS 26.0 and arm64")
-    }
+    releaseNote("universal iPhone and iPad artifact requiring iOS 26.0 and arm64")
     guard
       let usesNonExemptEncryption =
         appPlist["ITSAppUsesNonExemptEncryption"] as? Bool
@@ -1087,16 +1145,12 @@ private func inspectReleaseArchive(
       )
     }
     if layout.platform == "iOS" {
-      let selectIdentifiers = Set(
-        (appPlist["com.apple.developer.nfc.readersession.iso7816.select-identifiers"] as? [String])
-          ?? []
-      )
-      let missing = discoveryAIDs.filter { !selectIdentifiers.contains($0) }
-      guard missing.isEmpty else {
-        releaseFail(
-          "iOS Info.plist missing NFC select-identifiers for discovery AIDs: "
-            + missing.joined(separator: ", ")
-        )
+      let key = "com.apple.developer.nfc.readersession.iso7816.select-identifiers"
+      guard let values = appPlist[key] as? [String],
+        let selected = ReleaseApplicationIdentifier.list(values),
+        discoveryAIDs.isSubset(of: selected)
+      else {
+        releaseFail("iOS NFC select-identifiers must be valid and include every discovery AID")
       }
     }
   }
@@ -1118,21 +1172,15 @@ private func inspectReleaseArchive(
   }
   releaseNote("privacy manifest present")
 
-  let quarantine = releaseRun(
-    "/usr/bin/xattr",
-    ["-rl", layout.app.path],
-    capture: true,
-    allowFailure: true
-  ).combinedOutput
-  let quarantined = quarantine.split(whereSeparator: \.isNewline).filter {
-    $0.contains("com.apple.quarantine")
-  }.prefix(5)
-  guard quarantined.isEmpty else {
-    releaseFail(
-      "quarantined files in archive:\n"
-        + quarantined.map(String.init).joined(separator: "\n")
-    )
-  }
+  // List attribute names only. A failed traversal cannot establish a clean archive.
+  let attributes = releaseRun(
+    "/usr/bin/xattr", ["-rs", layout.app.path], capture: true, allowFailure: true)
+  guard attributes.status == 0 else { releaseFail("could not inspect archive attributes") }
+  guard
+    !attributes.stdout.split(whereSeparator: \.isNewline).contains(where: {
+      $0.hasSuffix(": com.apple.quarantine")
+    })
+  else { releaseFail("quarantined files in archive") }
   releaseNote("no quarantine attributes")
 
   let verification = releaseRun(
@@ -1152,7 +1200,7 @@ private func inspectReleaseArchive(
   print("PASS: \(archive.path) (\(layout.platform))")
 }
 
-private enum ReleaseCandidatePlatform: String {
+private enum ReleaseCandidatePlatform: String, CaseIterable {
   case ios
   case macos
 
@@ -1222,9 +1270,8 @@ private func releaseEnvironment() -> [String: String] {
     }
     var value = line[line.index(after: separator)...]
       .trimmingCharacters(in: .whitespaces)
-    if value.count >= 2,
-      (value.first == "\"" && value.last == "\"")
-        || (value.first == "'" && value.last == "'")
+    if let open = value.first, open == "\"" || open == "'",
+      value.dropFirst().last == open
     {
       value.removeFirst()
       value.removeLast()
@@ -1433,71 +1480,113 @@ private func api(
   return response.body
 }
 
-/// Follows App Store Connect `links.next` pagination so build and profile
-/// lookups never silently stop at the first page.
+/// Only an absent or null continuation marks the end of a collection.
+private func releaseContinuation(_ page: [String: Any]) -> String? {
+  guard let raw = page["links"] else { return nil }
+  guard let links = raw as? [String: Any] else { releaseFail("malformed collection links") }
+  guard let next = links["next"], !(next is NSNull) else { return nil }
+  guard let path = next as? String, path.hasPrefix("/") || path.hasPrefix(ascAPIBase + "/"),
+    !path.hasPrefix("//"), !path.contains(where: \.isWhitespace)
+  else { releaseFail("malformed collection continuation") }
+  return path
+}
+
+/// Visit collections as each response arrives, so reports can retain completed rows.
+private func releasePages(
+  _ initialPath: String,
+  maxPages: Int = 100,
+  fetch: (String) -> [String: Any],
+  receive: ([[String: Any]], [[String: Any]]) -> Void
+) {
+  var nextPath: String? = initialPath
+  var seen = Set<String>()
+  while let currentPath = nextPath {
+    guard seen.count < maxPages, seen.insert(currentPath).inserted else {
+      releaseFail("App Store Connect pagination repeated or exceeded its limit")
+    }
+    let page = fetch(currentPath)
+    guard let pageData = page["data"] as? [[String: Any]] else {
+      releaseFail("unexpected App Store Connect collection shape")
+    }
+    nextPath = releaseContinuation(page)
+    receive(pageData, page["included"] as? [[String: Any]] ?? [])
+  }
+}
+
+/// Follow links.next even when a build or profile is absent from the first page.
 private func apiAllPages(
   _ initialPath: String,
-  credentials: ReleaseUploadCredentials? = nil,
-  maxPages: Int = 100
+  credentials: ReleaseUploadCredentials? = nil
 ) -> (data: [[String: Any]], included: [[String: Any]]) {
-  var nextPath: String? = initialPath
   var allData: [[String: Any]] = []
   var allIncluded: [[String: Any]] = []
-  var pages = 0
-  while let currentPath = nextPath {
-    pages += 1
-    guard pages <= maxPages else {
-      releaseFail("App Store Connect pagination exceeded \(maxPages) pages on \(initialPath)")
-    }
-    let page = api("GET", currentPath, credentials: credentials)
-    guard let pageData = page["data"] as? [[String: Any]] else {
-      releaseFail("unexpected App Store Connect collection shape on \(currentPath)")
-    }
-    allData.append(contentsOf: pageData)
-    if let pageIncluded = page["included"] as? [[String: Any]] {
-      allIncluded.append(contentsOf: pageIncluded)
-    }
-    nextPath = (page["links"] as? [String: Any])?["next"] as? String
+  let fetch = { (path: String) in api("GET", path, credentials: credentials) }
+  releasePages(initialPath, fetch: fetch) { data, included in
+    allData.append(contentsOf: data)
+    allIncluded.append(contentsOf: included)
   }
   return (allData, allIncluded)
 }
 
-/// Parses a `CFBundleShortVersionString` or `CFBundleVersion`:
-/// 1 to 3 dot-separated non-negative ASCII integers, at most 18 characters,
-/// with no leading zeros on multi-digit components.
-private func releaseParseVersionComponents(_ value: String) -> [Int]? {
-  guard !value.isEmpty, value.count <= 18 else { return nil }
-  let parts = value.split(separator: ".", omittingEmptySubsequences: false)
-  guard (1...3).contains(parts.count) else { return nil }
-  var result: [Int] = []
-  for part in parts {
-    guard !part.isEmpty, part.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
-    if part.count > 1, part.first == "0" { return nil }
-    guard let number = Int(part) else { return nil }
-    result.append(number)
+/// Apple's CFBundleVersion has one to three decimal components.
+///
+/// Missing build components compare as zero. CFBundleShortVersionString
+/// requires a complete major.minor.patch. RefineID release policy also
+/// rejects leading zeroes and limits either field to 18 ASCII characters.
+private struct ReleaseBundleNumber: Comparable {
+  enum Field {
+    case marketing
+    case build
   }
-  return result
-}
 
-/// Compares two parsed Apple version tuples (trailing omitted components
-/// are treated as zero, matching App Store Connect comparison rules).
-private func releaseCompareVersions(_ lhs: [Int], _ rhs: [Int]) -> Int {
-  let count = max(lhs.count, rhs.count)
-  for index in 0..<count {
-    let left = index < lhs.count ? lhs[index] : 0
-    let right = index < rhs.count ? rhs[index] : 0
-    if left != right {
-      return left < right ? -1 : 1
-    }
+  private static let maximumLength = 18
+  private let components: (major: Int, minor: Int, patch: Int)
+  let text: String
+
+  init?(_ value: String, as field: Field) {
+    guard !value.isEmpty, value.utf8.count <= Self.maximumLength else { return nil }
+    var parts = value.split(separator: ".", omittingEmptySubsequences: false).makeIterator()
+    guard let first = parts.next() else { return nil }
+    let middle = parts.next()
+    let last = parts.next()
+    guard parts.next() == nil, field == .build || last != nil,
+      let major = Self.component(first),
+      let minor = Self.component(middle ?? "0"),
+      let patch = Self.component(last ?? "0")
+    else { return nil }
+    text = value
+    components = (major, minor, patch)
   }
-  return 0
+
+  private static func component(_ digits: Substring) -> Int? {
+    guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+      digits.first != "0" || digits.count == 1
+    else { return nil }
+    return Int(digits)
+  }
+
+  static func requireMarketing(_ value: String) -> String {
+    guard let version = Self(value, as: .marketing) else {
+      releaseFail("invalid marketing version")
+    }
+    return version.text
+  }
+
+  static func == (left: Self, right: Self) -> Bool { left.components == right.components }
+  static func < (left: Self, right: Self) -> Bool { left.components < right.components }
+
+  /// Build ordering ignores missing zero components.
+  ///
+  /// The released artifact must preserve the exact stamp used for store
+  /// attachment and extensions.
+  func matchesStamp(_ stamp: String?) -> Bool { text == stamp }
 }
 
 private func releaseHighestUploadedBuild(
   platform: ReleaseCandidatePlatform,
   marketingVersion: String,
   credentials: ReleaseUploadCredentials?
-) -> (build: String, parts: [Int])? {
+) -> ReleaseBundleNumber? {
   let targetPlatform = platform == .ios ? "IOS" : "MAC_OS"
   let path =
     "/v1/builds?filter[app]=\(appID())"
@@ -1515,11 +1604,11 @@ private func releaseHighestUploadedBuild(
       marketingByRecord[id] = version
     }
   }
-  var highest: (build: String, parts: [Int])?
+  var highest: ReleaseBundleNumber?
   for entry in builds {
     guard let attributes = entry["attributes"] as? [String: Any],
       let buildString = attributes["version"] as? String,
-      let parts = releaseParseVersionComponents(buildString)
+      let number = ReleaseBundleNumber(buildString, as: .build)
     else {
       let id = entry["id"] as? String ?? "unknown"
       releaseFail(
@@ -1537,42 +1626,31 @@ private func releaseHighestUploadedBuild(
       }
       guard entryMarketing == marketingVersion else { continue }
     }
-    if let current = highest {
-      if releaseCompareVersions(parts, current.parts) > 0 {
-        highest = (buildString, parts)
-      }
-    } else {
-      highest = (buildString, parts)
-    }
+    if let current = highest, current >= number { continue }
+    highest = number
   }
   return highest
 }
 
 private func releasePreflightCandidate(
-  platforms: [ReleaseCandidatePlatform],
-  marketingVersion: String,
-  buildNumber: String,
-  credentials: ReleaseUploadCredentials?
+  _ request: ReleaseCandidateRequest,
+  credentials: ReleaseUploadCredentials
 ) {
-  guard releaseParseVersionComponents(marketingVersion) != nil else {
-    releaseFail("invalid marketing version: '\(marketingVersion)'")
-  }
-  guard let requestedParts = releaseParseVersionComponents(buildNumber) else {
-    releaseFail(
-      "invalid build number '\(buildNumber)': expected 1-3 dot-separated integers (<= 18 chars)")
-  }
+  let marketingVersion = request.marketing
+  let buildNumber = request.build.text
+  let platforms = request.platforms
   for platform in platforms {
     if let highest = releaseHighestUploadedBuild(
       platform: platform, marketingVersion: marketingVersion, credentials: credentials)
     {
-      guard releaseCompareVersions(requestedParts, highest.parts) > 0 else {
+      guard request.build > highest else {
         releaseFail(
           "preflight failed for \(platform.rawValue): build \(buildNumber) is not higher than "
-            + "previously uploaded build \(highest.build)")
+            + "previously uploaded build \(highest.text)")
       }
       releaseNote(
         "preflight \(platform.rawValue): \(marketingVersion) (\(buildNumber)) > "
-          + "highest uploaded \(highest.build)")
+          + "highest uploaded \(highest.text)")
     } else {
       releaseNote(
         "preflight \(platform.rawValue): \(marketingVersion) (\(buildNumber)) "
@@ -1807,92 +1885,82 @@ private func releaseWriteExportOptions(
   }
 }
 
-private func releasePreflightCommand(_ arguments: [String]) {
-  var selection = "all"
-  var sawSelection = false
-  var buildOverride: String?
-  var index = 0
-  while index < arguments.count {
-    let argument = arguments[index]
-    switch argument {
-    case "ios", "macos", "all":
-      guard !sawSelection else {
-        releaseFail("preflight accepts one of ios, macos, or all")
-      }
-      selection = argument
-      sawSelection = true
-      index += 1
-    case "--build-number":
-      let next = index + 1
-      guard next < arguments.count else {
-        releaseFail("missing value for --build-number")
-      }
-      buildOverride = arguments[next]
-      index += 2
-    default:
-      releaseFail("unknown preflight argument: \(argument)")
-    }
+/// Parse the full request before looking up credentials or invoking any build tools.
+private struct ReleaseCandidateRequest {
+  enum Operation: String {
+    case preflight
+    case candidate
   }
-  let version = releaseCalendarVersion()
-  let buildNumber = buildOverride ?? version.build
-  let platforms: [ReleaseCandidatePlatform] =
-    switch selection {
-    case "ios": [.ios]
-    case "macos": [.macos]
-    default: [.ios, .macos]
+
+  private enum UploadChoice {
+    case local
+    case upload
+  }
+
+  let platforms: [ReleaseCandidatePlatform]
+  let upload: Bool
+  let marketing: String
+  let build: ReleaseBundleNumber
+
+  init(_ operation: Operation, arguments: [String]) {
+    var selection: [ReleaseCandidatePlatform]?
+    var override: String?
+    var uploadChoice: UploadChoice?
+    var options = arguments.makeIterator()
+    while let argument = options.next() {
+      switch argument {
+      case "ios", "macos", "all":
+        guard selection == nil else {
+          releaseFail("\(operation.rawValue) accepts one of ios, macos, or all")
+        }
+        if let platform = ReleaseCandidatePlatform(rawValue: argument) {
+          selection = [platform]
+        } else {
+          selection = ReleaseCandidatePlatform.allCases
+        }
+      case "--build-number":
+        guard override == nil else { releaseFail("duplicate --build-number") }
+        guard let value = options.next(), !value.isEmpty, !value.hasPrefix("--") else {
+          releaseFail("missing value for --build-number")
+        }
+        override = value
+      case "--upload", "--no-upload":
+        guard operation == .candidate else {
+          releaseFail("unknown preflight argument: \(argument)")
+        }
+        let requested: UploadChoice = argument == "--upload" ? .upload : .local
+        if let uploadChoice {
+          releaseFail(
+            uploadChoice == requested
+              ? "duplicate \(argument)" : "cannot combine --upload and --no-upload")
+        }
+        uploadChoice = requested
+      default:
+        releaseFail("unknown \(operation.rawValue) argument: \(argument)")
+      }
     }
-  let credentials = releaseUploadCredentials()
-  releasePreflightCandidate(
-    platforms: platforms,
-    marketingVersion: version.marketing,
-    buildNumber: buildNumber,
-    credentials: credentials)
+    let version = releaseCalendarVersion()
+    guard let number = ReleaseBundleNumber(override ?? version.build, as: .build) else {
+      releaseFail("invalid build number. See the release runbook for accepted versions.")
+    }
+    marketing = ReleaseBundleNumber.requireMarketing(version.marketing)
+    build = number
+    platforms = selection ?? ReleaseCandidatePlatform.allCases
+    upload = uploadChoice == .upload
+  }
+}
+
+private func releasePreflightCommand(_ arguments: [String]) {
+  let request = ReleaseCandidateRequest(.preflight, arguments: arguments)
+  releasePreflightCandidate(request, credentials: releaseUploadCredentials())
 }
 
 private func releaseCandidate(_ arguments: [String]) {
-  enum CandidateUploadMode {
-    case localOnly
-    case upload
-  }
-  var selection = "all"
-  var sawSelection = false
-  var uploadMode: CandidateUploadMode?
-  var buildOverride: String?
-  var index = 0
-  while index < arguments.count {
-    let argument = arguments[index]
-    switch argument {
-    case "--upload":
-      guard uploadMode != .localOnly else {
-        releaseFail("cannot combine --upload and --no-upload")
-      }
-      uploadMode = .upload
-      index += 1
-    case "--no-upload":
-      guard uploadMode != .upload else {
-        releaseFail("cannot combine --upload and --no-upload")
-      }
-      uploadMode = .localOnly
-      index += 1
-    case "--build-number":
-      let next = index + 1
-      guard next < arguments.count else {
-        releaseFail("missing value for --build-number")
-      }
-      buildOverride = arguments[next]
-      index += 2
-    case "ios", "macos", "all":
-      guard !sawSelection else {
-        releaseFail("candidate accepts one of ios, macos, or all")
-      }
-      selection = argument
-      sawSelection = true
-      index += 1
-    default:
-      releaseFail("unknown candidate argument: \(argument)")
-    }
-  }
-  let upload = uploadMode == .upload
+  let request = ReleaseCandidateRequest(.candidate, arguments: arguments)
+  let upload = request.upload
+  let platforms = request.platforms
+  let marketingVersion = request.marketing
+  let buildNumber = request.build.text
 
   let status = releaseRun(
     "/usr/bin/git",
@@ -1904,13 +1972,6 @@ private func releaseCandidate(_ arguments: [String]) {
     releaseFail("the working tree is dirty; commit the exact release candidate first")
   }
 
-  let version = releaseCalendarVersion()
-  let marketingVersion = version.marketing
-  let buildNumber = buildOverride ?? version.build
-  guard releaseParseVersionComponents(buildNumber) != nil else {
-    releaseFail(
-      "invalid build number '\(buildNumber)': expected 1-3 dot-separated integers (<= 18 chars)")
-  }
   let commit = releaseRun(
     "/usr/bin/git",
     ["rev-parse", "--short", "HEAD"],
@@ -1918,25 +1979,12 @@ private func releaseCandidate(_ arguments: [String]) {
     capture: true
   ).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
 
-  let platforms: [ReleaseCandidatePlatform]
-  switch selection {
-  case "ios":
-    platforms = [.ios]
-  case "macos":
-    platforms = [.macos]
-  default:
-    platforms = [.ios, .macos]
-  }
   let credentials =
     upload
     ? releaseUploadCredentials()
     : releaseUploadCredentialsIfAvailable()
   if let credentials {
-    releasePreflightCandidate(
-      platforms: platforms,
-      marketingVersion: marketingVersion,
-      buildNumber: buildNumber,
-      credentials: credentials)
+    releasePreflightCandidate(request, credentials: credentials)
   }
   let outputRoot = releaseRepositoryRoot.appendingPathComponent("build/testflight")
   do {
@@ -2089,21 +2137,24 @@ private enum StorePlatform: String, CaseIterable {
   case ipad
   case macos
 
-  var displayType: String {
+  // Independent upload checks for the displays selected in
+  // Metadata/screenshots/README.md. App Store Connect screenshot specifications:
+  // https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications
+  private typealias Display = (name: String, width: Int, height: Int)
+  private static let desktop: Display = (name: "APP_DESKTOP", width: 2880, height: 1800)
+  private static let phone: Display = (name: "APP_IPHONE_67", width: 1290, height: 2796)
+  private static let tablet: Display = (name: "APP_IPAD_PRO_3GEN_129", width: 2048, height: 2732)
+
+  private var display: Display {
     switch self {
-    case .macos: "APP_DESKTOP"
-    case .ios: "APP_IPHONE_67"
-    case .ipad: "APP_IPAD_PRO_3GEN_129"
+    case .macos: Self.desktop
+    case .ios: Self.phone
+    case .ipad: Self.tablet
     }
   }
 
-  var storeSize: StorePixelSize {
-    switch self {
-    case .macos: StorePixelSize(width: 2880, height: 1800)
-    case .ios: StorePixelSize(width: 1290, height: 2796)
-    case .ipad: StorePixelSize(width: 2048, height: 2732)
-    }
-  }
+  var displayType: String { display.name }
+  var storeSize: StorePixelSize { StorePixelSize(width: display.width, height: display.height) }
 
   var screens: [StoreScreen] {
     switch self {
@@ -2175,13 +2226,16 @@ private let storeSettleAttempts = 30
 private let storeContentBandDivisor = 10
 private let storeContentSampleStride = 8
 
-/// How long a launch may take to show its process and its window.
-private let storeLaunchPolls = 100
-private let storeLaunchPollInterval: TimeInterval = 0.2
+/// Permit a cold Debug launch or a new PlugInKit registration to settle.
+///
+/// Query at most five times per second while waiting for visible state.
+private let macReadinessBudget: TimeInterval = 20
+private let macReadinessInterval: TimeInterval = 0.2
 
-/// How long a capture copy gets to quit before it is made to.
-private let storeQuitPolls = 50
-private let storeQuitPollInterval: useconds_t = 100_000
+/// Normal app termination can wait for RAPP withdrawal.
+///
+/// Allow five seconds for orderly shutdown and retain the installed app on timeout.
+private let macQuitGraceSeconds: TimeInterval = 5
 
 /// A Mac window captured below this many pixels per point was drawn on a
 /// display too coarse for the store's canvas.
@@ -2228,34 +2282,237 @@ private func storeAsset(_ screen: StoreScreen, _ locale: StoreLocale) -> URL {
   storeAssets.appendingPathComponent("\(screen.asset)-\(locale.language).png")
 }
 
-private func storeImage(_ url: URL) -> CGImage? {
-  guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-  return CGImageSourceCreateImageAtIndex(source, 0, nil)
+/// Decode a single, complete PNG before examining its pixels.
+private func storeImage(_ bytes: Data) -> CGImage? {
+  guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+    CGImageSourceGetType(source) == UTType.png.identifier as CFString,
+    CGImageSourceGetCount(source) == 1, CGImageSourceGetStatus(source) == .statusComplete,
+    let image = CGImageSourceCreateImageAtIndex(
+      source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
+    CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+  else { return nil }
+  return image
 }
 
-/// Whether a capture shows anything between its top and bottom tenths.
-private func storeShowsContent(_ image: CGImage, pixels: Data) -> Bool {
-  let bytesPerPixel = image.bitsPerPixel / 8
-  let band = image.height / storeContentBandDivisor
-  let rowStride = storeContentSampleStride * image.bytesPerRow
-  let pixelStride = storeContentSampleStride * bytesPerPixel
-  return pixels.withUnsafeBytes { bytes in
-    let reference = band * image.bytesPerRow
-    for row in stride(from: reference, to: (image.height - band) * image.bytesPerRow, by: rowStride)
-    {
-      for offset in stride(from: row, to: row + image.width * bytesPerPixel, by: pixelStride) {
-        for byte in 0..<bytesPerPixel where bytes[offset + byte] != bytes[reference + byte] {
-          return true
-        }
+/// Compare decoded sRGB pixels with an explicit RGBA layout.
+///
+/// Redraw into packed rows. Source padding and colour models must not
+/// change whether the visible pixels are stable or show content.
+private struct StoreFrame: Equatable {
+  private typealias Pixel = SIMD4<UInt8>
+  private static let pixelBytes = MemoryLayout<Pixel>.stride
+  private static let layout =
+    CGBitmapInfo.byteOrder32Big.rawValue
+    | CGImageAlphaInfo.premultipliedLast.rawValue
+
+  private let rgba: Data
+  private let bytesPerRow: Int
+  private let space: CGColorSpace
+  let size: StorePixelSize
+  let source: Data
+
+  /// Examine the middle of the frame so system bars alone cannot settle a capture.
+  var showsContent: Bool {
+    let band = size.height / storeContentBandDivisor
+    let reference = pixel(x: 0, y: band)
+    for y in stride(from: band, to: size.height - band, by: storeContentSampleStride) {
+      for x in stride(from: 0, to: size.width, by: storeContentSampleStride)
+      where pixel(x: x, y: y) != reference {
+        return true
       }
     }
     return false
   }
+
+  init?(_ bytes: Data) {
+    guard let image = storeImage(bytes), image.width > 0, image.height > 0,
+      let rgb = CGColorSpace(name: CGColorSpace.sRGB),
+      image.width <= Int.max / Self.pixelBytes
+    else { return nil }
+    let stride = image.width * Self.pixelBytes
+    guard image.height <= Int.max / stride else { return nil }
+    var samples = Data(count: image.height * stride)
+    let drawn = samples.withUnsafeMutableBytes { region -> Bool in
+      guard let base = region.baseAddress,
+        let context = CGContext(
+          data: base, width: image.width, height: image.height, bitsPerComponent: UInt8.bitWidth,
+          bytesPerRow: stride, space: rgb, bitmapInfo: Self.layout),
+        context.bytesPerRow == stride
+      else { return false }
+      context.setBlendMode(.copy)
+      context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+      context.flush()
+      return true
+    }
+    guard drawn else { return nil }
+    size = StorePixelSize(width: image.width, height: image.height)
+    source = bytes
+    space = rgb
+    rgba = samples
+    bytesPerRow = stride
+  }
+
+  static func == (left: Self, right: Self) -> Bool {
+    left.size == right.size && left.rgba == right.rgba
+  }
+
+  private func pixel(x: Int, y: Int) -> Pixel {
+    let offset = y * bytesPerRow + x * Self.pixelBytes
+    return rgba.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: offset, as: Pixel.self) }
+  }
+
+  /// Preserve the time through its last stroke.
+  ///
+  /// A gap wider than any within the localized clock separates the date and app name.
+  func removingTabletDate() -> Data? {
+    guard size == StorePlatform.ipad.storeSize, storeIPadStatusBarHeight <= size.height else {
+      return nil
+    }
+    let background = pixel(x: 0, y: 0)
+    guard background.w == UInt8.max else { return nil }
+    let leftEdgeOfIndicators = Int(CGRect(x: 0, y: 0, width: size.width, height: size.height).midX)
+    let bar = 0..<storeIPadStatusBarHeight
+    func isInk(x: Int, y: Int) -> Bool {
+      let sample = pixel(x: x, y: y)
+      let difference =
+        abs(Int(sample.x) - Int(background.x))
+        + abs(Int(sample.y) - Int(background.y))
+        + abs(Int(sample.z) - Int(background.z))
+      return difference > storeInkThreshold
+    }
+    let ink = (0..<leftEdgeOfIndicators).filter { x in
+      bar.contains { isInk(x: x, y: $0) }
+    }
+    guard let first = ink.first else { return nil }
+    // A later gap between the date and application name cannot stand in
+    // for the clock boundary. Budget up to one square per character in
+    // the widest localized time, measured against the first digit.
+    let digit = (first..<leftEdgeOfIndicators).prefix { x in
+      bar.contains { isInk(x: x, y: $0) }
+    }
+    let rows = bar.filter { y in digit.contains { isInk(x: $0, y: y) } }
+    guard let top = rows.first, let bottom = rows.last else { return nil }
+    let clockWidthLimit = (top...bottom).count * "09:41 AM".count
+    var last = first
+    var eraseFrom: Int?
+    for column in ink.dropFirst() {
+      let gap = (last + 1)..<column
+      if gap.count > storeIPadTimeGap {
+        guard (first...last).count <= clockWidthLimit else { return nil }
+        // Split the empty space between the clusters to retain antialiased
+        // clock edges without leaving a faint leading edge of the date.
+        let clearBand = CGRect(
+          x: gap.lowerBound, y: 0, width: gap.count, height: storeIPadStatusBarHeight)
+        eraseFrom = Int(clearBand.midX)
+        break
+      }
+      last = column
+    }
+    guard let eraseFrom else { return nil }
+    var patched = rgba
+    patched.withUnsafeMutableBytes { bytes in
+      for y in bar {
+        for x in eraseFrom..<leftEdgeOfIndicators {
+          let offset = y * bytesPerRow + x * Self.pixelBytes
+          bytes.storeBytes(of: background, toByteOffset: offset, as: Pixel.self)
+        }
+      }
+    }
+    return png(from: patched)
+  }
+
+  private func png(from samples: Data) -> Data? {
+    let output = NSMutableData()
+    guard let provider = CGDataProvider(data: samples as CFData),
+      let image = CGImage(
+        width: size.width, height: size.height, bitsPerComponent: UInt8.bitWidth,
+        bitsPerPixel: Self.pixelBytes * UInt8.bitWidth, bytesPerRow: bytesPerRow,
+        space: space, bitmapInfo: CGBitmapInfo(rawValue: Self.layout), provider: provider,
+        decode: nil, shouldInterpolate: false, intent: .defaultIntent),
+      let destination = CGImageDestinationCreateWithData(
+        output, UTType.png.identifier as CFString, 1, nil)
+    else { return nil }
+    CGImageDestinationAddImage(destination, image, nil)
+    guard CGImageDestinationFinalize(destination) else { return nil }
+    return output as Data
+  }
 }
 
-/// Whether a copy that shows a window is the frontmost application. Only
+/// Consecutive complete frames must agree on geometry and visible pixels.
+private struct StoreCaptureHistory {
+  private var previous: StoreFrame?
+  private var count = 0
+
+  mutating func record(_ frame: StoreFrame?) -> Bool {
+    guard let frame, frame.showsContent else {
+      previous = nil
+      count = 0
+      return false
+    }
+    count = previous == frame ? count + 1 : 1
+    previous = frame
+    return count >= storeStillCaptures
+  }
+}
+
+/// Validate the platform contract and finish any editing before publication.
+private enum StoreCaptureTarget {
+  case desktop(windowWidth: Double)
+  case simulator(StorePlatform)
+
+  func publish(_ frame: StoreFrame, to destination: URL) -> String? {
+    let name = destination.lastPathComponent
+    let png: Data
+    switch self {
+    case .desktop(let points):
+      guard points > 0, Double(frame.size.width) >= Double(storeMacMinimumScale) * points else {
+        return "\(name) is below \(storeMacMinimumScale)x. Capture on a Retina display."
+      }
+      png = frame.source
+    case .simulator(let platform):
+      guard platform != .macos, frame.size == platform.storeSize else {
+        return "\(name) must be \(platform.storeSize)"
+      }
+      if platform == .ipad {
+        guard let patched = frame.removingTabletDate() else {
+          return "\(name) has no recognizable time and date in the status bar"
+        }
+        png = patched
+      } else {
+        png = frame.source
+      }
+    }
+    do {
+      try releaseFileManager.createDirectory(
+        at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+      var info = stat()
+      if lstat(destination.path, &info) == 0 {
+        guard info.st_mode & S_IFMT == S_IFREG else {
+          return "refusing to replace non-file \(name)"
+        }
+      } else if errno != ENOENT {
+        return "could not inspect \(name)"
+      }
+      try png.write(to: destination, options: .atomic)
+      return nil
+    } catch {
+      return "could not save \(name)"
+    }
+  }
+}
+
+/// AppKit updates running-application state when the main run loop turns.
 ///
-/// a key window draws its controls live, so an inactive frame is never kept.
+/// If the loop has no input sources it can return immediately. Still
+/// respect the sampling interval on that thread or on a worker.
+private func macSettle(for interval: TimeInterval) {
+  let until = ProcessInfo.processInfo.systemUptime + interval
+  if Thread.isMainThread { RunLoop.current.run(until: Date(timeIntervalSinceNow: interval)) }
+  let remaining = until - ProcessInfo.processInfo.systemUptime
+  if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
+}
+
+/// Only a key window draws its controls live, so discard inactive frames.
 private func storeIsFrontmost(_ pid: pid_t) -> Bool {
   NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
 }
@@ -2266,8 +2523,9 @@ private func storeIsFrontmost(_ pid: pid_t) -> Bool {
 /// A named Mac copy is brought forward before every attempt and must stay
 /// frontmost for its frame to count. Answers why it failed, or nil.
 private func storeSettledCapture(
-  to destination: URL, frontmost pid: pid_t? = nil, activate: () -> Void = {},
-  capture: (URL) -> Void
+  to destination: URL, for target: StoreCaptureTarget,
+  frontmost pid: pid_t? = nil, activate: () -> Void = {},
+  capture: (URL) -> Bool
 ) -> String? {
   let scratch = releaseFileManager.temporaryDirectory
     .appendingPathComponent("refineid-store-\(UUID().uuidString)")
@@ -2277,130 +2535,274 @@ private func storeSettledCapture(
     return "could not create \(scratch.path): \(error.localizedDescription)"
   }
   defer { try? releaseFileManager.removeItem(at: scratch) }
-  var previous: Data?
-  var still = 0
+  var history = StoreCaptureHistory()
   for attempt in 0..<storeSettleAttempts {
+    guard !installCancellation.pending else { return "capture interrupted" }
     activate()
-    Thread.sleep(forTimeInterval: storeSettleInterval)
+    macSettle(for: storeSettleInterval)
     guard pid.map(storeIsFrontmost) ?? true else {
-      previous = nil
-      still = 0
+      history = StoreCaptureHistory()
       continue
     }
     let file = scratch.appendingPathComponent("\(attempt).png")
-    capture(file)
-    guard let image = storeImage(file), let data = image.dataProvider?.data,
-      storeShowsContent(image, pixels: data as Data)
-    else {
-      previous = nil
-      still = 0
-      continue
-    }
-    let pixels = data as Data
-    still = pixels == previous ? still + 1 : 1
-    previous = pixels
-    if still == storeStillCaptures {
-      releaseReplace(destination, with: file)
-      return nil
-    }
+    guard capture(file) else { return "could not capture \(destination.lastPathComponent)" }
+    let frame = autoreleasepool { (try? Data(contentsOf: file)).flatMap(StoreFrame.init) }
+    guard !installCancellation.pending else { return "capture interrupted" }
+    if history.record(frame), let frame { return target.publish(frame, to: destination) }
   }
   return "\(destination.lastPathComponent) never showed still content"
 }
 
 // MARK: Mac window
 
-/// The process running this executable, once it runs.
-private func storeWaitForProcess(_ executable: String) -> pid_t? {
-  for _ in 0..<storeLaunchPolls {
-    let found = releaseRun("/usr/bin/pgrep", ["-f", executable], capture: true, allowFailure: true)
-    if let line = found.stdout.split(separator: "\n").first, let pid = pid_t(line) {
-      return pid
+/// Bound polling by monotonic elapsed time, including the cost of the probe.
+private func macReady<Value>(
+  by deadline: DispatchTime = .now() + macReadinessBudget,
+  active: () -> Bool = { true },
+  probe: (DispatchTime) -> Value?
+) -> Value? {
+  while active(), DispatchTime.now() < deadline {
+    if let value = probe(deadline) {
+      return DispatchTime.now() < deadline ? value : nil
     }
-    Thread.sleep(forTimeInterval: storeLaunchPollInterval)
+    if DispatchTime.now() >= deadline { break }
+    macSettle(for: macReadinessInterval)
   }
   return nil
+}
+
+/// Restrict matching to the current user's executable names.
+///
+/// The comm column excludes arguments, which can contain bundle paths.
+private struct MacProcess {
+  let identifier: pid_t
+  let executable: String
+
+  var application: NSRunningApplication? {
+    guard let app = NSRunningApplication(processIdentifier: identifier),
+      app.bundleIdentifier == bundleID,
+      app.executableURL?.resolvingSymlinksInPath().path == executable
+    else { return nil }
+    return app
+  }
+
+  init?(_ row: Substring) {
+    let columns = row.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+    guard let pid = columns.first.flatMap({ pid_t($0) }), pid > 0,
+      let path = columns.last?.drop(while: \.isWhitespace), path.hasPrefix("/")
+    else { return nil }
+    identifier = pid
+    executable = String(path)
+  }
+
+  init?(launch: NSRunningApplication, in app: URL) {
+    guard launch.processIdentifier > 0, launch.bundleIdentifier == bundleID,
+      let path = launch.executableURL?.resolvingSymlinksInPath().path,
+      path == Self.appPath(app)
+    else { return nil }
+    identifier = launch.processIdentifier
+    executable = path
+  }
+
+  static func list(by deadline: DispatchTime = .now() + macReadinessBudget) -> [Self]? {
+    guard
+      let result = try? releaseExecute(
+        "/bin/ps", ["-ww", "-U", String(getuid()), "-o", "pid=,comm="],
+        currentDirectory: nil, capture: true, deadline: deadline), result.status == 0
+    else { return nil }
+    let rows = result.stdout.split(separator: "\n").compactMap(Self.init)
+    guard rows.contains(where: { $0.identifier == getpid() }) else { return nil }
+    return rows
+  }
+
+  static func appPath(_ bundle: URL) -> String {
+    bundle.appendingPathComponent("Contents/MacOS/RefineID").resolvingSymlinksInPath().path
+  }
+
+  /// Wait for the process event, independent of AppKit's cached run loop state.
+  func stop(request: () -> Bool) -> Bool {
+    let deadline = DispatchTime.now() + macQuitGraceSeconds
+    let exited = DispatchSemaphore(value: 0)
+    let watch = DispatchSource.makeProcessSource(
+      identifier: identifier, eventMask: .exit, queue: .global())
+    watch.setEventHandler { exited.signal() }
+    watch.resume()
+    defer { watch.cancel() }
+    func gone() -> Bool { kill(identifier, 0) != 0 && errno == ESRCH }
+    if gone() { return true }
+    guard let current = Self.list(by: deadline) else { return false }
+    guard current.contains(where: { $0.identifier == identifier && $0.executable == executable })
+    else { return gone() }
+    guard request() else { return gone() }
+    return exited.wait(timeout: deadline) == .success || gone()
+  }
 }
 
 /// The status window of a process: its largest on-screen window at the
 /// normal level, and that window's size in points.
-private func storeWaitForWindow(of pid: pid_t) -> (id: CGWindowID, width: Double)? {
-  for _ in 0..<storeLaunchPolls {
-    let windows =
-      CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-      as? [[String: Any]] ?? []
-    let candidates = windows.compactMap { info -> (id: CGWindowID, width: Double, area: Double)? in
-      guard (info[kCGWindowOwnerPID as String] as? pid_t) == pid,
-        (info[kCGWindowLayer as String] as? Int) == 0,
-        let number = info[kCGWindowNumber as String] as? CGWindowID,
-        let bounds = info[kCGWindowBounds as String] as? [String: Double],
-        let width = bounds["Width"], let height = bounds["Height"],
-        height >= storeMacMinimumWindowHeight
-      else { return nil }
-      return (number, width, width * height)
-    }
-    if let window = candidates.max(by: { $0.area < $1.area }) {
-      return (window.id, window.width)
-    }
-    Thread.sleep(forTimeInterval: storeLaunchPollInterval)
+private func storeStatusWindow(of pid: pid_t) -> (id: CGWindowID, width: Double)? {
+  let windows =
+    CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+    as? [[String: Any]] ?? []
+  let candidates = windows.compactMap { info -> (id: CGWindowID, width: Double, area: Double)? in
+    guard (info[kCGWindowOwnerPID as String] as? pid_t) == pid,
+      (info[kCGWindowLayer as String] as? Int) == 0,
+      let number = info[kCGWindowNumber as String] as? CGWindowID,
+      let bounds = info[kCGWindowBounds as String] as? [String: Double],
+      let width = bounds["Width"], let height = bounds["Height"],
+      height >= storeMacMinimumWindowHeight
+    else { return nil }
+    return (number, width, width * height)
+  }
+  if let window = candidates.max(by: { $0.area < $1.area }) {
+    return (window.id, window.width)
   }
   return nil
 }
 
-/// Quits a capture copy, and makes it quit if it will not.
-private func storeStop(_ pid: pid_t) {
-  kill(pid, SIGTERM)
-  for _ in 0..<storeQuitPolls {
-    if kill(pid, 0) != 0 { return }
-    usleep(storeQuitPollInterval)
+/// Own the launch from the moment of spawn, including before AppKit is ready.
+///
+/// A delayed application registration must not outlive the readiness
+/// deadline. Keeping the child handle lets cleanup stop that specific
+/// instance even if no NSRunningApplication ever appears.
+private final class StoreMacChild {
+  let process = Process()
+  private let finished = DispatchSemaphore(value: 0)
+
+  init?(executable: String, arguments: [String]) {
+    process.executableURL = URL(fileURLWithPath: executable)
+    process.arguments = arguments
+    let allowed = ["HOME", "USER", "LOGNAME", "TMPDIR", "PATH", "LANG"]
+    process.environment = ProcessInfo.processInfo.environment.filter { allowed.contains($0.key) }
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    process.terminationHandler = { [finished] _ in finished.signal() }
+    do { try process.run() } catch { return nil }
   }
-  kill(pid, SIGKILL)
+
+  func stop() -> Bool {
+    guard process.isRunning else { return true }
+    let pid = process.processIdentifier
+    if NSRunningApplication(processIdentifier: pid)?.terminate() != true && process.isRunning {
+      process.terminate()
+    }
+    if finished.wait(timeout: .now() + macQuitGraceSeconds) == .success { return true }
+    guard process.isRunning else { return true }
+    kill(pid, SIGKILL)
+    return finished.wait(timeout: .now() + macQuitGraceSeconds) == .success
+  }
 }
 
-/// Captures the status window of one launch of the built copy. Answers
+/// Launch once and keep the returned instance through capture and cleanup.
 ///
-/// why it failed, or nil.
-///
-/// Every launch carries a virtual card, so the copy holds no card session
-/// and runs beside the installed one without asking it to quit.
-private func storeCaptureMacWindow(app: URL, arguments: [String], to destination: URL) -> String? {
+/// A refused launch confers no ownership. If another copy starts during
+/// capture, leave its registrations alone as well.
+private func storeWithMacLaunch<Instance>(
+  idle: () -> Bool, launch: () -> Instance?,
+  capture: (Instance) -> String?, stop: (Instance) -> Bool, unregister: () -> Bool
+) -> String? {
+  let signals = [SIGINT, SIGTERM, SIGHUP].map { number in
+    let previous = signal(number, SIG_IGN)
+    let watch = DispatchSource.makeSignalSource(signal: number, queue: .global())
+    watch.setEventHandler { installCancellation.request() }
+    watch.resume()
+    return (number, previous, watch)
+  }
+  defer {
+    for (number, previous, watch) in signals {
+      watch.cancel()
+      signal(number, previous)
+    }
+  }
+  guard idle() else { return "could not confirm the capture app is stopped" }
+  guard !installCancellation.pending, let instance = launch() else {
+    return "could not launch the capture app"
+  }
+  let failure = installCancellation.pending ? "capture interrupted" : capture(instance)
+  guard stop(instance) else {
+    return (failure.map { $0 + ". " } ?? "") + "Could not stop the capture app."
+  }
+  guard idle() else {
+    return (failure.map { $0 + ". " } ?? "") + "Capture app path is in use."
+  }
+  guard unregister() else {
+    return (failure.map { $0 + ". " } ?? "") + "Could not verify capture app unregistration."
+  }
+  return failure ?? (installCancellation.pending ? "capture interrupted" : nil)
+}
+
+/// Reopen only the launched instance if it has no window to activate.
+private func storePresent(_ running: NSRunningApplication) -> Bool {
+  let pid = running.processIdentifier
+  guard NSRunningApplication(processIdentifier: pid) == running, !running.isTerminated else {
+    return false
+  }
+  if storeStatusWindow(of: pid) == nil {
+    let event = NSAppleEventDescriptor.appleEvent(
+      withEventClass: kCoreEventClass, eventID: kAEReopenApplication,
+      targetDescriptor: NSAppleEventDescriptor(processIdentifier: pid),
+      returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID)
+    )
+    do {
+      _ = try event.sendEvent(options: [.noReply, .neverInteract], timeout: macReadinessBudget)
+    } catch { return false }
+  }
+  return true
+}
+
+private func storeCaptureMacWindow(app: URL, arguments: [String], to destination: URL)
+  -> String?
+{
   guard arguments.contains(storeVirtualCardArgument) else {
     return "a Mac capture launch must carry \(storeVirtualCardArgument)"
   }
-  let executable = app.appendingPathComponent("Contents/MacOS/RefineID").path
-  releaseRun("/usr/bin/pkill", ["-f", executable], capture: true, allowFailure: true)
-  releaseRun("/usr/bin/open", ["-n", "-a", app.path, "--args"] + arguments)
-  guard let pid = storeWaitForProcess(executable) else { return "the built copy did not start" }
-  defer { storeStop(pid) }
-  // Launched without saved state, the app presents no window. Opening the
-  // running copy again presents it, as a click on its Dock icon does; the
-  // arguments only matter should the copy have gone.
-  Thread.sleep(forTimeInterval: storeSettleInterval)
-  releaseRun("/usr/bin/open", ["-a", app.path, "--args"] + arguments)
-  guard let window = storeWaitForWindow(of: pid) else { return "the built copy showed no window" }
-  if let failure = storeSettledCapture(
-    to: destination,
-    frontmost: pid,
-    activate: { releaseRun("/usr/bin/open", ["-a", app.path, "--args"] + arguments) },
-    capture: { file in
-      releaseRun("/usr/sbin/screencapture", ["-x", "-l\(window.id)", file.path])
+  let path = MacProcess.appPath(app)
+  let owner = InstallMacLocation(app)
+  guard case .application = owner else { return "invalid capture app" }
+  return storeWithMacLaunch(
+    idle: { MacProcess.list()?.contains(where: { $0.executable == path }) == false },
+    launch: { StoreMacChild(executable: path, arguments: arguments) },
+    capture: { child in
+      let pid = child.process.processIdentifier
+      func active() -> Bool { child.process.isRunning && !installCancellation.pending }
+      guard
+        let running = macReady(
+          active: active,
+          probe: { _ -> NSRunningApplication? in
+            guard let instance = NSRunningApplication(processIdentifier: pid),
+              instance.isFinishedLaunching, MacProcess(launch: instance, in: app) != nil
+            else { return nil }
+            return instance
+          }),
+        active(), storePresent(running),
+        let window = macReady(active: active, probe: { _ in storeStatusWindow(of: pid) })
+      else { return "the launched copy showed no window" }
+      return storeSettledCapture(
+        to: destination, for: .desktop(windowWidth: window.width), frontmost: pid,
+        activate: { _ = running.activate() },
+        capture: { file in
+          guard active(), NSRunningApplication(processIdentifier: pid) == running else {
+            return false
+          }
+          let photo = try? releaseExecute(
+            "/usr/sbin/screencapture", ["-x", "-l\(window.id)", file.path],
+            currentDirectory: nil, capture: true, deadline: .now() + macReadinessBudget)
+          return photo?.status == 0
+        })
+    },
+    stop: { $0.stop() },
+    unregister: {
+      guard case .application = owner, InstallMacLocation(app) == owner else { return false }
+      installUnregister(app)
+      return InstallRegistrations(execute: macCommand).absent(app)
     })
-  {
-    return failure
-  }
-  guard let image = storeImage(destination),
-    Double(image.width) >= Double(storeMacMinimumScale) * window.width
-  else {
-    return "\(destination.lastPathComponent) is below \(storeMacMinimumScale)x; "
-      + "capture on a Retina display"
-  }
-  return nil
 }
 
 /// Builds the Mac app and captures every Mac screen in every locale.
 ///
 /// The build is a second copy beside the installed one. Its token
-/// extensions are unregistered once the captures are done, so the system
-/// keeps choosing the installed copy's driver.
+/// extensions are unregistered after each launch so the installed driver stays selected.
 private func storeCaptureMac(_ locales: [StoreLocale]) {
   guard CGPreflightScreenCaptureAccess() else {
     releaseFail(
@@ -2433,20 +2835,18 @@ private func storeCaptureMac(_ locales: [StoreLocale]) {
         arguments: storeLaunchArguments(screen, locale) + storeMacAppearanceArguments,
         to: destination)
       {
-        installUnregister(app)
         releaseFail(failure)
       }
       installNote(storeScope, "captured \(destination.lastPathComponent)")
     }
   }
-  installUnregister(app)
 }
 
 // MARK: Simulators
 
 private func storeSimulatorListing() -> [[String: Any]] {
   let listing = releaseRun(
-    "/usr/bin/xcrun", ["simctl", "list", "devices", "available", "--json"], capture: true)
+    "/usr/bin/xcrun", ["simctl", "list", "devices", "--json"], capture: true)
   guard
     let root = try? JSONSerialization.jsonObject(with: Data(listing.stdout.utf8))
       as? [String: Any],
@@ -2481,13 +2881,38 @@ private func storeRuntime(for deviceType: String) -> String {
   return identifier
 }
 
-/// The simulator's identifier, created when missing, and whether it was
-/// already running.
+/// Do not uninstall or reconfigure a simulator selected by name alone.
+private enum StoreDeviceMatch: Equatable {
+  case available(String, wasBooted: Bool)
+  case missing
+  case unsafe
+
+  init(_ profile: StoreSimulator, in listing: [[String: Any]]) {
+    let named = listing.filter { $0["name"] as? String == profile.name }
+    if named.isEmpty {
+      self = .missing
+      return
+    }
+    guard named.count == 1, let device = named.first, device["isAvailable"] as? Bool == true,
+      device["deviceTypeIdentifier"] as? String == profile.deviceType,
+      let identifier = device["udid"] as? String, UUID(uuidString: identifier) != nil,
+      let state = device["state"] as? String, ["Booted", "Shutdown"].contains(state)
+    else {
+      self = .unsafe
+      return
+    }
+    self = .available(identifier, wasBooted: state == "Booted")
+  }
+}
+
 private func storeSimulatorDevice(_ simulator: StoreSimulator) -> (udid: String, wasBooted: Bool) {
-  if let device = storeSimulatorListing().first(where: { $0["name"] as? String == simulator.name }),
-    let udid = device["udid"] as? String
-  {
-    return (udid, device["state"] as? String == "Booted")
+  switch StoreDeviceMatch(simulator, in: storeSimulatorListing()) {
+  case .available(let identifier, let wasBooted):
+    return (identifier, wasBooted)
+  case .unsafe:
+    releaseFail("ambiguous, mismatched or busy screenshot simulator")
+  case .missing:
+    break
   }
   installNote(storeScope, "creating the simulator \(simulator.name)")
   let created = releaseRun(
@@ -2497,75 +2922,125 @@ private func storeSimulatorDevice(_ simulator: StoreSimulator) -> (udid: String,
       storeRuntime(for: simulator.deviceType),
     ],
     capture: true)
-  return (created.stdout.trimmingCharacters(in: .whitespacesAndNewlines), false)
+  let identifier = created.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+  guard UUID(uuidString: identifier) != nil else { releaseFail("invalid new simulator identifier") }
+  return (identifier, false)
 }
 
-/// Boots a simulator and settles everything a capture shows besides the
-/// app: dark, standard contrast and text size.
-private func storePrepareSimulator(_ udid: String) {
-  releaseRun("/usr/bin/xcrun", ["simctl", "bootstatus", udid, "-b"], capture: true)
-  for setting in [
-    ["appearance", "dark"], ["increase_contrast", "disabled"], ["content_size", "large"],
-  ] {
-    releaseRun("/usr/bin/xcrun", ["simctl", "ui", udid] + setting, capture: true)
-  }
-}
-
-/// Sets the simulator's language and region, which format the status
-/// bar's time, and puts the status bar in place.
+/// Access to one dedicated screenshot device.
 ///
-/// The status bar reads them
-/// once per boot, so the simulator restarts in between.
-private func storeSetSimulatorLocale(_ udid: String, _ locale: StoreLocale) {
-  for write in [
-    ["AppleLocale", "-string", locale.region], ["AppleLanguages", "-array", locale.language],
-  ] {
-    releaseRun(
-      "/usr/bin/xcrun", ["simctl", "spawn", udid, "defaults", "write", "-g"] + write,
-      capture: true)
+/// Complete cleanup before returning errors to the command entry point.
+/// Simulators in the rest of the batch are not booted until needed.
+private struct StoreSimulatorSession {
+  /// A failed probe is not evidence that the old data is gone.
+  private enum Installation {
+    case present
+    case absent
+    case unknown
   }
-  releaseRun("/usr/bin/xcrun", ["simctl", "shutdown", udid], capture: true)
-  releaseRun("/usr/bin/xcrun", ["simctl", "bootstatus", udid, "-b"], capture: true)
-  releaseRun(
-    "/usr/bin/xcrun", ["simctl", "status_bar", udid, "override"] + storeStatusBar, capture: true)
-}
 
-/// Captures one screen on a simulator.
-///
-/// Answers why it failed, or nil.
-private func storeCaptureSimulatorScreen(
-  _ udid: String, platform: StorePlatform, arguments: [String], to destination: URL
-) -> String? {
-  releaseRun(
-    "/usr/bin/xcrun",
-    ["simctl", "launch", "--terminate-running-process", udid, bundleID] + arguments,
-    capture: true)
-  if let failure = storeSettledCapture(
-    to: destination,
-    capture: { file in
-      releaseRun(
-        "/usr/bin/xcrun", ["simctl", "io", udid, "screenshot", "--type=png", file.path],
-        capture: true)
-    })
-  {
+  let identifier: String
+  let platform: StorePlatform
+  let wasBooted: Bool
+  let command: ([String]) -> ReleaseProcessResult?
+
+  static func simctl(_ arguments: [String]) -> ReleaseProcessResult? {
+    try? releaseExecute(
+      "/usr/bin/xcrun", ["simctl"] + arguments, currentDirectory: nil, capture: true)
+  }
+
+  func run(_ arguments: [String]) -> Bool {
+    command(arguments)?.status == 0
+  }
+
+  private func installation() -> Installation {
+    guard let result = command(["listapps", identifier]), result.status == 0,
+      let apps = try? PropertyListSerialization.propertyList(
+        from: Data(result.stdout.utf8), options: [], format: nil
+      ) as? [String: Any]
+    else { return .unknown }
+    return apps[bundleID] == nil ? .absent : .present
+  }
+
+  private func prepareForInstall() -> Bool {
+    switch installation() {
+    case .absent: true
+    case .present: run(["uninstall", identifier, bundleID]) && installation() == .absent
+    case .unknown: false
+    }
+  }
+
+  func capture(
+    _ locales: [StoreLocale], app: URL,
+    screen: (URL, StorePlatform, String) -> String?
+  ) -> String? {
+    var launched = false
+    let failure = perform(locales, app: app, launched: &launched, screen: screen)
+    let stopped = !launched || run(["terminate", identifier, bundleID])
+    // A shutdown stops an unresponsive demonstration. Only these dedicated
+    // devices may be rebooted, as during the per-locale setup below.
+    let shutdown = (wasBooted && stopped) || run(["shutdown", identifier])
+    let restored = !wasBooted || run(["bootstatus", identifier, "-b"])
+    guard shutdown && restored else {
+      return (failure.map { $0 + ". " } ?? "") + "Could not restore the capture simulator."
+    }
     return failure
   }
-  guard let image = storeImage(destination),
-    StorePixelSize(width: image.width, height: image.height) == platform.storeSize
-  else {
-    return "\(destination.lastPathComponent) is not \(platform.storeSize)"
+
+  private func perform(
+    _ locales: [StoreLocale], app: URL, launched: inout Bool,
+    screen: (URL, StorePlatform, String) -> String?
+  ) -> String? {
+    guard run(["bootstatus", identifier, "-b"]) else {
+      return "could not boot the capture simulator"
+    }
+    for setting in [
+      ["appearance", "dark"], ["increase_contrast", "disabled"], ["content_size", "large"],
+    ] {
+      guard run(["ui", identifier] + setting) else { return "could not set simulator appearance" }
+    }
+    // A fresh install starts every capture from the same empty state.
+    guard prepareForInstall() else { return "could not confirm a clean capture install" }
+    guard run(["install", identifier, app.path]) else { return "could not install the capture app" }
+    for locale in locales {
+      guard setLocale(locale) else { return "could not configure the simulator locale" }
+      launched = false
+      for state in platform.screens {
+        let arguments = storeLaunchArguments(state, locale)
+        guard arguments.contains(storeVirtualCardArgument) else { return "missing virtual card" }
+        let launch = ["launch", "--terminate-running-process", identifier, bundleID]
+        launched = true
+        guard run(launch + arguments) else { return "could not launch the capture app" }
+        let destination = storeAsset(state, locale)
+        if let failure = screen(destination, platform, identifier) { return failure }
+        installNote(storeScope, "captured \(destination.lastPathComponent)")
+      }
+    }
+    return nil
   }
-  return platform == .ipad ? storeRemoveIPadDate(destination) : nil
+
+  /// The status bar reads language and region once per boot.
+  private func setLocale(_ locale: StoreLocale) -> Bool {
+    for write in [
+      ["AppleLocale", "-string", locale.region], ["AppleLanguages", "-array", locale.language],
+    ] {
+      guard run(["spawn", identifier, "defaults", "write", "-g"] + write) else { return false }
+    }
+    return run(["shutdown", identifier])
+      && run(["bootstatus", identifier, "-b"])
+      && run(["status_bar", identifier, "override"] + storeStatusBar)
+  }
 }
 
 /// Builds the app for the simulator and captures every screen of the
 /// chosen platforms in every locale.
 private func storeCaptureSimulators(_ platforms: [StorePlatform], _ locales: [StoreLocale]) {
-  let devices = platforms.compactMap { platform -> (StorePlatform, String, Bool)? in
+  let devices = platforms.compactMap { platform -> StoreSimulatorSession? in
     guard let simulator = platform.simulator else { return nil }
     let device = storeSimulatorDevice(simulator)
-    storePrepareSimulator(device.udid)
-    return (platform, device.udid, device.wasBooted)
+    return StoreSimulatorSession(
+      identifier: device.udid, platform: platform, wasBooted: device.wasBooted,
+      command: StoreSimulatorSession.simctl)
   }
   guard let first = devices.first else { return }
   let derivedData = storeBuildRoot.appendingPathComponent("ios")
@@ -2576,7 +3051,7 @@ private func storeCaptureSimulators(_ platforms: [StorePlatform], _ locales: [St
       "-project", "RefineID.xcodeproj",
       "-scheme", "RefineID",
       "-configuration", "Debug",
-      "-destination", "platform=iOS Simulator,id=\(first.1)",
+      "-destination", "platform=iOS Simulator,id=\(first.identifier)",
       "-derivedDataPath", derivedData.path,
       "CLANG_COVERAGE_MAPPING=NO",
       "ENABLE_CODE_COVERAGE=NO",
@@ -2586,35 +3061,13 @@ private func storeCaptureSimulators(_ platforms: [StorePlatform], _ locales: [St
     currentDirectory: releaseRepositoryRoot)
   let app = derivedData.appendingPathComponent("Build/Products/Debug-iphonesimulator/RefineID.app")
   guard releaseIsDirectory(app) else { releaseFail("build produced no simulator RefineID.app") }
-  for (_, udid, _) in devices {
-    // A fresh install starts every capture from the same empty state.
-    releaseRun(
-      "/usr/bin/xcrun", ["simctl", "uninstall", udid, bundleID], capture: true,
-      allowFailure: true)
-    releaseRun("/usr/bin/xcrun", ["simctl", "install", udid, app.path], capture: true)
-  }
-  for (platform, udid, _) in devices {
-    for locale in locales {
-      storeSetSimulatorLocale(udid, locale)
-      for screen in platform.screens {
-        let destination = storeAsset(screen, locale)
-        if let failure = storeCaptureSimulatorScreen(
-          udid, platform: platform, arguments: storeLaunchArguments(screen, locale),
-          to: destination)
-        {
-          releaseFail(failure)
-        }
-        installNote(storeScope, "captured \(destination.lastPathComponent)")
+  for device in devices {
+    let failure = device.capture(locales, app: app) { destination, platform, identifier in
+      storeSettledCapture(to: destination, for: .simulator(platform)) { file in
+        device.run(["io", identifier, "screenshot", "--type=png", file.path])
       }
     }
-  }
-  for (_, udid, wasBooted) in devices {
-    releaseRun(
-      "/usr/bin/xcrun", ["simctl", "terminate", udid, bundleID], capture: true,
-      allowFailure: true)
-    if !wasBooted {
-      releaseRun("/usr/bin/xcrun", ["simctl", "shutdown", udid], capture: true, allowFailure: true)
-    }
+    if let failure { releaseFail(failure) }
   }
 }
 
@@ -2626,60 +3079,6 @@ private let storeIPadTimeGap = 16
 /// A pixel that differs from the background by more than this, summed
 /// over its three channels, is ink.
 private let storeInkThreshold = 60
-
-/// Paints over everything in the left half of an iPad status bar after the
-/// time with the bar's own colour: the date, which would date the
-/// screenshot, and the app's name.
-///
-/// The time and the indicators stay.
-/// Answers why it failed, or nil.
-private func storeRemoveIPadDate(_ url: URL) -> String? {
-  let channels = 4
-  guard let image = storeImage(url),
-    let space = CGColorSpace(name: CGColorSpace.sRGB),
-    let context = CGContext(
-      data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
-      bytesPerRow: image.width * channels, space: space,
-      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
-    let buffer = context.data
-  else { return "could not read \(url.lastPathComponent)" }
-  let width = image.width
-  let height = image.height
-  context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-  // Bitmap memory runs top down: row zero is the top of the screen.
-  let pixels = buffer.bindMemory(to: UInt8.self, capacity: width * height * channels)
-  let background = (0..<3).map { Int(pixels[$0]) }
-  let inkColumns = (0..<(width / 2)).map { x in
-    (0..<storeIPadStatusBarHeight).contains { y in
-      let offset = (y * width + x) * channels
-      return (0..<3).reduce(0) { $0 + abs(Int(pixels[offset + $1]) - background[$1]) }
-        > storeInkThreshold
-    }
-  }
-  guard let timeStart = inkColumns.firstIndex(of: true) else {
-    return "\(url.lastPathComponent) shows no time in its status bar"
-  }
-  var timeEnd = timeStart
-  var column = timeStart
-  while column < inkColumns.count, column - timeEnd <= storeIPadTimeGap {
-    if inkColumns[column] { timeEnd = column }
-    column += 1
-  }
-  let maximum = 255.0
-  context.setFillColor(
-    red: Double(background[0]) / maximum, green: Double(background[1]) / maximum,
-    blue: Double(background[2]) / maximum, alpha: 1)
-  context.fill(
-    CGRect(
-      x: timeEnd + storeIPadTimeGap, y: height - storeIPadStatusBarHeight,
-      width: width / 2 - timeEnd - storeIPadTimeGap, height: storeIPadStatusBarHeight))
-  guard let patched = context.makeImage(),
-    let destination = CGImageDestinationCreateWithURL(
-      url as CFURL, "public.png" as CFString, 1, nil)
-  else { return "could not write \(url.lastPathComponent)" }
-  CGImageDestinationAddImage(destination, patched, nil)
-  return CGImageDestinationFinalize(destination) ? nil : "could not write \(url.lastPathComponent)"
-}
 
 // MARK: Composition
 
@@ -2724,19 +3123,27 @@ private func storeVerify(_ platforms: [StorePlatform], _ locales: [StoreLocale])
 /// every chosen platform, screen and locale, captures the raw screens into
 /// build/store-screenshots/output/assets, composes the store images and checks them.
 private func releaseCaptureScreenshots(_ arguments: [String]) {
-  var platformChoice = "all"
-  var localeChoice = "all"
+  var selectedPlatform: String?
+  var selectedLocale: String?
   var remaining = arguments[...]
   while let argument = remaining.popFirst() {
     switch argument {
     case "--platform":
-      platformChoice = remaining.popFirst() ?? ""
+      guard selectedPlatform == nil else { releaseFail("duplicate --platform") }
+      guard let value = remaining.popFirst() else {
+        releaseFail(storeUsage)
+      }
+      selectedPlatform = value
     case "--locale":
-      localeChoice = remaining.popFirst() ?? ""
+      guard selectedLocale == nil else { releaseFail("duplicate --locale") }
+      guard let value = remaining.popFirst() else { releaseFail(storeUsage) }
+      selectedLocale = value
     default:
       releaseFail(storeUsage)
     }
   }
+  let platformChoice = selectedPlatform ?? "all"
+  let localeChoice = selectedLocale ?? "all"
   let platforms =
     platformChoice == "all"
     ? StorePlatform.allCases : StorePlatform(rawValue: platformChoice).map { [$0] } ?? []
@@ -2768,9 +3175,10 @@ private struct ReleaseVersion {
 }
 
 /// The calendar version of a build cut now: UTC `YY.M.D` for marketing,
-/// UTC Unix timestamp (`date -u +%s`) for `CFBundleVersion` so macOS and
-/// iOS build numbers increase monotonically forever across days and
-/// releases, and `YY.M.D.HHMM` for the PKCS#11 2-byte firmware encoding.
+/// whole Unix seconds for `CFBundleVersion` and `YY.M.D.HHMM` for the
+/// PKCS#11 module.
+///
+/// Preflight checks for clock rollback and duplicate builds.
 private func releaseCalendarVersion(now: Date = Date()) -> ReleaseVersion {
   var calendar = Calendar(identifier: .gregorian)
   calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
@@ -2786,9 +3194,13 @@ private func releaseCalendarVersion(now: Date = Date()) -> ReleaseVersion {
   else {
     releaseFail("could not derive the UTC release version")
   }
-  let marketing = String(format: "%02d.%d.%d", year % 100, month, day)
+  let yearsPerCentury = 100
+  let marketing = "\(year % yearsPerCentury).\(month).\(day)"
   let epochSeconds = Int(now.timeIntervalSince1970)
-  let moduleStamp = "\(marketing).\(hour * 100 + minute)"
+  // The bridge reads HHMM as one integer. Preserve zeroes inside the
+  // minute field, without a leading zero when the clock is before 01:00.
+  let hhmm = hour == 0 ? String(minute) : String(format: "%d%02d", hour, minute)
+  let moduleStamp = "\(marketing).\(hhmm)"
   return ReleaseVersion(
     marketing: marketing,
     build: String(epochSeconds),
@@ -2871,6 +3283,29 @@ private func releaseReadCommittedVersion() -> (marketing: String, build: String)
 /// Install stamps are scoped to the operation and restored before every
 /// controlled exit, including failures and dispatch-delivered signals.
 private let releaseStampLock = NSRecursiveLock()
+
+/// A signal may arrive while the stamp lock protects a staged installation.
+///
+/// Record cancellation before waiting for that lock so a pending swap
+/// can stop. Each invocation has at most one install session.
+private final class InstallCancellation: @unchecked Sendable {
+  private let lock = NSLock()
+  private var cancelled = false
+
+  var pending: Bool { lock.withLock { cancelled } }
+
+  func request() { lock.withLock { cancelled = true } }
+
+  /// Linearize the publication decision with signal delivery.
+  func publish(_ operation: () -> InstallPublication) -> InstallPublication {
+    lock.withLock {
+      guard !cancelled else { return .rejected }
+      return operation()
+    }
+  }
+}
+
+private let installCancellation = InstallCancellation()
 private let releaseInterruptedExitStatus: Int32 = 130
 nonisolated(unsafe) private var releaseStampOriginals: [(URL, Data)] = []
 nonisolated(unsafe) private var releaseStampSignals: [DispatchSourceSignal] = []
@@ -2913,6 +3348,7 @@ private func releaseStampForInstall() -> ReleaseVersion {
       releaseStampSignalHandlers.append((interrupt, signal(interrupt, SIG_IGN)))
       let source = DispatchSource.makeSignalSource(signal: interrupt, queue: .global())
       source.setEventHandler {
+        installCancellation.request()
         releaseStampLock.lock()
         guard !releaseStampOriginals.isEmpty else {
           releaseStampLock.unlock()
@@ -2946,20 +3382,19 @@ private func releaseWithInstallStamp(
 /// Tagging is opt-in: a stamp only sets a build number, a tag asserts a
 /// commit is a release for a named channel.
 private func releaseStamp(_ arguments: [String]) {
-  switch arguments {
-  case ["--dry-run"]:
+  switch ReleaseOperands(arguments) {
+  case .one("--dry-run"):
     let version = releaseCalendarVersion()
     print("would stamp \(version.marketing) (\(version.build))")
 
-  case []:
+  case .empty:
     let version = releaseCalendarVersion()
     releaseStampFiles(version)
     print(
       "stamped \(version.marketing) (\(version.build)). Next: review the diff, commit, "
         + "then \(toolName).swift stamp --tag <dev|beta|rc>")
 
-  case let tagged where tagged.count == 2 && tagged[0] == "--tag":
-    let channel = tagged[1]
+  case .pair("--tag", let channel):
     guard ["dev", "beta", "rc"].contains(channel) else {
       releaseFail("--tag needs a channel: dev, beta or rc")
     }
@@ -3030,55 +3465,66 @@ private let installMacDerivedData = installBuildRoot.appendingPathComponent("ins
 private let installLSRegister =
   "/System/Library/Frameworks/CoreServices.framework/Frameworks/"
   + "LaunchServices.framework/Support/lsregister"
-private let installTokenExtensions = [
-  "RefineIDTokenExtension",
-  "RefineIDDiscoveryExtension",
-  "RefineIDRappTokenExtension",
-  "RefineIDSafariExtension",
-]
+/// These are the macOS products in the project's Embed Foundation Extensions
+/// phase.
+///
+/// The discovery extension is embedded only on iOS.
+private enum InstallMacExtension: String, CaseIterable {
+  case remote = "RefineIDRappTokenExtension"
+  case safari = "RefineIDSafariExtension"
+  case token = "RefineIDTokenExtension"
+
+  var identifier: String {
+    switch self {
+    case .token: bundleID + ".token"
+    case .remote: bundleID + ".rapp-token"
+    case .safari: bundleID + ".safari-extension"
+    }
+  }
+
+  func bundle(in app: URL) -> URL {
+    app.appendingPathComponent("Contents/PlugIns/\(rawValue).appex")
+  }
+}
 
 private func installNote(_ scope: String, _ message: String) {
   print("\(scope): \(message)")
 }
 
-/// Refuses anything the system will not launch: a broken seal, or a
-/// certificate revoked since the bundle was signed.
+/// Verify the copied bundle before publication as well as the build product.
 ///
-/// A revoked certificate
-/// does not merely warn: launchd refuses to spawn the token extension
-/// (POSIX 163), ctkd reports no token driver for a good card, and Safari
-/// is never offered an identity, which looks exactly like an app bug.
-private func installVerifySignature(_ bundle: URL, scope: String) {
-  let result = releaseRun(
-    "/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path],
-    capture: true, allowFailure: true)
-  guard result.status == 0 else {
-    print(result.combinedOutput)
-    if result.combinedOutput.contains("CSSMERR_TP_CERT_REVOKED") {
-      let identities = releaseRun(
-        "/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"],
-        capture: true, allowFailure: true)
-      print(identities.stdout)
-      releaseFail(
-        "the signing certificate is REVOKED: launchd will refuse to spawn the token "
-          + "extension and Safari will never be offered an identity. Issue a new "
-          + "development certificate and run this again.")
-    }
-    releaseFail("signature verification failed for \(bundle.path)")
+/// A revoked developer certificate prevents launchd from starting the driver.
+private func installSignatureError(_ bundle: URL) -> String? {
+  guard
+    let result = try? releaseExecute(
+      "/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path],
+      currentDirectory: nil, capture: true, deadline: .now() + macReadinessBudget)
+  else { return "could not run codesign" }
+  if result.status == 0 { return nil }
+  if result.combinedOutput.contains("CSSMERR_TP_CERT_REVOKED") {
+    return "signing certificate revoked. Issue a new development certificate and try again."
   }
-  let details = releaseRun(
-    "/usr/bin/codesign", ["-dvv", bundle.path], capture: true, allowFailure: true)
-  let authority =
-    details.combinedOutput.split(separator: "\n")
-    .first { $0.hasPrefix("Authority=") }
-    .map { String($0.dropFirst("Authority=".count)) } ?? "unknown"
-  installNote(scope, "signature valid: \(authority)")
+  return "signature verification failed"
 }
 
-/// Build products are not documents. Left indexed, every configuration of
+private func installVerifySignature(_ bundle: URL, scope: String) {
+  if let error = installSignatureError(bundle) { releaseFail("\(scope): \(error)") }
+  installNote(scope, "signature verified")
+}
+
+private func installIdentifier(of bundle: URL) -> String? {
+  let manifest = bundle.appendingPathComponent("Contents/Info.plist")
+  guard let data = try? Data(contentsOf: manifest),
+    let info = try? PropertyListSerialization.propertyList(
+      from: data, options: [], format: nil
+    ) as? [String: Any]
+  else { return nil }
+  return info["CFBundleIdentifier"] as? String
+}
+
+/// Only mark the build roots used by this invocation before creating products.
 ///
-/// every checkout answers a search for the app by name. The marker goes in
-/// before the build, because a tree is indexed as it is written.
+/// Indexing them would put extra development copies in Spotlight.
 private func installHideFromSpotlight(_ directory: URL) {
   try? releaseFileManager.createDirectory(at: directory, withIntermediateDirectories: true)
   releaseFileManager.createFile(
@@ -3095,214 +3541,268 @@ private func installPlugIns(of bundle: URL) -> [URL] {
 
 private func installUnregister(_ bundle: URL) {
   if releaseFileManager.isExecutableFile(atPath: installLSRegister) {
-    releaseRun(installLSRegister, ["-u", bundle.path], capture: true, allowFailure: true)
+    macCommand(installLSRegister, ["-u", bundle.path])
   }
   for plugIn in installPlugIns(of: bundle) {
-    releaseRun("/usr/bin/pluginkit", ["-r", plugIn.path], capture: true, allowFailure: true)
+    macCommand("/usr/bin/pluginkit", ["-r", plugIn.path])
   }
 }
 
-/// Every copy outside /Applications is a competing CryptoTokenKit driver or
-/// Launch Services registration; the system picks one silently, and an
-/// iOS or simulator bundle claiming the identifier without a macOS icon draws
-/// nothing in the Dock.
-///
-/// Active parallel device and simulator install scratch
-/// roots are spared until their own install step removes them.
-private func installRemoveStrayCopies(keeping built: URL) {
-  var candidates = Set<String>()
-  let spotlight = releaseRun(
-    "/usr/bin/mdfind", ["-name", installMacName], capture: true, allowFailure: true)
-  for line in spotlight.stdout.split(separator: "\n") where line.hasSuffix("/\(installMacName)") {
-    candidates.insert(String(line))
-  }
-  let worktrees =
-    releaseRun(
-      "/usr/bin/git", ["worktree", "list", "--porcelain"],
-      currentDirectory: releaseRepositoryRoot, capture: true, allowFailure: true
-    ).stdout.split(separator: "\n")
-    .filter { $0.hasPrefix("worktree ") }
-    .map { String($0.dropFirst("worktree ".count)) }
-  var roots = [
-    "/tmp", "/private/tmp",
-    releaseFileManager.homeDirectoryForCurrentUser.path + "/Library/Developer/Xcode/DerivedData",
-    installBuildRoot.path,
-    releaseRepositoryRoot.appendingPathComponent("build").path,
-    releaseRepositoryRoot.appendingPathComponent("derivedData").path,
-  ]
-  for worktree in worktrees {
-    let buildRoot = URL(fileURLWithPath: worktree).appendingPathComponent("build")
-    if releaseIsDirectory(buildRoot) {
-      installHideFromSpotlight(buildRoot)
-      roots.append(buildRoot.path)
-    }
-    roots.append(URL(fileURLWithPath: worktree).appendingPathComponent("derivedData").path)
-  }
-  for root in Set(roots).sorted() where releaseIsDirectory(URL(fileURLWithPath: root)) {
-    // Deep enough for a build nested in a scratch directory, which is
-    // already nine levels down.
-    let found = releaseRun(
-      "/usr/bin/find", [root, "-maxdepth", "12", "-name", installMacName, "-type", "d"],
-      capture: true, allowFailure: true)
-    for line in found.stdout.split(separator: "\n") { candidates.insert(String(line)) }
-  }
-  let hidden = releaseRun(
-    "/usr/bin/find",
-    ["/Applications", "-maxdepth", "1", "-name", ".*\(installMacName)*", "-type", "d"],
-    capture: true, allowFailure: true)
-  for line in hidden.stdout.split(separator: "\n") { candidates.insert(String(line)) }
+/// Coordinate the shared version stamp, build products, installed bundle
+/// and per-user registries across all checkouts on this Mac.
+private final class InstallLease {
+  private let descriptor: Int32
 
-  let keep = built.resolvingSymlinksInPath().path
-  let activeScratchPrefixes = [
-    installBuildRoot.appendingPathComponent("install-ios-").path,
-    installBuildRoot.appendingPathComponent("install-ipad-sim/").path,
-    releaseRepositoryRoot.appendingPathComponent("build/install-ios-").path,
-    releaseRepositoryRoot.appendingPathComponent("build/install-ipad-sim/").path,
-    "/tmp/refineid-ios-", "/private/tmp/refineid-ios-",
-    "/tmp/refineid-ipad-sim/", "/private/tmp/refineid-ipad-sim/",
-  ]
-  let managedDeleteRoots = Set(roots).map {
-    let resolved = URL(fileURLWithPath: $0).resolvingSymlinksInPath().path
-    return resolved.hasSuffix("/") ? resolved : resolved + "/"
-  }
-  let hiddenSet = Set(hidden.stdout.split(separator: "\n").map(String.init))
-  var removed = 0
-  var unregisteredOnly = 0
-  for path in candidates.sorted() {
-    let stray = URL(fileURLWithPath: path)
-    let resolved = stray.resolvingSymlinksInPath().path
-    guard path != installMacTarget.path, !path.contains(".xcarchive/"),
-      resolved != keep,
-      !activeScratchPrefixes.contains(where: { path.hasPrefix($0) || resolved.hasPrefix($0) })
-    else { continue }
-    let plistURL =
-      releaseIsDirectory(stray.appendingPathComponent("Contents"))
-      ? stray.appendingPathComponent("Contents/Info.plist")
-      : stray.appendingPathComponent("Info.plist")
-    guard let plistData = try? Data(contentsOf: plistURL),
-      let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil)
-        as? [String: Any],
-      plist["CFBundleIdentifier"] as? String == "fi.refineid.ReFineID"
-    else { continue }
-    installUnregister(stray)
-    let inManagedRoot =
-      hiddenSet.contains(path)
-      || managedDeleteRoots.contains(where: { resolved.hasPrefix($0) })
-    guard inManagedRoot else {
-      installNote("install-macos", "unregistered external copy (left untouched): \(path)")
-      unregisteredOnly += 1
-      continue
+  init?(directory: URL) {
+    let path = directory.appendingPathComponent("fi.refineid.install.lock").path
+    let fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR)
+    guard fd >= 0 else { return nil }
+    guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+      close(fd)
+      return nil
     }
-    do {
-      try releaseFileManager.removeItem(at: stray)
-      installNote("install-macos", "removed stray copy: \(path)")
-      removed += 1
-    } catch {
-      installNote(
-        "install-macos",
-        "could not remove stray copy \(path): \(error.localizedDescription)")
-    }
+    descriptor = fd
   }
-  if removed == 0, unregisteredOnly == 0 {
-    installNote("install-macos", "no stray copies found")
+
+  static func reserve(for command: String) -> InstallLease? {
+    guard
+      [
+        "install-devices", "install-macos", "install-ios", "install-nfc-timing", "install-pkcs11",
+        "capture-screenshots", "purge-stale-registrations",
+      ].contains(command)
+    else { return nil }
+    guard
+      let directory = try? releaseFileManager.url(
+        for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true),
+      let lease = InstallLease(directory: directory)
+    else { releaseFail("local installation or capture is busy or could not be reserved") }
+    return lease
+  }
+
+  deinit { close(descriptor) }
+}
+
+/// Compare physical entries even if a concurrent replacement has an
+/// unrelated bundle identifier or is a link.
+private struct InstallEntry: Hashable {
+  let device: dev_t
+  let inode: ino_t
+
+  init?(_ url: URL) {
+    var entry = stat()
+    guard lstat(url.path, &entry) == 0 else { return nil }
+    device = entry.st_dev
+    inode = entry.st_ino
   }
 }
 
-/// Build trees older than a week in the temporary directory, which are
-/// scratch and not history.
-///
-/// Only directories matching known RefineID scratch prefixes with build
-/// directory markers are eligible; ordinary files, the tree this run uses,
-/// and every git worktree are spared.
-private func installRemoveStaleBuildTrees(sparing current: URL) {
-  let worktreeQuery = releaseRun(
-    "/usr/bin/git", ["worktree", "list", "--porcelain"],
-    currentDirectory: releaseRepositoryRoot, capture: true, allowFailure: true)
-  guard worktreeQuery.status == 0 else {
-    installNote("install-macos", "skipping stale build tree cleanup (could not list git worktrees)")
-    return
+private enum InstallPublication {
+  case committed
+  case needsRecovery
+  case rejected
+  case restored
+
+  /// Put back a racing replacement only while both entries still match
+  /// the observed exchange.
+  ///
+  /// Preserve both on any further change.
+  static func exchange(
+    staged: URL, candidate: InstallEntry,
+    target: URL, previous: InstallMacLocation
+  ) -> Self {
+    let mode = UInt32(previous == .vacant ? RENAME_EXCL : RENAME_SWAP)
+    guard renamex_np(staged.path, target.path, mode) == 0 else { return .rejected }
+    guard InstallEntry(target) == candidate else { return .needsRecovery }
+    let displaced = InstallEntry(staged)
+    if InstallMacLocation(staged) == previous { return .committed }
+    guard let displaced, InstallEntry(target) == candidate, InstallEntry(staged) == displaced,
+      renamex_np(staged.path, target.path, UInt32(RENAME_SWAP)) == 0,
+      InstallEntry(staged) == candidate, InstallEntry(target) == displaced
+    else { return .needsRecovery }
+    return .restored
   }
-  let worktrees = Set(
-    worktreeQuery.stdout.split(separator: "\n")
-      .filter { $0.hasPrefix("worktree ") }
-      .map {
-        URL(fileURLWithPath: String($0.dropFirst("worktree ".count)))
-          .resolvingSymlinksInPath().path
-      })
-  let currentResolved = current.resolvingSymlinksInPath().path
-  let managedPrefixes = [
-    "refineid-install-",
-    "refineid-ios-",
-    "refineid-ipad-sim",
-    "refineid-deriveddata",
-    "refineid-apple-cache-",
-  ]
-  let buildMarkers = ["Build", "ModuleCache.noindex", "Logs", "SourcePackages", "Index.noindex"]
-  let found = releaseRun(
-    "/usr/bin/find",
-    [
-      "/private/tmp", "-maxdepth", "1", "-mindepth", "1", "-type", "d", "-iname", "refineid*",
-      "-mmin", "+\(7 * 24 * 60)",
-    ],
-    capture: true, allowFailure: true)
-  var removed = 0
-  for path in found.stdout.split(separator: "\n").map(String.init).sorted() {
-    let url = URL(fileURLWithPath: path)
-    let resolved = url.resolvingSymlinksInPath().path
-    let name = url.lastPathComponent.lowercased()
-    let hasMarker = buildMarkers.contains {
-      releaseFileManager.fileExists(atPath: url.appendingPathComponent($0).path)
-    }
-    let touchesWorktree = worktrees.contains {
-      resolved == $0 || resolved.hasPrefix($0 + "/") || $0.hasPrefix(resolved + "/")
-    }
-    guard managedPrefixes.contains(where: { name.hasPrefix($0) }),
-      hasMarker,
-      resolved != currentResolved,
-      !touchesWorktree
-    else { continue }
-    do {
-      try releaseFileManager.removeItem(atPath: path)
-      installNote("install-macos", "removed stale build tree: \(path)")
-      removed += 1
-    } catch {
-      installNote(
-        "install-macos",
-        "could not remove stale build tree \(path): \(error.localizedDescription)")
-    }
-  }
-  if removed == 0 { installNote("install-macos", "no stale build trees found") }
 }
 
-/// Ends every macOS RefineID process so the bundle can be replaced. Only
+/// Remember the exact directory the operator is replacing.
 ///
-/// the macOS layout has Contents/MacOS, so a simulator install is spared.
-private func installKillMacApp() {
-  let pattern = "/RefineID.app/Contents/MacOS/RefineID"
-  guard
-    releaseRun("/usr/bin/pgrep", ["-f", pattern], capture: true, allowFailure: true).status
-      == 0
-  else { return }
-  installNote("install-macos", "killing the running macOS app")
-  releaseRun("/usr/bin/pkill", ["-KILL", "-f", pattern], capture: true, allowFailure: true)
-  for _ in 0..<10 {
-    if releaseRun("/usr/bin/pgrep", ["-f", pattern], capture: true, allowFailure: true).status
-      != 0
-    {
+/// A symlink, unrelated copy or a transient error must never count as a vacant path.
+private enum InstallMacLocation: Equatable {
+  case application(dev_t, ino_t)
+  case unsafe
+  case vacant
+
+  init(_ path: URL) {
+    var entry = stat()
+    guard lstat(path.path, &entry) == 0 else {
+      self = errno == ENOENT ? .vacant : .unsafe
       return
     }
-    usleep(100_000)
+    let folder = path.resolvingSymlinksInPath()
+    let executable = folder.appendingPathComponent("Contents/MacOS/RefineID")
+    let info = folder.appendingPathComponent("Contents/Info.plist")
+    guard (entry.st_mode & S_IFMT) == S_IFDIR,
+      executable.resolvingSymlinksInPath().path == executable.path,
+      info.resolvingSymlinksInPath().path == info.path,
+      releaseFileManager.isExecutableFile(atPath: executable.path),
+      installIdentifier(of: folder) == bundleID, installExtensionPaths(in: folder) != nil
+    else {
+      self = .unsafe
+      return
+    }
+    self = .application(entry.st_dev, entry.st_ino)
   }
 }
 
-/// A process left running on a replaced bundle answers nothing; ctkd then
-/// waits ten seconds per request and the app hangs at launch.
-private func installStopExtensions() {
-  for name in installTokenExtensions {
-    releaseRun(
-      "/usr/bin/pkill", ["-f", "/\(name).appex/Contents/MacOS/\(name)"], capture: true,
-      allowFailure: true)
+/// Return only validated executable paths inside this physical bundle.
+///
+/// A previous version can lack an extension. A link, mismatched identifier
+/// or unreadable product is never evidence of a process we may stop.
+private func installExtensionPaths(in root: URL) -> Set<String>? {
+  var paths = Set<String>()
+  for product in InstallMacExtension.allCases {
+    let bundle = product.bundle(in: root)
+    var entry = stat()
+    if lstat(bundle.path, &entry) != 0 {
+      guard errno == ENOENT else { return nil }
+      continue
+    }
+    let binary = bundle.appendingPathComponent("Contents/MacOS/\(product.rawValue)")
+    let info = bundle.appendingPathComponent("Contents/Info.plist")
+    guard binary.resolvingSymlinksInPath().path == binary.path,
+      info.resolvingSymlinksInPath().path == info.path,
+      releaseFileManager.isExecutableFile(atPath: binary.path),
+      installIdentifier(of: bundle) == product.identifier
+    else { return nil }
+    paths.insert(binary.path)
   }
+  return paths
+}
+
+private func installCompleteApp(_ app: URL) -> Bool {
+  let expected = InstallMacExtension.allCases.count
+  guard case .application = InstallMacLocation(app),
+    installPlugIns(of: app).count == expected
+  else { return false }
+  return installExtensionPaths(in: app.resolvingSymlinksInPath())?.count == expected
+}
+
+/// Claim this invocation's build product before removing it.
+///
+/// A parallel build may replace the shared product while the app quits.
+/// Leave that build untouched, including its Launch Services registrations.
+private func installRetireProduct(
+  _ built: URL, owner: InstallMacLocation, unregister: (URL) -> Void
+) -> Bool {
+  guard case .application = owner, InstallMacLocation(built) == owner else { return false }
+  unregister(built)
+  let retired = built.deletingLastPathComponent().appendingPathComponent(
+    ".refineid-installed-\(UUID().uuidString)")
+  guard InstallMacLocation(built) == owner,
+    renamex_np(built.path, retired.path, UInt32(RENAME_EXCL)) == 0
+  else { return false }
+  guard InstallMacLocation(retired) == owner else {
+    _ = renamex_np(retired.path, built.path, UInt32(RENAME_EXCL))
+    return false
+  }
+  do {
+    try releaseFileManager.removeItem(at: retired)
+    return true
+  } catch { return false }
+}
+
+/// Prepare a signed replacement on the same volume before stopping anything.
+///
+/// Darwin's exclusive rename handles a first installation. An exchange
+/// keeps the old app at its original path until the new one can take over.
+private func installReplaceApp(
+  from built: URL, at target: URL, owner: InstallMacLocation,
+  verify: (URL) -> String?, stop: () -> Bool
+) -> String? {
+  // releaseFail and the signal handlers restore the stamp under this
+  // same lock. Neither can exit while a private staging tree is live.
+  releaseStampLock.lock()
+  var committed = false
+  defer {
+    if !committed && installCancellation.pending && !releaseStampOriginals.isEmpty {
+      exit(releaseRestoreStamp() ? releaseInterruptedExitStatus : EXIT_FAILURE)
+    }
+    releaseStampLock.unlock()
+  }
+  let current = InstallMacLocation(target)
+  let source = InstallMacLocation(built)
+  guard current != .unsafe, case .application = source, current != source, source == owner
+  else { return "unexpected application or destination" }
+  let scratch = target.deletingLastPathComponent().appendingPathComponent(
+    ".refineid-install-\(UUID().uuidString)", isDirectory: true)
+  let staged = scratch.appendingPathComponent(installMacName, isDirectory: true)
+  do {
+    try releaseFileManager.createDirectory(
+      at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: S_IRWXU])
+  } catch { return "could not create installation staging directory" }
+  var clean = true
+  defer {
+    if clean {
+      do { try releaseFileManager.removeItem(at: scratch) } catch {
+        installNote("install-macos", "could not remove the temporary installation directory")
+      }
+    }
+  }
+  do { try releaseFileManager.copyItem(at: built, to: staged) } catch {
+    return "could not stage the replacement app"
+  }
+  guard installCompleteApp(staged), let candidate = InstallEntry(staged),
+    InstallMacLocation(built) == owner
+  else { return "incomplete or changed macOS app or extensions" }
+  if let error = verify(staged) { return error }
+  guard !installCancellation.pending, InstallMacLocation(target) == current, stop(),
+    !installCancellation.pending, InstallMacLocation(target) == current,
+    InstallEntry(staged) == candidate
+  else {
+    return "running copy could not stop or installation changed during preparation"
+  }
+  let outcome = installCancellation.publish {
+    InstallPublication.exchange(
+      staged: staged, candidate: candidate, target: target, previous: current)
+  }
+  switch outcome {
+  case .committed:
+    committed = true
+    return nil
+  case .restored:
+    return "destination changed during installation and has been restored"
+  case .rejected:
+    return "could not publish the replacement app"
+  case .needsRecovery:
+    clean = false
+    return
+      "installation changed during exchange. Inspect \(scratch.lastPathComponent) beside the app."
+  }
+}
+
+/// Request withdrawal through the installed app's normal quit path.
+///
+/// Only signal extensions from the same bundle. Refuse replacement if
+/// an app or extension still uses an executable about to be exchanged.
+private func installStopMacProducts(_ target: URL) -> Bool {
+  switch InstallMacLocation(target) {
+  case .vacant: return true
+  case .unsafe: return false
+  case .application: break
+  }
+  let root = target.resolvingSymlinksInPath()
+  let main = root.appendingPathComponent("Contents/MacOS/RefineID").path
+  guard let extensions = installExtensionPaths(in: root) else { return false }
+  guard let apps = MacProcess.list() else { return false }
+  for process in apps where process.executable == main {
+    guard process.stop(request: { process.application?.terminate() == true }) else { return false }
+  }
+  guard let plugins = MacProcess.list() else { return false }
+  for process in plugins where extensions.contains(process.executable) {
+    guard process.stop(request: { kill(process.identifier, SIGTERM) == 0 }) else { return false }
+  }
+  return MacProcess.list()?.contains {
+    $0.executable == main || extensions.contains($0.executable)
+  } == false
 }
 
 private func installCardIsInserted() -> Bool {
@@ -3337,34 +3837,101 @@ private func installRemintInsertedCard() {
   installNote("install-macos", "card not minted; re-insert it")
 }
 
-private func installReportRegistrations() {
-  installNote("install-macos", "registered CryptoTokenKit drivers for this app:")
-  let plugins = releaseRun(
-    "/usr/bin/pluginkit", ["-m", "-p", "com.apple.ctk-tokens", "-vvv"], capture: true,
-    allowFailure: true)
-  let lines = plugins.stdout.split(separator: "\n").filter { $0.contains("fi.refineid") }
-  print(lines.isEmpty ? "  (none registered)" : lines.map { "  \($0)" }.joined(separator: "\n"))
+/// Verify every expected path in PlugInKit's identifier-specific listing.
+///
+/// The final tab-separated field is the bundle path. A record for the
+/// same identifier in another checkout does not establish readiness.
+private func installPendingExtensions(
+  in app: URL, query: (String) -> ReleaseProcessResult?
+) -> [InstallMacExtension] {
+  InstallMacExtension.allCases.filter { product in
+    guard let result = query(product.identifier), result.status == 0 else { return true }
+    let path = product.bundle(in: app).path
+    return !result.stdout.split(separator: "\n").contains { line in
+      line.hasSuffix("\t" + path)
+    }
+  }
 }
 
-private let installBundleIdentifier = "fi.refineid.ReFineID"
+private func installCheckExtensions() {
+  let complete: Void? = macReady { deadline in
+    let pending = installPendingExtensions(in: installMacTarget) { identifier in
+      try? releaseExecute(
+        "/usr/bin/pluginkit", ["-m", "-A", "-D", "-v", "-i", identifier],
+        currentDirectory: nil, capture: true, deadline: deadline)
+    }
+    return pending.isEmpty ? () : nil
+  }
+  guard complete != nil else {
+    releaseFail("install-macos: could not verify all installed extension registrations")
+  }
+  installNote("install-macos", "verified all installed extension paths in PlugInKit")
+}
 
-/// Every Launch Services record of the app or one of its extensions whose
-/// bundle lies outside /Applications/RefineID.app, read from `lsregister -dump`.
+/// Separate evidence of a conflicting record from permission to remove it.
 ///
-/// A record lists `path:` before `identifier:`; the path carries a trailing
-/// ` (0x...)` record reference. Local-network privacy resolves the app's
-/// executable through these records, so a leftover build product with the same
-/// identifier denies the installed copy its local network access.
-private func installStaleRegistrations() -> [String] {
-  guard releaseFileManager.isExecutableFile(atPath: installLSRegister) else { return [] }
-  let dump = releaseRun(installLSRegister, ["-dump"], capture: true, allowFailure: true)
+/// A reused path still needs to be reported even if its new occupant
+/// cannot safely be unregistered.
+private struct InstallRecord: Hashable {
+  let path: String
+  let identifier: String
+  let plugin: InstallMacExtension?
+  private let entry: InstallEntry?
+
+  var registry: String {
+    if let plugin { return "PlugInKit " + plugin.rawValue }
+    return "Launch Services"
+  }
+
+  init?(_ path: String, identifier: String, plugin: InstallMacExtension? = nil) {
+    guard path.hasPrefix("/"),
+      (identifier == bundleID && path.hasSuffix(".app"))
+        || (InstallMacExtension.allCases.contains { $0.identifier == identifier }
+          && path.hasSuffix(".appex"))
+    else { return nil }
+    self.identifier = identifier
+    self.path = path
+    self.plugin = plugin
+    entry = InstallEntry(URL(fileURLWithPath: path))
+  }
+
+  func belongs(to bundle: URL) -> Bool {
+    let candidate = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    let root = bundle.resolvingSymlinksInPath().path
+    return candidate == root || candidate.hasPrefix(root + "/")
+  }
+
+  func competes(with target: URL) -> Bool {
+    guard !belongs(to: target) else { return false }
+    let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    return ![path, resolved].contains {
+      $0.contains(".xcarchive/") || $0.contains("/CoreSimulator/Devices/")
+        || $0 == target.path || $0.hasPrefix(target.path + "/")
+    }
+  }
+
+  func stillMatches() -> Bool {
+    let url = URL(fileURLWithPath: path)
+    if entry == nil {
+      var details = stat()
+      return lstat(path, &details) != 0 && errno == ENOENT
+    }
+    guard
+      let kind = try? releaseFileManager.attributesOfItem(atPath: path)[.type]
+        as? FileAttributeType, kind == .typeDirectory
+    else { return false }
+    return installIdentifier(of: url) == identifier && InstallEntry(url) == entry
+  }
+}
+
+/// Launch Services lists the path before the identifier within each record.
+private func installServiceRecords(in dump: String) -> Set<InstallRecord> {
   let recordSeparator = "--------"
   let pathKey = "path:"
   let identifierKey = "identifier:"
-  let installed = installMacTarget.path
   var path: String?
-  var stale = Set<String>()
-  for rawLine in dump.stdout.split(separator: "\n", omittingEmptySubsequences: false) {
+  var records = Set<InstallRecord>()
+  for rawLine in dump.split(separator: "\n", omittingEmptySubsequences: false) {
     let line = String(rawLine)
     if line.hasPrefix(recordSeparator) {
       path = nil
@@ -3376,48 +3943,122 @@ private func installStaleRegistrations() -> [String] {
       path = value
     } else if line.hasPrefix(identifierKey), let recordPath = path {
       let identifier = line.dropFirst(identifierKey.count).trimmingCharacters(in: .whitespaces)
-      guard
-        identifier == installBundleIdentifier
-          || identifier.hasPrefix(installBundleIdentifier + ".")
-      else { continue }
-      guard recordPath != installed, !recordPath.hasPrefix(installed + "/") else { continue }
-      stale.insert(recordPath)
+      path = nil
+      if let record = InstallRecord(recordPath, identifier: identifier) {
+        records.insert(record)
+      }
     }
   }
-  return stale.sorted()
+  return records
 }
 
-/// Unregisters every stale record, then registers the installed copy
-/// again so it is the only one Launch Services resolves.
+/// Reconcile the two independent registries used by macOS.
 ///
-/// Files are left
-/// where they are.
-private func installPurgeStaleRegistrations(scope: String, dryRun: Bool) {
-  let stale = installStaleRegistrations()
-  if dryRun {
-    for path in stale { installNote(scope, "would unregister: \(path)") }
-    installNote(scope, "would unregister \(stale.count) stale copies")
-    return
+/// A successful remove can leave a stale record, and a failed remove
+/// can mean another process already removed it. Read both registries
+/// again before reporting the result. Keep paths out of diagnostics.
+private struct InstallRegistrations {
+  enum Outcome: Equatable {
+    case complete(Int)
+    case failed(String)
   }
-  for path in stale {
-    releaseRun(installLSRegister, ["-u", path], capture: true, allowFailure: true)
+
+  let execute: (String, [String]) -> ReleaseProcessResult?
+
+  func purge(keeping target: URL, dryRun: Bool, protected: URL? = nil) -> Outcome {
+    guard let before = inventory() else { return .failed("could not inspect the macOS registries") }
+    let records = before.filter { $0.competes(with: target) }
+    if dryRun { return .complete(records.count) }
+    for record in records {
+      guard protected.map({ !record.belongs(to: $0) }) ?? true,
+        record.competes(with: target), record.stillMatches()
+      else { continue }
+      if record.plugin != nil {
+        _ = execute("/usr/bin/pluginkit", ["-r", record.path])
+      } else {
+        _ = execute(installLSRegister, ["-u", record.path])
+      }
+    }
+    let installed = InstallMacLocation(target)
+    if case .application = installed {
+      guard execute(installLSRegister, ["-f", target.path])?.status == 0 else {
+        return .failed("could not register the installed application")
+      }
+    }
+    guard let after = inventory(), InstallMacLocation(target) == installed else {
+      return .failed("could not verify registration cleanup")
+    }
+    if case .application = installed,
+      !after.contains(where: {
+        $0.identifier == bundleID && $0.path == target.path && $0.stillMatches()
+      })
+    {
+      return .failed("installed application missing from Launch Services")
+    }
+    let remaining = after.filter { $0.competes(with: target) }
+    if !remaining.isEmpty {
+      let affected = Set(remaining.map(\.registry)).sorted().joined(separator: ", ")
+      return .failed("stale registrations remain in " + affected)
+    }
+    return .complete(records.count)
   }
-  if releaseIsDirectory(installMacTarget) {
-    releaseRun(installLSRegister, ["-f", installMacTarget.path], capture: true, allowFailure: true)
+
+  func absent(_ app: URL) -> Bool {
+    inventory()?.contains { $0.belongs(to: app) } == false
   }
-  installNote(scope, "unregistered \(stale.count) stale copies")
+
+  private func inventory() -> Set<InstallRecord>? {
+    guard let dump = execute(installLSRegister, ["-dump"]), dump.status == 0,
+      dump.stdout.contains("path:"), dump.stdout.contains("identifier:")
+    else { return nil }
+    var records = installServiceRecords(in: dump.stdout)
+    for product in InstallMacExtension.allCases {
+      guard
+        let result = execute(
+          "/usr/bin/pluginkit", ["-m", "-A", "-D", "-v", "-i", product.identifier]
+        ), result.status == 0
+      else { return nil }
+      for line in result.stdout.split(separator: "\n") where line.contains(product.identifier) {
+        guard let tab = line.lastIndex(of: "\t") else { return nil }
+        let path = String(line[line.index(after: tab)...])
+        guard let record = InstallRecord(path, identifier: product.identifier, plugin: product)
+        else { return nil }
+        records.insert(record)
+      }
+    }
+    return records
+  }
 }
 
-/// `purge-stale-registrations`: the install step's Launch Services purge
-/// on its own, without building or installing.
+@discardableResult
+private func macCommand(_ executable: String, _ arguments: [String]) -> ReleaseProcessResult? {
+  try? releaseExecute(
+    executable, arguments, currentDirectory: nil, capture: true,
+    deadline: .now() + macReadinessBudget)
+}
+
+private func installPurgeStaleRegistrations(
+  scope: String, dryRun: Bool, protected: URL? = nil
+) -> String? {
+  let registry = InstallRegistrations(execute: macCommand)
+  switch registry.purge(keeping: installMacTarget, dryRun: dryRun, protected: protected) {
+  case .complete(let count):
+    let action = dryRun ? "would unregister" : "unregistered"
+    installNote(scope, "\(action) \(count) stale records")
+    return nil
+  case .failed(let reason):
+    return "\(scope): \(reason)"
+  }
+}
+
 private func installPurgeStaleRegistrationsCommand(_ arguments: [String]) {
-  switch arguments {
-  case []:
-    installPurgeStaleRegistrations(scope: "purge-stale-registrations", dryRun: false)
-  case ["--dry-run"]:
-    installPurgeStaleRegistrations(scope: "purge-stale-registrations", dryRun: true)
-  default:
+  guard arguments.isEmpty || arguments == ["--dry-run"] else {
     releaseFail("usage: purge-stale-registrations [--dry-run]")
+  }
+  if let error = installPurgeStaleRegistrations(
+    scope: "purge-stale-registrations", dryRun: !arguments.isEmpty)
+  {
+    releaseFail(error)
   }
 }
 
@@ -3512,34 +4153,26 @@ private func installWebEidHost(_ browser: WebEidHostRegistration) {
 }
 
 /// `install-macos`: builds, verifies and installs RefineID into
-/// /Applications, the only place a copy may live, then launches it.
+/// /Applications.
 ///
-/// The signature is checked before anything is replaced, so a bad
-/// certificate leaves the working copy in place.
+/// Only the installed target and this build's products
+/// take part in the replacement.
 private func installMacOS(_ arguments: [String], stamp: Bool = true) {
-  var configuration = "Debug"
-  var checkOnly = false
-  var remaining = arguments[...]
-  while let argument = remaining.popFirst() {
-    switch argument {
-    case "--check":
-      checkOnly = true
-    case "--configuration":
-      guard let value = remaining.popFirst() else {
-        releaseFail("--configuration needs a value")
-      }
-      configuration = value
-    default:
-      releaseFail("usage: install-macos [--check] [--configuration NAME]")
-    }
-  }
-  if checkOnly {
-    guard releaseIsDirectory(installMacTarget) else {
-      releaseFail("nothing installed at \(installMacTarget.path)")
+  let configuration: String
+  switch ReleaseOperands(arguments) {
+  case .empty:
+    configuration = "Debug"
+  case .one("--check"):
+    guard installCompleteApp(installMacTarget) else {
+      releaseFail("no complete installation at \(installMacTarget.path)")
     }
     installVerifySignature(installMacTarget, scope: "install-macos")
-    installReportRegistrations()
+    installCheckExtensions()
     return
+  case .pair("--configuration", let value) where ["Debug", "Profile", "Release"].contains(value):
+    configuration = value
+  default:
+    releaseFail("usage: install-macos [--check | --configuration Debug|Profile|Release]")
   }
   if stamp {
     releaseWithInstallStamp { _ in installMacOS(arguments, stamp: false) }
@@ -3548,13 +4181,6 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
 
   installHideFromSpotlight(installMacDerivedData)
   installHideFromSpotlight(installBuildRoot)
-  for directory in [
-    releaseFileManager.homeDirectoryForCurrentUser.appendingPathComponent(
-      "Library/Developer/Xcode/DerivedData"),
-    releaseRepositoryRoot.appendingPathComponent("derivedData"),
-  ] where releaseIsDirectory(directory) {
-    installHideFromSpotlight(directory)
-  }
 
   installNote("install-macos", "building \(configuration) for macOS")
   releaseRun(
@@ -3575,48 +4201,47 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
   let built = installMacDerivedData.appendingPathComponent(
     "Build/Products/\(configuration)/\(installMacName)")
   guard releaseIsDirectory(built) else { releaseFail("build produced no \(installMacName)") }
+  let builtIdentity = InstallMacLocation(built)
   installVerifySignature(built, scope: "install-macos")
 
-  installRemoveStrayCopies(keeping: built)
-  installRemoveStaleBuildTrees(sparing: installMacDerivedData)
-  installKillMacApp()
   let cardInserted = installCardIsInserted()
-  installStopExtensions()
-
   installNote("install-macos", "installing to \(installMacTarget.path)")
-  installUnregister(installMacTarget)
-  try? releaseFileManager.removeItem(at: installMacTarget)
-  do {
-    try releaseFileManager.copyItem(at: built, to: installMacTarget)
-  } catch {
-    releaseFail("could not copy into \(installMacTarget.path): \(error.localizedDescription)")
+  // Before commit a signal cancels installation. After commit, finish
+  // registration and normal launch before restoring the stamp and exiting.
+  releaseStampLock.lock()
+  defer {
+    if installCancellation.pending {
+      exit(releaseRestoreStamp() ? releaseInterruptedExitStatus : EXIT_FAILURE)
+    }
+    releaseStampLock.unlock()
   }
-  try? releaseFileManager.removeItem(at: built)
+  if let failure = installReplaceApp(
+    from: built, at: installMacTarget, owner: builtIdentity, verify: installSignatureError,
+    stop: { installStopMacProducts(installMacTarget) })
+  {
+    releaseFail(failure)
+  }
+  let retired = installRetireProduct(built, owner: builtIdentity, unregister: installUnregister)
+  if !retired {
+    installNote("install-macos", "build product changed or could not be retired")
+  }
   installVerifySignature(installMacTarget, scope: "install-macos")
 
-  // Registered directly: launching the app only so the system notices the
-  // extensions put a window on screen and took it away on every install.
-  var registered = false
-  for plugIn in installPlugIns(of: installMacTarget)
-  where releaseRun("/usr/bin/pluginkit", ["-a", plugIn.path], capture: true, allowFailure: true)
-    .status == 0
-  {
-    installNote("install-macos", "extension registered: \(plugIn.lastPathComponent)")
-    registered = true
+  // Request each registration directly and let the normal launch give
+  // Launch Services a second opportunity to discover the extensions.
+  for product in InstallMacExtension.allCases {
+    macCommand("/usr/bin/pluginkit", ["-a", product.bundle(in: installMacTarget).path])
   }
-  if !registered {
-    installNote("install-macos", "pluginkit refused; launching the app once so the system sees it")
-    releaseRun("/usr/bin/open", ["-g", "-a", installMacTarget.path])
-    sleep(3)
-    installKillMacApp()
-  }
-  installPurgeStaleRegistrations(scope: "install-macos", dryRun: false)
+  let conflict = installPurgeStaleRegistrations(
+    scope: "install-macos", dryRun: false, protected: retired ? nil : built)
   WebEidHostRegistration.allCases.forEach(installWebEidHost)
-  if cardInserted {
-    installRemintInsertedCard()
-  }
   installNote("install-macos", "launching \(installMacTarget.path)")
-  releaseRun("/usr/bin/open", [installMacTarget.path])
+  guard macCommand("/usr/bin/open", [installMacTarget.path])?.status == 0 else {
+    releaseFail("install-macos: unable to open the installed application")
+  }
+  installCheckExtensions()
+  if let conflict { releaseFail(conflict) }
+  if cardInserted { installRemintInsertedCard() }
   installNote("install-macos", "done.")
 }
 
@@ -4051,11 +4676,11 @@ private func printReleaseManagerUsage() {
       install-devices [--macos-only|--devices-only|--simulator-only|--no-simulator] [--prime-mock-card]
           Install one version on this Mac, every connected iPhone and iPad, and the
           iPad simulator. Run after a feature commit.
-      install-macos [--check] [--configuration NAME]
-          Build, verify and install into /Applications, removing every stray copy.
+      install-macos [--check | --configuration Debug|Profile|Release]
+          Build, verify and install into /Applications, or check an existing install.
       purge-stale-registrations [--dry-run]
-          Unregister every Launch Services record of the app or its extensions
-          outside /Applications/RefineID.app. --dry-run lists them only.
+          Unregister stale Launch Services and PlugInKit records for this app.
+          Keep all files in place. --dry-run reports the count only.
       install-ios [<device>] [--prime-mock-card]
           Build the optimized diagnostic build for one connected iPhone or iPad.
       install-nfc-timing [<device>]
@@ -4087,12 +4712,12 @@ private func printReleaseManagerUsage() {
       beta-info
           Push the app-level TestFlight beta description from Metadata/appstore.json.
       state | submissions | app-id | version <ios|macos> <version>
-      get <path> | api <METHOD> <path> [<json-or-file>]
+      get <path> | api <METHOD> <path> [<json>|-]
       add-tester <email> [<group>] | remove-tester <email> [<group>] | invite <email>
       ensure-version <ios|macos> <version> | attach-build <ios|macos> <version> <build-or-id>
       metadata <ios|macos> <version> | app-info | review-contact <ios|macos> <version>
       screenshots <ios|macos> <version> | asset-library | prune-assets [--dry-run]
-      age-rating | export-compliance <build-id> | pricing | submit <ios|macos> <version>
+      age-rating | export-compliance <ios|macos> | pricing | submit <ios|macos> <version>
 
     Screenshot visibility:
       screenshots updates App Store version assets, not beta build assets.
@@ -4675,45 +5300,82 @@ func pushPricing() {
   print("pricing: free, all territories, based on \(base)")
 }
 
-// Every review submission, and whether it is one.
-//
-// The state is not the answer: READY_FOR_REVIEW means a container could
-// be sent, not that anything was. A submission is real when it carries
-// a version and has a submitted date, which is what this prints.
-//
-// An empty container is left behind whenever a version is refused for
-// review, and the API can create one but not remove it: DELETE is not
-// an allowed operation on this resource, and an empty one is "not in a
-// cancellable state" either. App Store Connect's own Submissions page
-// deletes them, so those are named here rather than silently listed.
+/// Escape terminal controls and backslashes without conflating different values.
+private func releaseDisplayField(_ text: String, quoted: Bool = false) -> String {
+  var rendered = ""
+  for scalar in text.unicodeScalars {
+    switch scalar.properties.generalCategory {
+    case .control, .format, .lineSeparator, .paragraphSeparator:
+      rendered += scalar.escaped(asASCII: true)
+    default:
+      if scalar == "\\" || (quoted && scalar == "\"") { rendered += "\\" }
+      rendered.unicodeScalars.append(scalar)
+    }
+  }
+  return quoted ? "\"\(rendered)\"" : rendered
+}
+
+/// Preserve full versions, states, and identifiers in operator reports.
+///
+/// Each value contributes to its column width. Keep untrusted control
+/// characters out of the terminal and never truncate the final field.
+private func releaseTable(_ rows: [[String]], quoteNames: Bool = false) -> [String] {
+  let cells = rows.map { row in
+    row.enumerated().map { index, text in
+      releaseDisplayField(text, quoted: quoteNames && index == row.startIndex)
+    }
+  }
+  var widths: [Int: Int] = [:]
+  for row in cells {
+    for (column, field) in row.enumerated() {
+      widths[column] = max(widths[column, default: 0], field.count)
+    }
+  }
+  return cells.map { row in
+    let fields = row.enumerated().map { column, field in
+      guard column != row.indices.last else { return field }
+      let fill = widths[column, default: field.count] - field.count
+      return field + String(repeating: " ", count: fill)
+    }
+    return "  " + fields.joined(separator: " ")
+  }
+}
+
+private func printReleaseTable(_ rows: [[String]]) {
+  for line in releaseTable(rows) { print(line) }
+}
+
+/// A submitted date and an item distinguish a submission from an empty
+/// review container.
+///
+/// Print each completed row before requesting the next. A failed later
+/// request still exits unsuccessfully.
+private func releaseReportSubmissions(_ path: String, fetch: (String) -> [String: Any]) {
+  var empty = true
+  releasePages(path, fetch: fetch) { entries, _ in
+    for entry in entries {
+      guard let id = entry["id"] as? String else { releaseFail("submission without identifier") }
+      let attributes = entry["attributes"] as? [String: Any] ?? [:]
+      let submitted = attributes["submittedDate"] as? String
+      var items = 0
+      releasePages("/v1/reviewSubmissions/\(id)/items", fetch: fetch) { page, _ in
+        items += page.count
+      }
+      let note = items == 0 && submitted == nil ? " (empty container)" : ""
+      printReleaseTable([
+        [
+          attributes["platform"] as? String ?? "-", attributes["state"] as? String ?? "-",
+          "versions=\(items)", "submitted=\(submitted ?? "-")\(note)",
+        ]
+      ])
+      empty = false
+    }
+  }
+  if empty { print("no review submissions") }
+}
+
 func submissions() {
-  let all = dataArray(
-    api(
-      "GET", "/v1/reviewSubmissions?filter[app]=\(appID())&limit=50"))
-  guard !all.isEmpty else {
-    print("no review submissions")
-    return
-  }
-  for entry in all {
-    guard let id = entry["id"] as? String else { continue }
-    let attributes = entry["attributes"] as? [String: Any] ?? [:]
-    let submitted = attributes["submittedDate"] as? String
-    let items = dataArray(api("GET", "/v1/reviewSubmissions/\(id)/items")).count
-    let note =
-      (items == 0 && submitted == nil)
-      ? "   empty; delete it in App Store Connect"
-      : ""
-    print(
-      String(
-        format: "  %@ %@ versions=%d submitted=%@%@",
-        (attributes["platform"] as? String ?? "-")
-          .padding(toLength: 7, withPad: " ", startingAt: 0),
-        (attributes["state"] as? String ?? "-")
-          .padding(toLength: 20, withPad: " ", startingAt: 0),
-        items,
-        submitted ?? "-",
-        note))
-  }
+  releaseReportSubmissions("/v1/reviewSubmissions?filter[app]=\(appID())") { api("GET", $0) }
 }
 
 // Submits a platform's version for App Review. This is the one step that
@@ -5179,6 +5841,7 @@ func builds(_ platformName: String) {
     guard let id = (relationship?["data"] as? [String: Any])?["id"] as? String else { return nil }
     return included["\(type)/\(id)"]
   }
+  var rows: [[String]] = []
   for build in dataArray(response) {
     let buildID = build["id"] as? String ?? "-"
     let attributes = build["attributes"] as? [String: Any] ?? [:]
@@ -5190,41 +5853,88 @@ func builds(_ platformName: String) {
         "betaReviewState"] as? String ?? "none"
     let expired = (attributes["expired"] as? Bool ?? false) ? " expired" : ""
     let buildString = attributes["version"] as? String ?? "-"
-    let paddedBuild =
-      buildString.count < 10
-      ? buildString.padding(toLength: 10, withPad: " ", startingAt: 0)
-      : buildString
-    print(
-      String(
-        format: "  %@ build %@ %@ beta=%@%@ id=%@",
-        marketing.padding(toLength: 10, withPad: " ", startingAt: 0),
-        paddedBuild,
-        (attributes["processingState"] as? String ?? "").padding(
-          toLength: 10, withPad: " ", startingAt: 0),
-        review, expired, buildID))
+    rows.append([
+      marketing, "build", buildString, attributes["processingState"] as? String ?? "-",
+      "beta=\(review)\(expired)", "id=\(buildID)",
+    ])
+  }
+  printReleaseTable(rows)
+}
+
+/// Resolve a TestFlight audience from a complete, unambiguous directory.
+private struct ReleaseBetaGroups {
+  private struct Entry {
+    let id: String
+    let name: String
+    let attributes: [String: Any]
+    let record: [String: Any]
+
+    var fields: [String] {
+      let kind: String
+      if let internalGroup = attributes["isInternalGroup"] as? Bool {
+        kind = internalGroup ? "internal" : "external"
+      } else {
+        kind = "unknown"
+      }
+      func flag(_ key: String) -> String {
+        guard let value = attributes[key] as? Bool else { return "unknown" }
+        return value ? "yes" : "no"
+      }
+      return [
+        name, kind, "all-builds=\(flag("hasAccessToAllBuilds"))",
+        "public-link=\(flag("publicLinkEnabled"))", "id=\(id)",
+      ]
+    }
+  }
+
+  private let entries: [Entry]
+  var records: [[String: Any]] { entries.map(\.record) }
+  var lines: [String] { releaseTable(entries.map(\.fields), quoteNames: true) }
+
+  init?(_ groups: [[String: Any]]) {
+    var ids = Set<String>()
+    var valid: [Entry] = []
+    for group in groups {
+      guard let id = group["id"] as? String, !id.isEmpty,
+        id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }),
+        ids.insert(id).inserted, let attributes = group["attributes"] as? [String: Any],
+        let name = attributes["name"] as? String,
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      else { return nil }
+      valid.append(Entry(id: id, name: name, attributes: attributes, record: group))
+    }
+    entries = valid
+  }
+
+  func matching(_ selector: String) -> [String: Any]? {
+    guard !selector.isEmpty, selector == releaseDisplayField(selector),
+      selector == selector.trimmingCharacters(in: .whitespacesAndNewlines)
+    else { return nil }
+    if selector.hasPrefix("id=") {
+      // A literal name can predate the selector spelling. Never silently
+      // switch an existing name-based command to another audience.
+      guard !entries.contains(where: { $0.name == selector }) else { return nil }
+      return entries.first(where: { "id=" + $0.id == selector })?.record
+    }
+    let matches = entries.filter { selector == $0.id || selector == $0.name }
+    return matches.count == 1 ? matches.first?.record : nil
   }
 }
 
-private func releaseBetaGroups() -> [[String: Any]] {
+private func releaseBetaGroups() -> ReleaseBetaGroups {
   let path =
     "/v1/apps/\(appID())/betaGroups"
     + "?fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds,publicLinkEnabled"
     + "&limit=200"
-  return apiAllPages(path).data
+  guard let directory = ReleaseBetaGroups(apiAllPages(path).data) else {
+    releaseFail("incomplete or inconsistent TestFlight group list")
+  }
+  return directory
 }
 
 private func releaseFindBetaGroup(named groupName: String) -> [String: Any] {
-  let groups = releaseBetaGroups()
-  guard
-    let group = groups.first(where: {
-      ($0["attributes"] as? [String: Any])?["name"] as? String == groupName
-        || $0["id"] as? String == groupName
-    })
-  else {
-    let available =
-      groups.compactMap { ($0["attributes"] as? [String: Any])?["name"] as? String }.sorted()
-    let hint = available.isEmpty ? "" : " (available: \(available.joined(separator: ", ")))"
-    releaseFail("no beta group named '\(groupName)'\(hint)")
+  guard let group = releaseBetaGroups().matching(groupName) else {
+    releaseFail("expected one beta group. Check names and identifiers with beta-groups.")
   }
   return group
 }
@@ -5238,22 +5948,10 @@ private func betaGroupsCommand(_ arguments: [String]) {
   }
   let groups = releaseBetaGroups()
   if asJSON {
-    printJSON(["data": groups])
+    printJSON(["data": groups.records])
     return
   }
-  for group in groups {
-    let id = group["id"] as? String ?? "-"
-    let attributes = group["attributes"] as? [String: Any] ?? [:]
-    let name = attributes["name"] as? String ?? "-"
-    let kind = (attributes["isInternalGroup"] as? Bool == true) ? "internal" : "external"
-    let allBuilds =
-      (attributes["hasAccessToAllBuilds"] as? Bool == true) ? "all-builds=yes" : "all-builds=no"
-    let publicLink =
-      (attributes["publicLinkEnabled"] as? Bool == true) ? "public-link=yes" : "public-link=no"
-    let paddedName =
-      name.count < 16 ? name.padding(toLength: 16, withPad: " ", startingAt: 0) : name
-    print("  \(paddedName) \(kind)  \(allBuilds)  \(publicLink)  id=\(id)")
-  }
+  for line in groups.lines { print(line) }
 }
 
 // Distributes the named candidate, or the newest build when no ID is given.
@@ -5450,10 +6148,10 @@ func state() {
   let path =
     "/v1/apps/\(appID())/appStoreVersions?fields[appStoreVersions]="
     + "versionString,platform,appStoreState,build&include=build"
-    + "&fields[builds]=version&limit=50"
-  let response = api("GET", path)
+    + "&fields[builds]=version"
+  let response = apiAllPages(path)
   var buildVersions: [String: String] = [:]
-  for entry in (response["included"] as? [[String: Any]] ?? [])
+  for entry in response.included
   where entry["type"] as? String == "builds" {
     if let id = entry["id"] as? String, let attributes = entry["attributes"] as? [String: Any],
       let version = attributes["version"] as? String
@@ -5461,34 +6159,61 @@ func state() {
       buildVersions[id] = version
     }
   }
-  for version in dataArray(response) {
+  var rows: [[String]] = []
+  for version in response.data {
     let attributes = version["attributes"] as? [String: Any] ?? [:]
     let relationship = (version["relationships"] as? [String: Any])?["build"] as? [String: Any]
     let buildID = (relationship?["data"] as? [String: Any])?["id"] as? String
     let build = buildID.flatMap { buildVersions[$0] } ?? "-"
-    print(
-      String(
-        format: "  %@ %@ %@ build=%@",
-        (attributes["platform"] as? String ?? "").padding(toLength: 7, withPad: " ", startingAt: 0),
-        (attributes["versionString"] as? String ?? "").padding(
-          toLength: 10, withPad: " ", startingAt: 0),
-        (attributes["appStoreState"] as? String ?? "").padding(
-          toLength: 24, withPad: " ", startingAt: 0),
-        build))
+    rows.append([
+      attributes["platform"] as? String ?? "-", attributes["versionString"] as? String ?? "-",
+      attributes["appStoreState"] as? String ?? "-", "build=\(build)",
+    ])
+  }
+  printReleaseTable(rows)
+}
+
+/// Bind complete positional arguments in the dispatch pattern.
+///
+/// Options with their own grammar are handled by the corresponding command.
+private enum ReleaseOperands {
+  case empty
+  case excess
+  case one(String)
+  case pair(String, String)
+  case triple(String, String, String)
+
+  init(_ values: [String]) {
+    var words = values.makeIterator()
+    guard let first = words.next() else {
+      self = .empty
+      return
+    }
+    guard let second = words.next() else {
+      self = .one(first)
+      return
+    }
+    guard let third = words.next() else {
+      self = .pair(first, second)
+      return
+    }
+    self = words.next() == nil ? .triple(first, second, third) : .excess
   }
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
-if arguments.isEmpty || ["help", "--help", "-h"].contains(arguments[0]) {
+guard let command = arguments.first, !["help", "--help", "-h"].contains(command) else {
   printReleaseManagerUsage()
   exit(0)
 }
-guard let command = arguments.first else {
-  releaseFail("a command is required; see the header")
-}
 let rest = Array(arguments.dropFirst())
 
-switch (command, rest.count) {
+guard !rest.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+  releaseFail("empty command argument")
+}
+private let localOperation = InstallLease.reserve(for: command)
+defer { withExtendedLifetime(localOperation) {} }
+switch (command, ReleaseOperands(rest)) {
 case ("install-devices", _):
   installDevices(rest)
 case ("install-macos", _):
@@ -5507,43 +6232,50 @@ case ("candidate", _):
   releaseCandidate(rest)
 case ("preflight", _):
   releasePreflightCommand(rest)
-case ("inspect-archive", 1):
-  inspectReleaseArchive(URL(fileURLWithPath: rest[0]))
+case ("inspect-archive", .one(let path)):
+  inspectReleaseArchive(URL(fileURLWithPath: path))
 case ("capture-screenshots", _):
   releaseCaptureScreenshots(rest)
-case ("get", 1):
-  printJSON(api("GET", rest[0]))
-case ("api", 2):
-  printJSON(api(rest[0].uppercased(), rest[1]))
-case ("api", 3):
-  printJSON(api(rest[0].uppercased(), rest[1], body: readBody(rest[2])))
-case ("app-id", 0): print(appID())
-case ("state", 0): state()
+case ("get", .one(let path)):
+  printJSON(api("GET", path))
+case ("api", .pair(let method, let path)):
+  printJSON(api(method.uppercased(), path))
+case ("api", .triple(let method, let path, let input)):
+  printJSON(api(method.uppercased(), path, body: readBody(input)))
+case ("app-id", .empty): print(appID())
+case ("state", .empty): state()
 case ("beta-groups", _): betaGroupsCommand(rest)
-case ("builds", 1): builds(rest[0])
-case ("version", 2): versionReport(rest[0], rest[1])
-case ("distribute", 1): distribute(rest[0], "Beta")
-case ("distribute", 2): distribute(rest[0], rest[1])
-case ("distribute", 3): distribute(rest[0], rest[1], rest[2])
-case ("add-tester", 1): addTester(rest[0], "Beta")
-case ("add-tester", 2): addTester(rest[0], rest[1])
-case ("remove-tester", 1): removeTester(rest[0], "Beta")
-case ("remove-tester", 2): removeTester(rest[0], rest[1])
-case ("invite", 1): invite(rest[0])
-case ("ensure-version", 2): print(ensureVersion(rest[0], rest[1]))
-case ("attach-build", 3): attachBuild(rest[0], rest[1], rest[2])
-case ("metadata", 2): pushMetadata(rest[0], rest[1])
-case ("app-info", 0): pushAppInfo()
-case ("review-contact", 2): reviewContact(rest[0], rest[1])
-case ("screenshots", 2): pushScreenshots(rest[0], rest[1])
-case ("asset-library", 0): assetLibrary()
-case ("prune-assets", 0): pruneAssets(false)
-case ("prune-assets", 1) where rest[0] == "--dry-run": pruneAssets(true)
-case ("beta-info", 0): pushBetaInfo()
-case ("age-rating", 0): pushAgeRating()
-case ("export-compliance", 1): pushExportCompliance(rest[0])
-case ("pricing", 0): pushPricing()
-case ("submissions", 0): submissions()
-case ("submit", 2): submit(rest[0], rest[1])
+case ("builds", .one(let platform)): builds(platform)
+case ("version", .pair(let platform, let version)):
+  versionReport(platform, ReleaseBundleNumber.requireMarketing(version))
+case ("distribute", .one(let platform)): distribute(platform, "Beta")
+case ("distribute", .pair(let platform, let group)): distribute(platform, group)
+case ("distribute", .triple(let platform, let group, let build)): distribute(platform, group, build)
+case ("add-tester", .one(let email)): addTester(email, "Beta")
+case ("add-tester", .pair(let email, let group)): addTester(email, group)
+case ("remove-tester", .one(let email)): removeTester(email, "Beta")
+case ("remove-tester", .pair(let email, let group)): removeTester(email, group)
+case ("invite", .one(let email)): invite(email)
+case ("ensure-version", .pair(let platform, let version)):
+  print(ensureVersion(platform, ReleaseBundleNumber.requireMarketing(version)))
+case ("attach-build", .triple(let platform, let version, let build)):
+  attachBuild(platform, ReleaseBundleNumber.requireMarketing(version), build)
+case ("metadata", .pair(let platform, let version)):
+  pushMetadata(platform, ReleaseBundleNumber.requireMarketing(version))
+case ("app-info", .empty): pushAppInfo()
+case ("review-contact", .pair(let platform, let version)):
+  reviewContact(platform, ReleaseBundleNumber.requireMarketing(version))
+case ("screenshots", .pair(let platform, let version)):
+  pushScreenshots(platform, ReleaseBundleNumber.requireMarketing(version))
+case ("asset-library", .empty): assetLibrary()
+case ("prune-assets", .empty): pruneAssets(false)
+case ("prune-assets", .one("--dry-run")): pruneAssets(true)
+case ("beta-info", .empty): pushBetaInfo()
+case ("age-rating", .empty): pushAgeRating()
+case ("export-compliance", .one(let platform)): pushExportCompliance(platform)
+case ("pricing", .empty): pushPricing()
+case ("submissions", .empty): submissions()
+case ("submit", .pair(let platform, let version)):
+  submit(platform, ReleaseBundleNumber.requireMarketing(version))
 default: releaseFail("unknown command or wrong arguments: '\(command)'; see the header")
 }

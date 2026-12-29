@@ -18,6 +18,10 @@ internal struct TravelDocumentView: View {
     static let tabBarTopPadding: CGFloat = 14
   }
 
+  #if os(iOS) && REFINEID_LOCAL_CARD
+    @ObservedObject private var demo = DemoMode.shared
+  #endif
+
   @ObservedObject private var model = TravelDocumentModel.shared
   @ObservedObject private var cardPresence = CardPresence.shared
   #if os(macOS)
@@ -92,7 +96,17 @@ internal struct TravelDocumentView: View {
             MacTravelOffer(passport: passport).id(passport.document)
           }
         #endif
-        documentContent
+        #if os(iOS) && REFINEID_LOCAL_CARD
+          if demo.isActive {
+            if scenePhase == .active {
+              TravelIdentityView.VirtualTravel(card: demo.state.card).id(demo.sourceID)
+            }
+          } else {
+            documentContent
+          }
+        #else
+          documentContent
+        #endif
       }
       .formStyle(.grouped)
       #if os(macOS)
@@ -187,25 +201,42 @@ internal struct TravelDocumentView: View {
       if model.isReading {
         TravelDocumentMeter(percentage: model.percentage)
       } else if scenePhase == .active, let target = model.accessTarget {
-        CodeBoxesField(
-          label: String(localized: "Card Access Number (CAN)"),
-          identifier: "travelDocumentCanField",
-          caption: "CAN",
-          length: CardAccessNumber.digitCount,
-          groupSize: nil,
-          concealed: true,
-          text: accessText(for: target),
-          refused: $canRefused,
-          filter: LimitedDigits.travelAccessNumber,
-          onComplete: { _ in
-            canRefused = false
-            model.read(for: target)
-          },
-          keyboardType: .numberPad
-        )
-        .textContentType(.none)
-        .id(target)
+        #if REFINEID_LOCAL_CARD
+          if target.slot == nil {
+            SetupAuthenticationView.travelEntry(identifier: "travelDocumentCanField") { number in
+              guard scenePhase == .active, model.accessTarget == target else { return }
+              model.read(access: number)
+            }
+            .id(target)
+            .listRowInsets(EdgeInsets())
+          } else {
+            readerEntry(for: target)
+          }
+        #else
+          readerEntry(for: target)
+        #endif
       }
+    }
+
+    private func readerEntry(for target: TravelDocumentModel.AccessTarget) -> some View {
+      CodeBoxesField(
+        label: String(localized: "Card Access Number (CAN)"),
+        identifier: "travelDocumentCanField",
+        caption: "CAN",
+        length: CardAccessNumber.digitCount,
+        groupSize: nil,
+        concealed: true,
+        text: accessText(for: target),
+        refused: $canRefused,
+        filter: LimitedDigits.travelAccessNumber,
+        onComplete: { _ in
+          canRefused = false
+          model.read(for: target)
+        },
+        keyboardType: .numberPad
+      )
+      .textContentType(.none)
+      .id(target)
     }
   #endif
 

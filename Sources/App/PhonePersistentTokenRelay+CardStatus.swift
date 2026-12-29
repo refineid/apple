@@ -8,6 +8,19 @@
   import RappEngine
   import UIKit
 
+  extension DocumentRegistry.PhoneSelection {
+    /// Resolve only the requested source, even if the other offer uses the same antenna.
+    internal func travelSource(matching expected: RappCertificateFingerprint?)
+      -> TravelDocumentReader.ReadSource?
+    {
+      guard let expected else { return standalone }
+      guard let leaf = document?.certificates.auth?.leafDER,
+        RappCertificateFingerprint(certificate: leaf) == expected
+      else { return nil }
+      return cardTravel
+    }
+  }
+
   extension RappCardStatus.Signing {
     internal static func assessed(
       _ check: PrimedIdentity.SigningCheck?, certificate: Data?
@@ -109,7 +122,8 @@
       let registry = DocumentRegistry.shared
       let route = registry.sessionRoute
       let selection = registry.phoneSelection(on: route)
-      let travel = canShowTravel && selection?.travel != nil && route.isCurrent
+      let canRead = canShowTravel && route.isCurrent
+      let travel = canRead && selection?.standalone != nil
       guard let fingerprint = fingerprint(on: route, document: selection?.document) else {
         return RappCardStatus(
           card: .absent, reader: reader, signing: .unavailable, travel: travel)
@@ -117,7 +131,7 @@
       return RappCardStatus(
         card: .present(fingerprint), reader: reader,
         signing: signingAvailability(for: fingerprint, document: selection?.document),
-        travel: travel)
+        travel: travel, cardTravel: canRead && selection?.cardTravel != nil)
     }
 
     internal var signingOffer: SigningOffer? {
@@ -153,11 +167,9 @@
     internal func offersTravel(
       on route: CardSessionRoute, matching expected: RappCertificateFingerprint?
     ) -> Bool {
-      guard canShowTravel, let selection = DocumentRegistry.shared.phoneSelection(on: route),
-        selection.travel != nil
+      guard canShowTravel, let selection = DocumentRegistry.shared.phoneSelection(on: route)
       else { return false }
-      guard let expected else { return true }
-      return fingerprint(on: route, document: selection.document) == expected
+      return selection.travelSource(matching: expected) != nil
     }
 
     private func signingAvailability(
@@ -202,9 +214,7 @@
         route: route,
         generation: route.usesReader ? nil : PrimeStore.registration?.generation,
         authentication: servedCardFingerprint)
-      if let previous = signingOrigin, previous != origin {
-        TravelDisclosure.shared.endPresentation()
-      }
+      let routeChanged = signingOrigin?.route != route
       let changed = origin != signingOrigin
       if changed {
         signingOrigin = origin
@@ -219,13 +229,9 @@
       }
       previousSigningStatus = status
       let targets = sessions.values.filter(\.isEstablished)
-      if changed, previous?.card == status.card, previous?.signing == status.signing,
-        status.signing.acceptsDocument
-      {
-        tell(
-          RappCardStatus(
-            card: status.card, reader: status.reader, signing: .unavailable, travel: status.travel),
-          targets)
+      if changed, let previous {
+        let interruption = status.interruptingOffers(after: previous, routeChanged: routeChanged)
+        if interruption != status { tell(interruption, targets) }
       }
       tell(status, targets)
     }
@@ -241,6 +247,9 @@
       let due = Set(cardReports.sessions(toTell: status, among: targets.map(\.identifier)))
       for session in targets where due.contains(session.identifier) {
         session.sendStatus(status)
+      }
+      if TravelDisclosure.shared.phone.withdrawn(by: status) {
+        TravelDisclosure.shared.endPresentation()
       }
     }
 

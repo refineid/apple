@@ -6,7 +6,7 @@
   import Foundation
   import RappEngine
 
-  /// One volatile disclosure permission, bound to a single monitored reader insertion.
+  /// Only a monitored reader can extend a live disclosure decision to images.
   @MainActor
   internal final class PhoneTravelPermission {
     internal struct Source: Equatable, Sendable {
@@ -30,6 +30,7 @@
       internal let operation: RappOperationIdentifier
       internal let fields: RappTravelRequest.Fields
       internal let prior: Evidence?
+      internal let passport: TravelDocumentModel.Passport?
 
       internal var includesImages: Bool {
         source.confirmedStream && source.route.usesReader && fields == .details
@@ -55,9 +56,34 @@
 
     }
 
+    private let model: TravelDocumentModel
     private var grant: (source: Source, evidence: Evidence)?
     private var pending: Attempt?
     private var approved = false
+
+    internal init(model: TravelDocumentModel) {
+      self.model = model
+    }
+
+    private func passport(for source: Source) -> TravelDocumentModel.Passport? {
+      guard source.certificate == nil else { return nil }
+      return model.openPassport(on: source.route)
+    }
+
+    internal func passportAccess(for attempt: Attempt) -> CardAccessNumber? {
+      guard attempt.passport != nil, permits(attempt) else { return nil }
+      return model.state(for: nil).access?.number
+    }
+
+    private func current(_ attempt: Attempt) -> Bool {
+      pending?.token == attempt.token && attempt.passport == passport(for: attempt.source)
+    }
+
+    /// An identity change alone cannot interrupt a standalone scan on the same antenna.
+    internal func withdrawn(by status: RappCardStatus) -> Bool {
+      guard let source = pending?.source ?? grant?.source else { return false }
+      return !status.offersTravel(matching: source.certificate)
+    }
 
     /// Consume the previous decision even if the new operation fails or is refused.
     internal func begin(
@@ -65,7 +91,8 @@
     ) -> Attempt {
       let matches = grant?.source == source && Attempt.image(for: fields) != nil
       let next = Attempt(
-        source: source, operation: operation, fields: fields, prior: matches ? grant?.evidence : nil
+        source: source, operation: operation, fields: fields,
+        prior: matches ? grant?.evidence : nil, passport: passport(for: source)
       )
       grant = nil
       pending = next
@@ -74,7 +101,7 @@
     }
 
     internal func awaitingDecision(_ attempt: Attempt) -> Bool {
-      pending?.token == attempt.token && !approved
+      current(attempt) && !approved
     }
 
     internal func approve(_ attempt: Attempt) -> Bool {
@@ -84,7 +111,7 @@
     }
 
     internal func permits(_ attempt: Attempt) -> Bool {
-      approved && pending?.token == attempt.token
+      approved && current(attempt)
     }
 
     /// Called only after approval, hash validation and successful transport completion.

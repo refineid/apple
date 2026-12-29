@@ -213,6 +213,8 @@ def check_testing_tools() -> None:
         "TestCheckTestFrameworks.py",
         "TestTartUITests.py",
         "TestTestGate.py",
+        "TestFormat.py",
+        "test-ci-change-scope.py",
     ):
         run_command(
             [sys.executable, "-B", f"Scripts/{script}"], "Testing-tool regression checks failed."
@@ -553,21 +555,29 @@ def main() -> None:
                 ),
             )
 
-            def run_release_cli_tests() -> None:
-                run_command(
+            collector.run(
+                "12. Running the direct-download DMG builder CLI tests",
+                lambda: run_command(
                     ["swift", "Scripts/TestMacosNotarizedDmgBuilder.swift"],
                     "The direct-download DMG builder command-line tests failed.",
                     raise_on_error=True,
-                )
-                run_command(
+                ),
+            )
+            collector.run(
+                "13. Running the artwork CLI tests",
+                lambda: run_command(
+                    ["swift", "Scripts/TestArtwork.swift"],
+                    "The artwork command-line tests failed.",
+                    raise_on_error=True,
+                ),
+            )
+            collector.run(
+                "14. Running the App Store Connect release manager CLI tests",
+                lambda: run_command(
                     ["swift", "Scripts/TestAppleAppStoreConnectReleaseManager.swift"],
                     "The App Store Connect release manager command-line tests failed.",
                     raise_on_error=True,
-                )
-
-            collector.run(
-                "12. Running the direct-download DMG builder and release manager CLI tests",
-                run_release_cli_tests,
+                ),
             )
 
         collector.finish()
@@ -588,7 +598,7 @@ def main() -> None:
                 "\nRelease gate passed: gate tests, lint, CardCore and PKCS11Bridge "
                 "package tests, iOS build, RefineIDTests on macOS and iOS, CardCoreTests, "
                 "RappIntegrationTests, simulator Bluetooth and offer-handoff tests, "
-                "the DSS gate, and DMG/ASC CLI tests."
+                "the DSS gate, and DMG, artwork and ASC CLI tests."
             )
         else:
             print(

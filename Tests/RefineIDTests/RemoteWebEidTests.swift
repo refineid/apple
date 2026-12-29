@@ -19,7 +19,7 @@
         let key = P256.Signing.PrivateKey()
         let der = try MockCardCertificate.makeCertificate(
           key: key, commonName: "Synthetic Identity", organizationName: nil,
-          serialNumber: MockCardCertificate.defaultSerialNumber)
+          serialNumber: MockCardCertificate.defaultSerialNumber, role: .authentication)
         let auth = try #require(
           CertBundle(leafDER: der, issuerDER: nil, role: .authentication))
         let pair = try #require(PersistentTokenPairing(pairID: Data("pair-identifier!".utf8)))
@@ -51,7 +51,7 @@
       let key = P256.Signing.PrivateKey()
       let der = try MockCardCertificate.makeCertificate(
         key: key, commonName: "Synthetic Identity", organizationName: nil,
-        serialNumber: MockCardCertificate.defaultSerialNumber)
+        serialNumber: MockCardCertificate.defaultSerialNumber, role: .authentication)
       let auth = try #require(
         CertBundle(leafDER: der, issuerDER: nil, role: .authentication))
       let pair = try #require(PersistentTokenPairing(pairID: Data("pair-identifier!".utf8)))

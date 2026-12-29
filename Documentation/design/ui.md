@@ -238,7 +238,10 @@ examples and screenshots.
   Mac and iPad reader CAN. Pairing uses three pairs. A CAN uses one row of
   six digits. Each field has one VoiceOver label and submits on completion.
 - **The iPhone's setup credential.** Personal cards use `"Card Access Number
-  (CAN)"` (six digits, hidden unless revealed, with on-device camera OCR).
+  (CAN)"` (six digits, hidden unless revealed, with on-device QR scanning).
+  Local NFC travel reads and paired requests use this same field. The
+  sixth digit starts the read. A primed passport stays available while
+  its details are open and the same antenna is selected.
   When Organization Card mode is enabled in Settings
   (`FEATURE_ORGANIZATION_CARD`), setup prompts for PIN 1 instead of a CAN.
   PIN 1 is never stored or shown as a card access number.

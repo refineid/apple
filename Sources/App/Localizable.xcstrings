@@ -12776,30 +12776,58 @@
         }
       }
     },
-    "Hold your passport or ID card against the phone.": {
+    "Hold the top of your iPhone against the document.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hold your passport or ID card against the phone."
+            "value": "Hold the top of your iPhone against the document."
           }
         },
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hoia passi või ID-kaarti telefoni vastas."
+            "value": "Aseta iPhone’i ülaosa vastu dokumenti."
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pidä passia tai henkilökorttia puhelinta vasten."
+            "value": "Aseta iPhonen yläreuna asiakirjaa vasten."
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Håll passet eller identitetskortet mot telefonen."
+            "value": "Håll iPhones överkant mot dokumentet."
+          }
+        }
+      }
+    },
+    "Hold still.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold still."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoia paigal."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pidä paikallaan."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Håll stilla."
           }
         }
       }
@@ -13332,6 +13360,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "namnteckning"
+          }
+        }
+      }
+    },
+    "Reading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lugemine"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luetaan"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läser"
+          }
+        }
+      }
+    },
+    "%@ complete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ complete"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ valmis"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ valmis"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ klart"
+          }
+        }
+      }
+    },
+    "Reading organization card": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading organization card"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organisatsioonikaardi lugemine"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luetaan organisaatiokorttia"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läser organisationskort"
+          }
+        }
+      }
+    },
+    "Reading passport": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading passport"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passi lugemine"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luetaan passia"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läser pass"
           }
         }
       }

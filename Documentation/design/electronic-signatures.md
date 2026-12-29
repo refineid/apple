@@ -181,7 +181,7 @@ fixes the policy at compile time via `forBuild` (no runtime override):
 ## Visible PDF stamps
 
 The shared visual advice stamp (`CardCore/Sources/CardCore/PdfStampRenderer.swift`)
-matches `refineid/core`'s `crates/doc-sign/src/pades/stamp.rs`. It advises
+matches `refineid/core`'s `crates/doc-sign/src/pades/stamp/`. It advises
 the reader to verify the document's electronic signature (the cryptographic
 signature, not the artwork, provides verification):
 
@@ -204,8 +204,19 @@ signature, not the artwork, provides verification):
   - `fi`: `TARKASTA / ASIAKIRJAN / SÄHKÖINEN / ALLEKIRJOITUS` (SV above, EN below)
   - `sv`: `KONTROLLERA / DOKUMENTETS / ELEKTRONISKA / SIGNATUR` (FI above, EN below)
   - `et`: `KONTROLLI / DOKUMENDI / ELEKTROONILIST / ALLKIRJA` (EN above, FI below)
-- **Sample generator:** `Scripts/render-stamp-samples.py [output-dir] [5..15]`
-  renders PDFKit PNGs (`*-tilted.png`, scratch PDFs under `tmp/pdfs/`).
+- **Sample generator** — `Scripts/render-stamp-samples.py [--include-pdf] [output-dir] [5..15]`
+  renders the four current locales in PDFKit. Each PDF page is two inches
+  square. The PNG has 1200 pixels on each side and records 600 dpi.
+  The output directory defaults to the Desktop. Relative paths start at
+  the caller's working directory. Use the optional flag to keep a PDF
+  beside each PNG. Otherwise the PDFs stay in memory. The command stages
+  the complete set and attempts to restore previous files after a write
+  failure. Existing files must be ordinary files without additional hard
+  links. Recovery errors leave hidden `.stamp-` files in that directory for
+  inspection. Run `swift Scripts/TestArtwork.swift` to check the proofs
+  in a temporary directory.
+  The page uses [ISO 32000-1, section 8.3.2.3](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=123)
+  default user units and a [classic cross-reference table, section 7.5.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=49).
 - **macOS identity stamp (`FEATURE_PDF_STAMP`, compiled out on macOS MVP):**
   `Sources/App/StampRenderer.swift` renders a separate identity stamp
   (10–20° clockwise tilt, `#B02020`, DG7 handwriting + name/SATU) outside

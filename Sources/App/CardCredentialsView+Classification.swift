@@ -174,6 +174,7 @@ extension CardCredentialsView {
       Task { @MainActor in
         let travel = TravelDocumentModel.shared
         let lifetime = travel.lifetime
+        let antenna = DocumentRegistry.Antenna(in: travel.registry)
         let passport = await primingModel.prime(entry: entry)
         model.refresh()
         if let passport {
@@ -181,7 +182,7 @@ extension CardCredentialsView {
             entry.matches(OrganizationCardStore.kind()), let access = entry.personalAccessNumber(),
             UIApplication.shared.applicationState == .active,
             UIApplication.shared.isProtectedDataAvailable,
-            travel.presentPassport(passport, access: access, lifetime: lifetime)
+            travel.presentPassport(passport, access: access, lifetime: lifetime, antenna: antenna)
           else { return }
           documentRoute = .travelDocument
         } else {

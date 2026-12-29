@@ -45,44 +45,35 @@ Every file generated under `build/store-screenshots/output/` must strictly pass 
 
 ## 3. Spatial Geometry & Harmonized Layout Metrics
 
-The rendering engine ([`Scripts/generate-store-screenshots.swift`](../Scripts/generate-store-screenshots.swift)) implements a top-anchored layout algorithm.
+The [renderer](../Scripts/generate-store-screenshots.swift) uses one catalog for all
+three platforms. Each translation specifies its typography. The renderer measures
+the title using the same font and column width used for drawing. A wrapped title
+uses the second anchor in the table. The Mac reserves a fixed caption area so
+the window stays in place across slides.
 
-### iOS (`APP_IPHONE_67`, 1290 × 2796)
+| Layout in pixels | iPhone | iPad |
+| --- | ---: | ---: |
+| Top margin | 236 | 280 |
+| Caption gap, single line | 64 | 72 |
+| Caption gap, wrapped | 56 | 64 |
+| Screen bottom, single line | 330 | 580 |
+| Screen bottom, wrapped | 250 | 520 |
+| Crop height from top of native capture | 1920 | 1340 |
+| Displayed screen width | 1160 | 1860 |
+| Screen corner radius | 56 | 44 |
 
-```swift
-let titleTopMargin: CGFloat = 236
-let titleToSubGap: CGFloat = titleHeight > 150 ? 56 : 64
-let phoneY: CGFloat = titleHeight > 150 ? 250 : 330
+The displayed height follows from the crop's aspect ratio. A mismatched simulator
+size, incomplete PNG or overlap between the caption and device stops composition
+before any slide in the batch is replaced. A selected wallpaper or an existing
+`assets/golden-gate-dark.png` must be readable. The composer tries system
+wallpapers only when neither has been provided. Each completed image is written
+atomically. A filesystem error stops the command and may leave previously written
+images from that batch in place.
 
-let rawCropHeight: CGFloat = 1920
-let targetWidth: CGFloat = 1160
-let targetHeight = targetWidth * (rawCropHeight / 1290.0) // ~1726.5 px
-let cornerRadius: CGFloat = 56.0
-```
-
-- **Top-Anchoring**: The top edge of the title is placed at `height - titleTopMargin` (`2796 - 236 = 2560 px`). Both 1-line and 2-line titles share this top starting level.
-- **Rhythm Gap Continuity**:
-  - For Slide 01 (2-line title, `height ≈ 222 px`): `subToCardGap ≈ 169.5 px`, with `phoneY = 250 px`.
-  - For Slide 02 (1-line title, `height ≈ 127 px`): `subToCardGap ≈ 176.5 px`, with `phoneY = 330 px`.
-  - The gap from subtitle to card is perceptually identical (~170–176 px), maintaining harmony.
-
-### iPadOS (`APP_IPAD_PRO_3GEN_129`, 2048 × 2732)
-
-```swift
-let titleTopMargin: CGFloat = 280
-let titleToSubGap: CGFloat = titleHeight > 200 ? 64 : 72
-let ipadY: CGFloat = titleHeight > 200 ? 520 : 580
-
-let rawCropHeight: CGFloat = 1340
-let targetWidth: CGFloat = 1860
-let targetHeight = targetWidth * (rawCropHeight / 2048.0) // ~1217 px
-let cornerRadius: CGFloat = 44.0
-```
-
-- **Top-Anchoring**: Title headline begins at `2732 - 280 = 2452 px`.
-- **Rhythm Gap Continuity**:
-  - Slide 01: `subToCardGap ≈ 273 px`, with `ipadY = 520 px`.
-  - Slide 02: `subToCardGap ≈ 263 px`, with `ipadY = 580 px`.
+Run `swift Scripts/TestArtwork.swift` to exercise the composer on synthetic images
+in a temporary directory. The release gate runs this check. Distinct color bands
+verify the input language, screen and crop on the full matrix and a selected iPhone
+run. It requires no simulator, screen capture or store access.
 
 ---
 

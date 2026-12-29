@@ -44,7 +44,8 @@ internal struct MessageRegistryTests {
 
     case .cardStatus:
       [
-        "travel": .boolean(false), "signing": .text("available"), "card_present": .boolean(true),
+        "travel": .boolean(false), "card_travel": .boolean(true),
+        "signing": .text("available"), "card_present": .boolean(true),
         "reader_attached": .boolean(false),
         "certificate_fingerprint": .bytes(digest),
       ]

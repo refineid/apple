@@ -9,10 +9,16 @@ import Foundation
 /// Nothing outlives the session; a requester that did not receive a result
 /// starts a new operation (RAPP v26.12.29 §8.1 item 3).
 internal struct RequesterOperationEngine {
+  /// Until the first progress event, another report can cross our outbound request.
+  private struct Withdrawal {
+    let admitted: Bool
+    let error: ResultError
+  }
+
   private var live: OperationRequest?
   private var scan: TravelReception?
   private var status: RappCardStatus?
-  private var withdrawal: ResultError?
+  private var withdrawal: Withdrawal?
   private var used: Set<RappOperationIdentifier> = []
 
   internal init() {
@@ -38,7 +44,7 @@ internal struct RequesterOperationEngine {
       throw EngineError.invalidLocalValue
     }
     if case .readTravel(let travel) = request.operation {
-      guard travel.admitted(by: status) else { throw EngineError.invalidLocalValue }
+      guard travel.unavailable(on: status) == nil else { throw EngineError.invalidLocalValue }
       scan = TravelReception(travel)
     }
     used.insert(request.operationIdentifier)
@@ -55,7 +61,7 @@ internal struct RequesterOperationEngine {
     try checkWithdrawal(message)
     switch message {
     case .cardStatus(let status):
-      return receiveStatus(status)
+      return try receiveStatus(status)
 
     case .travelChunk(let chunk):
       return try receiveChunk(chunk)
@@ -90,9 +96,10 @@ internal struct RequesterOperationEngine {
 
   private mutating func checkWithdrawal(_ message: TypedMessage) throws {
     guard let withdrawal else { return }
+    if case .cardStatus = message, !withdrawal.admitted { return }
     guard case .operationResult(let result) = message,
       live?.operationIdentifier == result.operationIdentifier,
-      result.status == .rejected, result.error == withdrawal
+      result.status == .rejected, result.error == withdrawal.error
     else { throw EngineError.authenticatedProtocolViolation(.invalidResult) }
     self.withdrawal = nil
   }
@@ -106,14 +113,19 @@ internal struct RequesterOperationEngine {
 
   }
 
-  private mutating func receiveStatus(_ status: RappCardStatus) -> RequesterDispatch {
-    if let scan, !scan.request.admitted(by: status) {
+  private mutating func receiveStatus(_ status: RappCardStatus) throws -> RequesterDispatch {
+    if withdrawal != nil {
+      guard case .readTravel(let request) = live?.operation else {
+        throw EngineError.authenticatedProtocolViolation(.invalidResult)
+      }
+      guard let failure = request.unavailable(on: status) else { return .travelInterrupted }
+      withdrawal = Withdrawal(admitted: false, error: failure.error)
+    } else if let scan, let failure = scan.request.unavailable(on: status) {
+      withdrawal = Withdrawal(admitted: scan.admitted, error: failure.error)
       self.scan = nil
-      withdrawal = status.travel ? .cardError : .unsupportedParameter
     }
     self.status = status
     return .cardStatus(status)
-
   }
 
   /// The session closed: the live operation, if any, is lost with it.

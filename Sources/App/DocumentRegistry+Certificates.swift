@@ -9,6 +9,30 @@ import Foundation
 #endif
 
 extension DocumentRegistry {
+  /// An uninterrupted selection of the phone antenna, including before any login exists.
+  internal struct Antenna: Equatable, Sendable {
+    private let route: CardSessionRoute
+    private let monitor: CardSessionRoute.Monitor
+
+    internal var isCurrent: Bool { monitor.permits(route) }
+
+    @MainActor
+    internal init?(in registry: DocumentRegistry) {
+      let selection = registry.sessionRoute
+      guard case .antenna = selection, selection.isCurrent(in: registry) else { return nil }
+      route = selection
+      monitor = registry.routeMonitor
+    }
+
+    internal static func == (lhs: Self, rhs: Self) -> Bool {
+      lhs.route == rhs.route && lhs.monitor === rhs.monitor
+    }
+
+    internal func matches(_ selection: CardSessionRoute) -> Bool {
+      route == selection && isCurrent
+    }
+  }
+
   /// One source's immutable public leaves and the last signing observation.
   ///
   /// The inventory has no credential, retry count or authority to use a key.
@@ -34,12 +58,11 @@ extension DocumentRegistry {
   }
 
   #if os(iOS) && REFINEID_LOCAL_CARD
-    /// One selection supplies both the public identity and the travel capability.
-    ///
-    /// The two must never come from separate Keychain observations.
+    /// One observation supplies the identity and the two independent travel offers.
     internal struct PhoneSelection {
       internal let document: ServedDocument?
-      internal let travel: TravelDocumentReader.ReadSource?
+      internal let standalone: TravelDocumentReader.ReadSource?
+      internal let cardTravel: TravelDocumentReader.ReadSource?
     }
 
     /// The route generation prevents a request from surviving a reader
@@ -126,9 +149,9 @@ extension DocumentRegistry {
       }
     }
 
-    /// An empty antenna can scan a passport.
+    /// A phone antenna can read another document beside any registered identity.
     ///
-    /// A selected card offers only its own application.
+    /// An occupied reader serves only the insertion selected in this registry.
     internal func phoneSelection(
       on route: CardSessionRoute, hasAntenna: Bool, selected: () -> PhoneCardPrime?
     ) -> PhoneSelection? {
@@ -138,23 +161,27 @@ extension DocumentRegistry {
         let prime = selected()
         let document = prime.flatMap(Self.publicDocument)
         guard route.isCurrent(in: self) else { return nil }
-        let eligible: Bool
-        switch prime {
-        case nil:
-          eligible = true
-        case .organization:
-          eligible = false
-        case .personal(let identity):
-          eligible = identity.cardNumbering == .citizen
+        let citizen: Bool
+        if case .personal(let identity) = prime {
+          citizen = identity.cardNumbering == .citizen
+        } else {
+          citizen = false
         }
+        let antenna: TravelDocumentReader.ReadSource? = hasAntenna ? .nearField : nil
         return PhoneSelection(
-          document: document, travel: hasAntenna && eligible ? .nearField : nil)
+          document: document, standalone: antenna,
+          cardTravel: citizen && document != nil ? antenna : nil)
       case .reader(let choice):
         guard let slot = bindings.first(where: { $0.value == choice.document }) else { return nil }
         let document = servedReader?.owner == choice ? servedReader?.document : nil
-        let travel = documents[choice.document]?.kind.capabilities.supportsCanTravelDocument == true
+        let kind = documents[choice.document]?.kind
+        let source = TravelDocumentReader.ReadSource.readerSlot(slot.key, choice.document)
+        let supportsCard =
+          kind?.capabilities.supportsCanTravelDocument == true
+          && kind?.capabilities.canAuthenticate == true && document != nil
         return PhoneSelection(
-          document: document, travel: travel ? .readerSlot(slot.key, choice.document) : nil)
+          document: document, standalone: kind == .finnishPassport ? source : nil,
+          cardTravel: supportsCard ? source : nil)
       case .unavailable:
         return nil
       }

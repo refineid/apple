@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CryptoKit
 import Foundation
 
 /// Stable coordinates shared by the hosting app and persistent token driver.
@@ -22,6 +23,12 @@ public enum PersistentTokenIdentity {
 
   /// Keychain object ID of the published authentication key.
   public static let keyObjectID = "authentication-certificate"
+
+  /// Bind a published remote-card instance to its authentication leaf.
+  public static func instanceID(for certificateDER: Data) -> String {
+    let digest = SHA256.hash(data: certificateDER)
+    return instancePrefix + digest.map { String(format: "%02x", $0) }.joined()
+  }
 
   /// Whether a full token identifier belongs to the remote-card driver.
   public static func owns(tokenIdentifier: String) -> Bool {

@@ -9,7 +9,9 @@
   internal struct TravelDisclosureView: View {
     internal let prompt: TravelDisclosure.Prompt
     @ObservedObject private var disclosure = TravelDisclosure.shared
-    @State private var number = ""
+    #if os(macOS)
+      @State private var number = ""
+    #endif
     @Environment(\.scenePhase)
     private var phase
 
@@ -39,7 +41,11 @@
       .padding()
       .privacySensitive()
       .task { await disclosure.appeared(prompt) }
-      .onDisappear { number = "" }
+      #if os(macOS)
+        .onDisappear { number = "" }
+      #else
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
+      #endif
       #if os(iOS)
         .presentationDetents([.large])
         .presentationCompactAdaptation(.none)
@@ -59,8 +65,15 @@
         .buttonStyle(.borderedProminent)
         .disabled(!disclosure.ready)
       } else if disclosure.ready, phase == .active {
-        Text(verbatim: "CAN").accessibilityHidden(true)
-        accessField
+        #if os(iOS)
+          SetupAuthenticationView.travelEntry(identifier: "travelDisclosureCAN") { access in
+            guard phase == .active else { return }
+            disclosure.resolve(prompt.identifier, allow: true, entered: access)
+          }
+        #else
+          Text(verbatim: "CAN").accessibilityHidden(true)
+          accessField
+        #endif
       }
     }
 
@@ -71,30 +84,25 @@
       .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var accessField: some View {
-      var field = CodeBoxesField(
-        label: String(localized: "Card Access Number (CAN)"),
-        identifier: "travelDisclosureCAN", caption: nil, length: CardAccessNumber.digitCount,
-        groupSize: nil, concealed: true, text: $number, refused: .constant(false),
-        filter: LimitedDigits.travelAccessNumber,
-        onComplete: { typed in
-          number = ""
-          guard phase == .active, let access = CardAccessNumber(digits: typed) else { return }
-          disclosure.resolve(prompt.identifier, allow: true, entered: access)
-        })
-      #if os(iOS)
-        field.keyboardType = .numberPad
-        return
-          field
-          .textContentType(.none)
-          .fixedSize(horizontal: false, vertical: true)
-      #else
-        return field
-      #endif
-    }
+    #if os(macOS)
+      private var accessField: some View {
+        CodeBoxesField(
+          label: String(localized: "Card Access Number (CAN)"),
+          identifier: "travelDisclosureCAN", caption: nil, length: CardAccessNumber.digitCount,
+          groupSize: nil, concealed: true, text: $number, refused: .constant(false),
+          filter: LimitedDigits.travelAccessNumber,
+          onComplete: { typed in
+            number = ""
+            guard phase == .active, let access = CardAccessNumber(digits: typed) else { return }
+            disclosure.resolve(prompt.identifier, allow: true, entered: access)
+          })
+      }
+    #endif
 
     private func cancel() {
-      number = ""
+      #if os(macOS)
+        number = ""
+      #endif
       disclosure.resolve(prompt.identifier, allow: false, entered: nil)
     }
   }

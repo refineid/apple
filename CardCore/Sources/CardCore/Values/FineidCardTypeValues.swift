@@ -193,6 +193,9 @@ internal enum FineidCardTypeValues {
   private static let segenmarkPreIssuing: UInt16 = 0x0154
   private static let legacyMarker = Array("VFinEID".utf8)
 
+  /// ID.me has distinct contact and NFC histories, both for the S1 v4.0 profile.
+  internal static let idMeHistories = [idMe, idMeContactless].map(\.historicalBytes)
+
   /// Exact legacy identifications for which even a manual travel read is refused.
   internal static let withoutTravelDocument = [
     cosmoX, idMe, idMeContactless, oberthur,
