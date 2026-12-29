@@ -101,7 +101,13 @@ fixtures during the commit and push tiers.
 ## 1. Commit Tier (Local Formatting & Whitespace Control)
 
 - **Script**: `Scripts/test.py commit` (automatically driven by `Scripts/githooks/pre-commit`).
-- **Formatting Tool**: Run `Scripts/format.py` (or `Scripts/format.py --staged`) to format modified Swift files in-place using `swift-format` and Python helper scripts using `ruff format`.
+- Run `Scripts/format.py` to format the project's Swift sources and Python scripts.
+  Pass individual paths to limit the working files. The formatter preserves
+  Swift interpreter lines and executable permissions. With `--staged` it formats
+  only the index using the staged formatter settings, checking for concurrent
+  changes under Git's index lock. This leaves every working file untouched.
+  Review any resulting unstaged formatting differences with `git diff`.
+  Pass either explicit working paths or `--staged`.
 - **Whitespace Check**: `git diff --cached --check` prevents committing trailing whitespace, spaces before tabs, or spurious carriage returns.
 - **Lint Snapshot**: `Scripts/QualityReceipt.py lint-index` materializes Git blobs from the staged tree and runs `Scripts/lint.py` (`swift-format`, SwiftLint, `ruff format --check`, `ruff check`, `mypy --strict`, `swiftc -typecheck -warnings-as-errors` of every Swift script under `Scripts/`, and the suppression register) in that snapshot. A successful local receipt can skip the same lint run at push when the tree and toolchain still match. Receipts are a local speed optimization, never proof accepted by GitHub.
 - **Rule**: Diffs must remain focused and minimal. Zero noise diffs or accidental whitespace reformats across unrelated lines. Xcode builds rewrite the string catalogs: commit only the real extracted keys and discard junk diffs (empty keys, stale marks).
