@@ -444,6 +444,13 @@ The travel view keeps the result in memory until dismissal or loss of app
 activity. A continuous local reader also clears the result on removal.
 Neither a catalog entry nor a retained phone offer extends that lifetime.
 
+For an open iPhone passport the travel workflow remembers the registry’s
+antenna selection at capture. An approved standalone RAPP read can use
+that passport’s local CAN only on the same live selection. Closing the
+view cancels acquisition and further chip commands. A new read must
+match the open EF.SOD before any image is requested. The registry never
+stores the CAN, the security object or the returned travel fields.
+
 ## RAPP revision dependencies
 
 Proposed discovery changes need agreement in the

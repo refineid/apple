@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD
-  import CardCore
   import Foundation
   import RappEngine
   import Testing
 
+  @testable import CardCore
   @testable import RefineIDTestHost
 
   @Suite
@@ -15,12 +15,19 @@
     private typealias Source = PhoneTravelPermission.Source
     private typealias Attempt = PhoneTravelPermission.Attempt
 
-    private let permission = PhoneTravelPermission()
+    private let model: TravelDocumentModel
+    private let permission: PhoneTravelPermission
+
     private let session = UUID()
     private let pairing = Data([1])
     private let fingerprint = RappCertificateFingerprint(certificate: Data([2]))
     private let signature = RemoteTravelResult.fields(for: .signature)
     private let portrait = RemoteTravelResult.fields(for: .portrait)
+
+    internal init() {
+      model = TravelDocumentModel(expectedCertificate: nil, registry: DocumentRegistry())
+      permission = PhoneTravelPermission(model: model)
+    }
 
     @Test
     internal func onlyLossOfTheSelectedOfferWithdrawsPermission() throws {
@@ -210,6 +217,67 @@
       #expect(permission.approve(initial))
       permission.delivered(initial, evidence: try evidence())
       permission.cancel(session: session, operation: initial.operation)
+    }
+
+    @Test
+    internal func openPassportSuppliesAccessOnlyForItsOwnStandaloneRead() throws {
+      model.registry.replace([])
+      let target = Source(
+        session: session, pairing: pairing, route: model.registry.sessionRoute, certificate: nil,
+        confirmedStream: true)
+      #expect(try begin(target, .details).passport == nil)
+      try primePassport(matched: false)
+      #expect(try begin(target, .details).passport == nil)
+      try primePassport(matched: true)
+      let bound = Source(
+        session: session, pairing: pairing, route: target.route,
+        certificate: fingerprint, confirmedStream: true)
+      #expect(try begin(bound, .details).passport == nil)
+      #expect(try begin(source(), .details).passport == nil)
+      let first = try begin(target, .details)
+      #expect(first.prior == nil && !first.includesImages && !permission.permits(first))
+      #expect(permission.approve(first))
+      #expect(permission.passportAccess(for: first) != nil)
+      let proof = try evidence()
+      permission.delivered(first, evidence: proof)
+      let next = try begin(target, portrait)
+      #expect(next.image == nil && !permission.permits(next))
+      #expect(next.passport?.securityObject == proof.securityObject)
+      #expect(permission.approve(next))
+      #expect(permission.passportAccess(for: next) != nil)
+      model.clearAll()
+      #expect(!permission.permits(next))
+      try primePassport(matched: true)
+      #expect(!permission.permits(next))
+      let dismissed = try begin(target, .details)
+      #expect(dismissed.passport != nil)
+      model.clearAll()
+      #expect(!permission.approve(dismissed) && permission.passportAccess(for: dismissed) == nil)
+      try primePassport(matched: true)
+      model.registry.routeMonitor.interrupt()
+      model.registry.routeMonitor.beginScan()
+      model.registry.replace([])
+      #expect(model.openPassport(on: model.registry.sessionRoute) == nil)
+    }
+
+    private func primePassport(matched: Bool) throws {
+      let proof = try evidence()
+      let raw =
+        "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<"
+        + "L898902C36UTO7408122F1204159ZE184226B<<<<<10"
+      let passport = TravelDocumentData(
+        mrzString: raw, parsedMrz: TravelDocumentMrz(rawMrz: raw), faceImage: nil,
+        signatureImage: nil, dg7Bytes: nil, dg11Bytes: nil, dg12Bytes: nil,
+        sodBytes: proof.securityObject,
+        sodIntegrity: TravelDocumentIntegrity(
+          algorithm: .sha256, matchedGroups: matched ? [.dg1] : [],
+          mismatchedGroups: matched ? [] : [.dg1]),
+        dataGroups: [.dg1], dg14Bytes: nil, dg15Bytes: nil,
+        chipAuthentication: nil, activeAuthentication: nil)
+      model.recordSuccess(
+        .init(document: passport, source: .nearField, storedAccess: nil),
+        access: proof.access, fallbackSlot: nil,
+        antenna: DocumentRegistry.Antenna(in: model.registry))
     }
   }
 #endif

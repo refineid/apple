@@ -78,7 +78,7 @@ internal final class TravelDocumentModel: ObservableObject {
 
   internal private(set) var lifetime = UUID()
   #if os(iOS) && REFINEID_LOCAL_CARD
-    private var cancelSetupRead: (() -> Void)?
+    private var cancelBoundRead: (() -> Void)?
   #endif
 
   private var pendingLookup: UUID?
@@ -163,15 +163,19 @@ internal final class TravelDocumentModel: ObservableObject {
   }
 
   #if os(iOS) && REFINEID_LOCAL_CARD
-    /// The setup sheet owns the radio until the travel view is on screen.
-    internal func duringSetupRead(
+    /// Setup and remote reads use the same cancellation boundary as the travel view.
+    internal func duringBoundRead(
       lifetime: UUID,
-      cancel: @escaping () -> Void,
+      request: TravelDocumentReader.Request,
       read: () async throws -> TravelDocumentReader.ReadResult
     ) async throws -> TravelDocumentReader.ReadResult {
-      guard self.lifetime == lifetime, cancelSetupRead == nil else { throw CancellationError() }
-      cancelSetupRead = cancel
-      defer { cancelSetupRead = nil }
+      guard self.lifetime == lifetime, cancelBoundRead == nil else { throw CancellationError() }
+      let token = WebEidCancellation.acquisition
+      cancelBoundRead = {
+        request.cancelled.withLock { $0 = true }
+        token?.trip()
+      }
+      defer { cancelBoundRead = nil }
       do {
         let result = try await read()
         guard self.lifetime == lifetime else { throw CancellationError() }
@@ -231,7 +235,7 @@ internal final class TravelDocumentModel: ObservableObject {
     lifetime = UUID()
     pendingLookup = nil
     #if os(iOS) && REFINEID_LOCAL_CARD
-      cancelSetupRead?()
+      cancelBoundRead?()
     #endif
     fallbackState.readingTask?.cancel()
     for state in statesByDocument.values { state.readingTask?.cancel() }
@@ -242,12 +246,17 @@ internal final class TravelDocumentModel: ObservableObject {
   }
 
   internal func recordSuccess(
-    _ result: TravelDocumentReader.ReadResult, access: CardAccessNumber, fallbackSlot: String?
+    _ result: TravelDocumentReader.ReadResult,
+    access: CardAccessNumber,
+    fallbackSlot: String?,
+    antenna: DocumentRegistry.Antenna?
   ) {
     let slotName = result.source.slotName ?? fallbackSlot
+    if slotName == nil, fallbackState.document != nil { clearAll() }
     let capturedDocument = result.document
     updateState(for: slotName) { state in
       state.document = capturedDocument
+      state.antenna = antenna
       state.access = DocumentAccess(number: access, storedAccess: result.storedAccess)
       state.media = TravelDocumentMedia(document: capturedDocument)
       state.cardAccessNumber = ""

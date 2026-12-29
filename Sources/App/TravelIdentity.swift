@@ -39,6 +39,18 @@
       }
     }
 
+    #if REFINEID_LOCAL_CARD
+      /// Local and paired travel reads must observe the same registration across lookup.
+      internal static func accessNumber(for selection: DocumentRegistry.AntennaRegistration)
+        -> CardAccessNumber?
+      {
+        guard selection.isCurrent, let number = CardCredentialStore.cardAccessNumber(),
+          selection.isCurrent
+        else { return nil }
+        return number
+      }
+    #endif
+
     @MainActor
     internal static func saved(name: String) -> Self {
       if DemoMode.shared.isActive { return demonstration(name: name) }

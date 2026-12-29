@@ -11,6 +11,46 @@
       static let sampleSize: CGFloat = 120
     }
 
+    /// Virtual travel details have no chip or biometric data.
+    private struct SampleImages: View {
+      @State private var samples = TravelDocumentMedia()
+
+      var body: some View {
+        TravelDocumentImages(media: samples, mrz: nil, loading: false) { item in
+          let symbol = item == .portrait ? "person.crop.rectangle" : "signature"
+          samples.receive(TravelIdentityView.sample(symbol), for: item)
+        }
+      }
+    }
+
+    #if REFINEID_LOCAL_CARD
+      internal struct VirtualTravel: View {
+        internal let card: VirtualIDCard.CardState
+        @State private var accepted = false
+        @State private var refused = false
+
+        internal var body: some View {
+          if card.profile != .finnishCitizen {
+            Text("This card has no travel document data.")
+          } else if !card.cardPresent || card.transport != .nearField {
+            Text(TravelDocumentReader.ReadError.noCardPresent.localizedDescription)
+          } else if accepted {
+            SampleImages()
+          } else {
+            SetupAuthenticationView.travelEntry(identifier: "travelDocumentCanField") { number in
+              let expected = CardAccessNumber(digits: card.cardAccessNumber)
+              accepted = number.refusalFingerprint == expected?.refusalFingerprint
+              refused = !accepted
+            }
+            .listRowInsets(EdgeInsets())
+            if refused {
+              Text(TravelDocumentReader.ReadError.accessKeyRejected.localizedDescription)
+            }
+          }
+        }
+      }
+    #endif
+
     private let identity: TravelIdentity
     @Environment(\.dismiss)
     private var dismiss
@@ -19,7 +59,6 @@
     @ObservedObject private var demo = DemoMode.shared
     @StateObject private var model: TravelDocumentModel
     @State private var showSample = false
-    @State private var samples = TravelDocumentMedia()
     @State private var ready = false
 
     internal var body: some View {
@@ -71,9 +110,7 @@
         #if REFINEID_LOCAL_CARD
           case .antenna(let selection):
             readButton {
-              guard selection.isCurrent, let number = CardCredentialStore.cardAccessNumber(),
-                selection.isCurrent
-              else { return }
+              guard let number = TravelIdentity.accessNumber(for: selection) else { return }
               model.read(access: number)
             }
         #endif
@@ -87,10 +124,7 @@
           if nearField, !showSample {
             readButton { showSample = true }
           } else {
-            TravelDocumentImages(media: samples, mrz: nil, loading: false) { item in
-              let symbol = item == .portrait ? "person.crop.rectangle" : "signature"
-              samples.receive(Self.sample(symbol), for: item)
-            }
+            SampleImages()
           }
         case .nameOnly:
           EmptyView()
@@ -162,7 +196,6 @@
     private func close() {
       model.clearAll()
       showSample = false
-      samples = TravelDocumentMedia()
       dismiss()
     }
 

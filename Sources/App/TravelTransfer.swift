@@ -120,8 +120,10 @@
         sink.finish()
         forwarding.cancel()
       }
+      let payload =
+        approval?.payload ?? .requested(selection, passport: approval?.passport)
       let read = try await TravelDocumentReader.read(
-        accessNumber: access, source: source, payload: approval?.payload ?? .requested(selection),
+        accessNumber: access, source: source, payload: payload,
         expectedCertificate: request.certificate == nil ? nil : leaf,
         progress: { sink.yield($0) })
       sink.finish()
@@ -130,7 +132,7 @@
       guard let securityObject = read.document.sodBytes, !securityObject.isEmpty else {
         throw CancellationError()
       }
-      if let approved = approval?.prior, approved.securityObject != securityObject {
+      if let expected = payload.expectedSecurityObject, expected != securityObject {
         throw CancellationError()
       }
       return try Capture(

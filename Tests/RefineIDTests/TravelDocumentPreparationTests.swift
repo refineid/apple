@@ -21,6 +21,25 @@ internal struct TravelDocumentPreparationTests {
   }
 
   @Test
+  internal func aReaderInterruptionRevokesTheOriginalAntenna() throws {
+    let registry = DocumentRegistry()
+    registry.replace([])
+    let antenna = try #require(DocumentRegistry.Antenna(in: registry))
+    let request = TravelDocumentReader.Request(
+      access: try syntheticNumber(), storedAccess: nil, selection: [],
+      expectedCertificate: nil, expectedSecurityObject: Data([1]), progress: { _ in () },
+      antenna: antenna)
+    #expect(request.isActive)
+    registry.routeMonitor.interrupt()
+    registry.routeMonitor.beginScan()
+    registry.replace([])
+    #expect(!request.isActive)
+    #expect(throws: TravelDocumentReader.ReadError.noCardPresent) {
+      try request.checkAccess(answerToReset: CardAnswers.passport)
+    }
+  }
+
+  @Test
   internal func singleRefusedReaderKeepsItsDiagnosisWithoutAField() async {
     let registry = DocumentRegistry()
     let model = TravelDocumentModel(expectedCertificate: nil, registry: registry)

@@ -9,6 +9,12 @@
   /// Only the holder can release a read to the paired requester.
   @MainActor
   internal final class TravelDisclosure: ObservableObject {
+    /// Approval of local access carries no credential.
+    internal enum Decision: Sendable {
+      case entered(CardAccessNumber)
+      case useLocalAccess
+    }
+
     internal enum Sharing: Sendable {
       case approvedImage
       case oneRead(hasAccess: Bool)
@@ -82,14 +88,13 @@
 
     internal static let shared = TravelDisclosure()
     #if os(iOS)
-      internal let phone = PhoneTravelPermission()
+      internal let phone = PhoneTravelPermission(model: .shared)
     #endif
     @Published internal private(set) var percentage: Int?
     @Published internal private(set) var prompt: Prompt?
-    private var decision: CheckedContinuation<CardAccessNumber?, Never>?
+    private var decision: CheckedContinuation<Decision?, Never>?
     private var reporter: RappConnectionCoordinator?
     @Published internal private(set) var ready = false
-    private var stored: CardAccessNumber?
     private var transfer: Transfer?
 
     internal func run(
@@ -127,11 +132,10 @@
         try await reporter.reportProgress(operationID: request.operation, event: .consentShown)
         guard prompt === request else { return }
         ready = true
-        if request.automatic, let access = stored {
+        if request.automatic {
           let answer = decision
-          stored = nil
           decision = nil
-          answer?.resume(returning: access)
+          answer?.resume(returning: .useLocalAccess)
         }
       } catch {
         resolve(request.identifier, allow: false, entered: nil)
@@ -139,16 +143,13 @@
     }
 
     internal func ask(
-      _ request: Prompt, access: CardAccessNumber?, coordinator: RappConnectionCoordinator
-    ) async -> CardAccessNumber? {
-      guard prompt == nil, decision == nil, !Task.isCancelled,
-        !request.automatic || access != nil
-      else { return nil }
+      _ request: Prompt, coordinator: RappConnectionCoordinator
+    ) async -> Decision? {
+      guard prompt == nil, decision == nil, !Task.isCancelled else { return nil }
       return await withTaskCancellationHandler {
         await withCheckedContinuation { answer in
           reporter = coordinator
           decision = answer
-          stored = access
           prompt = request
         }
       } onCancel: {
@@ -208,10 +209,9 @@
       }
       percentage = nil
       let answer = decision
-      let access = entered ?? stored
+      let access: Decision? = request.hasAccess ? .useLocalAccess : entered.map(Decision.entered)
       ready = false
       reporter = nil
-      stored = nil
       decision = nil
       prompt = nil
       answer?.resume(returning: allow ? access : nil)
