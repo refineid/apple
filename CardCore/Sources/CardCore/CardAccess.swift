@@ -33,12 +33,6 @@ public struct CardAccess: Equatable, Sendable {
     case notSecurityInfos
   }
 
-  /// Version and parameter identifier: the fields after the protocol.
-  private static let paceInfoFieldLimit = 2
-
-  /// A sign-padded octet: the pad and the value.
-  private static let paddedOctetCount = 2
-
   /// The parsed suites, in the order the card lists them.
   public let suites: [PaceInfo]
 
@@ -55,99 +49,14 @@ public struct CardAccess: Equatable, Sendable {
     return nil
   }
 
+  /// Use the same observation for reporting and selecting a suite.
+  public init(file: CardAccessFile) throws(Failure) {
+    if let failure = file.failure { throw failure }
+    suites = file.entries.compactMap(\.suite)
+  }
+
   /// Parses EF.CardAccess as read from the card.
   public static func parse(_ der: Data) throws(Failure) -> Self {
-    guard
-      let records = try? DerTlvRecord.sequence(in: der),
-      records.count == 1,
-      let set = records.first,
-      set.tag == CardAccessValues.setTag,
-      let entries = try? DerTlvRecord.sequence(in: set.value)
-    else {
-      throw .notSecurityInfos
-    }
-    var parsed: [PaceInfo] = []
-    for entry in entries {
-      guard
-        entry.tag == CardAccessValues.sequenceTag,
-        let fields = try? DerTlvRecord.sequence(in: entry.value),
-        let protocolField = fields.first,
-        protocolField.tag == CardAccessValues.objectIdentifierTag
-      else {
-        throw .malformedSecurityInfo
-      }
-      if let suite = try Self.suite(
-        protocolOid: Array(protocolField.value),
-        fields: Array(fields.dropFirst())
-      ) {
-        parsed.append(suite)
-      }
-    }
-    return Self(suites: parsed)
+    try Self(file: CardAccessFile(der: der))
   }
-
-  /// The suite one `SecurityInfo` names, nil when it is well formed and not
-  /// one this build runs.
-  ///
-  /// ```text
-  /// PACEInfo ::= SEQUENCE {
-  ///   protocol    OBJECT IDENTIFIER,
-  ///   version     INTEGER,
-  ///   parameterId INTEGER OPTIONAL
-  /// }
-  /// ```
-  private static func suite(
-    protocolOid: [UInt8],
-    fields: [DerTlvRecord]
-  ) throws(Failure) -> PaceInfo? {
-    let mapping: PaceMapping
-    switch protocolOid {
-    case PaceValues.protocolOidBody:
-      mapping = .generic
-
-    case PaceValues.integratedMappingOidBody:
-      mapping = .integrated
-
-    default:
-      return nil
-    }
-    guard let versionField = fields.first, fields.count <= Self.paceInfoFieldLimit else {
-      throw .malformedPaceInfo
-    }
-    let version = try Self.smallUnsigned(versionField)
-    let parameterID = try fields.dropFirst().first.map(Self.smallUnsigned)
-    guard
-      version == PaceValues.paceInfoVersion,
-      let identifier = parameterID.flatMap(\.self),
-      let domain = PaceDomain(parameterID: identifier)
-    else {
-      return nil
-    }
-    return PaceInfo(mapping: mapping, domain: domain)
-  }
-
-  /// A `PACEInfo` INTEGER field: the value from zero to the largest octet,
-  /// nil for a negative or larger value, which names nothing this build
-  /// runs (ITU-T X.690 sections 8.3.1 and 8.3.2).
-  private static func smallUnsigned(_ field: DerTlvRecord) throws(Failure) -> UInt8? {
-    guard field.tag == CardAccessValues.integerTag else { throw .malformedPaceInfo }
-    let octets = Array(field.value)
-    guard let first = octets.first else { throw .malformedPaceInfo }
-    if octets.count == 1 {
-      return first & CardAccessValues.integerSignBit == 0 ? first : nil
-    }
-    let second = octets[1]
-    let redundantPad =
-      first == CardAccessValues.integerPadOctet
-      && second & CardAccessValues.integerSignBit == 0
-    let redundantSign =
-      first == CardAccessValues.integerSignExtensionOctet
-      && second & CardAccessValues.integerSignBit != 0
-    guard !redundantPad, !redundantSign else { throw .malformedPaceInfo }
-    if octets.count == Self.paddedOctetCount, first == CardAccessValues.integerPadOctet {
-      return second
-    }
-    return nil
-  }
-
 }

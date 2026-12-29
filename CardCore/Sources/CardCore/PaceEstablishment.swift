@@ -164,7 +164,9 @@ public struct PaceEstablishment {
     with password: borrowing PacePassword,
     suite: PaceInfo
   ) throws -> Established {
-    switch suite.domain {
+    // MSE:Set AT must name the same mapping the handshake will perform.
+    guard suite.mapping == .generic else { throw Failure.noSupportedSuite }
+    return switch suite.domain {
     case .nistP384:
       try run(NistP384.self, suite: suite, password: password)
 

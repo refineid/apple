@@ -24,88 +24,8 @@ import Foundation
 /// turn ported byte-exact from the Rust reference implementation and
 /// proven against a live card.
 internal enum PaceValues {
-  /// The PACE-ECDH-GM-AES-CBC-CMAC-256 object identifier body, without a
-  /// DER tag or length: `04 00 7F 00 07 02 02 04 02 04`.
-  ///
-  /// This is `id-PACE-ECDH-GM-AES-CBC-CMAC-256` under the BSI branch
-  /// `0.4.0.127.0.7.2.2.4.2.4` (ICAO 9303-11 section 9.2.1, registered in
-  /// BSI TR-03110-3). It names the whole suite the FINEID card offers:
-  /// ECDH key agreement, generic mapping, AES-256 in CBC mode for
-  /// encryption, and AES-CMAC for integrity. It travels twice -- as the
-  /// `80` cryptographic mechanism reference inside MSE:Set AT, and inside
-  /// the mutual-authentication token input.
-  /// It is assembled from the individually named arc bytes below rather
-  /// than written as a hex literal, so every byte carries its meaning.
-  internal static let protocolOidBody: [UInt8] =
-    paceOidPrefix + [
-      oidArcEcdhGenericMapping,
-      oidArcAesCbcCmac256,
-    ]
-
-  /// The `id-PACE-ECDH-IM-AES-CBC-CMAC-256` object identifier body.
-  ///
-  /// `0.4.0.127.0.7.2.2.4.4.4` (BSI TR-03110-3 appendix A.1.1.1): the
-  /// integrated-mapping suite the organization cards list beside the
-  /// generic one. It is recognised in EF.CardAccess and never run.
-  internal static let integratedMappingOidBody: [UInt8] =
-    paceOidPrefix + [
-      oidArcEcdhIntegratedMapping,
-      oidArcAesCbcCmac256,
-    ]
-
-  /// The arcs every PACE identifier opens with, `0.4.0.127.0.7.2.2.4`.
-  private static let paceOidPrefix: [UInt8] = [
-    oidArcItuTIdentifiedOrganization,
-    oidArcEtsi,
-    oidArcReserved,
-    oidArcInternational,
-    oidArcBsiDe,
-    oidArcProtocols,
-    oidArcSmartcard,
-    oidArcIdPace,
-  ]
-
-  /// OID byte 1: arcs `itu-t(0) identified-organization(4)`, packed into
-  /// a single byte as `40 * 0 + 4` (X.690 section 8.19.4).
-  private static let oidArcItuTIdentifiedOrganization: UInt8 = 0x04
-
-  /// OID byte 2: arc `etsi(0)`.
-  private static let oidArcEtsi: UInt8 = 0x00
-
-  /// OID byte 3: arc `reserved(127)`, the branch delegated to national
-  /// bodies.
-  private static let oidArcReserved: UInt8 = 0x7F
-
-  /// OID byte 4: arc `etsi-identified-organization(0)`.
-  private static let oidArcInternational: UInt8 = 0x00
-
-  /// OID byte 5: arc `bsi-de(7)`, completing `0.4.0.127.0.7`, the German
-  /// BSI root under which TR-03110-3 registers these protocols.
-  private static let oidArcBsiDe: UInt8 = 0x07
-
-  /// OID byte 6: arc `protocols(2)`.
-  private static let oidArcProtocols: UInt8 = 0x02
-
-  /// OID byte 7: arc `smartcard(2)`.
-  private static let oidArcSmartcard: UInt8 = 0x02
-
-  /// OID byte 8: arc `id-PACE(4)`, naming the PACE protocol family.
-  private static let oidArcIdPace: UInt8 = 0x04
-
-  /// OID byte 9: arc `id-PACE-ECDH-GM(2)`, selecting ECDH key agreement
-  /// with generic mapping.
-  private static let oidArcEcdhGenericMapping: UInt8 = 0x02
-
-  /// OID byte 9: arc `id-PACE-ECDH-IM(4)`, selecting ECDH key agreement
-  /// with integrated mapping.
-  private static let oidArcEcdhIntegratedMapping: UInt8 = 0x04
-
-  /// OID byte 10: arc `id-PACE-ECDH-GM-AES-CBC-CMAC-256(4)`, fixing the
-  /// cipher at AES-256 in CBC mode with an AES-CMAC checksum.
-  private static let oidArcAesCbcCmac256: UInt8 = 0x04
-
   /// Tag `80` inside the MSE:Set AT template: the cryptographic
-  /// mechanism reference, whose value is `protocolOidBody`
+  /// mechanism reference, whose value is the selected protocol identifier
   /// (ISO 7816-4 section 5.4.2; ICAO 9303-11 section 9.2.1).
   ///
   /// The same byte value tags a different object inside `7C`; the two
@@ -120,11 +40,6 @@ internal enum PaceValues {
   /// Tag `84` inside the MSE:Set AT template: the domain parameter
   /// reference, selecting the curve (ICAO 9303-11 section 9.2.1).
   internal static let domainParameterReferenceTag: UInt8 = 0x84
-
-  /// Tag `06`, the DER OBJECT IDENTIFIER that carries
-  /// `protocolOidBody` inside the mutual-authentication token input
-  /// (ITU-T X.690 section 8.19).
-  internal static let objectIdentifierTag: UInt8 = 0x06
 
   /// The first byte of tag `7F49`, the public key template that the
   /// mutual-authentication token is computed over
@@ -173,17 +88,6 @@ internal enum PaceValues {
   /// The `PACEInfo` version this build runs; version 1 is deprecated
   /// (BSI TR-03110-3 appendix A.1.1.1).
   internal static let paceInfoVersion: UInt8 = 2
-
-  /// Standardized domain parameter 12, NIST P-256, as `PACEInfo` lists it
-  /// and the MSE:Set AT `84` data object names it (BSI TR-03110-3 table 4).
-  internal static let domainParameterReferenceNistP256: UInt8 = 0x0C
-
-  /// Standardized domain parameter 15, NIST P-384 (BSI TR-03110-3 table 4).
-  internal static let domainParameterReferenceNistP384: UInt8 = 0x0F
-
-  /// Standardized domain parameter 16, brainpoolP384r1 (BSI TR-03110-3
-  /// table 4).
-  internal static let domainParameterReferenceBrainpoolP384r1: UInt8 = 0x10
 
   /// The longest encrypted nonce accepted, in AES blocks.
   ///

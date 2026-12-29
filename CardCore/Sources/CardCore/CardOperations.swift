@@ -208,21 +208,24 @@ public struct CardOperations {
     }
   }
 
-  /// Reads and parses EF.CardAccess: what PACE variants and domain
-  /// parameters this card advertises.
-  ///
-  /// Runs on the plain channel from the main file, before any secure
-  /// channel exists -- the file is readable unauthenticated because a
-  /// terminal needs it to know how to open one. This is the diagnostic
-  /// report of every entry; the handshake reads ``readCardAccess()``.
-  ///
-  /// Empty when the file carries nothing this build can read, which is
-  /// not a card failure: a card is free to advertise protocols nobody
-  /// here parses. An absent file throws at selection, like any other
-  /// missing EF.
-  public func readCardAccessInfo() throws -> [CardAccessFile.SecurityInfo] {
-    try selectMainFile()
-    return CardAccessFile.parse(try readSelectedFile(.cardAccess))
+  /// Read one EF.CardAccess for the diagnostic report and handshake.
+  public func readCardAccessFile() throws -> CardAccessFile {
+    // EstEID 2018 can already read this file from its current context.
+    // FINEID organization cards may refuse the explicit root selection
+    // and still serve EF.CardAccess (see selectMainFile).
+    if referenceMemo.resolved != .estonian2018 {
+      do {
+        try selectMainFile()
+      } catch CardOperationError.selectRejected(.conditionsNotSatisfied) {
+        // Only this refusal leaves a documented usable context.
+        return try readCurrentCardAccess()
+      }
+    }
+    return try readCurrentCardAccess()
+  }
+
+  private func readCurrentCardAccess() throws -> CardAccessFile {
+    CardAccessFile(der: try readSelectedFile(.cardAccess))
   }
 
   /// Reads and parses EF.CardAccess from the main file.
@@ -233,10 +236,7 @@ public struct CardOperations {
   /// suite from it, and leaves the card at the main file, where PACE
   /// starts.
   public func readCardAccess() throws -> CardAccess {
-    if referenceMemo.resolved != .estonian2018 {
-      try? selectMainFile()
-    }
-    return try CardAccess.parse(try readSelectedFile(.cardAccess))
+    try CardAccess(file: readCardAccessFile())
   }
 
   /// Selects the EF then reads exactly its single DER object.

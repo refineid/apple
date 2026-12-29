@@ -77,6 +77,20 @@ internal struct DerObjectIdentifier: Equatable, Hashable, Sendable {
     tail = descendants
   }
 
+  /// Check X.690 section 8.19.2 without imposing an integer width on arcs.
+  ///
+  /// A canonical but unrepresentable protocol is unsupported. An empty,
+  /// unterminated or padded identifier invalidates the security record.
+  internal static func hasCanonicalArcs(_ content: Data) -> Bool {
+    guard !content.isEmpty else { return false }
+    var start = true
+    for byte in content {
+      if start, byte == DerValues.oidContinuationBit { return false }
+      start = byte & DerValues.oidContinuationBit == 0
+    }
+    return start
+  }
+
   private static func decimal(_ component: Substring) -> UInt? {
     guard !component.isEmpty, component.count == 1 || component.first != "0",
       component.utf8.allSatisfy({ $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") })
