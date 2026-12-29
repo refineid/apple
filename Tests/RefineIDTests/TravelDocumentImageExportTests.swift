@@ -54,7 +54,7 @@ internal struct TravelDocumentImageExportTests {
   internal func autoReadFlagPreventsLoopUntilCleared() async {
     let model = TravelDocumentModel()
     #expect(!model.hasAttemptedAutoRead)
-    await model.readWithStoredCanIfAvailable(candidates: [])
+    await model.readWithStoredCanIfAvailable()
     #expect(model.hasAttemptedAutoRead)
     model.clearAll()
     #expect(!model.hasAttemptedAutoRead)

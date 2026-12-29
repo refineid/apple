@@ -11,6 +11,7 @@ internal enum CardAnswers {
   internal static let gemaltoV30 = WireHex.data("3B7F9600008031B865B0850300EF1200F6829000")
   internal static let cosmoX = WireHex.data("3BDD96008031FE450031B8640429ECC1739401808349")
   internal static let idMe = WireHex.data("3BDD96008031FE450031B8640429ECC1739401808248")
+  internal static let idMeContactless = WireHex.data("3B8980018057434954495A323191")
   internal static let oberthurAsPrinted = WireHex.data(
     "3BDF96008031FE450031B8640429ECC17394018082900000")
 

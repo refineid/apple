@@ -34,6 +34,11 @@ internal struct CardTypeIdentificationTests {
       CardTypeIdentification.identify(answerToReset: Self.undocumentedV5))
     #expect(identified.name == "Thales MultiApp v5")
     #expect(identified.confidence == .generationOnly)
+    let variantPassport = WireHex.data("3B0C8031D865B085059998829000")
+    let passport = try #require(CardTypeIdentification.identify(answerToReset: variantPassport))
+    #expect(passport == identified)
+    let answer = try #require(AnswerToReset(bytes: variantPassport))
+    #expect(FineidCardModel.classify(answerToReset: answer) == .finnishPassport)
   }
 
   @Test
@@ -41,6 +46,7 @@ internal struct CardTypeIdentificationTests {
     for (contact, contactless) in [
       (CardAnswers.thalesV51, CardAnswers.thalesV51Contactless),
       (CardAnswers.cosmoX, CardAnswers.cosmoXContactless),
+      (CardAnswers.idMe, CardAnswers.idMeContactless),
     ] {
       let identity = try #require(CardTypeIdentification.identify(answerToReset: contact))
       #expect(CardTypeIdentification.identify(answerToReset: contactless) == identity)
@@ -69,9 +75,10 @@ internal struct CardTypeIdentificationTests {
   }
 
   @Test
-  internal func travelAccessDependsOnTheCardProfile() {
+  internal func travelAccessDependsOnTheCardProfile() throws {
     for blocked in [
       CardAnswers.cosmoX, CardAnswers.cosmoXContactless, CardAnswers.idMe,
+      CardAnswers.idMeContactless,
       CardAnswers.oberthur, CardAnswers.setec, CardAnswers.segenmark,
     ] {
       #expect(FineidCardModel.travelAccess(answerToReset: blocked) == .blocked)
@@ -83,12 +90,16 @@ internal struct CardTypeIdentificationTests {
       (CardAnswers.gemaltoV42, .gemaltoMultiAppV4),
       (CardAnswers.passport, .finnishPassport),
     ] {
-      #expect(FineidCardModel.travelAccess(answerToReset: answer) == .recognized(model))
+      let expected = try #require(AnswerToReset(bytes: answer))
+      #expect(FineidCardModel.travelAccess(answerToReset: answer) == .recognized(model, expected))
     }
   }
 
   @Test
   internal func ambiguousOrIncompleteObjectsCannotAuthorizeStoredAccess() throws {
+    let contradictoryV4 = WireHex.data("3B7F9600008031D865B08504021B1200F6829000")
+    let unsupportedServices = WireHex.data("3B0980310065B085050011")
+    let twoServiceOctets = WireHex.data("3B0A8032B8D865B085050011")
     let repeatedIdentity = WireHex.data("3B0F8031B865B08505001165B085050011")
     let repeatedServices = WireHex.data("3B0B8031B865B08505001131D8")
     let missingServices = WireHex.data("3B078065B085050011")
@@ -96,6 +107,7 @@ internal struct CardTypeIdentificationTests {
     let partialVersion = WireHex.data("3B078031B865B08505")
     for frame in [
       repeatedIdentity, repeatedServices, missingServices, truncatedObject, partialVersion,
+      contradictoryV4, unsupportedServices, twoServiceOctets,
     ] {
       let answer = try #require(AnswerToReset(bytes: frame))
       #expect(FineidCardModel.classify(answerToReset: answer) == nil)

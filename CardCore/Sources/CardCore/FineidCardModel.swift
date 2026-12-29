@@ -19,7 +19,7 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
   public enum TravelAccess: Equatable, Sendable {
     case blocked
     case manual
-    case recognized(FineidCardModel)
+    case recognized(FineidCardModel, AnswerToReset)
   }
 
   /// The most specific name the capability profile alone establishes.
@@ -73,12 +73,11 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
   public static func classify(answerToReset answer: AnswerToReset) -> Self? {
     if answer.historicalBytes == Values.cosmoX.historicalBytes { return .idemiaCosmoX }
     guard let history = FineidCardHistory(answer),
-      let generation = history.identity?.generation,
-      let services = history.services
+      let generation = history.generation
     else { return nil }
     switch generation {
     case .thalesV5:
-      return services & Values.cardServiceDataEfDirBit == 0 ? .finnishPassport : .thalesMultiAppV5
+      return history.services == Values.passportServices ? .finnishPassport : .thalesMultiAppV5
     case .gemaltoV4:
       return .gemaltoMultiAppV4
     case .gemaltoV3:
@@ -94,7 +93,7 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
     guard let answer = AnswerToReset(bytes: bytes) else { return .blocked }
     if let model = classify(answerToReset: answer) {
       return DocumentKind(model: model).capabilities.supportsCanTravelDocument
-        ? .recognized(model) : .blocked
+        ? .recognized(model, answer) : .blocked
     }
     let refused = Values.withoutTravelDocument.contains { reference in
       reference.historicalBytes == answer.historicalBytes

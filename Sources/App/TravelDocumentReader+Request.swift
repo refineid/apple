@@ -26,15 +26,29 @@ extension TravelDocumentReader {
 
   internal struct Request: Sendable {
     internal let access: CardAccessNumber
+    internal let storedAccess: StoredAccess?
     internal let selection: TravelDocumentSelection
     internal let expectedCertificate: Data?
     internal let expectedSecurityObject: Data?
     internal let progress: @Sendable (TravelDocumentProgress) -> Void
     internal let cancelled = OSAllocatedUnfairLock(initialState: false)
 
+    /// Check again inside the session, after any reader reset and before
+    /// the first card operation.
+    ///
+    /// Stored access cannot fall back to manual.
+    internal func checkAccess(answerToReset bytes: Data?) throws(ReadError) {
+      if let storedAccess {
+        guard storedAccess.matches(answerToReset: bytes) else { throw .noCardPresent }
+      } else if let bytes, FineidCardModel.travelAccess(answerToReset: bytes) == .blocked {
+        throw .notTravelDocument
+      }
+    }
+
     internal func read(
-      _ source: any CardChannel, message: ((String) -> Void)?
+      _ source: any CardChannel, answerToReset: Data?, message: ((String) -> Void)?
     ) throws -> Capture {
+      try checkAccess(answerToReset: answerToReset)
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
       let channel = ReadChannel(source: source, cancelled: cancelled)
       try? CardOperations(channel: channel).selectMainFile()

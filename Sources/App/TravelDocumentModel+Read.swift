@@ -15,6 +15,7 @@ extension TravelDocumentModel {
   internal struct Read: Sendable {
     internal let identifier = UUID()
     internal let payload: TravelDocumentReader.Payload
+    internal var isAutomatic: Bool { payload.storedAccess != nil }
   }
 
   /// Per-slot volatile read state.
@@ -73,7 +74,7 @@ extension TravelDocumentModel {
   }
 
   internal func beginRead(
-    _ candidates: [CardAccessNumber], slot: String?, automatic: Bool, read: Read
+    _ candidates: [CardAccessNumber], slot: String?, read: Read
   ) -> Task<Void, Never> {
     let session = lifetime
     let identifier = binding(slot)
@@ -84,15 +85,12 @@ extension TravelDocumentModel {
     }
     return Task { [weak self] in
       guard let self else { return }
-      defer {
-        if session == lifetime, isCurrent(identifier, slotName: slot) {
-          finish(read, slot: slot)
-        }
-      }
+      defer { finish(read, slot: slot, session: session, document: identifier) }
       @MainActor
       func current() -> Bool {
         !Task.isCancelled && session == lifetime && isCurrent(identifier, slotName: slot)
           && state(for: slot).read?.identifier == read.identifier
+          && (!read.isAutomatic || activeSlotName == slot)
       }
       for number in candidates {
         guard current()
@@ -103,7 +101,9 @@ extension TravelDocumentModel {
           else { return }
           try accept(result, access: number, read: read, slot: slot)
           return
-        } catch TravelDocumentReader.ReadError.accessKeyRejected where automatic {
+        } catch TravelDocumentReader.ReadError.accessKeyRejected
+          where read.isAutomatic
+        {
           continue
         } catch {
           guard current()
@@ -115,7 +115,8 @@ extension TravelDocumentModel {
     }
   }
 
-  private func finish(_ read: Read, slot: String?) {
+  private func finish(_ read: Read, slot: String?, session: UUID, document: DocumentID?) {
+    guard session == lifetime, isCurrent(document, slotName: slot) else { return }
     updateState(for: slot) { state in
       guard state.read?.identifier == read.identifier else { return }
       state.read = nil

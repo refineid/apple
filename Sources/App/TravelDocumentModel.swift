@@ -90,6 +90,7 @@ internal final class TravelDocumentModel: ObservableObject {
     let policy = TravelDocumentReader.attachedCardAutoReadPolicy(
       slotName: targetSlot, registry: .shared)
     guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
+    let permission: TravelDocumentReader.StoredAccess
     switch policy {
     case .blockedNotTravelDocument:
       updateState(for: targetSlot) { state in
@@ -102,21 +103,25 @@ internal final class TravelDocumentModel: ObservableObject {
       updateState(for: targetSlot) { $0.hasAttemptedAutoRead = true }
       return
 
-    case .allowStoredCan:
-      break
+    case .allowStoredCan(let granted):
+      permission = granted
+      updateState(for: targetSlot) { $0.hasAttemptedAutoRead = true }
     }
     let candidates = await Task.detached(priority: .userInitiated) {
       CardCredentialStore.cardAccessNumberCandidates().map(\.number)
     }.value
-    guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
-    await readWithStoredCanIfAvailable(candidates: candidates, slotName: targetSlot)
-  }
-
-  /// Tries `candidates` once per card insertion on the active slot, latching
-  /// ``hasAttemptedAutoRead`` so a post-read card reset cannot re-enter an
-  /// infinite read loop.
-  internal func readWithStoredCanIfAvailable(candidates: [CardAccessNumber]) async {
-    await readWithStoredCanIfAvailable(candidates: candidates, slotName: activeSlotName)
+    guard !Task.isCancelled, session == lifetime, targetSlot == activeSlotName,
+      isCurrent(documentID, slotName: targetSlot), !candidates.isEmpty,
+      !state(for: targetSlot).isReading, state(for: targetSlot).document == nil
+    else { return }
+    let task = beginRead(
+      candidates, slot: targetSlot, read: Read(payload: .storedDetails(permission)))
+    updateState(for: targetSlot) { $0.readingTask = task }
+    await withTaskCancellationHandler {
+      await task.value
+    } onCancel: {
+      task.cancel()
+    }
   }
 
   /// Starts reading the active travel document over its targeted card reader
@@ -133,7 +138,7 @@ internal final class TravelDocumentModel: ObservableObject {
     guard !isReading, document == nil else { return }
     let targetSlot = activeSlotName
     let task = beginRead(
-      [can], slot: targetSlot, automatic: false, read: Read(payload: .details))
+      [can], slot: targetSlot, read: Read(payload: .details))
     updateState(for: targetSlot) { $0.readingTask = task }
   }
 
@@ -144,7 +149,7 @@ internal final class TravelDocumentModel: ObservableObject {
     else { return }
     let slot = activeSlotName
     let read = Read(payload: .image(item, securityObject: sod))
-    let task = beginRead([access], slot: slot, automatic: false, read: read)
+    let task = beginRead([access], slot: slot, read: read)
     updateState(for: slot) { $0.readingTask = task }
   }
 
@@ -251,24 +256,6 @@ internal final class TravelDocumentModel: ObservableObject {
     fallbackState = SlotState()
     slots = []
     selectedSlotName = nil
-  }
-
-  private func readWithStoredCanIfAvailable(
-    candidates: [CardAccessNumber],
-    slotName targetSlot: String?
-  ) async {
-    let current = state(for: targetSlot)
-    guard current.document == nil, !current.isReading, !current.hasAttemptedAutoRead else { return }
-    updateState(for: targetSlot) { $0.hasAttemptedAutoRead = true }
-    guard !candidates.isEmpty else { return }
-    let task = beginRead(
-      candidates, slot: targetSlot, automatic: true, read: Read(payload: .details))
-    updateState(for: targetSlot) { $0.readingTask = task }
-    await withTaskCancellationHandler {
-      await task.value
-    } onCancel: {
-      task.cancel()
-    }
   }
 
   internal func recordSuccess(

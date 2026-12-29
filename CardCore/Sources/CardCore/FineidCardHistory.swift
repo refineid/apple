@@ -9,6 +9,22 @@ internal struct FineidCardHistory {
   internal let identity: FineidPreIssuingData?
   internal let services: UInt8?
 
+  /// Only the FINEID service combinations documented for that generation
+  /// support identification.
+  ///
+  /// A missing EF.DIR alone cannot prove a passport.
+  internal var generation: FineidCardTypeValues.Generation? {
+    guard let version = identity?.generation else { return nil }
+    switch services {
+    case FineidCardTypeValues.eidServices:
+      return version
+    case FineidCardTypeValues.passportServices where version == .thalesV5:
+      return version
+    default:
+      return nil
+    }
+  }
+
   internal init?(_ answer: AnswerToReset) {
     typealias Tag = FineidCardTypeValues.Tag
     guard answer.historicalBytes.first == FineidCardTypeValues.compactTlvCategoryIndicator
@@ -27,10 +43,10 @@ internal struct FineidCardHistory {
         else { return nil }
         parsedIdentity = parsed
       case .service:
-        guard parsedServices == nil, payload.count == 1, let service = payload.first
+        guard parsedServices == nil, let service = payload.first, payload.dropFirst().isEmpty
         else { return nil }
         parsedServices = service
-      case .country, .status, nil:
+      case .country, .issuerData, .status, nil:
         continue
       }
     }

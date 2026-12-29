@@ -58,6 +58,7 @@ extension TravelDocumentReader {
   }
 
   internal static func classifyError(_ error: any Error, isContactless: Bool) -> ReadError {
+    if let readError = error as? ReadError { return readError }
     if let cardError = error as? CardOperationError {
       switch cardError {
       case .travelDocumentNotPresent,

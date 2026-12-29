@@ -10,6 +10,15 @@ import Testing
 @Suite
 @MainActor
 internal struct TravelDocumentAccessTests {
+  private struct NoCommands: CardChannel {
+    var readChunkLength: ReadChunkLength { .plain }
+
+    func transmit(_: Data) throws -> Data {
+      Issue.record("A stale read sent a card command")
+      throw CancellationError()
+    }
+  }
+
   @Test("An access field expires on tab change, replacement or closing the view")
   internal func fieldBelongsToOneSelection() throws {
     let model = TravelDocumentModel()
@@ -74,38 +83,85 @@ internal struct TravelDocumentAccessTests {
     #expect(TravelTab.accepts(unknown))
   }
 
-  @Test("automatic travel reads require an eligible ATR")
+  @Test("automatic travel reads require an eligible live insertion")
   internal func automaticReadPolicy() {
     typealias Policy = TravelDocumentReader.AutoReadPolicy
     let unknown = WireHex.data("3B00")
-    #expect(Policy.evaluate(answerToReset: Data()) == .requireManualCan)
-    #expect(Policy.evaluate(answerToReset: unknown) == .requireManualCan)
-    #expect(Policy.evaluate(answerToReset: CardAnswers.idMe) == .blockedNotTravelDocument)
-    #expect(Policy.evaluate(answerToReset: CardAnswers.thalesV51) == .allowStoredCan)
+    #expect(Policy.evaluate(insertion(Data())) == .requireManualCan)
+    #expect(Policy.evaluate(insertion(unknown)) == .requireManualCan)
+    #expect(Policy.evaluate(insertion(CardAnswers.idMe)) == .blockedNotTravelDocument)
+    #expect(Policy.evaluate(insertion(CardAnswers.idMeContactless)) == .blockedNotTravelDocument)
+    for state in [ReaderSlotObservation.State.empty, .missing, .muteCard, .probing] {
+      #expect(Policy.evaluate(insertion(CardAnswers.thalesV51, state: state)) == .requireManualCan)
+    }
+    let passport = Policy.evaluate(insertion(CardAnswers.passport))
     #if os(iOS)
-      #expect(Policy.evaluate(answerToReset: CardAnswers.passport) == .requireManualCan)
+      #expect(passport == .requireManualCan)
     #else
-      #expect(Policy.evaluate(answerToReset: CardAnswers.passport) == .allowStoredCan)
+      guard case .allowStoredCan = passport else {
+        Issue.record("A recognized passport is eligible on macOS")
+        return
+      }
     #endif
     let missingCheckByte = CardAnswers.passport.dropLast()
-    #expect(Policy.evaluate(answerToReset: missingCheckByte) == .blockedNotTravelDocument)
+    #expect(Policy.evaluate(insertion(missingCheckByte)) == .blockedNotTravelDocument)
   }
 
   @Test
   internal func eligibilityStaysWithTheSelectedReader() {
     let registry = DocumentRegistry()
-    let blocked = LocalInsertion(
-      observation: ReaderSlotObservation(
-        name: "Organization", state: .validCard, answerToReset: CardAnswers.idMe))
-    let citizen = LocalInsertion(
-      observation: ReaderSlotObservation(
-        name: "Citizen", state: .validCard, answerToReset: CardAnswers.thalesV51))
+    let blocked = insertion(CardAnswers.idMe, name: "Organization")
+    let citizen = insertion(CardAnswers.thalesV51)
     registry.replace([blocked, citizen])
     #expect(
       TravelDocumentReader.attachedCardAutoReadPolicy(
         slotName: blocked.slotName, registry: registry) == .blockedNotTravelDocument)
-    #expect(
-      TravelDocumentReader.attachedCardAutoReadPolicy(
-        slotName: citizen.slotName, registry: registry) == .allowStoredCan)
+    let selected = TravelDocumentReader.attachedCardAutoReadPolicy(
+      slotName: citizen.slotName, registry: registry)
+    guard case .allowStoredCan(let permission) = selected else {
+      Issue.record("Eligible reader was refused")
+      return
+    }
+    #expect(permission.matches(.readerSlot(citizen.slotName, citizen.documentID)))
+    #expect(!permission.matches(.nearField))
+    #expect(!permission.matches(.readerSlot(blocked.slotName, citizen.documentID)))
+    let replacement = insertion(CardAnswers.thalesV51)
+    #expect(!permission.matches(.readerSlot(replacement.slotName, replacement.documentID)))
+    #expect(!permission.matches(.readerSlot(blocked.slotName, blocked.documentID)))
+  }
+
+  @Test
+  internal func changedHistoryStopsBeforeTheFirstCardCommand() throws {
+    let selected = TravelDocumentReader.AutoReadPolicy.evaluate(insertion(CardAnswers.thalesV51))
+    guard case .allowStoredCan(let permission) = selected else {
+      Issue.record("Eligible reader was refused")
+      return
+    }
+    let synthetic = String(repeating: "1", count: CardAccessNumber.digitCount)
+    let number = try #require(CardAccessNumber(digits: synthetic))
+    let request = TravelDocumentReader.Request(
+      access: number, storedAccess: permission, selection: [],
+      expectedCertificate: nil, expectedSecurityObject: nil,
+      progress: { _ in Issue.record("A stale read reported progress") })
+    try request.checkAccess(answerToReset: CardAnswers.thalesV51)
+    try request.checkAccess(answerToReset: CardAnswers.thalesV51Contactless)
+    let unknown = WireHex.data("3B00")
+    let changes: [Data?] = [
+      nil, Data(), unknown, CardAnswers.idMe, CardAnswers.thalesV50,
+      CardAnswers.passport, CardAnswers.thalesV51.dropLast(),
+    ]
+    for answer in changes {
+      #expect(throws: TravelDocumentReader.ReadError.noCardPresent) {
+        try request.read(NoCommands(), answerToReset: answer, message: nil)
+      }
+    }
+  }
+
+  private func insertion(
+    _ frame: Data, name: String = "Citizen", state: ReaderSlotObservation.State = .validCard
+  ) -> LocalInsertion {
+    LocalInsertion(
+      observation: ReaderSlotObservation(
+        name: name, state: state, answerToReset: frame))
   }
 }

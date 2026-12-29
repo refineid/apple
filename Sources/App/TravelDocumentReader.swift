@@ -12,45 +12,21 @@ import Foundation
 /// Resets desktop contactless slots on exit so subsequent operations start from
 /// a clean card state. Never logs credentials or holder data.
 internal enum TravelDocumentReader {
-  /// Whether an attached card may safely be probed with stored CAN candidates.
-  internal enum AutoReadPolicy: Equatable, Sendable {
-    /// Positively recognized CAN-PACE travel-document card or passport.
-    case allowStoredCan
-
-    /// Card is known from its ATR to have no CAN-authenticated eMRTD (for
-    /// example an organizational card whose PACE uses PIN/PUK).
-    case blockedNotTravelDocument
-
-    /// Card is absent or unrecognized: never send stored CANs automatically.
-    case requireManualCan
-
-    /// Only the selected insertion can authorize a stored credential.
-    internal static func evaluate(answerToReset bytes: Data) -> Self {
-      switch FineidCardModel.travelAccess(answerToReset: bytes) {
-      case .blocked:
-        return .blockedNotTravelDocument
-      case .manual:
-        return .requireManualCan
-      #if os(iOS)
-        // A passport requires its own CAN, even after an ID card used this slot.
-        case .recognized(.finnishPassport):
-          return .requireManualCan
-      #endif
-      case .recognized:
-        return .allowStoredCan
-      }
-    }
-  }
-
   /// An image added to a local presentation requires the original signed inventory.
   internal enum Payload: Sendable {
     case details
     case image(TravelDocumentMedia.Item, securityObject: Data)
     case requested(TravelDocumentSelection)
+    case storedDetails(StoredAccess)
+
+    internal var storedAccess: StoredAccess? {
+      guard case .storedDetails(let permission) = self else { return nil }
+      return permission
+    }
 
     internal var selection: TravelDocumentSelection {
       switch self {
-      case .details:
+      case .details, .storedDetails:
         []
       case .image(let item, _):
         item.selection
@@ -90,17 +66,6 @@ internal enum TravelDocumentReader {
   /// Brief settle pause after a PC/SC card reset before starting PACE.
   private static let postResetSettleSeconds: TimeInterval = 0.15
 
-  /// Only the selected insertion can authorize a stored CAN attempt.
-  @MainActor
-  internal static func attachedCardAutoReadPolicy(
-    slotName: String?, registry: DocumentRegistry
-  ) -> AutoReadPolicy {
-    guard let slotName, let insertion = registry.insertions[slotName],
-      let bytes = insertion.observation.answerToReset
-    else { return .requireManualCan }
-    return AutoReadPolicy.evaluate(answerToReset: bytes)
-  }
-
   /// A bound reader read cannot fall through to a different reader or the phone antenna.
   internal static func read(
     accessNumber: CardAccessNumber,
@@ -111,7 +76,7 @@ internal enum TravelDocumentReader {
   ) async throws(ReadError) -> ReadResult {
     guard !Task.isCancelled, await !DemoMode.shared.isActive else { throw .noCardPresent }
     let request = Request(
-      access: accessNumber, selection: payload.selection,
+      access: accessNumber, storedAccess: payload.storedAccess, selection: payload.selection,
       expectedCertificate: expectedCertificate,
       expectedSecurityObject: payload.expectedSecurityObject,
       progress: progress)
@@ -133,6 +98,9 @@ internal enum TravelDocumentReader {
   private static func perform(
     _ request: Request, source: ReadSource
   ) async throws(ReadError) -> ReadResult {
+    if let permission = request.storedAccess, !permission.matches(source) {
+      throw .noCardPresent
+    }
     #if REFINEID_LOCAL_CARD && os(iOS)
       if case .nearField = source {
         return try await readOverIosNearField(request)
@@ -145,9 +113,7 @@ internal enum TravelDocumentReader {
     else { throw .noCardPresent }
     let smartCard = candidate.card
     let atrBytes = smartCard.slot.atr?.bytes
-    if let atrBytes, FineidCardModel.travelAccess(answerToReset: atrBytes) == .blocked {
-      throw .notTravelDocument
-    }
+    try request.checkAccess(answerToReset: atrBytes)
     let capture = try await runSmartCardSession(
       smartCard: smartCard,
       slotName: slotName,
@@ -192,7 +158,11 @@ internal enum TravelDocumentReader {
         }
         do {
           let document = try SmartCardChannel(sessionCard).withSession { channel in
-            try request.read(channel, message: nil)
+            guard wrappedCard.card.isValid, sessionCard.isValid else {
+              throw ReadError.noCardPresent
+            }
+            return try request.read(
+              channel, answerToReset: sessionCard.slot.atr?.bytes, message: nil)
           }
           continuation.resume(returning: .success(document))
         } catch {
@@ -226,7 +196,7 @@ internal enum TravelDocumentReader {
       access: CardAccessNumber, in session: NearFieldCardSession, lifetime: UUID
     ) async throws -> ReadResult {
       let request = Request(
-        access: access, selection: Payload.details.selection,
+        access: access, storedAccess: nil, selection: Payload.details.selection,
         expectedCertificate: nil, expectedSecurityObject: nil, progress: { _ in () })
       let cancel: @Sendable () -> Void = { request.cancelled.withLock { $0 = true } }
       return try await TravelDocumentModel.shared.duringSetupRead(
@@ -243,9 +213,7 @@ internal enum TravelDocumentReader {
     private static func readDetected(
       _ request: Request, in session: NearFieldCardSession
     ) async throws(ReadError) -> ReadResult {
-      if FineidCardModel.travelAccess(answerToReset: session.answerToReset) == .blocked {
-        throw .notTravelDocument
-      }
+      try request.checkAccess(answerToReset: session.answerToReset)
 
       do {
         try await detected?()
@@ -259,7 +227,8 @@ internal enum TravelDocumentReader {
         DispatchQueue.global(qos: .userInitiated).async {
           do {
             let document = try session.withCardSession(waits: .nearField, sheet: nil) { channel in
-              try request.read(channel, message: session.update(message:))
+              try request.read(
+                channel, answerToReset: session.answerToReset, message: session.update(message:))
             }
             continuation.resume(returning: .success(document))
           } catch {

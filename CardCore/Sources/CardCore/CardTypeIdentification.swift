@@ -36,10 +36,7 @@ public struct CardTypeIdentification: Equatable, Sendable {
     }) {
       return Self(name: exact.name, confidence: .documented)
     }
-    guard let history = FineidCardHistory(parsed),
-      let generation = history.identity?.generation,
-      let services = history.services,
-      services & FineidCardTypeValues.cardServiceDataEfDirBit != 0
+    guard let generation = FineidCardHistory(parsed)?.generation
     else { return nil }
     return Self(name: generation.name, confidence: .generationOnly)
   }

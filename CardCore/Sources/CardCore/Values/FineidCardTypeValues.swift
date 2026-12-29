@@ -10,6 +10,7 @@ internal enum FineidCardTypeValues {
   internal enum Tag: UInt8 {
     case country = 0x01
     case service = 0x03
+    case issuerData = 0x05
     case preIssuing = 0x06
     case status = 0x08
 
@@ -21,6 +22,7 @@ internal enum FineidCardTypeValues {
   /// The payload determines both tag and length for every reference object.
   private enum Field {
     case country(UInt16)
+    case issuerData(String)
     case legacyPreIssuing(UInt16)
     case multiApp(FineidPreIssuingData)
     case organizationPreIssuing(UInt32)
@@ -34,6 +36,9 @@ internal enum FineidCardTypeValues {
       case .country(let code):
         tag = .country
         payload = code.transmittedOctets
+      case .issuerData(let marker):
+        tag = .issuerData
+        payload = Array(marker.utf8)
       case .legacyPreIssuing(let identifier):
         tag = .preIssuing
         payload = identifier.transmittedOctets
@@ -79,6 +84,7 @@ internal enum FineidCardTypeValues {
   }
 
   fileprivate enum Source {
+    case issuer(String)
     case legacy(UInt16)
     case multiApp(FineidPreIssuingData, Application)
     case organization(lifeCycle: UInt8, status: UInt16?)
@@ -91,6 +97,8 @@ internal enum FineidCardTypeValues {
 
     internal var historicalBytes: [UInt8] {
       switch source {
+      case .issuer(let marker):
+        return [compactTlvCategoryIndicator] + Field.issuerData(marker).encoded
       case .legacy(let identifier):
         let preIssuing = Field.legacyPreIssuing(identifier).encoded
         return [compactTlvCategoryIndicator] + preIssuing + legacyMarker
@@ -113,9 +121,6 @@ internal enum FineidCardTypeValues {
   /// ISO/IEC 7816-4 historical category carrying status in a data object.
   internal static let compactTlvCategoryIndicator: UInt8 = 0x80
 
-  /// ISO/IEC 7816-4 Table 85 bit 6, EF.DIR availability.
-  internal static let cardServiceDataEfDirBit: UInt8 = 0x20
-
   /// ISO/IEC 14443-4 maximum ATS length including TL.
   internal static let atsMaximumLength = 254
 
@@ -128,11 +133,11 @@ internal enum FineidCardTypeValues {
   private static let thalesV50Chip: UInt8 = 0x11
   private static let thalesV51Program: UInt8 = 0x10
   private static let thalesV51Chip: UInt8 = 0x24
-  private static let eidServices: UInt8 = 0xB8
+  internal static let eidServices: UInt8 = 0xB8
   private static let finlandCountryIndicator: UInt16 = 0x2460
 
   /// Finnish passport PC/SC observation on 2026-12-19, without EF.DIR.
-  private static let passportServices: UInt8 = 0xD8
+  internal static let passportServices: UInt8 = 0xD8
 
   /// DVV Technology note v1.0, Gemalto MultiApp v4.2 and v3.0.
   private static let gemaltoV42Program: UInt8 = 0x02
@@ -177,6 +182,8 @@ internal enum FineidCardTypeValues {
   private static let idMe = Reference(
     name: "Idemia ID.me IDeal Citiz 2.17-i (FINEID S1 v4.0)",
     source: .organization(lifeCycle: idMeIndicator, status: nil))
+  /// FINEID S1 v4.0 organizational section 1, ID.me contactless ATR, issuer data tag 5.
+  private static let idMeContactless = Reference(name: idMe.name, source: .issuer("CITIZ21"))
   private static let oberthur = Reference(
     name: "Oberthur Cosmo v7 IAS-ECC",
     source: .organization(lifeCycle: idMeIndicator, status: Iso7816Values.swSuccess))
@@ -188,7 +195,7 @@ internal enum FineidCardTypeValues {
 
   /// Exact legacy identifications for which even a manual travel read is refused.
   internal static let withoutTravelDocument = [
-    cosmoX, idMe, oberthur,
+    cosmoX, idMe, idMeContactless, oberthur,
     Reference(name: "Setec SetCOS 5.1.X", source: .legacy(setecPreIssuing)),
     Reference(name: "Segenmark FINEID", source: .legacy(segenmarkPreIssuing)),
   ]

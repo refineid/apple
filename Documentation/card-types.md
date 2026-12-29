@@ -37,7 +37,11 @@ Two printed examples need care when reading this table.
 - The note lists `3B 89 80 01 00 31 B8 64 04 29 EC C1 73 94 01 80 83`
   as contactless Cosmo X data. Its first byte cannot be the ATS length
   and the declared ATR historical count disagrees with the frame.
-  The ID.me contactless row is `3B 89 80 01 80 57 43 49 54 49 5A 32 31 91`.
+
+The [FINEID S1 v4.0 organizational profile, sections 1 and 2.1](https://dvv.fi/documents/16079645/17324992/S1v40.pdf/371dd739-0962-c6a5-04d9-288ad5183cae#page=4)
+gives the ID.me contactless ATR `3B 89 80 01 80 57 43 49 54 49 5A 32 31 91`.
+Its complete history encodes the issuer data `CITIZ21`. Both documented
+interfaces identify an organizational card and rule out travel CAN entry.
 
 A Cosmo X organization card read here on 2026-08-07 confirmed the row:
 the PC/SC-synthesized contactless answer was
@@ -84,7 +88,9 @@ parser walks the complete COMPACT-TLV history before combining service
 data with the pre-issuing fields. Missing or conflicting fields cannot
 authorize an automatic attempt. A known non-travel card or a malformed
 reported ATR blocks even a manual attempt. With no ATR or an unknown
-model, manual entry remains available.
+model, manual entry remains available. Automatic reads retain the selected
+slot, insertion ID and original history. The reader checks the live history
+again inside the session after any reset and before sending a command.
 
 ## Other field observations
 
