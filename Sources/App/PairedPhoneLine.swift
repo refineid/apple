@@ -16,7 +16,7 @@
     internal let holder: String?
 
     internal var body: some View {
-      if lead == .holder, let holder, let scanner = RemoteTravelScanner(holder: holder) {
+      if lead == .holder, let holder, let scanner = RemoteTravelScanner(.identity(holder: holder)) {
         RemoteTravelLink(scanner: scanner) {
           HStack {
             lineText

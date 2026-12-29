@@ -61,7 +61,7 @@
 
     #if FEATURE_CONTACTLESS
       /// Whether a submitted contactless CAN is awaiting its verdict.
-      internal var isOfferingNumber: Bool { submittedPrompt != nil }
+      internal var isOfferingNumber: Bool { !demoMode.isActive && submittedPrompt != nil }
 
       /// Sealed contactless CAN prompt bound to this view's state.
       internal var sealedCardView: some View {

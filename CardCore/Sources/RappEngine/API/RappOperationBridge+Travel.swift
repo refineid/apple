@@ -4,7 +4,7 @@
 import Foundation
 
 extension RappOperationBridge {
-  /// Begin only on an advertised scanner with a matching selected document, if any.
+  /// Begin on the selected live offer, with an exact leaf match for a bound read.
   public func beginTravel(
     _ request: RappTravelRequest, operationId: RappOperationIdentifier, nowMs: UInt64
   ) throws -> RappBridgeAction {
@@ -97,7 +97,7 @@ extension RappOperationBridge {
     guard !closed, case .proxy(let engine) = side, let live = engine.live,
       live.operationIdentifier == identifier, live.stage == .executing,
       case .readTravel(let request) = live.request.operation,
-      request.admitted(by: engine.travelStatus),
+      request.unavailable(on: engine.travelStatus) == nil,
       !live.isExpired(
         nowMilliseconds: nowMs,
         maximumLifetimeMilliseconds: min(

@@ -70,9 +70,9 @@ encoding test (`StateConformanceTests`, `RappConformanceCorpusTests`,
   volatile memory only. PIN 2 is asked for every
   signature or batch and never retained.
 - **Supported remote operations:** Card status/reads (`inspect_card`,
-  `read_identity`, `read_certificate`—no prompt), browser authentication,
-  Web eID authentication and qualified document signing. Card activation and PIN management are never
-  exposed over RAPP.
+  `read_identity`, `read_certificate`—no prompt), consented travel reads,
+  browser authentication, Web eID authentication and qualified document
+  signing. Card activation and PIN management are never exposed over RAPP.
 - **PIN 1 on the paired phone.** An unlocked phone may reuse PIN 1 for
   both `browser_authenticate` and `web_eid_authenticate` across sites.
   The authenticated pairing, authentication certificate fingerprint and
@@ -229,10 +229,10 @@ changes mDNS advertisements or BLE broadcast payloads:
   holder name, SATU, or card attribute is published.
 - **In-band `card.status`:** `HolderCardServing` →
   `PhonePersistentTokenRelay.reportCardStatus` sends `card.status`
-  (`card_present`, `reader_attached`, `signing`, 32-byte auth cert SHA-256
-  or zeros) on session establishment and on every card, reader or signing
-  availability change across all open sessions. While locked, `primedFingerprintWhileLocked` preserves the last
-  primed NFC card's fingerprint.
+  on session establishment and whenever the card, reader, signing or
+  either travel capability changes across all open sessions. While locked,
+  `primedFingerprintWhileLocked` preserves the last primed NFC card's
+  fingerprint.
 - An available signing leaf can be selected on a confirmed session.
   An activated personal NFC registration with usable PIN 2 evidence can
   instead report `on_demand`. The requester may check that leaf only
@@ -261,6 +261,25 @@ changes mDNS advertisements or BLE broadcast payloads:
     intact; re-arrival re-offers without re-pairing.
   - **INV-CARD-DEPART-4:** Only a session-confirmed fingerprint is offered,
     and never beyond 120 seconds without a present report.
+
+### Paired travel selection
+
+Under [RAPP §9.4](../protocol/rapp-v26.12.29.md#94-consented-travel-read-under-firefineidcard-status),
+`RemoteTravelScanner` requires the card-status grant and an uninterrupted
+offer on the current session. The iPad toolbar and Mac menu select
+`travel`. A named identity selects `card_travel` with its exact
+authentication fingerprint. `RappHeldRequesterSession` tracks their
+lifetimes separately. Neither receives the identity grace period.
+
+[CC-129](https://github.com/refineid/core/blob/main/Documentation/security/stpa-rapp.md)
+prevents showing another document's picture beside the selected name.
+The phone resolves [each source](document-sources.md#why-a-scan-result-belongs-to-the-workflow)
+from the registry. A replacement ends the previous selection even if
+the same fingerprint returns. On withdrawal the engine discards pending
+images and requires the matching rejection within the original deadline.
+Before the first progress event, further reports may cross the request.
+If the offer returns before rejection, the requester closes the session
+without resuming the read.
 
 ### Withdrawal, forgetting, and idle expiry on iPhone
 
@@ -347,7 +366,7 @@ The [Mac window](macos.md) offers the switch when a local card is absent.
 ## Verification suites
 
 - `StateConformanceTests` — bidirectional check against `rapp-state-machine-v26.12.29.yaml`.
-- `RappConformanceCorpusTests`, `OperationBodyTests`, `BleSarTests`, `LifecycleTests` — byte-for-byte replay of all 6 JSON vector files.
+- `RappConformanceCorpusTests`, `OperationBodyTests`, `BleSarTests`, `LifecycleTests` and `TravelCorpusTests` replay the seven JSON vector files.
 - `RappIntegrationTests*` (including `+Revocation`), `RemoteIdentityOfferTests`, `CardStatusReportsTests`, `IdentityLineTests`, `RappShippingConfigurationTests`, `NetworkContractTests`.
 
 ### Hardware verification on 2026-12-26

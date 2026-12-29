@@ -18,13 +18,14 @@
     @Observable
     internal final class Selection {
       internal static var hasLocalCard: Bool {
-        DocumentRegistry.shared.insertions.values.contains { TravelTab.accepts($0.observation) }
+        guard let registry = DocumentRegistry.readersForDisplay else { return false }
+        return registry.insertions.values.contains { TravelTab.accepts($0.observation) }
       }
 
       internal static var canOpen: Bool {
         if hasLocalCard { return true }
         #if REFINEID_REMOTE_CARD
-          return RemoteTravelScanner(holder: nil) != nil
+          return RemoteTravelScanner(.standalone) != nil
         #else
           return false
         #endif
@@ -50,7 +51,7 @@
         }
         #if REFINEID_REMOTE_CARD
           // A lost phone session never authorizes a local credential prompt.
-          guard let scanner = RemoteTravelScanner(holder: nil) else { return }
+          guard let scanner = RemoteTravelScanner(.standalone) else { return }
           if remote?.scanner != scanner {
             remote?.reads.clear()
             remote = RemoteTravelPresentation(scanner: scanner)

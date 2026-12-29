@@ -35,18 +35,23 @@ actions the selected card supports.
 
 ## Travel documents
 
+Demo Mode hides physical reader prompts and disables the travel menu.
+Leaving Demo Mode restores the current reader inventory.
+
 The menu and reader tabs exclude recognized organization cards. A passport
 in a second slot remains available. Unrecognized documents still allow a
 manual read without trying stored access numbers.
 
 **View → Travel Document** uses the selected local reader. With no
-local card it can request a [paired scan](ios.md#paired-travel-reads-on-ipad).
+local card it can request a [standalone scan](ios.md#paired-travel-reads-on-ipad)
+from the paired phone, even alongside an organization identity.
 The command is disabled when neither source is available. A local CAN
 field requires a live card in that Mac's reader. A paired read always
 leaves CAN entry on the device holding the card. Disconnecting never
 changes a paired read into a local one.
-Selecting a paired identity in the main window binds the images and
-document details to that card.
+A paired name in the main window opens travel details only when the
+phone offers a read bound to that exact authentication certificate.
+The name never opens a standalone scan.
 Opening the window or sheet requests the text once from that scanner.
 Images load only when selected. A scanner change or leaving the
 foreground closes the remote view. Open it again to make a new request.

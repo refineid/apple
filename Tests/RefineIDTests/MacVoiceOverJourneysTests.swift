@@ -80,7 +80,10 @@
       localeIdentifier: String
     ) async -> [AccessibleNode] {
       NSApp?.setValue(true, forKey: "accessibilityEnhancedUserInterface")
-      let localizedView = view.environment(\.locale, Locale(identifier: localeIdentifier))
+      let localizedView =
+        view
+        .environment(TravelDocumentWindow.Selection())
+        .environment(\.locale, Locale(identifier: localeIdentifier))
       let hosting = NSHostingView(rootView: localizedView)
       let frame = NSRect(
         x: .zero,
@@ -204,7 +207,10 @@
       demo.activate(scenario: .activatedReader)
       defer { demo.deactivate() }
 
+      #expect(DocumentRegistry.readersForDisplay == nil)
+      #expect(!TravelDocumentWindow.Selection.canOpen)
       let statusNodes = await Self.inspect(StatusView())
+      #expect(!statusNodes.hasIdentifier("passportCardAccessNumber"))
       #expect(!statusNodes.hasIdentifier("remoteUseSwitch"))
       let holderIndex = statusNodes.firstIndex { node in
         node.spokenText.contains(demo.holderName)
