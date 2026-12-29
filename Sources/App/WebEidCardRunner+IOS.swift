@@ -70,7 +70,7 @@
         transport: transport,
         opener: opener,
         operation: operation,
-        failedStep: Self.failedStepResolver(for: operation)
+        completion: Self.feedback(for: operation, shouldContinue: shouldContinue)
       ) { operations in
         Self.runInSession(operations, command: command, pin: pin, shouldContinue: shouldContinue)
       }
@@ -124,36 +124,37 @@
       }
     }
 
-    private static func failedStepResolver(
-      for operation: NearFieldOperation
-    ) -> @Sendable (Result<WebEidResponsePayload, WebEidCardFailure>) -> NearFieldStep? {
+    private static func feedback(
+      for operation: NearFieldOperation, shouldContinue: @escaping @Sendable () -> Bool
+    ) -> @Sendable (Result<WebEidResponsePayload, WebEidCardFailure>) -> NearFieldSheet.Completion {
       { result in
-        Self.failedStep(of: result, operation: operation)
+        guard shouldContinue() else { return .cancelled }
+        return Self.completion(of: result, operation: operation)
       }
     }
 
-    private static func failedStep(
+    internal static func completion(
       of result: Result<WebEidResponsePayload, WebEidCardFailure>,
       operation: NearFieldOperation
-    ) -> NearFieldStep? {
+    ) -> NearFieldSheet.Completion {
       switch result {
       case .success:
-        return nil
+        return .succeeded
 
       case .failure(let failure):
         switch failure {
         case .userCancelled:
-          return nil
+          return .cancelled
 
         case .certificateMismatch, .certificateUnavailable:
-          return .certificate
+          return .failed(.certificate)
 
         case .pinRejected, .pinBlocked, .retryFloorRefused,
           .invalidPinEntry, .invalidated, .pin2RequiresChangeBeforeSigning:
-          return .credential
+          return .failed(.credential)
 
         case .unsupportedAlgorithm, .cardError, .protocolViolation, .noCard:
-          return operation == .identity ? .certificate : .signature
+          return .failed(operation == .identity ? .certificate : .signature)
         }
       }
     }

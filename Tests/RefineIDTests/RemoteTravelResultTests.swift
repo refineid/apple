@@ -129,6 +129,7 @@
       #expect(mapped == TravelDocumentFields.documentOrder)
       #expect(Set(mapped) == Set(TravelDocumentFields.Field.allCases))
       #expect(Set(mapped).count == mapped.count)
+      #expect(TravelDocumentFields.displayOrder == mapped.filter { $0 != .documentType })
     }
 
     @Test
@@ -146,6 +147,7 @@
         RappTravelResult(request: request, portrait: nil, signature: nil, details: values))
       let paired = try #require(RemoteTravelResult(complete))
       #expect(paired.details == TravelDocumentFields.project(mrz))
+      #expect(paired.details[.documentType] == "TD3")
     }
 
     @Test

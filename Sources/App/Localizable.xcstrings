@@ -13180,34 +13180,6 @@
         }
       }
     },
-    "Identity Card": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identity Card"
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ID-kaart"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Henkilökortti"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Identitetskort"
-          }
-        }
-      }
-    },
     "Passport": {
       "localizations": {
         "en": {
@@ -13562,6 +13534,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dela"
+          }
+        }
+      }
+    },
+    "Share photo and signature on request during this session while the card stays in the reader.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jaga soovi korral selle seansi ajal fotot ja allkirja, kuni kaart on lugejas."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jaa kuva ja allekirjoitus pyydettäessä tämän yhteyden aikana, kun kortti on lukijassa."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dela foto och namnteckning på begäran under denna session så länge kortet är kvar i läsaren."
           }
         }
       }

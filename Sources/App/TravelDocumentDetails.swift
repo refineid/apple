@@ -3,7 +3,7 @@
 
 import SwiftUI
 
-/// The same labels and field order govern approval and the local and paired result views.
+/// Local and paired results omit the format while approval lists every requested field.
 internal struct TravelDocumentDetails: View {
   internal let values: [TravelDocumentFields.Field: String]
 
@@ -13,9 +13,9 @@ internal struct TravelDocumentDetails: View {
   }
 
   internal var body: some View {
-    if !values.isEmpty {
+    if TravelDocumentFields.displayOrder.contains(where: { values[$0] != nil }) {
       Section {
-        ForEach(TravelDocumentFields.documentOrder, id: \.self) { field in
+        ForEach(TravelDocumentFields.displayOrder, id: \.self) { field in
           if field == .nationality, let combinedCountry {
             LabeledContent(
               String(localized: "Nationality & Issuing Country"), value: combinedCountry)
@@ -54,8 +54,6 @@ internal struct TravelDocumentDetails: View {
 
   private static func display(_ value: String, as field: TravelDocumentFields.Field) -> String {
     switch field {
-    case .documentType:
-      return value == "TD3" ? String(localized: "Passport") : String(localized: "Identity Card")
     case .sex:
       switch value {
       case "F":

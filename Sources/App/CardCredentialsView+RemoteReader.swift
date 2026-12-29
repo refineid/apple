@@ -11,7 +11,6 @@ import SwiftUI
     private enum RemoteReaderLayout {
       static let reconnectSeconds = 3
       static let tapTargetSide: CGFloat = 44
-      static let forgetButtonGap: CGFloat = 4
     }
 
     private var connectedPairID: Data? {
@@ -145,19 +144,21 @@ import SwiftUI
 
     private func remoteIdentityRow(holder: String, pair: PersistentTokenPairing) -> some View {
       HStack {
-        if let scanner = RemoteTravelScanner(holder: holder) {
+        let scanner = RemoteTravelScanner(holder: holder)
+        // Keep the text, icon and trailing space fixed while the phone reconnects.
+        // The retained name is not a scanner and cannot start another read.
+        let label = MenuRow(holder, systemImage: "person.fill.checkmark", tint: .accentColor) {
+          DisclosureChevron().opacity(scanner == nil ? 0 : 1)
+        }
+        if let scanner {
           RemoteTravelLink(scanner: scanner) {
-            MenuRow(holder, systemImage: "person.fill.checkmark", tint: .accentColor) {
-              DisclosureChevron()
-            }
+            label
           }
           .accessibilityIdentifier("remoteCardHolder")
         } else {
-          PersonRowLabel.cardIcon(systemName: "person.fill.checkmark", lit: true)
-          Text(holder)
+          label
             .textSelection(.enabled)
             .accessibilityIdentifier("remoteCardHolder")
-          Spacer(minLength: RemoteReaderLayout.forgetButtonGap)
         }
         Button(role: .destructive) {
           pairingModel.cancel()

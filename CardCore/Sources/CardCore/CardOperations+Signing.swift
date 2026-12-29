@@ -93,6 +93,7 @@ extension CardOperations {
     expectedSignatureLength: ExpectedResponseLength?
   ) throws -> Data {
     try requireActivatedCard()
+    CardOperationProgress.observer?(.signing)
     if referenceMemo.resolved == .estonian2018 {
       return try computeEstonian2018Signature(
         overDigest: digest,

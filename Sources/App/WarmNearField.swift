@@ -120,8 +120,16 @@ internal actor WarmNearField<Field: NearField> {
     operation: NearFieldOperation,
     _ work: @escaping @Sendable (Field.Channel, CredentialSessionBox) -> Outcome
   ) async -> Outcome? {
-    await chain.run {
-      await self.run(opening: opening, operation: operation, work)
+    // The serial chain and its blocking worker do not inherit task cancellation.
+    let cancellation = WebEidCancellation.acquisition ?? WebEidCancellation()
+    return await withTaskCancellationHandler {
+      await chain.run {
+        await WebEidCancellation.$acquisition.withValue(cancellation) {
+          await self.run(opening: opening, operation: operation, cancellation: cancellation, work)
+        }
+      }
+    } onCancel: {
+      cancellation.trip()
     }
   }
 
@@ -152,20 +160,32 @@ internal actor WarmNearField<Field: NearField> {
   private func run<Outcome: NearFieldOutcome>(
     opening: NearFieldOpening,
     operation: NearFieldOperation,
+    cancellation: WebEidCancellation,
     _ work: @escaping @Sendable (Field.Channel, CredentialSessionBox) -> Outcome
   ) async -> Outcome? {
+    guard !cancellation.isCancelled else { return nil }
     // A field too old for another operation ends here, so the request
     // opens a fresh one instead of meeting the platform's end mid-command.
     if case .end(let ending) = hold.tick(nowMs: clock()) {
       release(ending)
     }
-    guard let current = await warmField(opening: NearFieldSheet.opening(operation)) else {
+    guard let (current, reused) = await warmField(opening: NearFieldSheet.opening(operation))
+    else { return nil }
+    guard !cancellation.isCancelled else {
+      if !reused { release(.closedByOwner) }
       return nil
     }
     let sheet = NearFieldSheet(operation) { text in current.show(text) }
+    if reused { current.show(sheet.current.text) }
     sheet.reach(.secureChannel)
     report(.operationStarted)
-    let outcome = await perform(work, in: current, opening: opening, sheet: sheet)
+    let outcome = await perform(
+      work, in: current, opening: opening, sheet: sheet, cancellation: cancellation)
+    guard !cancellation.isCancelled else {
+      report(.operationFinished(succeeded: false))
+      release(.closedByOwner)
+      return outcome == nil ? nil : .cancelledAfterDispatch
+    }
     let succeeded = outcome?.isResult == true
     if succeeded {
       sheet.finish()
@@ -180,11 +200,11 @@ internal actor WarmNearField<Field: NearField> {
   }
 
   /// The field held now when its card is still in it; otherwise a new one.
-  private func warmField(opening: String) async -> Field? {
+  private func warmField(opening: String) async -> (field: Field, reused: Bool)? {
     if let field {
       if field.holdsValidCard {
         report(.reused)
-        return field
+        return (field, true)
       }
       release(.cardLeft)
     }
@@ -205,23 +225,27 @@ internal actor WarmNearField<Field: NearField> {
     lastExchangeMs = clock()
     report(.opened)
     startWatch()
-    return opened
+    return (opened, false)
   }
 
   private func perform<Outcome: NearFieldOutcome>(
     _ work: @escaping @Sendable (Field.Channel, CredentialSessionBox) -> Outcome,
     in current: Field,
     opening: NearFieldOpening,
-    sheet: NearFieldSheet
+    sheet: NearFieldSheet,
+    cancellation: WebEidCancellation
   ) async -> Outcome? {
+    guard !cancellation.isCancelled else { return nil }
     guard
-      let prepared = await preparedChannel(in: current, opening: opening)
+      let prepared = await preparedChannel(in: current, opening: opening, sheet: sheet)
     else {
+      guard !cancellation.isCancelled else { return nil }
       sheet.fail(at: .secureChannel)
       release(.channelUnprepared)
       return nil
     }
-    sheet.advance()
+    guard !cancellation.isCancelled else { return nil }
+    if case .cardAccessNumber = opening { sheet.channelOpened() }
     // The field may have aged while the channel was prepared: it ends,
     // rather than run the operation on a field the platform is about to
     // end.
@@ -230,7 +254,12 @@ internal actor WarmNearField<Field: NearField> {
       return nil
     }
     let box = credentials
-    let outcome = await Self.offActor { work(prepared, box) }
+    let outcome: Outcome? = await Self.offActor {
+      guard !cancellation.isCancelled else { return nil }
+      return WebEidCancellation.$acquisition.withValue(cancellation) {
+        sheet.tracking { work(prepared, box) }
+      }
+    }
     lastExchangeMs = clock()
     return outcome
   }
@@ -240,7 +269,8 @@ internal actor WarmNearField<Field: NearField> {
   /// prepared as `opening` names.
   private func preparedChannel(
     in current: Field,
-    opening: NearFieldOpening
+    opening: NearFieldOpening,
+    sheet: NearFieldSheet
   ) async -> Field.Channel? {
     if let channel, hold.reusesChannel, channelOpening == opening { return channel }
     if let channel {
@@ -248,7 +278,7 @@ internal actor WarmNearField<Field: NearField> {
     }
     channel = nil
     channelOpening = nil
-    guard let prepared = await current.prepareChannel(opening) else {
+    guard let prepared = await current.prepareChannel(opening, sheet: sheet) else {
       return nil
     }
     hold.channelPrepared()

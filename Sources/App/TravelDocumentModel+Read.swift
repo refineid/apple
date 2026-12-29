@@ -5,6 +5,13 @@ import CardCore
 import Foundation
 
 extension TravelDocumentModel {
+  /// Scope both edits and submission to the source that presented the field.
+  internal struct AccessTarget: Hashable {
+    internal let lifetime: UUID
+    internal let slot: String?
+    internal let document: DocumentID?
+  }
+
   internal struct Read: Sendable {
     internal let identifier = UUID()
     internal let payload: TravelDocumentReader.Payload
@@ -24,6 +31,16 @@ extension TravelDocumentModel {
     internal var hasAttemptedAutoRead = false
   }
 
+  internal var accessTarget: AccessTarget? {
+    accessTarget(
+      in: DocumentRegistry.shared.bindings, nearField: SupportedCardTransports.offersNearField)
+  }
+
+  internal func accessTarget(in bindings: [String: DocumentID], nearField: Bool) -> AccessTarget? {
+    guard hasLocalTarget(in: bindings, nearField: nearField) else { return nil }
+    return AccessTarget(lifetime: lifetime, slot: activeSlotName, document: binding(activeSlotName))
+  }
+
   private func scan(
     _ access: CardAccessNumber, slot: String?, document: DocumentID?, read: Read
   ) async throws -> TravelDocumentReader.ReadResult {
@@ -32,8 +49,14 @@ extension TravelDocumentModel {
     if let slot, let document {
       source = .readerSlot(slot, document)
     } else {
-      guard slot == nil, document == nil else { throw TravelDocumentReader.ReadError.noCardPresent }
-      source = .nearField
+      #if os(iOS)
+        guard slot == nil, document == nil, SupportedCardTransports.offersNearField else {
+          throw TravelDocumentReader.ReadError.noCardPresent
+        }
+        source = .nearField
+      #else
+        throw TravelDocumentReader.ReadError.noCardPresent
+      #endif
     }
     return try await TravelDocumentReader.read(
       accessNumber: access, source: source,

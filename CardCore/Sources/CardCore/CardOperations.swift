@@ -268,6 +268,10 @@ public struct CardOperations {
   internal func drive(_ assembler: inout BinaryReadAssembler) throws -> Data {
     while case .transmit(let command) = assembler.nextStep {
       assembler.accept(try transmit(command))
+      if let observer = CardOperationProgress.observer, let progress = assembler.certificateProgress
+      {
+        observer(progress)
+      }
     }
     switch assembler.nextStep {
     case .complete(let content):

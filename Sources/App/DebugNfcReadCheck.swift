@@ -59,24 +59,23 @@
         let session = try await NearFieldCardSession.open(showing: .cardStatus)
         defer { session.end() }
         let sheet = session.meter(.cardStatus)
-        return try await CardPriming.onCardQueue {
-          try session.withCardSession { transport in
+        let passed = try await CardPriming.onCardQueue {
+          try session.withCardSession(sheet: sheet) { transport in
             let check = Self(transport)
             guard let number = CardAccessNumber(digits: prime.can) else { return false }
             let opener = CardMaintenance.CardOpener<Never>.cardAccessNumber(number)
-            sheet.reach(.secureChannel)
             guard
               case .opened(let operations) = CardMaintenance.openedNearFieldOperations(
                 over: check, kind: .personal, opener: opener)
             else { return false }
             check.report(.pace)
+            sheet.reach(.certificate)
             if mode == .recognition {
               guard let registration else { return false }
               try operations.recognizeRegisteredCard(registration)
               check.report(.recognition)
               return true
             }
-            sheet.reach(.certificate)
             guard check.matches(prime, registration: registration, on: operations) else {
               return false
             }
@@ -84,6 +83,8 @@
             return true
           }
         }
+        if passed { sheet.finish() } else { sheet.fail(at: nil) }
+        return passed
       } catch {
         return false
       }

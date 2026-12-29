@@ -43,6 +43,8 @@
       case rejected(Rejection)
       case result(Data)
 
+      internal static var cancelledAfterDispatch: Self { .completionAmbiguous }
+
       /// Whether the operation has the card's result.
       internal var isResult: Bool {
         if case .result = self { return true }

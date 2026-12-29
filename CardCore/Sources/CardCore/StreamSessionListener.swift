@@ -125,6 +125,48 @@ import Foundation
         })
     }
 
+    #if canImport(RappEngine)
+      /// Wait for Network to process a disclosure frame before granting follow-up access.
+      @MainActor
+      @preconcurrency
+      public func sendSessionFrame(_ frame: Data, on connection: StreamSessionConnection)
+        async throws
+      {
+        guard let write = RappTravelWrite.pending else {
+          try send(frame, on: connection)
+          return
+        }
+        guard let encoded = StreamRelayFraming.encode(frame) else {
+          throw StreamRelayTransportError.invalidFrameLength
+        }
+        guard let open = queue.sync(execute: { inbound[connection]?.connection }) else {
+          throw StreamRelayTransportError.notConnected
+        }
+        try await withTaskCancellationHandler {
+          try await withCheckedThrowingContinuation {
+            (reply: CheckedContinuation<Void, any Error>) in
+            do {
+              // No actor hop between the final permission check and submission.
+              try write.validate()
+              open.send(
+                content: encoded,
+                completion: .contentProcessed { error in
+                  if let error {
+                    reply.resume(throwing: error)
+                  } else {
+                    reply.resume()
+                  }
+                })
+            } catch {
+              reply.resume(throwing: error)
+            }
+          }
+        } onCancel: {
+          open.forceCancel()
+        }
+      }
+    #endif
+
     /// Closes `connection` and reports it closed; the listener stays.
     public func disconnect(_ connection: StreamSessionConnection) {
       queue.async { self.close(connection, .disconnected) }

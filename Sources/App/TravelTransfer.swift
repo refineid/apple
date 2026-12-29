@@ -8,6 +8,11 @@
 
   /// Local chip data is projected onto the approved fields before entering RAPP.
   internal struct TravelTransfer {
+    internal struct Capture: Sendable {
+      internal let result: RappTravelResult
+      internal let securityObject: Data
+    }
+
     internal let coordinator: RappConnectionCoordinator
     internal let operation: RappOperationIdentifier
 
@@ -47,8 +52,9 @@
         _ request: RappTravelRequest,
         source: TravelDocumentReader.ReadSource,
         access: CardAccessNumber,
-        leaf: Data?
-      ) async throws -> RappTravelResult {
+        leaf: Data?,
+        approval: PhoneTravelPermission.Attempt
+      ) async throws -> Capture {
         let token = WebEidCancellation()
         if case .nearField = source {
           try await coordinator.reportProgress(operationID: operation, event: .waitingForCard)
@@ -59,7 +65,8 @@
               try await coordinator.reportProgress(operationID: operation, event: .cardWaitEnded)
             }
             return try await TravelDocumentReader.$detected.withValue(detected) {
-              try await read(request, source: source, access: access, leaf: leaf)
+              try await capture(
+                request, source: source, access: access, leaf: leaf, approval: approval)
             }
           }
         } onCancel: {
@@ -74,6 +81,16 @@
       access: CardAccessNumber,
       leaf: Data?
     ) async throws -> RappTravelResult {
+      try await capture(request, source: source, access: access, leaf: leaf, approval: nil).result
+    }
+
+    private func capture(
+      _ request: RappTravelRequest,
+      source: TravelDocumentReader.ReadSource,
+      access: CardAccessNumber,
+      leaf: Data?,
+      approval: PhoneTravelPermission.Attempt?
+    ) async throws -> Capture {
       if let expected = request.certificate {
         guard let leaf, RappCertificateFingerprint(certificate: leaf) == expected
         else { throw CancellationError() }
@@ -91,6 +108,11 @@
             throw CancellationError()
           }
           last = event.percentage
+          #if os(iOS)
+            if let approval {
+              await TravelDisclosure.shared.report(event.percentage, for: approval)
+            }
+          #endif
           try await coordinator.reportTravel(count, operationID: operation)
         }
       }
@@ -99,13 +121,20 @@
         forwarding.cancel()
       }
       let read = try await TravelDocumentReader.read(
-        accessNumber: access, source: source, payload: .requested(selection),
+        accessNumber: access, source: source, payload: approval?.payload ?? .requested(selection),
         expectedCertificate: request.certificate == nil ? nil : leaf,
         progress: { sink.yield($0) })
       sink.finish()
       try await forwarding.value
       try Task.checkCancellation()
-      return try Self.project(read.document, for: request)
+      guard let securityObject = read.document.sodBytes, !securityObject.isEmpty else {
+        throw CancellationError()
+      }
+      if let approved = approval?.prior, approved.securityObject != securityObject {
+        throw CancellationError()
+      }
+      return try Capture(
+        result: Self.project(read.document, for: request), securityObject: securityObject)
     }
   }
 #endif

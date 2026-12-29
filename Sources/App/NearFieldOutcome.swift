@@ -5,6 +5,9 @@ import Foundation
 
 /// What a warm near field needs to know of an operation's outcome.
 internal protocol NearFieldOutcome: Sendable {
+  /// Work already dispatched may have reached the card and must not be replayed.
+  static var cancelledAfterDispatch: Self { get }
+
   /// Whether the card answered the operation; a field whose card did not
   /// answer is not reused.
   var cardAnswered: Bool { get }

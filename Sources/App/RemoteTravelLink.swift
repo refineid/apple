@@ -12,52 +12,55 @@
 
     @Environment(\.scenePhase)
     private var phase
-    @State private var selected: RemoteTravelScanner?
+    @State private var selected: RemoteTravelPresentation?
 
     internal var body: some View {
       Button {
-        guard phase == .active, scanner.isCurrent else { return }
-        selected = scanner
+        guard selected == nil, phase == .active, scanner.isCurrent else { return }
+        selected = RemoteTravelPresentation(scanner: scanner)
       } label: {
         label
       }
       .buttonStyle(.plain)
-      .sheet(
-        isPresented: Binding(
-          get: { selected != nil }, set: { if !$0 { selected = nil } })
-      ) {
-        if let selected {
-          #if os(macOS)
-            VStack {
-              RemoteTravelView(scanner: selected)
-              done
-            }
-            .padding()
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(width: width)
-          #else
-            NavigationStack {
-              RemoteTravelView(scanner: selected)
-                .navigationTitle("Travel Document")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { done } }
-            }
-          #endif
-        }
+      .sheet(item: $selected) { opening in
+        #if os(macOS)
+          VStack {
+            RemoteTravelView(opening: opening) { close(opening) }
+            done(opening)
+          }
+          .padding()
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(width: width)
+        #else
+          NavigationStack {
+            RemoteTravelView(opening: opening) { close(opening) }
+              .navigationTitle("Travel Document")
+              .navigationBarTitleDisplayMode(.inline)
+              .toolbar { ToolbarItem(placement: .confirmationAction) { done(opening) } }
+          }
+        #endif
       }
-      .onChange(of: scanner) { _, _ in selected = nil }
+      .onChange(of: scanner) { _, next in
+        if let selected, selected.scanner != next { close(selected) }
+      }
       .onChange(of: phase) { _, current in
-        if current != .active { selected = nil }
+        if current != .active, let selected { close(selected) }
       }
-    }
-
-    private var done: some View {
-      Button("Done") { selected = nil }
     }
 
     internal init(scanner: RemoteTravelScanner, @ViewBuilder label: () -> Content) {
       self.scanner = scanner
       self.label = label()
+    }
+
+    private func done(_ opening: RemoteTravelPresentation) -> some View {
+      Button("Done") { close(opening) }
+    }
+
+    private func close(_ opening: RemoteTravelPresentation) {
+      guard selected === opening else { return }
+      opening.reads.clear()
+      selected = nil
     }
   }
 #endif

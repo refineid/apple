@@ -8,14 +8,10 @@ internal struct TravelDocumentMeter: View {
 
   internal var body: some View {
     HStack {
-      ProgressView()
-        .controlSize(.small)
       Text("Reading travel document…")
         .foregroundStyle(.secondary)
-      if let percentage {
-        Text(verbatim: "\(percentage) %")
-          .monospacedDigit()
-      }
+      Text(verbatim: NearFieldMeter.count(percentage ?? 0))
+        .monospacedDigit()
     }
   }
 }

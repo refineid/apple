@@ -102,6 +102,8 @@
         guard case .result(let signature) = outcome else { return outcome }
         guard recorder.record(signature) else { return .completionAmbiguous }
         counter.increment()
+        CardOperationProgress.observer?(
+          .recordedSignatures(completed: counter.signed, total: parameters.count))
       }
       return .result(Data())
     }

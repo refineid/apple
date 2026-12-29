@@ -53,7 +53,7 @@
       accessNumber: CardAccessNumber?
     ) -> [String] {
       do {
-        return try session.withCardSession { channel in
+        return try session.withCardSession(sheet: sheet) { channel in
           var lines = Self.advertised(channel: channel)
           guard let accessNumber else {
             sheet.fail(at: .secureChannel)

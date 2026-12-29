@@ -29,7 +29,10 @@
             .onDisappear { disclosure.resolve(prompt.identifier, allow: false, entered: nil) }
         }
         .onChange(of: phase) { _, state in
-          if state == .background { disclosure.stopReading() }
+          #if os(iOS)
+            if state != .active { disclosure.phone.interruptReader() }
+          #endif
+          if state == .background { disclosure.endPresentation() }
           if state != .active, let prompt = disclosure.prompt {
             disclosure.resolve(prompt.identifier, allow: false, entered: nil)
           }
@@ -39,7 +42,7 @@
             NotificationCenter.default.publisher(
               for: UIApplication.protectedDataWillBecomeUnavailableNotification)
           ) { _ in
-            disclosure.stopReading()
+            disclosure.endPresentation()
           }
         #endif
     }

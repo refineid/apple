@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CardCore
 import Foundation
 
 /// The system NFC sheet separates the status from the progress row
@@ -29,7 +30,7 @@ internal struct NearFieldMeter: Equatable, Sendable {
   /// blob.
   internal static let markerGap = " "
 
-  /// Space between the row and the seconds of a security delay.
+  /// Space between the count and the markers or security delay.
   internal static let textGap = "  "
 
   /// Separate the operation name from its guidance.
@@ -37,6 +38,8 @@ internal struct NearFieldMeter: Equatable, Sendable {
 
   /// Leave one empty line above the progress row.
   private static let markerBreak = "\n\n"
+
+  private static let complete = 100
 
   /// What the sheet says when an operation for a paired computer ended
   /// without the card's result.
@@ -52,11 +55,22 @@ internal struct NearFieldMeter: Equatable, Sendable {
     String(localized: "Card detected. Hold still.")
   }
 
+  internal static var travelOpening: String {
+    count(0) + lineBreak + String(localized: "Hold your passport or ID card against the phone.")
+  }
+
+  internal static var travelComplete: String {
+    String(localized: "Travel document read.") + markerBreak + count(complete)
+  }
+
   /// The operation drawn.
   internal let operation: NearFieldOperation
 
   /// One state per step of ``operation``, in step order.
   internal private(set) var states: [NearFieldStep.State]
+
+  /// Only a successful result can complete the meter.
+  internal private(set) var percentage = 0
 
   /// The balls alone, one per step.
   internal var markers: String {
@@ -67,7 +81,7 @@ internal struct NearFieldMeter: Equatable, Sendable {
   ///
   /// A second status line can push the markers outside the system sheet.
   internal var text: String {
-    status + Self.markerBreak + markers
+    status + Self.markerBreak + markers + Self.textGap + Self.count(percentage)
   }
 
   private var status: String {
@@ -98,6 +112,17 @@ internal struct NearFieldMeter: Equatable, Sendable {
     states = Array(repeating: .waiting, count: operation.steps.count)
   }
 
+  internal static func count(_ percentage: Int) -> String {
+    "\(percentage) %"
+  }
+
+  /// Travel files have a fixed byte total once all headers have arrived.
+  ///
+  /// The final bytes still need to pass the document integrity checks.
+  internal static func travel(_ status: String, received: Int) -> String {
+    status + markerBreak + count(min(received, complete - 1))
+  }
+
   /// The marker a step's state is drawn as.
   ///
   /// A step being worked on right now counts as reached: the holder is
@@ -117,12 +142,11 @@ internal struct NearFieldMeter: Equatable, Sendable {
     }
   }
 
-  /// The message during a card's security delay: the operation's name,
-  /// then the balls and the seconds left, or the whole message once none
-  /// are.
+  /// The delay replaces the dots so the progress row still fits.
   internal func recoveryText(remainingSeconds: Int) -> String {
     guard remainingSeconds > 0 else { return text }
-    return text + Self.textGap + "\(remainingSeconds)s"
+    return status + Self.markerBreak + Self.count(percentage) + Self.textGap
+      + "\(remainingSeconds)s"
   }
 
   /// `step` runs now and every step before it is done.
@@ -136,22 +160,55 @@ internal struct NearFieldMeter: Equatable, Sendable {
       states[earlier] = .done
     }
     states[index] = .running
+    percentage = max(percentage, index * Self.complete / states.count)
+  }
+
+  /// Confine each fraction to its own step, ignoring repeated or late reports.
+  internal mutating func record(_ event: CardOperationProgress) {
+    switch event {
+    case .pace(let round):
+      advance(
+        .secureChannel, completed: round.rawValue,
+        total: CardOperationProgress.Round.allCases.count)
+      if round == .confirmation { channelOpened() }
+    case .certificate(let accepted, let total):
+      advance(.certificate, completed: accepted, total: total)
+    case .verifying:
+      reach(.credential)
+    case .signing:
+      reach(.signature)
+    case .recordedSignatures(let completed, let total):
+      advance(.signature, completed: completed, total: total)
+    }
+  }
+
+  private mutating func advance(_ step: NearFieldStep, completed: Int, total: Int) {
+    guard let index = firstUnfinished, states[index] == .running,
+      operation.steps[index] == step, completed > 0, completed <= total,
+      total <= Int.max / Self.complete / states.count
+    else { return }
+    let fraction = (index * total + completed) * Self.complete / (states.count * total)
+    percentage = max(percentage, min(Self.complete - 1, fraction))
+  }
+
+  /// A confirmed PACE or a reused channel completes this step exactly once.
+  internal mutating func channelOpened() {
+    guard let current = firstUnfinished, operation.steps[current] == .secureChannel else { return }
+    advance()
   }
 
   /// The step running now is done and the next one runs.
   internal mutating func advance() {
     guard let current = firstUnfinished, !hasBroken else { return }
-    states[current] = .done
     let next = current + 1
-    if next < states.count {
-      states[next] = .running
-    }
+    if next < states.count { reach(operation.steps[next]) }
   }
 
   /// Every step is done.
   internal mutating func finish() {
     guard !hasBroken else { return }
     states = Array(repeating: .done, count: states.count)
+    percentage = Self.complete
   }
 
   /// The operation broke at `step`: every step before it is done and

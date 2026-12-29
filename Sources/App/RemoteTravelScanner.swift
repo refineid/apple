@@ -10,6 +10,7 @@
   ///
   /// Standalone scans require no authentication offer.
   internal struct RemoteTravelScanner: Equatable, Sendable {
+    private let source: UUID
     private let route: CardSessionRoute
     private let token: UUID
     private let generation: UInt64
@@ -17,23 +18,26 @@
     private let binding: RappHeldRequesterSession.TravelBinding
     private let identity: RemoteDocumentReader.Selection?
 
-    internal var identifier: UUID { binding.generation }
-
     internal var name: String? {
       identity.flatMap { DistinguishedName.holderLine(fromCertificate: $0.authentication.leafDER) }
     }
 
     @MainActor internal var isCurrent: Bool {
       let owner = PersistentTokenRegistry.shared
-      guard route.isCurrent, DocumentRegistry.shared.allowsPhone,
+      guard DemoMode.shared.sourceID == source, !DemoMode.shared.isActive,
+        route.isCurrent, DocumentRegistry.shared.allowsPhone,
+        CardPresence.shared.hasCompletedInitialScan,
         !CardPresence.shared.blocksPhone, PersistentTokenRegistry.followsPhone,
         owner.phoneSelectionGeneration == generation, owner.holderSessionToken == token,
         owner.pairedPhoneID == pairID, Self.currentBinding(in: owner) == binding,
         !owner.sessionSlot.inBackground
       else { return false }
       guard let identity else { return true }
-      return owner.holderSession?.cardBinding == identity.binding
-        && owner.identityOffer.standing == .confirmed
+      guard let reader = DocumentRegistry.shared.phone,
+        owner.certificatePairID == pairID, owner.holderSession?.cardBinding == identity.binding,
+        owner.identityOffer.standing == .confirmed
+      else { return false }
+      return RemoteDocumentReader.Selection(reader: reader, binding: identity.binding) == identity
     }
 
     @MainActor private var isSelected: Bool {
@@ -63,6 +67,7 @@
       } else {
         identity = nil
       }
+      source = DemoMode.shared.sourceID
       token = current
       generation = owner.phoneSelectionGeneration
       pairID = session.pairID
@@ -90,6 +95,7 @@
       progress: @escaping @Sendable (RappTravelProgress) -> Void
     ) async throws -> RemoteTravelResult {
       let owner = PersistentTokenRegistry.shared
+      try Task.checkCancellation()
       guard isSelected, let session = owner.holderSession,
         let request = RappTravelRequest(
           fields: RemoteTravelResult.fields(for: item), certificate: identity?.binding.fingerprint),

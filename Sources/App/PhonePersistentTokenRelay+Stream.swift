@@ -252,7 +252,7 @@
       let frames = RappClosureFrameTransport(
         sender: { [weak listener] frame in
           guard let listener else { throw StreamRelayTransportError.notConnected }
-          try listener.send(frame, on: connection)
+          try await listener.sendSessionFrame(frame, on: connection)
         },
         closer: { [weak listener] in listener?.disconnect(connection) })
       let opened = openSession(

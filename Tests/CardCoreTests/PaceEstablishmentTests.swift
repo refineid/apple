@@ -213,7 +213,11 @@ internal struct PaceEstablishmentTests {
   @Test
   internal func aCitizenCardRunsOverBrainpoolWithItsCardAccessNumber() throws {
     let card = SyntheticPaceCard(try Self.citizenConfiguration())
-    let established = try Self.run(card, with: try Self.accessNumber(Self.accessNumberDigits))
+    let capture = CardProgressCapture()
+    let established = try capture.run {
+      try Self.run(card, with: try Self.accessNumber(Self.accessNumberDigits))
+    }
+    #expect(capture.events == CardProgressCapture.handshake)
     #expect(established.keys == (try #require(card.sessionKeys)))
     #expect(established.pinState == nil)
     #expect(established.companionState == nil)

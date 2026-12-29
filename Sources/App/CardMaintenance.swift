@@ -73,6 +73,21 @@ internal enum CardMaintenance {
     failedStep: @escaping @Sendable (Answer) -> NearFieldStep?,
     _ work: @escaping @Sendable (CardOperations) -> Answer
   ) async -> Answer? {
+    await onCard(
+      transport: transport, opener: opener, operation: operation,
+      completion: { answer in
+        if let step = failedStep(answer) { return .failed(step) }
+        return .succeeded
+      }, work)
+  }
+
+  internal static func onCard<Answer: Sendable>(
+    transport: Transport,
+    opener: CardOpener<Answer>,
+    operation: NearFieldOperation,
+    completion: @escaping @Sendable (Answer) -> NearFieldSheet.Completion,
+    _ work: @escaping @Sendable (CardOperations) -> Answer
+  ) async -> Answer? {
     switch transport {
     case .reader:
       guard organizationSerial == nil else { return nil }
@@ -90,34 +105,24 @@ internal enum CardMaintenance {
         }
         defer { held.end() }
         let sheet = held.meter(operation)
-        return await withCheckedContinuation { continuation in
+        let response: Answer? = await withCheckedContinuation { continuation in
           DispatchQueue.global(qos: .userInitiated).async {
-            let answer = try? held.withCardSession { channel -> Answer? in
+            let answer = try? held.withCardSession(sheet: sheet) { channel -> Answer? in
               answer(
                 openedNearFieldOperations(over: channel, kind: kind, opener: opener),
                 refused: opener.refused
               ) {
                 operations in
                 guard matchesOrganization(operations, expected: expected) else { return nil }
-                sheet.advance()
+                sheet.channelOpened()
                 return work(operations)
               }
             }
-            switch answer.flatMap(\.self) {
-            case .some(let answered):
-              if let broken = failedStep(answered) {
-                sheet.fail(at: broken)
-              } else {
-                sheet.finish()
-              }
-              continuation.resume(returning: answered)
-
-            case .none:
-              sheet.fail(at: nil)
-              continuation.resume(returning: nil)
-            }
+            continuation.resume(returning: answer.flatMap(\.self))
           }
         }
+        if !Task.isCancelled { sheet.complete(response.map(completion) ?? .failed(nil)) }
+        return response
       #else
         return nil
       #endif

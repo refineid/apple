@@ -122,6 +122,43 @@ internal struct StreamSessionListenerTests {
     #expect(await laptopHeard.reported.contains("closed") == false)
   }
 
+  #if canImport(RappEngine)
+    @Test
+    @MainActor
+    internal func revokedDisclosureStopsAtTheSubmittingThread() async throws {
+      let heard = Heard()
+      let listener = StreamSessionListener { event in Task { await heard.record(event) } }
+      listener.start(displayName: StreamRendezvousName.ephemeralName(), txtRecord: [:])
+      defer { listener.cancel() }
+      let port = try await Self.boundPort(of: listener)
+      let mailbox = StreamRelayMailbox()
+      let peer = Self.dial(port: port, preamble: Self.macPreamble, into: mailbox)
+      defer { peer.cancel() }
+      #expect(try await Self.waitUntil { await heard.connection(sending: Self.macPreamble) != nil })
+      let connection = try #require(await heard.connection(sending: Self.macPreamble))
+      let limit = RappPlatformClock().monotonicMilliseconds() + 5_000
+      var checks = 0
+      let revoked = RappTravelWrite(deadline: limit) {
+        checks += 1
+        return checks == 1
+      }
+      try revoked.validate()
+      do {
+        try await RappTravelWrite.$pending.withValue(revoked) {
+          try await listener.sendSessionFrame(Self.laptopPreamble, on: connection)
+        }
+        Issue.record("A revoked write was submitted")
+      } catch is CancellationError {
+        #expect(checks == 2)
+      }
+      let valid = RappTravelWrite(deadline: limit, current: { true })
+      try await RappTravelWrite.$pending.withValue(valid) {
+        try await listener.sendSessionFrame(Self.answer, on: connection)
+      }
+      #expect(try await Self.waitUntil { await mailbox.firstFrame == Self.answer })
+    }
+  #endif
+
   @Test
   internal func aDialerThatSendsNothingIsClosed() async throws {
     let heard = Heard()

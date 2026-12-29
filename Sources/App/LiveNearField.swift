@@ -85,7 +85,9 @@
       .value
     }
 
-    internal func prepareChannel(_ opening: NearFieldOpening) async -> RappHeldCardChannel? {
+    internal func prepareChannel(_ opening: NearFieldOpening, sheet: NearFieldSheet) async
+      -> RappHeldCardChannel?
+    {
       await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async { [session] in
           guard let open = try? session.openCardSession() else {
@@ -93,7 +95,8 @@
             return
           }
           OperationPhaseTrace.mark("slot-session-begun")
-          guard let operations = Self.operations(over: open.channel, opening: opening) else {
+          let prepared = sheet.tracking { Self.operations(over: open.channel, opening: opening) }
+          guard let operations = prepared else {
             open.end()
             continuation.resume(returning: nil)
             return

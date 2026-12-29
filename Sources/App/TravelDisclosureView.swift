@@ -10,7 +10,11 @@
     internal let prompt: TravelDisclosure.Prompt
     @ObservedObject private var disclosure = TravelDisclosure.shared
     @State private var number = ""
-    @State private var entering = false
+    #if os(iOS)
+      private var entering: Bool { !prompt.hasAccess }
+    #else
+      @State private var entering = false
+    #endif
 
     internal var body: some View {
       VStack {
@@ -19,15 +23,49 @@
           requestedFields
           ScrollView { requestedFields }
         }
+        if case .withImages = prompt.sharing {
+          Text(
+            "Share photo and signature on request during this session while the card stays in the reader."
+          )
+          .multilineTextAlignment(.center)
+          .padding(.top)
+        }
+        if prompt.automatic {
+          TravelDocumentMeter(percentage: disclosure.percentage)
+        }
         if entering {
           Text(verbatim: "CAN")
           accessField
         }
-        HStack {
-          Button("Cancel", role: .cancel) {
-            number = ""
-            TravelDisclosure.shared.resolve(prompt.identifier, allow: false, entered: nil)
+        actions
+      }
+      .padding()
+      .privacySensitive()
+      .task { await disclosure.appeared(prompt) }
+      .onDisappear { number = "" }
+      #if os(iOS)
+        .presentationDetents([.large])
+      #endif
+    }
+
+    private var actions: some View {
+      HStack {
+        Button("Cancel", role: .cancel) {
+          number = ""
+          TravelDisclosure.shared.resolve(prompt.identifier, allow: false, entered: nil)
+        }
+        #if os(iOS)
+          if !prompt.automatic {
+            Button("Share") {
+              let access = CardAccessNumber(digits: number)
+              number = ""
+              disclosure.resolve(prompt.identifier, allow: true, entered: access)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(
+              !disclosure.ready || (entering && number.count != CardAccessNumber.digitCount))
           }
+        #else
           if !entering {
             Button("Share") {
               if prompt.hasAccess {
@@ -39,15 +77,8 @@
             .buttonStyle(.borderedProminent)
             .disabled(!disclosure.ready)
           }
-        }
+        #endif
       }
-      .padding()
-      .privacySensitive()
-      .task { await disclosure.appeared(prompt) }
-      .onDisappear { number = "" }
-      #if os(iOS)
-        .presentationDetents([.large])
-      #endif
     }
 
     private var requestedFields: some View {
@@ -69,9 +100,11 @@
           return input
         },
         onComplete: { typed in
-          number = ""
-          TravelDisclosure.shared.resolve(
-            prompt.identifier, allow: true, entered: CardAccessNumber(digits: typed))
+          #if os(macOS)
+            number = ""
+            TravelDisclosure.shared.resolve(
+              prompt.identifier, allow: true, entered: CardAccessNumber(digits: typed))
+          #endif
         })
       #if os(iOS)
         field.keyboardType = .numberPad

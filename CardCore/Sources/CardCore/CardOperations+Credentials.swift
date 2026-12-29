@@ -32,6 +32,7 @@ extension CardOperations {
     _ transmission: consuming Pin1Transmission, mayTransmit: () -> Bool = { true }
   ) throws {
     try requireActivatedCard()
+    CardOperationProgress.observer?(.verifying)
     let references = try resolveCredentialReferences()
     if references == .estonian2018 {
       try selectEstonian2018Root()
@@ -84,6 +85,7 @@ extension CardOperations {
     _ transmission: consuming Pin2Transmission, mayTransmit: () -> Bool = { true }
   ) throws {
     try requireActivatedCard()
+    CardOperationProgress.observer?(.verifying)
     let references = try resolveCredentialReferences()
     if references == .estonian2018 {
       try enterPin2Directory(references)
