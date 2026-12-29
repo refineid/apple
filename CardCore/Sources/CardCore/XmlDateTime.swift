@@ -3,93 +3,50 @@
 
 import Foundation
 
-/// Reads an `xsd:dateTime` (XML Schema Part 2 section 3.2.7), the time
-/// type of every instant a trusted list states.
+/// Read an instant from a trusted list (ETSI TS 119 612 section 5.1.3).
+///
+/// Issuers specify UTC to whole seconds. As in the Core reader, normalize
+/// explicitly zoned xsd:dateTime values to this precision on input. A
+/// floating wall time does not identify an instant.
 internal enum XmlDateTime {
-  /// The shape `YYYY-MM-DDThh:mm:ss`, with optional fractional seconds
-  /// and an optional zone, `Z` or `+hh:mm`; a value without a zone is
-  /// read as UTC.
-  private static let pattern =
-    #"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?"#
-    + #"(Z|[+-]\d{2}:\d{2})?$"#
-
-  /// The captures after the date fields: the zone.
-  private static let trailingCaptures = 1
-
-  /// The UTC designator.
-  private static let utcDesignator = "Z"
-
-  /// The sign of an offset west of UTC.
-  private static let westSign = "-"
-
-  /// Minutes in an hour.
+  /// XML Schema Part 2 section 3.2.7.3 bounds an offset at 14:00.
+  private static let maximumOffsetHours = 14
   private static let minutesPerHour = 60
-
-  /// Seconds in a minute.
   private static let secondsPerMinute = 60
 
-  /// The largest offset's hours (XML Schema Part 2 section 3.2.7.3:
-  /// `14:00`).
-  private static let maximumOffsetHours = 14
-
-  /// The proleptic Gregorian calendar in UTC.
   private static let calendar: Calendar = {
     var gregorian = Calendar(identifier: .gregorian)
-    gregorian.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+    gregorian.timeZone = .gmt
     return gregorian
   }()
 
-  /// The date fields `pattern` captures, in capture order.
-  private static var fields: [WritableKeyPath<DateComponents, Int?>] {
-    [\.year, \.month, \.day, \.hour, \.minute, \.second]
-  }
-
-  /// The instant `text` names, nil for anything that is not a
-  /// well-formed `dateTime` or does not name a real date.
+  /// The supported four-digit calendar and clock grammar.
   internal static func instant(_ text: String) -> Date? {
-    let trimmed = XadesXmlParser.trimmed(text)
-    guard
-      let expression = try? NSRegularExpression(pattern: Self.pattern),
-      let match = expression.firstMatch(
-        in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
-      match.numberOfRanges == Self.fields.count + Self.trailingCaptures + 1
-    else {
-      return nil
-    }
-    func capture(_ index: Int) -> String? {
-      Range(match.range(at: index), in: trimmed).map { range in String(trimmed[range]) }
-    }
-    var components = DateComponents()
-    for (offset, field) in Self.fields.enumerated() {
-      guard let value = capture(offset + 1).flatMap({ text in Int(text) }) else { return nil }
-      components[keyPath: field] = value
-    }
-    guard
-      let offset = Self.offset(capture(Self.fields.count + 1)),
-      let date = Self.calendar.date(from: components),
-      Self.calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        == components
-    else {
-      return nil
-    }
-    return date.addingTimeInterval(-offset)
-  }
+    let pattern =
+      #/
+      (?<year>[0-9]{4})-(?<month>[0-9]{2})-(?<day>[0-9]{2})
+      T(?<hour>[0-9]{2}):(?<minute>[0-9]{2}):(?<second>[0-9]{2})
+      (?:\.[0-9]+)?
+      (?:Z|(?<sign>[+-])(?<zoneHour>[0-9]{2}):(?<zoneMinute>[0-9]{2}))
+      /#
+    guard let local = XadesXmlParser.trimmed(text).wholeMatch(of: pattern),
+      let year = Int(local.year), year > 0,
+      let month = Int(local.month), let day = Int(local.day),
+      let hour = Int(local.hour), let minute = Int(local.minute), let second = Int(local.second)
+    else { return nil }
 
-  /// The offset east of UTC a zone designator names, in seconds; zero
-  /// for `Z` and for none, nil for a malformed designator.
-  private static func offset(_ designator: String?) -> TimeInterval? {
-    guard let designator, designator != Self.utcDesignator else { return 0 }
-    let sign: TimeInterval = designator.hasPrefix(Self.westSign) ? -1 : 1
-    let parts = designator.dropFirst().split(separator: ":").compactMap { part in Int(part) }
-    guard
-      parts.count == XmlValues.qualifiedNameParts,
-      let hours = parts.first, let minutes = parts.last,
+    let components = DateComponents(
+      year: year, month: month, day: day, hour: hour, minute: minute, second: second)
+    guard components.isValidDate(in: Self.calendar), let date = Self.calendar.date(from: components)
+    else { return nil }
+
+    guard let sign = local.sign else { return date }
+    guard let hours = local.zoneHour.flatMap({ Int($0) }),
+      let minutes = local.zoneMinute.flatMap({ Int($0) }),
       minutes < Self.minutesPerHour,
-      hours * Self.minutesPerHour + minutes <= Self.maximumOffsetHours * Self.minutesPerHour
-    else {
-      return nil
-    }
-    let seconds = (hours * Self.minutesPerHour + minutes) * Self.secondsPerMinute
-    return sign * TimeInterval(seconds)
+      hours < Self.maximumOffsetHours || (hours == Self.maximumOffsetHours && minutes == 0)
+    else { return nil }
+    let east = TimeInterval((hours * Self.minutesPerHour + minutes) * Self.secondsPerMinute)
+    return date.addingTimeInterval(sign == "-" ? east : -east)
   }
 }

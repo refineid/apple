@@ -79,7 +79,7 @@ extension TrustedListSignature {
     guard !uri.isEmpty else { return true }
     guard uri.hasPrefix(AsicVerification.sameDocumentUriPrefix) else { return false }
     let identifier = String(uri.dropFirst(AsicVerification.sameDocumentUriPrefix.count))
-    return root.attribute(XmlDocument.attributeId) == identifier
+    return XmlValues.sameSpelling(root.attribute(XmlDocument.attributeId), identifier)
   }
 
   /// Whether `transform` is the enveloped-signature transform.

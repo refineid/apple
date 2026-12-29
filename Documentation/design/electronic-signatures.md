@@ -75,6 +75,11 @@ refresh in progress.
   `TrustedLists+Pivots.swift` and `TrustedListStore+Fetch.swift`
   (`resolveListOfTheLists`) walk same-origin HTTPS pivot LOTLs from the
   shipped OJ signers to reach the current LOTL signers.
+- **List timestamps.** ETSI TS 119 612 section 5.1.3 specifies UTC to
+  whole seconds. The Apple and Core readers also normalize explicitly
+  offset timestamps to UTC and drop fractional digits. They reject
+  unzoned times because the issue, update and service status dates
+  must identify instants independently of the reader's local timezone.
 - **One-level pointers.** National lists are verified under the pointer
   certificates carried by the LOTL; pointers inside national lists are never
   fetched. Only EU member-state machine-processable pointers are followed.

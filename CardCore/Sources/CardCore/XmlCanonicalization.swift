@@ -55,21 +55,25 @@ internal struct XmlCanonicalization: Equatable, Sendable {
     /// without a colon. Nil for any other token.
     internal init?(prefixList: String) {
       var listed: [String] = []
-      let separators = Set(XmlParser.whitespace.map { byte in Character(Unicode.Scalar(byte)) })
-      for token in prefixList.split(whereSeparator: separators.contains) {
+      let separators = Set(XmlParser.whitespace.map(Unicode.Scalar.init))
+      for token in prefixList.unicodeScalars.split(whereSeparator: separators.contains) {
         let prefix: String
-        if token == Self.defaultToken {
+        let spelling = String(token)
+        if spelling == Self.defaultToken {
           prefix = ""
-        } else if token.contains(":") || token.hasPrefix("#") {
-          return nil
         } else {
-          prefix = String(token)
+          guard XmlValues.isNamePart(spelling) else { return nil }
+          prefix = spelling
         }
-        if !listed.contains(prefix) {
+        if !listed.contains(where: { XmlValues.sameSpelling($0, prefix) }) {
           listed.append(prefix)
         }
       }
       prefixes = listed
+    }
+
+    internal static func == (lhs: Self, rhs: Self) -> Bool {
+      lhs.prefixes.elementsEqual(rhs.prefixes, by: XmlValues.sameSpelling)
     }
   }
 

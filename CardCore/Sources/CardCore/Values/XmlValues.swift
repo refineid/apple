@@ -5,34 +5,8 @@ import Foundation
 
 /// Values of W3C XML 1.0 (Fifth Edition) the reader checks against.
 internal enum XmlValues {
-  /// Horizontal tab, one of the three control characters in `Char`
-  /// (section 2.2 production 2).
-  internal static let tabScalar: UInt32 = 0x9
-
-  /// Line feed.
-  internal static let lineFeedScalar: UInt32 = 0xA
-
-  /// Carriage return.
-  internal static let carriageReturnScalar: UInt32 = 0xD
-
-  /// The first `Char` range above the control characters, below the
-  /// surrogates.
-  internal static let characterRange1: ClosedRange<UInt32> = 0x20...0xD7FF
-
-  /// The second `Char` range, above the surrogates; U+FFFE and U+FFFF
-  /// are not characters.
-  internal static let characterRange2: ClosedRange<UInt32> = 0xE000...0xFFFD
-
-  /// The supplementary-plane `Char` range.
-  internal static let characterRange3: ClosedRange<UInt32> = 0x10000...0x10FFFF
-
-  /// The byte order mark a UTF-8 document may start with (section
-  /// 4.3.3).
-  internal static let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
-
-  /// The first byte of a multi-byte UTF-8 sequence; a name may contain
-  /// any non-ASCII character.
-  internal static let firstNonAsciiByte: UInt8 = 0x80
+  /// The optional UTF-8 signature of a document (section 4.3.3).
+  internal static let byteOrderMark = Data("\u{FEFF}".utf8)
 
   /// Radix of a hexadecimal character reference (section 4.1).
   internal static let hexadecimalRadix = 16
@@ -40,7 +14,57 @@ internal enum XmlValues {
   /// Radix of a decimal character reference.
   internal static let decimalRadix = 10
 
-  /// The parts of a `QName` with a prefix (Namespaces in XML 1.0
-  /// section 4).
-  internal static let qualifiedNameParts = 2
+  /// XML matches names by code point, without case folding or Unicode
+  /// normalization (XML 1.0 section 1.2 and Namespaces in XML section 2.3).
+  internal static func sameSpelling(_ lhs: String?, _ rhs: String?) -> Bool {
+    guard let lhs, let rhs else { return lhs == nil && rhs == nil }
+    return lhs.utf8.elementsEqual(rhs.utf8)
+  }
+
+  /// One namespace-free name part.
+  internal static func isNamePart(_ name: String) -> Bool {
+    guard let first = name.unicodeScalars.first, startsName(first) else { return false }
+    return name.unicodeScalars.dropFirst().allSatisfy(continuesName)
+  }
+
+  /// XML 1.0 section 2.2, production 2.
+  ///
+  /// The gaps exclude surrogate code
+  /// points and U+FFFE and U+FFFF even when a UTF-8 decoder accepts them.
+  internal static func isCharacter(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar {
+    case "\t", "\n", "\r", " "..."\u{D7FF}", "\u{E000}"..."\u{FFFD}", "\u{10000}"..."\u{10FFFF}":
+      true
+
+    default:
+      false
+    }
+  }
+
+  /// NameStartChar excluding the namespace separator (section 2.3,
+  /// production 4 and Namespaces in XML 1.0 section 3, NCName).
+  internal static func startsName(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar {
+    case "A"..."Z", "_", "a"..."z",
+      "\u{C0}"..."\u{D6}", "\u{D8}"..."\u{F6}", "\u{F8}"..."\u{2FF}",
+      "\u{370}"..."\u{37D}", "\u{37F}"..."\u{1FFF}", "\u{200C}"..."\u{200D}",
+      "\u{2070}"..."\u{218F}", "\u{2C00}"..."\u{2FEF}", "\u{3001}"..."\u{D7FF}",
+      "\u{F900}"..."\u{FDCF}", "\u{FDF0}"..."\u{FFFD}", "\u{10000}"..."\u{EFFFF}":
+      true
+
+    default:
+      false
+    }
+  }
+
+  /// NameChar excluding the namespace separator (section 2.3, production 4a).
+  internal static func continuesName(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar {
+    case "-", ".", "0"..."9", "\u{B7}", "\u{300}"..."\u{36F}", "\u{203F}"..."\u{2040}":
+      true
+
+    default:
+      startsName(scalar)
+    }
+  }
 }

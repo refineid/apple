@@ -40,7 +40,8 @@ internal final class XmlDocument: Sendable {
 
     /// Whether this is the `xml:` attribute named `localName`.
     internal func isXml(_ localName: String) -> Bool {
-      namespace == XmlDocument.namespaceXml && self.localName == localName
+      XmlValues.sameSpelling(namespace, XmlDocument.namespaceXml)
+        && XmlValues.sameSpelling(self.localName, localName)
     }
   }
 
@@ -145,7 +146,7 @@ internal final class XmlDocument: Sendable {
   /// The one element carrying `Id` equal to `identifier`, or nil.
   internal func element(withId identifier: String) -> XmlElement? {
     allElements().first { element in
-      element.attribute(Self.attributeId) == identifier
+      XmlValues.sameSpelling(element.attribute(Self.attributeId), identifier)
     }
   }
 }

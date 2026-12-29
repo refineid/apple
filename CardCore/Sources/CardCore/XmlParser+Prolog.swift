@@ -5,32 +5,48 @@ import Foundation
 
 /// The document as a whole: prolog, one element, trailing misc.
 extension XmlParser {
+  /// XML 1.0 sections 2.8 and 2.9, productions 23, 26 and 32.
+  ///
+  /// A declaration begins with VersionInfo. EncodingDecl and SDDecl
+  /// may each occur once, in that order.
+  private enum Declaration {
+    case start
+    case version
+    case encoding
+    case standalone
+
+    mutating func accept(_ name: String, value: String) throws {
+      switch (self, name) {
+      case (.start, "version"):
+        guard value.wholeMatch(of: #/1\.[0-9]+/#) != nil else {
+          throw XmlReadError.malformed("XML version")
+        }
+        self = .version
+
+      case (.version, "encoding"):
+        guard value.unicodeScalars.allSatisfy(\.isASCII),
+          value.caseInsensitiveCompare(XmlParser.encodingUtf8) == .orderedSame
+        else { throw XmlReadError.unsupported("an encoding other than UTF-8") }
+        self = .encoding
+
+      case (.version, "standalone"), (.encoding, "standalone"):
+        guard value == "yes" || value == "no" else {
+          throw XmlReadError.malformed("standalone declaration")
+        }
+        self = .standalone
+
+      default:
+        throw XmlReadError.malformed("XML declaration")
+      }
+    }
+  }
+
   /// Whether `<?xml` is followed by whitespace, which makes it the XML
   /// declaration rather than a processing instruction whose target
   /// starts with those letters.
   private var startsDeclaration: Bool {
     let after = position + Self.xmlDeclarationOpen.count
     return after < bytes.count && Self.whitespace.contains(bytes[after])
-  }
-
-  /// One pseudo-attribute of the XML declaration: `version` first,
-  /// then `encoding` and `standalone`.
-  private static func checkDeclarationField(_ name: String, value: String, first: Bool) throws {
-    switch (name, first) {
-    case ("version", true):
-      return
-
-    case ("encoding", false):
-      guard value.caseInsensitiveCompare(Self.encodingUtf8) == .orderedSame else {
-        throw XmlReadError.unsupported("an encoding other than UTF-8")
-      }
-
-    case ("standalone", false):
-      return
-
-    default:
-      throw XmlReadError.malformed("XML declaration")
-    }
   }
 
   /// The whole document.
@@ -83,7 +99,7 @@ extension XmlParser {
     guard target.caseInsensitiveCompare(XmlDocument.prefixXml) != .orderedSame else {
       throw XmlReadError.malformed("misplaced XML declaration")
     }
-    guard !target.contains(":") else {
+    guard peek != Self.colon else {
       throw XmlReadError.malformed("colon in a processing instruction target")
     }
     let spaced = skipWhitespace()
@@ -101,7 +117,7 @@ extension XmlParser {
     try expect(Self.xmlDeclarationOpen, "XML declaration")
     let body = try until(Self.instructionClose, "unterminated XML declaration")
     var declaration = Self(bytes: body)
-    var first = true
+    var fields = Declaration.start
     while true {
       let spaced = declaration.skipWhitespace()
       if declaration.isAtEnd { break }
@@ -111,10 +127,11 @@ extension XmlParser {
       try declaration.expect(Data([Self.equals]), "XML declaration")
       _ = declaration.skipWhitespace()
       let value = try declaration.quotedLiteral()
-      try Self.checkDeclarationField(name, value: value, first: first)
-      first = false
+      try fields.accept(name, value: value)
     }
-    guard !first else { throw XmlReadError.malformed("XML declaration without a version") }
+    guard fields != .start else {
+      throw XmlReadError.malformed("XML declaration without a version")
+    }
   }
 
   /// A quoted literal with no references, for the XML declaration.

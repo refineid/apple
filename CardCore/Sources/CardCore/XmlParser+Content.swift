@@ -14,7 +14,7 @@ extension XmlParser {
       digits.allSatisfy({ character in character.isASCII && character.isHexDigit }),
       let value = UInt32(digits, radix: radix),
       let scalar = Unicode.Scalar(value),
-      Self.isXmlCharacter(scalar)
+      XmlValues.isCharacter(scalar)
     else {
       return nil
     }

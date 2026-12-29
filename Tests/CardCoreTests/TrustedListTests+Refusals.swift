@@ -28,6 +28,28 @@
       ).outcome
     }
 
+    @Test("List dates and current and historical service dates require an explicit zone")
+    internal func unzonedTimes() throws {
+      let fixture = try TrustedListFixture()
+      let xml = TrustedListFixture.nationalXml(services: fixture.services())
+      let dates = [
+        (TrustedListFixture.issued, "ListIssueDateTime", "ListIssueDateTime"),
+        (TrustedListFixture.nextUpdate, "dateTime", "NextUpdate"),
+        (TrustedListFixture.withdrawn, "StatusStartingTime", "StatusStartingTime"),
+        (TrustedListFixture.supervised, "StatusStartingTime", "StatusStartingTime"),
+      ]
+      for (instant, tag, field) in dates {
+        let target = "<\(tag)>\(instant)</\(tag)>"
+        let occurrence = try #require(xml.range(of: target))
+        try #require(!xml[occurrence.upperBound...].contains(target))
+        var changed = xml
+        changed.replaceSubrange(occurrence, with: "<\(tag)>\(instant.dropLast())</\(tag)>")
+        let signed = try TrustedListFixture.signed(changed, by: fixture.national)
+        let outcome = try Self.outcome(fixture, national: signed)
+        #expect(outcome == .failure(.unreadable(.malformed("\(field) is not a dateTime"))))
+      }
+    }
+
     @Test
     internal func aListSignedByAnUnlistedKeyIsRefused() throws {
       let fixture = try TrustedListFixture()

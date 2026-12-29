@@ -67,13 +67,14 @@ internal struct XmlElement: Equatable, Sendable {
 
   /// Whether the element has this namespace and local name.
   internal func matches(_ namespace: String, _ localName: String) -> Bool {
-    self.namespace == namespace && self.localName == localName
+    XmlValues.sameSpelling(self.namespace, namespace)
+      && XmlValues.sameSpelling(self.localName, localName)
   }
 
   /// The value of the attribute with this local name and no namespace.
   internal func attribute(_ localName: String) -> String? {
     data.attributes.first { attribute in
-      attribute.namespace == nil && attribute.localName == localName
+      attribute.namespace == nil && XmlValues.sameSpelling(attribute.localName, localName)
     }?.value
   }
 

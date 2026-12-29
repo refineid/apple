@@ -315,7 +315,7 @@ public enum AsicVerification {
       ref.type == XadesSignature.signedPropertiesType,
       let propertiesElement = parsed.signedPropertiesElement,
       let propertiesId = parsed.signedPropertiesId,
-      ref.uri == sameDocumentUriPrefix + propertiesId,
+      XmlValues.sameSpelling(ref.uri, sameDocumentUriPrefix + propertiesId),
       propertiesElement.document.element(withId: propertiesId) == propertiesElement,
       let canonicalization = Self.signedPropertiesCanonicalization(ref.transformElements),
       let canonicalBytes = XmlCanonicalizer.canonicalize(
