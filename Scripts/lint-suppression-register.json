@@ -557,22 +557,6 @@
       "count": 1
     },
     {
-      "file": "Sources/App/CardAccessNumberCapturePipeline.swift",
-      "command": "disable",
-      "rules": [
-        "no_magic_numbers"
-      ],
-      "count": 1
-    },
-    {
-      "file": "Sources/App/CardAccessNumberCapturePipeline.swift",
-      "command": "enable",
-      "rules": [
-        "no_magic_numbers"
-      ],
-      "count": 1
-    },
-    {
       "file": "Sources/App/CardCredentialsView.swift",
       "command": "disable",
       "rules": [
