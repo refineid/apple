@@ -17,11 +17,11 @@ struct TestFailure: Error, CustomStringConvertible {
 
 struct Workspace {
   static let marker = "untrusted-option-marker"
+  static let scripts = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
   let root: URL
 
   func run(_ script: String, _ arguments: [String], succeeds: Bool = true) throws {
-    let source = URL(fileURLWithPath: CommandLine.arguments[0])
-      .deletingLastPathComponent().appendingPathComponent(script)
+    let source = Self.scripts.appendingPathComponent(script)
     let command = Process()
     command.executableURL = source
     command.arguments = arguments
@@ -331,11 +331,127 @@ enum StoreCases {
   }
 }
 
+enum IconCases {
+  static let generator = "generate-icon.swift"
+  static let bundle = "Sources/App/AppIcon.icon"
+  static let pixels = 4000
+
+  static func run(in work: Workspace) throws {
+    let output = work.root.appendingPathComponent("icons")
+    try work.run(generator, [], succeeds: false)
+    try work.run(generator, [output.path, Workspace.marker], succeeds: false)
+    try work.run(generator, [output.path])
+    try checkLayers(in: work, output: output)
+    try work.run(generator, ["--slack", output.path])
+    let directory = output.appendingPathComponent("Metadata/slack")
+    let solid = "slack-icon-4000x4000.png"
+    let shaded = "slack-icon-gradient-4000x4000.png"
+    let vector = "slack-icon.svg"
+    let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+    guard Set(files) == Set([solid, shaded, vector]) else {
+      throw TestFailure("Unexpected workspace artwork set")
+    }
+    for name in files {
+      try autoreleasepool {
+        let data = try Data(contentsOf: directory.appendingPathComponent(name))
+        let bitmap: NSBitmapImageRep
+        if name == vector {
+          bitmap = try rasterize(data)
+        } else if let image = NSBitmapImageRep(data: data) {
+          bitmap = image
+        } else {
+          throw TestFailure("Invalid workspace PNG")
+        }
+        try checkRendering(bitmap, gradient: name == shaded)
+      }
+    }
+    print("App and workspace icon checks passed")
+  }
+
+  private static func checkLayers(in work: Workspace, output: URL) throws {
+    let original = Workspace.scripts.deletingLastPathComponent().appendingPathComponent(bundle)
+    let target = output.appendingPathComponent(bundle)
+    let assets = target.appendingPathComponent("Assets")
+    let manager = FileManager.default
+    let layers = ["layer-card.svg", "layer-chip.svg"]
+    guard try manager.contentsOfDirectory(atPath: assets.path).sorted() == layers else {
+      throw TestFailure("Unexpected app icon layer set")
+    }
+    for path in ["icon.json"] + layers.map({ "Assets/\($0)" }) {
+      let expected = try Data(contentsOf: original.appendingPathComponent(path))
+      guard try Data(contentsOf: target.appendingPathComponent(path)) == expected else {
+        throw TestFailure("Generated app icon differs from the checked-in document")
+      }
+    }
+    let marker = Data("preserve".utf8)
+    let extra = assets.appendingPathComponent("other.svg")
+    try marker.write(to: extra)
+    try work.run(generator, [output.path])
+    guard try Data(contentsOf: extra) == marker else { throw TestFailure("Deleted unrelated file") }
+
+    let card = assets.appendingPathComponent("layer-card.svg")
+    let document = target.appendingPathComponent("icon.json")
+    try marker.write(to: card)
+    try manager.removeItem(at: document)
+    try manager.createSymbolicLink(at: document, withDestinationURL: extra)
+    try work.run(generator, [output.path], succeeds: false)
+    guard try Data(contentsOf: card) == marker, try Data(contentsOf: extra) == marker else {
+      throw TestFailure("Replaced previous layers or followed a link")
+    }
+
+    try manager.removeItem(at: document)
+    let moved = output.appendingPathComponent("previous")
+    try manager.moveItem(at: assets, to: moved)
+    try manager.createSymbolicLink(at: assets, withDestinationURL: moved)
+    try work.run(generator, [output.path], succeeds: false)
+    guard try Data(contentsOf: moved.appendingPathComponent("layer-card.svg")) == marker,
+      !manager.fileExists(atPath: document.path)
+    else { throw TestFailure("Followed a linked asset directory") }
+  }
+
+  private static func rasterize(_ data: Data) throws -> NSBitmapImageRep {
+    let bounds = CGRect(x: 0, y: 0, width: pixels, height: pixels)
+    guard let vector = NSImage(data: data), vector.size == bounds.size,
+      let rgb = CGColorSpace(name: CGColorSpace.sRGB),
+      let context = CGContext(
+        data: nil, width: pixels, height: pixels, bitsPerComponent: UInt8.bitWidth,
+        bytesPerRow: 0, space: rgb, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { throw TestFailure("Invalid workspace SVG") }
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+    vector.draw(in: bounds, from: .zero, operation: .copy, fraction: 1)
+    guard let result = context.makeImage() else { throw TestFailure("Cannot render workspace SVG") }
+    return NSBitmapImageRep(cgImage: result)
+  }
+
+  private static func checkRendering(_ image: NSBitmapImageRep, gradient: Bool) throws {
+    // Measured positions in the reference square workspace PNG. The two
+    // horizontal contacts must meet the ring on opposite sides of its center.
+    let center = (x: 1367, y: 2000)
+    let band = (upper: 1883, lower: 2117)
+    let contrast: CGFloat = 0.2
+    func pixel(_ x: Int, _ y: Int) -> NSColor? {
+      image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)
+    }
+    guard image.pixelsWide == pixels, image.pixelsHigh == pixels,
+      let top = pixel(0, 0), let bottom = pixel(0, pixels - 1),
+      top.blueComponent > top.greenComponent, top.alphaComponent == 1,
+      gradient ? top.blueComponent > bottom.blueComponent : top == bottom,
+      let metal = pixel(center.x, center.y),
+      let upper = pixel(center.x, band.upper), let lower = pixel(center.x, band.lower),
+      metal.redComponent > metal.blueComponent + contrast,
+      metal.greenComponent > max(upper.greenComponent, lower.greenComponent) + contrast
+    else { throw TestFailure("Unexpected workspace colors or chip placement") }
+  }
+}
+
 do {
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
   defer { try? FileManager.default.removeItem(at: root) }
   let workspace = Workspace(root: root)
+  try IconCases.run(in: workspace)
   try StoreCases.run(in: workspace)
 } catch {
   FileHandle.standardError.write(Data("Artwork checks failed. \(error)\n".utf8))
