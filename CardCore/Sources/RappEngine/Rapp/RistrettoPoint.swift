@@ -1,13 +1,14 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CryptoKit
 import Foundation
-
-// swiftlint:disable no_magic_numbers
 
 /// Point in Ristretto255 / Curve25519 in extended Edwards coordinates: (coordX:coordY:coordZ:coordT).
 internal struct RistrettoPoint: Equatable, Sendable {
+  /// RFC 9496 section 4.3.4 maps two field encodings independently.
+  private static let uniformByteCount =
+    FieldElement51.encodedByteCount + FieldElement51.encodedByteCount
+
   internal static let identity = Self(
     coordX: .zero,
     coordY: .one,
@@ -15,10 +16,10 @@ internal struct RistrettoPoint: Equatable, Sendable {
     coordT: .zero
   )
 
-  internal var coordX: FieldElement51
-  internal var coordY: FieldElement51
-  internal var coordZ: FieldElement51
-  internal var coordT: FieldElement51
+  private let coordX: FieldElement51
+  private let coordY: FieldElement51
+  private let coordZ: FieldElement51
+  private let coordT: FieldElement51
 
   internal static func + (lhs: Self, rhs: Self) -> Self {
     let termX1 = lhs.coordX
@@ -33,8 +34,8 @@ internal struct RistrettoPoint: Equatable, Sendable {
 
     let termA = (termY1 - termX1) * (termY2 - termX2)
     let termB = (termY1 + termX1) * (termY2 + termX2)
-    let termC = termT1 * (FieldElement51.edwardsD * 2) * termT2
-    let termD = termZ1 * 2 * termZ2
+    let termC = termT1 * FieldElement51.edwardsD.doubled() * termT2
+    let termD = termZ1.doubled() * termZ2
     let termE = termB - termA
     let termF = termD - termC
     let termG = termD + termC
@@ -61,12 +62,10 @@ internal struct RistrettoPoint: Equatable, Sendable {
   }
 
   /// Decode canonical 32-byte Ristretto encoding (RFC 9496 Section 4.3.1).
-  internal static func decompress(_ bytes32: Data) -> Self? {
-    guard bytes32.count == 32 else { return nil }
-    let varS = FieldElement51(bytes: bytes32)
-    if varS.canonicalBytes() != bytes32 || varS.isNegative {
-      return nil
-    }
+  internal static func decompress(_ bytes: Data) -> Self? {
+    guard let varS = FieldElement51(maskingHighBitOf: bytes),
+      varS.canonicalBytes() == bytes, !varS.isNegative
+    else { return nil }
 
     let squareS = varS.square()
     let termU1 = FieldElement51.one - squareS
@@ -78,7 +77,7 @@ internal struct RistrettoPoint: Equatable, Sendable {
     let denX = invsqrtVal * termU2
     let denY = invsqrtVal * denX * termV
 
-    var pointX = (varS * 2) * denX
+    var pointX = varS.doubled() * denX
     if pointX.isNegative {
       pointX = -pointX
     }
@@ -93,11 +92,7 @@ internal struct RistrettoPoint: Equatable, Sendable {
   }
 
   /// Ristretto-flavored Elligator map (RFC 9496 Section 4.3.4 MAP).
-  internal static func elligator(_ bytes32: Data) -> Self {
-    var rawArr = [UInt8](bytes32)
-    guard rawArr.count == 32 else { return .identity }
-    rawArr[31] &= 127
-    let stepR0 = FieldElement51(bytes: Data(rawArr))
+  private static func elligator(_ stepR0: FieldElement51) -> Self {
     let stepR = FieldElement51.sqrtM1 * stepR0.square()
     let stepNs = (stepR + .one) * FieldElement51.oneMinusDSq
     let stepD =
@@ -119,7 +114,7 @@ internal struct RistrettoPoint: Equatable, Sendable {
     let stepNt = stepC * (stepR - .one) * FieldElement51.dMinusOneSq - stepD
     let stepSSq = stepS.square()
 
-    let pointX = (stepS * 2) * stepD
+    let pointX = stepS.doubled() * stepD
     let pointZ = stepNt * FieldElement51.sqrtAdMinusOne
     let pointY = FieldElement51.one - stepSSq
     let pointT = FieldElement51.one + stepSSq
@@ -133,17 +128,18 @@ internal struct RistrettoPoint: Equatable, Sendable {
   }
 
   /// Derive uniform group element from 64 uniform bytes (RFC 9496 Section 4.3.4).
-  internal static func fromUniformBytes(_ bytes64: Data) -> Self {
-    precondition(bytes64.count == 64, "fromUniformBytes requires 64 bytes")
-    let pointP1 = elligator(bytes64.prefix(32))
-    let pointP2 = elligator(bytes64.suffix(32))
-    return pointP1 + pointP2
+  internal static func fromUniformBytes(_ bytes: Data) -> Self? {
+    guard bytes.count == uniformByteCount,
+      let first = FieldElement51(maskingHighBitOf: bytes.prefix(FieldElement51.encodedByteCount)),
+      let last = FieldElement51(maskingHighBitOf: bytes.suffix(FieldElement51.encodedByteCount))
+    else { return nil }
+    return elligator(first) + elligator(last)
   }
 
-  internal func double() -> Self {
+  private func double() -> Self {
     let termA = coordX.square()
     let termB = coordY.square()
-    let termC = coordZ.square() * 2
+    let termC = coordZ.square().doubled()
     let termD = -termA
     let termE = (coordX + coordY).square() - termA - termB
     let termG = termD + termB
@@ -162,7 +158,7 @@ internal struct RistrettoPoint: Equatable, Sendable {
   internal func scalarMul(_ scalarBytes: Data) -> Self {
     var result = Self.identity
     for byteVal in scalarBytes.reversed() {
-      for bitIndex in stride(from: 7, through: 0, by: -1) {
+      for bitIndex in (0..<UInt8.bitWidth).reversed() {
         result = result.double()
         if ((byteVal >> bitIndex) & 1) == 1 {
           result += self
@@ -210,5 +206,3 @@ internal struct RistrettoPoint: Equatable, Sendable {
     return varS.canonicalBytes()
   }
 }
-
-// swiftlint:enable no_magic_numbers

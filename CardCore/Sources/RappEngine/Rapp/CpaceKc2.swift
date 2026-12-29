@@ -79,8 +79,7 @@ internal func cpaceSampleScalar(_ randomBytes: Data) throws -> Data {
 
 /// A decoded peer element: canonical, and not the identity.
 internal func cpacePeerPoint(_ bytes: Data) throws -> RistrettoPoint {
-  guard bytes.count == RappCpaceConstants.pointSize,
-    let point = RistrettoPoint.decompress(bytes), point != RistrettoPoint.identity
+  guard let point = RistrettoPoint.decompress(bytes), point != RistrettoPoint.identity
   else { throw RappCpaceError.invalidPoint }
   return point
 }

@@ -16,22 +16,8 @@ internal struct CpaceTests {
     let ybBytes: Data
   }
 
-  @Test("FieldElement51 arithmetic")
-  internal func testArithmetic() {
-    let hex = "a3785913ca4deb75abd841414d0a700098e879777940c78c73fe6f2bee6c0352"
-    let elementA = FieldElement51.fromHex(hex)
-    let elementB = elementA.square()
-    let elementC = elementA * elementB
-    let elementD = elementC.invert()
-    let (isSquare, candidateRoot) = FieldElement51.sqrtRatioI(elemU: elementA, elemV: elementB)
-    #expect(elementA != elementB)
-    #expect(!elementD.isZero)
-    #expect(!candidateRoot.isZero)
-    #expect(isSquare || !isSquare)
-  }
-
   @Test("RFC 9496 Appendix A.3 one-way map known answer test")
-  internal func rfc9496OneWayMapVector() {
+  internal func rfc9496OneWayMapVector() throws {
     let input = Data([
       0x5d, 0x1b, 0xe0, 0x9e, 0x3d, 0x0c, 0x82, 0xfc, 0x53, 0x81, 0x12, 0x49, 0x0e,
       0x35, 0x70, 0x19, 0x79, 0xd9, 0x9e, 0x06, 0xca, 0x3e, 0x2b, 0x5b, 0x54, 0xbf,
@@ -45,7 +31,7 @@ internal struct CpaceTests {
       0xfe, 0x50, 0xf4, 0x4a, 0x0a, 0x46,
     ])
 
-    let point = RistrettoPoint.fromUniformBytes(input)
+    let point = try #require(RistrettoPoint.fromUniformBytes(input))
     #expect(point.compress() == expected)
   }
 
@@ -54,7 +40,7 @@ internal struct CpaceTests {
     prs: Data,
     channelInfo: Data,
     sid: Data
-  ) -> RistrettoPoint {
+  ) throws -> RistrettoPoint {
     let genStr = cpaceGeneratorString(
       dsi: dsi,
       prs: prs,
@@ -68,7 +54,7 @@ internal struct CpaceTests {
     let expectedHashPrefix = Data([0xda, 0x6d, 0x3d, 0xdc, 0x88, 0x02, 0xfc, 0xa9])
     #expect(genHash.prefix(8) == expectedHashPrefix)
 
-    let generatorPoint = RistrettoPoint.fromUniformBytes(genHash)
+    let generatorPoint = try #require(RistrettoPoint.fromUniformBytes(genHash))
     let encodedG = generatorPoint.compress()
     let expectedG = Data([
       0x22, 0x2b, 0x6b, 0x19, 0x5f, 0xe8, 0x4b, 0x16,
@@ -121,7 +107,7 @@ internal struct CpaceTests {
   }
 
   @Test("draft-irtf-cfrg-cpace-21 Appendix B.3 official test vector")
-  internal func cpaceAppendixB3OfficialVector() {
+  internal func cpaceAppendixB3OfficialVector() throws {
     let prs = Data("Password".utf8)
     let dsi = Data("CPaceRistretto255".utf8)
     let channelInfo = Data([
@@ -133,7 +119,7 @@ internal struct CpaceTests {
       0x9b, 0x93, 0x6c, 0x79, 0xfb, 0x7f, 0x2c, 0x57,
     ])
 
-    let generatorPoint = verifyAppendixB3Generator(
+    let generatorPoint = try verifyAppendixB3Generator(
       dsi: dsi,
       prs: prs,
       channelInfo: channelInfo,

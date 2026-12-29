@@ -100,7 +100,9 @@ internal func cpaceCalculateGenerator(
     sInBytes: RappCpaceConstants.sha512InputBlockSize
   )
   let hash = Data(SHA512.hash(data: genStr))
-  let point = RistrettoPoint.fromUniformBytes(hash)
+  guard let point = RistrettoPoint.fromUniformBytes(hash) else {
+    throw RappCpaceError.invalidPoint
+  }
   guard point != RistrettoPoint.identity else { throw RappCpaceError.identityGenerator }
   return point
 }
