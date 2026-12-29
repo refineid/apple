@@ -41,7 +41,7 @@ public enum ScsLocalhostCertificate {
 
   /// The server leaf's common name, fixed by the specification at the
   /// loopback address (v1.3 §2.3).
-  public static let commonName = "127.0.0.1"
+  public static let commonName = ScsValues.loopbackHost
 
   /// The offline root authority's common name, distinct from the
   /// server leaf so the chain is never self-issued at the leaf.

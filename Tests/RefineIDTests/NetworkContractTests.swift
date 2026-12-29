@@ -107,7 +107,7 @@ internal struct NetworkContractTests {
       contentsOf: Self.root.appending(path: "Sources/App/ScsTlsConfiguration.swift"),
       encoding: .utf8)
     #expect(tls.contains("parameters.requiredLocalEndpoint = NWEndpoint.hostPort("))
-    #expect(tls.contains(#"host: NWEndpoint.Host("127.0.0.1"), port: port"#))
+    #expect(tls.contains("host: .ipv4(.loopback), port: port"))
     let actual = try Self.files(
       containingAny: [
         "StreamRelayListener {", "StreamRelayListener(", "StreamSessionListener {",

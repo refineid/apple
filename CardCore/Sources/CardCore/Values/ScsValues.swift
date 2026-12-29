@@ -1,6 +1,9 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
+import Network
+
 /// The dedicated home for SCS wire values.
 ///
 /// Source: the DVV SCS specification v1.3 (Signature Creation Service),
@@ -122,18 +125,6 @@ internal enum ScsValues {
   /// Unused trailing bits in the root CA KeyUsage BIT STRING.
   internal static let rootKeyUsageUnusedBits: UInt8 = 1
 
-  /// Full-host subnet mask octet in RFC 5280 NameConstraints.
-  private static let fullMaskOctet: UInt8 = 0xFF
-
-  /// High octet of the IPv4 loopback address.
-  private static let loopbackHighOctet: UInt8 = 0x7F
-
-  /// IPv6 zero prefix length before the loopback low byte.
-  private static let ipv6LoopbackLeadingZeros = 15
-
-  /// IPv6 address octet count.
-  private static let ipv6AddressOctetCount = 16
-
   /// Serial number entropy length, in octets.
   internal static let serialOctetCount = 16
 
@@ -160,23 +151,18 @@ internal enum ScsValues {
   /// RFC 5280 §4.1.2.5 year at which GeneralizedTime replaces UTCTime.
   internal static let generalizedTimeCutoffYear = 2_050
 
-  /// The loopback address named in the certificate's
-  /// subjectAltName (v1.3 §2.3): 127.0.0.1.
-  internal static var loopbackAddress: [UInt8] {
-    [Self.loopbackHighOctet, 0, 0, 1]
-  }
+  /// The IPv4 endpoint, DVV SCS v1.3 section 2.3.
+  internal static let loopbackAddress = IPv4Address.loopback.rawValue
+  internal static let loopbackHost = loopbackAddress.map { String($0) }.joined(separator: ".")
+  internal static let localhost = "localhost"
 
-  /// The IPv4 NameConstraints subtree `127.0.0.1/32` (RFC 5280
-  /// §4.2.1.10).
-  internal static var loopbackNameConstraint: [UInt8] {
-    Self.loopbackAddress + Array(repeating: Self.fullMaskOctet, count: 4)
-  }
+  /// RFC 5280 section 4.2.1.10, constrain both address families to one host.
+  internal static let loopbackNameConstraint = exactHost(IPv4Address.loopback)
+  internal static let ipv6LoopbackNameConstraint = exactHost(IPv6Address.loopback)
 
-  /// The IPv6 NameConstraints subtree `::1/128` (RFC 5280 §4.2.1.10).
-  internal static var ipv6LoopbackNameConstraint: [UInt8] {
-    Array(repeating: UInt8(0), count: Self.ipv6LoopbackLeadingZeros)
-      + [1]
-      + Array(repeating: Self.fullMaskOctet, count: Self.ipv6AddressOctetCount)
+  private static func exactHost(_ address: some IPAddress) -> Data {
+    let octets = address.rawValue
+    return octets + Data(repeating: UInt8.max, count: octets.count)
   }
 
   /// Whether a Unicode scalar value is a control, line-break, zero-width,
