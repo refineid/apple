@@ -309,26 +309,3 @@ public final class RappDeviceVault: @unchecked Sendable {
     return try operation()
   }
 }
-
-extension Data {
-  private static let hexadecimalDigitsPerByte = 2
-  private static let hexadecimalRadix = 16
-
-  internal var hexadecimal: String {
-    map { String(format: "%02x", $0) }.joined()
-  }
-
-  internal init?(strictHexadecimal value: String) {
-    guard value.count.isMultiple(of: Self.hexadecimalDigitsPerByte) else { return nil }
-    var bytes: [UInt8] = []
-    bytes.reserveCapacity(value.count / Self.hexadecimalDigitsPerByte)
-    var index = value.startIndex
-    while index < value.endIndex {
-      let next = value.index(index, offsetBy: Self.hexadecimalDigitsPerByte)
-      guard let byte = UInt8(value[index..<next], radix: Self.hexadecimalRadix) else { return nil }
-      bytes.append(byte)
-      index = next
-    }
-    self.init(bytes)
-  }
-}

@@ -168,9 +168,6 @@ internal enum Iso7816Values {
   /// Bit width of one byte, for SW1/P1 shifts.
   internal static let byteShift: Int = 8
 
-  /// Radix for parsing hexadecimal digit strings.
-  internal static let hexRadix: Int = 16
-
   /// SW `0x9000`: normal processing, no further information.
   internal static let swSuccess: UInt16 = 0x9000
 

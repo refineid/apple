@@ -22,7 +22,9 @@ internal enum WireHex {
     var index = characters.startIndex
     while index < characters.endIndex {
       let pair = String(characters[index...index.advanced(by: 1)])
-      guard let byte = UInt8(pair, radix: hexRadix) else {
+      guard pair.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+        let byte = UInt8(pair, radix: hexRadix)
+      else {
         preconditionFailure("invalid hex vector")
       }
       bytes.append(byte)
