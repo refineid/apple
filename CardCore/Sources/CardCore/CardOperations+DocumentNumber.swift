@@ -8,21 +8,14 @@ extension CardOperations {
   /// Reads the plain-ASCII PD7 document number from `DF.DD / EF.5007` inside
   /// the EstEID 2025 eID application and leaves the eID application selected.
   public func readEstonian2025DocumentNumber() throws -> DocumentNumber {
-    try selectCardApplication()
-    var restoredApplication = false
-    defer {
-      if !restoredApplication {
-        try? selectCardApplication()
+    try withEstonian2025Application {
+      try selectPath([.estonianDocumentDataDirectory, .estonianDocumentNumberPlain])
+      let raw = try readPlainDocumentNumberBytes()
+      guard let documentNumber = DocumentNumber(asciiBytes: raw) else {
+        throw CardOperationError.tokenInfoMalformed
       }
+      return documentNumber
     }
-    try selectPath([.estonianDocumentDataDirectory, .estonianDocumentNumberPlain])
-    let raw = try readPlainDocumentNumberBytes()
-    try selectCardApplication()
-    restoredApplication = true
-    guard let documentNumber = DocumentNumber(asciiBytes: raw) else {
-      throw CardOperationError.tokenInfoMalformed
-    }
-    return documentNumber
   }
 
   /// Reads the plain-ASCII `EF.5007` document number, confirming EOF after
@@ -31,7 +24,8 @@ extension CardOperations {
   /// when secure messaging refuses over-length `Le` values with empty `6282`.
   private func readPlainDocumentNumberBytes() throws -> Data {
     do {
-      let confirmed = try readBinaryConfirmed(expectedLength: DocumentNumber.probeReadCap)
+      let confirmed = try readBinaryConfirmed(
+        expectedLength: DocumentNumber.probeReadCap, endRequirement: .explicitStatus)
       guard confirmed.end == .confirmed else {
         throw CardOperationError.tokenInfoMalformed
       }
@@ -82,40 +76,25 @@ extension CardOperations {
   /// for a missing EF, never to hide a refusal or a malformed identity.
   public func readEstonian2018DocumentNumber() throws -> DocumentNumber {
     try selectEstonian2018Root()
-    if try selectLegacyDocumentIfPresent() {
-      // The entire object fits one transport chunk. Keep the current
-      // transport's read size and confirm a short success at the next offset.
-      let read = try readBinaryConfirmed(expectedLength: channel.readChunkLength.count)
-      guard read.end == .confirmed, let parsed = DocumentNumber(tlvBytes: read.bytes) else {
+    do {
+      try selectEstonianElementaryFile(.estonianDocumentNumberTlv)
+    } catch CardOperationError.selectRejected(.fileNotFound) {
+      try selectEstonian2018Root()
+      try selectChildDirectory(.estonianLegacyPersonalDataDirectory)
+      try selectEstonianElementaryFile(.estonianDocumentNumberPlain)
+      let raw = try readPlainDocumentNumberBytes()
+      guard let parsed = DocumentNumber(asciiBytes: raw) else {
         throw CardOperationError.tokenInfoMalformed
       }
       return parsed
     }
-    try selectEstonian2018Root()
-    try selectChildDirectory(.estonianLegacyPersonalDataDirectory)
-    let selected = try transmit(.selectElementaryFile(.estonianDocumentNumberPlain))
-    guard selected.statusWord == .success else {
-      throw CardOperationError.selectRejected(selected.statusWord)
-    }
-    let raw = try readPlainDocumentNumberBytes()
-    guard let parsed = DocumentNumber(asciiBytes: raw) else {
+    // The entire object fits one transport chunk. Keep the current
+    // transport's read size and confirm a short success at the next offset.
+    let read = try readBinaryConfirmed(
+      expectedLength: channel.readChunkLength.count, endRequirement: .explicitStatus)
+    guard read.end == .confirmed, let parsed = DocumentNumber(tlvBytes: read.bytes) else {
       throw CardOperationError.tokenInfoMalformed
     }
     return parsed
-  }
-
-  private func selectLegacyDocumentIfPresent() throws -> Bool {
-    let file = FileIdentifier.estonianDocumentNumberTlv
-    if try selectEstonianFileVariant(.selectElementaryFile(file)) { return true }
-    let alternative = try transmit(
-      .selectFile(file, selectionP1: Iso7816Values.selectByFileIdP1))
-    switch alternative.statusWord {
-    case .success:
-      return true
-    case .fileNotFound:
-      return false
-    default:
-      throw CardOperationError.selectRejected(alternative.statusWord)
-    }
   }
 }

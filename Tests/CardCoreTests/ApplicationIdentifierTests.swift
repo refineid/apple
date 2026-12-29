@@ -19,11 +19,10 @@ internal struct ApplicationIdentifierTests {
 
   @Test
   internal func refusesWrongLengths() {
-    let below = ApplicationIdentifier.minimumByteCount - 1
-    let above = ApplicationIdentifier.maximumByteCount + 1
-    for length in [below, above] {
-      #expect(ApplicationIdentifier(hexDigits: String(repeating: "AB", count: length)) == nil)
-      #expect(ApplicationIdentifier(data: Data(repeating: 0, count: length)) == nil)
+    // ISO/IEC 7816-5 requires a five-octet RID and at most eleven PIX octets.
+    for text in ["A0000000", "A000000077010800070000FE0000010000"] {
+      #expect(ApplicationIdentifier(hexDigits: text) == nil)
+      #expect(ApplicationIdentifier(data: WireHex.data(text)) == nil)
     }
     // Odd number of hex digits.
     #expect(ApplicationIdentifier(hexDigits: "A00000006") == nil)

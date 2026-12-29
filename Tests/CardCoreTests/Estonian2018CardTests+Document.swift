@@ -50,6 +50,58 @@ extension Estonian2018CardTests {
     #expect(channel.isExhausted)
   }
 
+  @Test("File identifier selection works for the personal-data fallback too")
+  internal func missingDocumentAndAlternatePersonalData() throws {
+    let channel = ScriptedChannel([
+      ("00A4000C", "9000"),
+      ("00A4020C02D003", "6A86"),
+      ("00A4000C02D003", "6A82"),
+      ("00A4000C", "9000"),
+      ("00A4010C025000", "9000"),
+      ("00A4020C025007", "6A86"),
+      ("00A4000C025007", "9000"),
+      ("00B000000A", "4141303030303030316282"),
+    ])
+    let operations = CardOperations(channel: channel, numbering: .estonian2018)
+    let number = try operations.readEstonian2018DocumentNumber()
+    #expect(number.value == "AA0000001")
+    #expect(channel.isExhausted)
+  }
+
+  @Test("An empty success at the next offset does not confirm the end of EF.D003")
+  internal func documentEofRequiresAStatus() {
+    for probe in [
+      [("00B0000B01", "9000")],
+      [("00B0000B01", "6282"), ("00B0000B00", "9000")],
+    ] {
+      let channel = ScriptedChannel(
+        [
+          ("00A4000C", "9000"),
+          ("00A4020C02D003", "9000"),
+          ("00B0000080", "04094141303030303030319000"),
+        ] + probe)
+      let operations = CardOperations(channel: channel, numbering: .estonian2018)
+      #expect(throws: CardOperationError.tokenInfoMalformed) {
+        _ = try operations.readEstonian2018DocumentNumber()
+      }
+      #expect(channel.isExhausted)
+    }
+  }
+
+  @Test("A refused certificate selection cannot silently choose the re-keyed certificate")
+  internal func certificateSelectionRefused() {
+    let channel = ScriptedChannel([
+      ("00A4000C", "9000"),
+      ("00A4010C02ADF1", "9000"),
+      ("00A4020C023401", "6982"),
+    ])
+    let operations = CardOperations(channel: channel, numbering: .estonian2018)
+    #expect(throws: CardOperationError.selectRejected(.securityNotSatisfied)) {
+      _ = try operations.readEstonian2018Certificate(.authentication)
+    }
+    #expect(channel.isExhausted)
+  }
+
   @Test("The alternate SELECT can also refuse access")
   internal func alternateRefusal() {
     let channel = ScriptedChannel([
