@@ -100,10 +100,14 @@ internal struct AsicVerificationTests {
     profile: CardKeyProfile
   ) throws -> Data {
     let signedInfoDigest = Data(SHA384.hash(data: signedInfo))
-    let algorithm: SecKeyAlgorithm =
-      profile == .ecdsaP384
-      ? .ecdsaSignatureDigestX962SHA384
-      : .rsaSignatureDigestPKCS1v15SHA384
+    let algorithm: SecKeyAlgorithm
+    switch profile {
+    case .ecdsaP256, .ecdsaP384:
+      algorithm = .ecdsaSignatureDigestX962SHA384
+
+    case .rsa2048, .rsa3072:
+      algorithm = .rsaSignatureDigestPKCS1v15SHA384
+    }
 
     var error: Unmanaged<CFError>?
     let derSignature = try #require(
@@ -117,19 +121,11 @@ internal struct AsicVerificationTests {
 
     switch profile {
     case .ecdsaP384:
-      return try #require(
-        EcdsaSignature.rawConcatenation(
-          fromDer: derSignature,
-          coordinateOctets: 48
-        )
-      )
+      return try P384.Signing.ECDSASignature(derRepresentation: derSignature).rawRepresentation
+
     case .ecdsaP256:
-      return try #require(
-        EcdsaSignature.rawConcatenation(
-          fromDer: derSignature,
-          coordinateOctets: 32
-        )
-      )
+      return try P256.Signing.ECDSASignature(derRepresentation: derSignature).rawRepresentation
+
     case .rsa2048, .rsa3072:
       return derSignature
     }
@@ -176,9 +172,9 @@ internal struct AsicVerificationTests {
     #expect(!AsicVerification.isAsicContainer(emptyData))
   }
 
-  @Test
-  internal func verifiesValidAsicContainerWithEcdsa() throws {
-    let (container, _) = try Self.signedContainer(profile: .ecdsaP384)
+  @Test(arguments: [CardKeyProfile.ecdsaP256, .ecdsaP384])
+  internal func verifiesValidAsicContainerWithEcdsa(_ profile: CardKeyProfile) throws {
+    let (container, _) = try Self.signedContainer(profile: profile)
     let report = try AsicVerification.verify(container: container, anchors: .empty)
 
     #expect(report.signatures.count == 1)

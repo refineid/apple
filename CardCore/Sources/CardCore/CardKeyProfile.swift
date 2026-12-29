@@ -30,12 +30,6 @@ public enum CardKeyProfile: Equatable, Sendable {
   /// FINEID S4-1 v4.2 section 4.3.
   private static let rsa3072KeySizeInBits = 3_072
 
-  /// SEC 2 section 2.4.2, secp256r1.
-  private static let ecdsaP256KeySizeInBits = 256
-
-  /// FINEID S4-1 v4.2 section 4.2, secp384r1 (SEC 2 section 2.5.1).
-  private static let ecdsaP384KeySizeInBits = 384
-
   /// The Security key type constant for this profile.
   public var keyType: String {
     switch self {
@@ -57,10 +51,10 @@ public enum CardKeyProfile: Equatable, Sendable {
       Self.rsa3072KeySizeInBits
 
     case .ecdsaP256:
-      Self.ecdsaP256KeySizeInBits
+      EcdsaSignature.Curve.p256.rawValue
 
     case .ecdsaP384:
-      Self.ecdsaP384KeySizeInBits
+      EcdsaSignature.Curve.p384.rawValue
     }
   }
 
@@ -68,13 +62,15 @@ public enum CardKeyProfile: Equatable, Sendable {
   ///
   /// The supported EC profiles use equally wide R and S (RFC 7518 section 3.4).
   public var rawSignatureLength: Int {
-    let width = keySizeInBits / UInt8.bitWidth
     switch self {
     case .rsa2048, .rsa3072:
-      return width
+      keySizeInBits / UInt8.bitWidth
 
-    case .ecdsaP256, .ecdsaP384:
-      return width + width
+    case .ecdsaP256:
+      EcdsaSignature.Curve.p256.signatureSize
+
+    case .ecdsaP384:
+      EcdsaSignature.Curve.p384.signatureSize
     }
   }
 
@@ -102,6 +98,22 @@ public enum CardKeyProfile: Equatable, Sendable {
     }
     return [Self.ecdsaP256, .ecdsaP384, .rsa2048, .rsa3072].first { profile in
       profile.keyType == certificateKeyType && profile.keySizeInBits == keySize
+    }
+  }
+
+  /// The XML and Web eID raw signature for a Security.framework result.
+  ///
+  /// The selected key fixes the expected representation for both consumers.
+  public func rawSignature(fromWire signature: Data) -> Data? {
+    switch self {
+    case .ecdsaP256:
+      EcdsaSignature.rawConcatenation(fromDer: signature, curve: .p256)
+
+    case .ecdsaP384:
+      EcdsaSignature.rawConcatenation(fromDer: signature, curve: .p384)
+
+    case .rsa2048, .rsa3072:
+      signature.count == rawSignatureLength ? signature : nil
     }
   }
 }

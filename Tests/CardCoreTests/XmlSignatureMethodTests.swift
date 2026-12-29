@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CryptoKit
 import Foundation
 import Security
 import Testing
@@ -39,6 +40,26 @@ internal struct XmlSignatureMethodTests {
     let pss = DerEncoder.objectIdentifier(Self.rsaPssOid)
     let range = try #require(certificate.range(of: rsaEncryption))
     return certificate.replacingOccurrences(in: range, with: pss)
+  }
+
+  @Test
+  internal func p521UsesTheCertificateWidthWhenVerifyingXml() throws {
+    let signer = try CertificateRevocationListFixtures.makeKey(for: .ecdsaSha512)
+    let name = "XML test signer"
+    let certificate = try CertificateRevocationListFixtures.certificate(
+      description: .init(
+        allowsCrlSigning: false, includesKeyUsage: true, malformedKeyUsage: false,
+        commonName: name, isCertificateAuthority: false,
+        issuerName: CertificateRevocationListFixtures.name(name), serial: Self.serial),
+      publicKey: signer, signer: signer, kind: .ecdsaSha512)
+    let signed = try #require(
+      SecKeyCreateSignature(
+        signer, .ecdsaSignatureMessageX962SHA512, Self.message as CFData, nil) as Data?)
+    let raw = try P521.Signing.ECDSASignature(derRepresentation: signed).rawRepresentation
+    let method = XmlSignatureMethod.ecdsaSha512
+    #expect(method.verifies(raw, over: Self.message, certificate: certificate))
+    #expect(!method.verifies(raw.dropFirst(), over: Self.message, certificate: certificate))
+    #expect(!method.verifies(signed, over: Self.message, certificate: certificate))
   }
 
   @Test

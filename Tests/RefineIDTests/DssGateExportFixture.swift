@@ -77,7 +77,7 @@
         key: authorities.holderKey,
         algorithm: .rsaSignatureMessagePKCS1v15SHA384
       )
-      let xmlSignature = try #require(CardKeyProfile.rsa2048.xmlSignature(fromWire: wire))
+      let xmlSignature = try #require(CardKeyProfile.rsa2048.rawSignature(fromWire: wire))
       return try await AsicSigner.evidenced(
         plan: plan,
         xmlSignature: xmlSignature,

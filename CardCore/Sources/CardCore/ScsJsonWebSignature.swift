@@ -15,10 +15,6 @@ import Security
 /// here - the origin-bound challenge, not the certificate chain, is
 /// what protects the holder.
 public enum ScsJsonWebSignature {
-  /// Raw ES256 JWS signatures are r||s at 64 bytes (RFC 7518
-  /// section 3.4).
-  private static let es256SignatureLength = 64
-
   /// Why the JWS is refused, or nil when it verifies at `now`.
   public static func refusal(
     algorithm: String,
@@ -48,8 +44,7 @@ public enum ScsJsonWebSignature {
 
     case "ES256":
       guard
-        signature.count == Self.es256SignatureLength,
-        let der = EcdsaSignature.derFromRawConcatenation(signature)
+        let der = EcdsaSignature.derFromRawConcatenation(signature, curve: .p256)
       else {
         return .badRequest("ES256 signature is not raw r||s")
       }
