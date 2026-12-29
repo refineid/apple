@@ -113,11 +113,8 @@ internal struct EstonianReadCompletionTests {
       var script = [app] + Array(untilFile)
       script += [(selection, success), (read, Fixture.status(failure)), app]
       script += [app] + discovery
-      let path = try #require(
-        CommandApdu.selectByPath([
-          .estonianAwpDirectory, Fixture.rekeyedAuthCertFile,
-        ]))
-      script += [(path.encoded, success), (read, Fixture.syntheticAuthCertDer + success), app]
+      let path = WireHex.data("00A4080C04ADF13412")
+      script += [(path, success), (read, Fixture.syntheticAuthCertDer + success), app]
       let channel = ScriptedChannel(wire: script)
       let session = CardOperations(channel: channel, numbering: .estonian2025)
       #expect(throws: CardOperationError.readFailed(.unexpectedStatus(failure))) {
@@ -127,6 +124,24 @@ internal struct EstonianReadCompletionTests {
       #expect(result == Fixture.syntheticAuthCertDer)
       #expect(channel.isExhausted)
     }
+  }
+
+  @Test("An empty qualified file can be read from the QSCD application")
+  internal func emptyQualifiedFile() throws {
+    let success = Fixture.status(.success)
+    let app = (Fixture.selectApp, success)
+    let read = WireHex.data("00B0000080")
+    let certificate = Fixture.syntheticSignCertDer
+    let channel = ScriptedChannel(wire: [
+      app, (Fixture.selectEf(.objectDirectory), Fixture.status(.fileNotFound)),
+      (WireHex.data("00A4080C04ADF23421"), success), (read, success),
+      (WireHex.data("00A4040C1051534344204170706C69636174696F6E"), success),
+      (WireHex.data("00A4020C023421"), success), (read, certificate + success), app,
+    ])
+    let session = CardOperations(channel: channel, numbering: .estonian2025)
+    let result = try session.readEstonian2025Certificate(.qualifiedSignature)
+    #expect(result == certificate)
+    #expect(channel.isExhausted)
   }
 
   @Test("A failed restoration cannot hide the original refusal")

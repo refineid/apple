@@ -206,8 +206,9 @@ public struct BinaryReadAssembler: Equatable, Sendable {
     if mode != .toEndOfFile, shortChunk || endOfFile {
       // Only a validated header and the full declared content can complete
       // an object. A short contact reply alone cannot establish its size.
-      terminal = .failed(
-        collected.isEmpty && mode == .singleDerObject ? .emptyFile : .truncatedObject)
+      // Registration requires a serial even if the very first read hit EOF.
+      let emptyFile = collected.isEmpty && mode != .registrationSerial
+      terminal = .failed(emptyFile ? .emptyFile : .truncatedObject)
       return
     }
     if response.payload.isEmpty || shortChunk || endOfFile || offset >= cap {

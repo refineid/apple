@@ -203,13 +203,19 @@ extension CardOperations {
       } catch CardOperationError.selectRejected(let status)
         where slot == .qualifiedSignature && Self.permitsEstonianAlternative(status)
       {
-        let selectedQscd = try transmit(.selectApplication(.estonianQscdApplication))
-        guard selectedQscd.statusWord == .success else {
-          throw CardOperationError.selectRejected(selectedQscd.statusWord)
-        }
-        return try readSingleDerObject(atPath: [.estonian2025SignatureCertificate])
+        return try readQscdCertificate()
+      } catch CardOperationError.readFailed(.emptyFile) where slot == .qualifiedSignature {
+        return try readQscdCertificate()
       }
     }
+  }
+
+  private func readQscdCertificate() throws -> Data {
+    let selected = try transmit(.selectApplication(.estonianQscdApplication))
+    guard selected.statusWord == .success else {
+      throw CardOperationError.selectRejected(selected.statusWord)
+    }
+    return try readSingleDerObject(atPath: [.estonian2025SignatureCertificate])
   }
 
   /// Reads an EstEID 2018 certificate from `MF / ADF1 / 3401(3402)` or
