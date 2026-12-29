@@ -51,8 +51,7 @@ TYPECHECK_TARGETS: list[tuple[str, list[str]]] = [
     ("store screenshots", ["Scripts/generate-store-screenshots.swift"]),
     ("artwork tests", ["Scripts/TestArtwork.swift"]),
     ("card logins", ["Scripts/test-card-logins.swift"]),
-    ("icon", ["Scripts/generate-icon.swift"]),
-    ("slack icon", ["Scripts/generate-slack-icon.swift"]),
+    ("app and Slack icons", ["Scripts/generate-icon.swift"]),
     (
         "stamp samples",
         [

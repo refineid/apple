@@ -91,3 +91,21 @@ Scripts/apple-app-store-connect-release-manager.swift install-ios
 
 See [release-runbook.md](Documentation/release-runbook.md) for credentials,
 candidate inspection, and distribution.
+
+### Icon artwork
+
+Run these commands from the repository root on macOS. The first regenerates
+the three tracked Icon Composer files, preserving unrelated files in the
+bundle. The second writes solid and gradient PNGs and a standalone SVG
+of the solid version under the selected output root in `Metadata/slack`. Both
+use the same card and contact geometry.
+
+```sh
+Scripts/generate-icon.swift .
+Scripts/generate-icon.swift --slack build
+swift Scripts/TestArtwork.swift
+```
+
+The check uses temporary files and compares the generated app icon with
+the committed layers. It also checks the placement of the chip in both
+workspace PNGs and the rendered SVG.
