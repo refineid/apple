@@ -271,6 +271,14 @@ offer on the current session. The iPad toolbar and Mac menu select
 authentication fingerprint. `RappHeldRequesterSession` tracks their
 lifetimes separately. Neither receives the identity grace period.
 
+After checking DG1, `TravelTransfer` uses that read's EF.SOD inventory
+to report signature availability with the full text details. Local and
+paired views offer **Load signature** only if the inventory lists DG7.
+This check requires no image probe or extra approval. The flag grants
+no access to the image. An interrupted read leaves the action available
+for a new request.
+See [CC-128 and CC-129](https://github.com/refineid/core/blob/main/Documentation/security/stpa-rapp.md).
+
 [CC-129](https://github.com/refineid/core/blob/main/Documentation/security/stpa-rapp.md)
 prevents showing another document's picture beside the selected name.
 The phone resolves [each source](document-sources.md#why-a-scan-result-belongs-to-the-workflow)

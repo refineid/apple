@@ -27,12 +27,15 @@
       let portrait =
         fields.contains(.portrait)
         ? try checkedImage(document.faceImage, group: .dg2, integrity: integrity) : nil
+      let listed = document.dataGroups.contains(.dg7)
+      let availability: RappTravelResult.SignatureAvailability = listed ? .available : .unavailable
       let signature =
-        fields.contains(.signature) && document.dataGroups.contains(.dg7)
+        fields.contains(.signature) && listed
         ? try checkedImage(document.signatureImage, group: .dg7, integrity: integrity) : nil
       guard
         let result = RappTravelResult(
           request: request, portrait: portrait, signature: signature,
+          signatureAvailability: fields == .details ? availability : nil,
           details: TravelDocumentFields.project(mrz, fields: fields))
       else { throw CancellationError() }
       return result

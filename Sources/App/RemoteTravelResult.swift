@@ -13,7 +13,7 @@
     ]
 
     internal let details: [TravelDocumentFields.Field: String]
-    internal private(set) var media = TravelDocumentMedia()
+    internal private(set) var media: TravelDocumentMedia
 
     internal var portrait: TravelDocumentImage? { media.loaded[.portrait] }
     internal var signature: TravelDocumentImage? { media.loaded[.signature] }
@@ -29,8 +29,12 @@
       details = complete.details.reduce(into: [:]) { values, entry in
         values[TravelDocumentFields.local(entry.key)] = entry.value
       }
-      if let face { media.receive(face, for: .portrait) }
-      if let mark { media.receive(mark, for: .signature) }
+      if let availability = complete.signatureAvailability {
+        media = TravelDocumentMedia(
+          pending: availability == .available ? [.portrait, .signature] : [.portrait])
+      } else {
+        media = TravelDocumentMedia(portrait: face, signature: mark)
+      }
     }
 
     /// The follow-up asks consent for exactly one image and its document identifiers.

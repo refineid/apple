@@ -50,6 +50,19 @@
     }
 
     @Test
+    internal func absentSignatureCannotStartARequest() throws {
+      let reads = RemoteTravelReads()
+      let initial = try #require(reads.attempt)
+      #expect(reads.claim(initial))
+      reads.finish(initial, response: try details(.unavailable))
+      #expect(reads.result?.media.pending == [.portrait])
+      reads.request(.signature)
+      #expect(reads.attempt == nil && reads.item == nil)
+      reads.request(.portrait)
+      #expect(reads.attempt != nil && reads.item == .portrait)
+    }
+
+    @Test
     internal func imagesRequireAnExplicitRequestAndCancellationPreservesText() throws {
       let reads = RemoteTravelReads()
       let initial = try #require(reads.attempt)
@@ -72,12 +85,21 @@
       reads.finish(photo, response: nil)
       #expect(reads.item == .signature)
       #expect(!reads.failed)
+      reads.finish(mark, response: nil)
+      #expect(reads.failed)
+      #expect(reads.result?.media.pending == [.portrait, .signature])
+      reads.request(.signature)
+      let retry = try #require(reads.attempt)
+      #expect(retry != mark && reads.claim(retry))
+      #expect(!reads.failed)
       reads.clear()
       #expect(reads.result == nil)
       #expect(reads.attempt == nil)
     }
 
-    private func details() throws -> RemoteTravelResult {
+    private func details(
+      _ availability: RappTravelResult.SignatureAvailability = .available
+    ) throws -> RemoteTravelResult {
       let request = try #require(RappTravelRequest(fields: .details))
       let fields: [RappTravelDetail: String] = [
         .surname: "EXAMPLE", .givenNames: "ANNA", .dateOfBirth: "1974-08-12", .sex: "F",
@@ -85,7 +107,9 @@
         .documentNumber: "L898902C3", .dateOfExpiry: "2012-04-15",
       ]
       let response = try #require(
-        RappTravelResult(request: request, portrait: nil, signature: nil, details: fields))
+        RappTravelResult(
+          request: request, portrait: nil, signature: nil,
+          signatureAvailability: availability, details: fields))
       return try #require(RemoteTravelResult(response))
     }
   }

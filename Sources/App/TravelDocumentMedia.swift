@@ -23,9 +23,16 @@ internal struct TravelDocumentMedia: Sendable {
   internal private(set) var pending: Set<Item>
   internal private(set) var loaded: [Item: TravelDocumentImage] = [:]
 
-  /// Remote documents reveal signature availability only when requested.
-  internal init() {
-    pending = Set(Item.allCases)
+  /// No action is offered until the document inventory is known.
+  internal init(pending: Set<Item>) {
+    self.pending = pending
+  }
+
+  /// Image replies supply only the requested payloads, never a new inventory.
+  internal init(portrait: TravelDocumentImage?, signature: TravelDocumentImage?) {
+    pending = []
+    loaded[.portrait] = portrait
+    loaded[.signature] = signature
   }
 
   internal init(document: TravelDocumentData) {

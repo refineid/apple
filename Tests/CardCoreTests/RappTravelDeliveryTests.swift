@@ -56,7 +56,9 @@
         .documentNumber: "L898902C3", .dateOfExpiry: "2012-04-15",
       ]
       return try #require(
-        RappTravelResult(request: request, portrait: nil, signature: nil, details: fields))
+        RappTravelResult(
+          request: request, portrait: nil, signature: nil,
+          signatureAvailability: .unavailable, details: fields))
     }
 
     private static func approved(_ proxy: RappConnectionCoordinator) async throws

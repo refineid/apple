@@ -22,6 +22,28 @@ internal struct TravelCorpusTests {
     let outcome: String
   }
 
+  private static func check(
+    _ value: RappTravelResult, for request: OperationRequest, scenario: Scenario
+  ) throws {
+    guard case .readTravel(let scan) = request.operation else {
+      throw EngineError.invalidLocalValue
+    }
+    let expected: [String: RappTravelResult.SignatureAvailability] = [
+      "text-only": .available, "text-only-no-signature": .unavailable,
+    ]
+    #expect(value.signatureAvailability == expected[scenario.name])
+    #expect((value.portrait != nil) == scan.fields.contains(.portrait))
+    #expect((value.signature != nil) == ["both-images", "all-fields"].contains(scenario.name))
+    if scenario.name == "all-fields" || scan.fields == .details {
+      #expect(value.details.count == RappTravelDetail.allCases.count)
+    }
+    let wrongSelection = RappTravelResult(
+      request: scan, portrait: value.portrait, signature: value.signature,
+      signatureAvailability: value.signatureAvailability == nil ? .available : nil,
+      details: value.details)
+    #expect(wrongSelection == nil)
+  }
+
   private static func refusal(_ request: OperationRequest, after response: RequesterDispatch)
     throws -> String
   {
@@ -59,11 +81,8 @@ internal struct TravelCorpusTests {
         #expect(engine.sessionClosed() == request.operationIdentifier)
         return "interrupted"
       case .travelCompleted(_, let value):
-        #expect((value.portrait != nil) == (scenario.name != "text-only"))
-        #expect((value.signature != nil) == ["both-images", "all-fields"].contains(scenario.name))
-        if ["all-fields", "text-only"].contains(scenario.name) {
-          #expect(value.details.count == RappTravelDetail.allCases.count)
-        }
+        try check(value, for: request, scenario: scenario)
+        #expect(envelope.body["response"] == WireValue.map(value.manifest.body))
         return "completed"
       case .ended(_, let status, _):
         return status.rawValue

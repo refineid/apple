@@ -43,7 +43,7 @@ extension TravelDocumentModel {
     internal var cardAccessNumber = ""
     internal var read: Read?
     internal var isReading: Bool { read != nil }
-    internal var media = TravelDocumentMedia()
+    internal var media = TravelDocumentMedia(pending: [])
     internal var access: DocumentAccess?
     internal var antenna: DocumentRegistry.Antenna?
     internal var percentage: Int?
