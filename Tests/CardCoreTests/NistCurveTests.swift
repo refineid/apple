@@ -1,10 +1,11 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import CryptoKit
 import Foundation
 import Testing
+
+@testable import CardCore
 
 /// Checks the NIST P-256 and P-384 arithmetic against CryptoKit.
 ///
@@ -18,6 +19,18 @@ import Testing
 /// infinity pins the order.
 @Suite
 internal struct NistCurveTests {
+  /// SEC 1 v2 section 2.3.3, uncompressed tag followed by two coordinates.
+  ///
+  /// RFC 5903 sections 3.1 and 3.2 specify the respective field widths.
+  private static let p256UncompressedBytes = 65
+  private static let p384UncompressedBytes = 97
+
+  /// Largest canonical P-384 residue, p - 1 from RFC 5903 section 3.2.
+  private static let p384MinusOne = """
+    FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFE\
+    FFFFFFFF0000000000000000FFFFFFFE
+    """
+
   /// Labels the fixed scalars are hashed from.
   private static let scalarLabels = ["first", "second", "third", "fourth"]
 
@@ -102,6 +115,14 @@ internal struct NistCurveTests {
   }
 
   @Test
+  internal func reducingTheSquareOfMinusOneKeepsTheHighCarry() throws {
+    let largest = try #require(U384(bigEndianBytes: WireHex.data(Self.p384MinusOne)))
+    let minusOne = CurveFieldElement<NistP384>(largest)
+    #expect(minusOne.value() == largest)
+    #expect(minusOne.squared().value() == U384(1))
+  }
+
+  @Test
   internal func theOrderTimesTheGeneratorIsInfinity() {
     #expect(NistP256.multiplyGenerator(by: NistP256.order).isInfinity)
     #expect(NistP384.multiplyGenerator(by: NistP384.order).isInfinity)
@@ -117,8 +138,8 @@ internal struct NistCurveTests {
   internal func encodingsHaveTheFieldWidthAndRoundTrip() throws {
     let p256 = try #require(NistP256.generator.encodeUncompressed())
     let p384 = try #require(NistP384.generator.encodeUncompressed())
-    #expect(p256.count == CurvePoint<NistP256>.uncompressedByteCount)
-    #expect(p384.count == CurvePoint<NistP384>.uncompressedByteCount)
+    #expect(p256.count == Self.p256UncompressedBytes)
+    #expect(p384.count == Self.p384UncompressedBytes)
     #expect(CurvePoint<NistP256>.decodeUncompressed(p256) == NistP256.generator)
     #expect(CurvePoint<NistP384>.decodeUncompressed(p384) == NistP384.generator)
     #expect(CurvePoint<NistP384>.decodeUncompressed(p256) == nil)

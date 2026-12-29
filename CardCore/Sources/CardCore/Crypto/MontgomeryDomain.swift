@@ -20,37 +20,45 @@
 /// one fixed prime.
 @diagnose(StrictMemorySafety, as: error)
 public struct MontgomeryDomain: Sendable {
-  /// A full 384-by-384-bit product plus one carry limb for reduction.
+  /// Two fixed-width halves of a schoolbook product.
   ///
-  /// Held inline as thirteen 64-bit limbs so schoolbook multiplication and
-  /// Montgomery reduction allocate nothing on the heap.
-  private typealias WideLimbs = InlineArray<13, UInt64>
-  // swiftlint:disable:previous no_magic_numbers
+  /// The inner loops address one continuous sequence of little-endian
+  /// limbs. Reduction consumes the upper half directly once the low
+  /// half has been cancelled.
+  private struct Product {
+    private var low = U384()
+    private(set) var high = U384()
+    private(set) var overflow = false
 
-  /// A product of two 384-bit values is twice as wide as either operand.
-  private static let productWidthMultiple = 2
+    /// The carry from each reduction row lands in its high-half limb.
+    ///
+    /// The unreduced quotient is below twice the modulus, so at most
+    /// one bit can leave the entire product across all rows.
+    mutating func addCarry(_ value: UInt64, at limb: Int) {
+      var carry = value
+      for index in limb..<U384.limbCount {
+        guard carry != 0 else { return }
+        let (sum, carried) = high.limbs[index].addingReportingOverflow(carry)
+        high.limbs[index] = sum
+        carry = carried ? 1 : 0
+      }
+      if carry != 0 { overflow = true }
+    }
 
-  /// Newton iterations needed to invert one 64-bit limb modulo 2^64.
-  ///
-  /// The iteration doubles the number of correct bits each round, so six
-  /// rounds cover 64 bits from a one-bit start.
-  private static let newtonIterations = 6
-
-  /// The literal two used by Newton's iteration `x <- x * (2 - p0 * x)`.
-  private static let newtonTwo: UInt64 = 2
-
-  /// The number of limbs in a full 384-by-384-bit schoolbook product.
-  private static let productLimbCount = U384.limbCount * productWidthMultiple
-
-  /// The schoolbook product plus the one carry limb reduction pushes past
-  /// it, which is the width `WideLimbs` always holds.
-  private static let wideLimbCount = productLimbCount + 1
-
-  /// Offsets into the high half of a wide product.
-  private static let highLimbTwoOffset = 2
-  private static let highLimbThreeOffset = 3
-  private static let highLimbFourOffset = 4
-  private static let highLimbFiveOffset = 5
+    subscript(index: Int) -> UInt64 {
+      get {
+        if index < U384.limbCount { return low.limbs[index] }
+        return high.limbs[index - U384.limbCount]
+      }
+      set {
+        if index < U384.limbCount {
+          low.limbs[index] = newValue
+        } else {
+          high.limbs[index - U384.limbCount] = newValue
+        }
+      }
+    }
+  }
 
   /// The modulus `p`.
   internal let prime: U384
@@ -74,8 +82,13 @@ public struct MontgomeryDomain: Sendable {
     self.rMinusPrime = U384.subtractingReportingBorrow(U384.zero, prime).difference
     let lowLimb = prime.limbs[0]
     var inverse: UInt64 = 1
-    for _ in 0..<Self.newtonIterations {
-      inverse = inverse &* (Self.newtonTwo &- lowLimb &* inverse)
+    // Newton's correction doubles the precision of the inverse.
+    // An odd low limb starts with one correct bit.
+    var correctBits = 1
+    while correctBits < UInt64.bitWidth {
+      let residual = 1 &- lowLimb &* inverse
+      inverse &+= inverse &* residual
+      correctBits += correctBits
     }
     self.inverseLowLimb = 0 &- inverse
     var accumulator = U384.one
@@ -99,8 +112,8 @@ public struct MontgomeryDomain: Sendable {
   }
 
   /// The full 384-by-384-bit schoolbook product as little-endian limbs.
-  private static func fullMultiply(_ lhs: U384, _ rhs: U384) -> WideLimbs {
-    var product = WideLimbs(repeating: 0)
+  private static func fullMultiply(_ lhs: U384, _ rhs: U384) -> Product {
+    var product = Product()
     for outer in 0..<U384.limbCount {
       var carry: UInt64 = 0
       for inner in 0..<U384.limbCount {
@@ -124,9 +137,9 @@ public struct MontgomeryDomain: Sendable {
   /// below `p * R` to `T * R^-1 mod p`.
   ///
   /// The quotient before the final subtraction is below `2p`, which for a
-  /// prime near `2^384` can reach past the 384-bit window; the carry limb
-  /// above it decides the subtraction then.
-  private func reduce(_ product: WideLimbs) -> U384 {
+  /// prime near `2^384` can reach past the 384-bit window. In that case
+  /// the overflow bit requires a final subtraction.
+  private func reduce(_ product: Product) -> U384 {
     var working = product
     for outer in 0..<U384.limbCount {
       let multiplier = working[outer] &* inverseLowLimb
@@ -138,26 +151,12 @@ public struct MontgomeryDomain: Sendable {
         working[outer + inner] = total
         carry = high &+ (firstOverflow ? 1 : 0) &+ (secondOverflow ? 1 : 0)
       }
-      var index = outer + U384.limbCount
-      while carry != 0, index < Self.wideLimbCount {
-        let (sum, overflow) = working[index].addingReportingOverflow(carry)
-        working[index] = sum
-        carry = overflow ? 1 : 0
-        index += 1
-      }
+      working.addCarry(carry, at: outer)
     }
-    let high = U384(
-      limb0: working[U384.limbCount],
-      limb1: working[U384.limbCount + 1],
-      limb2: working[U384.limbCount + Self.highLimbTwoOffset],
-      limb3: working[U384.limbCount + Self.highLimbThreeOffset],
-      limb4: working[U384.limbCount + Self.highLimbFourOffset],
-      limb5: working[U384.limbCount + Self.highLimbFiveOffset]
-    )
-    guard working[Self.productLimbCount] == 0 else {
-      return U384.subtractingReportingBorrow(high, prime).difference
+    if working.overflow {
+      return U384.subtractingReportingBorrow(working.high, prime).difference
     }
-    return reducedOnce(high)
+    return reducedOnce(working.high)
   }
 
   /// The Montgomery product `lhs * rhs * R^-1 mod p`.
