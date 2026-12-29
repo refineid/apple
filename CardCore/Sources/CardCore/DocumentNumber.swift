@@ -27,6 +27,9 @@ public struct DocumentNumber: Equatable, Hashable, Sendable {
   /// Length of the leading two-byte TLV header (tag + short-form length).
   private static let tlvHeaderLength = 2
 
+  /// Both EF.D003 encodings hold exactly one short-form object.
+  internal static let tlvByteCount = tlvHeaderLength + characterCount
+
   /// The validated printed document number.
   public let value: String
 
@@ -50,7 +53,7 @@ public struct DocumentNumber: Equatable, Hashable, Sendable {
   /// Validates one DER TLV from `EF.D003` (tag `04` or `5A`, short-form length)
   /// and checks its payload against `XX9999999`.
   public init?(tlvBytes: Data) {
-    guard tlvBytes.count == Self.tlvHeaderLength + Self.characterCount,
+    guard tlvBytes.count == Self.tlvByteCount,
       let records = try? DerTlvRecord.canonicalSequence(in: tlvBytes),
       let record = records.first, records.count == 1,
       record.tag == DerValues.tagOctetString

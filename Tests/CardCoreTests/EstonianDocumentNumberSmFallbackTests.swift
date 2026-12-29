@@ -81,12 +81,14 @@ internal struct EstonianDocumentNumberSmFallbackTests {
       let operations = CardOperations(channel: channel, numbering: .estonian2025)
       let number = try operations.readEstonian2025DocumentNumber()
       #expect(number.value == EstonianEidTestFixture.syntheticDocNumber2025)
+      #expect(channel.isExhausted)
     }
     let emptySuccessChannel = Self.makeFallbackChannel(trailingResponse: Self.successStatus)
     let emptySuccessOps = CardOperations(channel: emptySuccessChannel, numbering: .estonian2025)
     #expect(throws: CardOperationError.tokenInfoMalformed) {
       _ = try emptySuccessOps.readEstonian2025DocumentNumber()
     }
+    #expect(emptySuccessChannel.isExhausted)
   }
 
   @Test
@@ -99,6 +101,7 @@ internal struct EstonianDocumentNumberSmFallbackTests {
       #expect(throws: CardOperationError.tokenInfoMalformed) {
         _ = try operations.readEstonian2025DocumentNumber()
       }
+      #expect(channel.isExhausted)
     }
     let truncatedExact = Data("AA00".utf8) + Self.successStatus
     let truncatedChannel = Self.makeFallbackChannel(exactResponse: truncatedExact)
@@ -106,6 +109,7 @@ internal struct EstonianDocumentNumberSmFallbackTests {
     #expect(throws: CardOperationError.tokenInfoMalformed) {
       _ = try truncatedOps.readEstonian2025DocumentNumber()
     }
+    #expect(truncatedChannel.isExhausted)
   }
 
   @Test
@@ -118,6 +122,7 @@ internal struct EstonianDocumentNumberSmFallbackTests {
       #expect(throws: CardOperationError.readFailed(.unexpectedStatus(.securityNotSatisfied))) {
         _ = try operations.readEstonian2025DocumentNumber()
       }
+      #expect(channel.isExhausted)
     }
   }
 

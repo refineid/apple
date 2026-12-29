@@ -110,12 +110,21 @@ extension CardOperations {
   }
 
   internal func selectEstonianElementaryFile(_ file: FileIdentifier) throws {
-    if try selectEstonianFileVariant(.selectElementaryFile(file)) { return }
-    let alternative = try transmit(
-      .selectFile(file, selectionP1: Iso7816Values.selectByFileIdP1))
-    guard alternative.statusWord == .success else {
-      throw CardOperationError.selectRejected(alternative.statusWord)
+    let first = try transmit(.selectElementaryFile(file)).statusWord
+    if first == .success { return }
+    guard Self.permitsEstonianAlternative(first) else {
+      throw CardOperationError.selectRejected(first)
     }
+    let alternative = try transmit(
+      .selectFile(file, selectionP1: Iso7816Values.selectByFileIdP1)
+    ).statusWord
+    if alternative == .success { return }
+    // A missing file stays missing if the alternate encoding is not
+    // supported. A refusal to access the file is always authoritative.
+    if first == .fileNotFound, Self.permitsEstonianAlternative(alternative) {
+      throw CardOperationError.selectRejected(.fileNotFound)
+    }
+    throw CardOperationError.selectRejected(alternative)
   }
 
   /// Selects a child directory (`00 A4 01 0C 02 <DF>`) under the current DF.
@@ -128,36 +137,34 @@ extension CardOperations {
     }
   }
 
-  /// Discovers EstEID 2025 certificate paths, key references, and EF.AOD from
-  /// `EF.OD` (`5031`), memoizing the result for this session once `EF.OD` reads.
-  internal func discoverEstonian2025Directory() {
-    guard !referenceMemo.attemptedDirectoryDiscovery else { return }
-    guard
-      let odfData = try? readElementaryFile(.objectDirectory, expectedLength: nil)
-    else {
+  /// Discover EstEID 2025 certificate paths, key references and EF.AOD.
+  ///
+  /// Missing EF.OD permits the profile defaults. A directory explicitly
+  /// named by EF.OD must be read successfully before recording any part
+  /// of this observation.
+  internal func discoverEstonian2025Directory() throws {
+    guard !referenceMemo.completedDirectoryDiscovery else { return }
+    let odf: Data
+    do {
+      odf = try readElementaryFile(.objectDirectory, expectedLength: nil)
+    } catch CardOperationError.selectRejected(.fileNotFound) {
       return
     }
-    referenceMemo.attemptedDirectoryDiscovery = true
-    let locations = Pkcs15Directory.locations(fromObjectDirectory: odfData)
-    referenceMemo.discoveredAodFile = locations.authObjects
-    let certificates: [Pkcs15Directory.Certificate]
-    if let certFile = locations.certificates,
-      let certData = try? readElementaryFile(certFile, expectedLength: nil)
-    {
-      certificates = Pkcs15Directory.certificates(fromDirectory: certData)
-    } else {
-      certificates = []
-    }
-    let keys: [Pkcs15Directory.PrivateKey]
-    if let keyFile = locations.privateKeys,
-      let keyData = try? readElementaryFile(keyFile, expectedLength: nil)
-    {
-      keys = Pkcs15Directory.privateKeys(fromDirectory: keyData)
-    } else {
-      keys = []
-    }
+    let locations = Pkcs15Directory.locations(fromObjectDirectory: odf)
+    let certificates: [Pkcs15Directory.Certificate] =
+      try locations.certificates.map { file in
+        let data = try readElementaryFile(file, expectedLength: nil)
+        return Pkcs15Directory.certificates(fromDirectory: data)
+      } ?? []
+    let keys: [Pkcs15Directory.PrivateKey] =
+      try locations.privateKeys.map { file in
+        let data = try readElementaryFile(file, expectedLength: nil)
+        return Pkcs15Directory.privateKeys(fromDirectory: data)
+      } ?? []
     let paired = Pkcs15Inventory.pair(certificates: certificates, keys: keys)
+    referenceMemo.discoveredAodFile = locations.authObjects
     recordDiscoveredEntries(paired, keys: keys)
+    referenceMemo.completedDirectoryDiscovery = true
   }
 
   /// Keep an EstEID 2025 read in the PKCS#15 application.
@@ -185,7 +192,7 @@ extension CardOperations {
   /// and restores the eID application directory before returning.
   internal func readEstonian2025Certificate(_ slot: CertificateSlot) throws -> Data {
     try withEstonian2025Application {
-      discoverEstonian2025Directory()
+      try discoverEstonian2025Directory()
       let defaultPath: [FileIdentifier] =
         slot == .authentication
         ? [.estonianAwpDirectory, .estonian2025AuthCertificate]

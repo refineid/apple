@@ -107,8 +107,8 @@ extension CardOperations {
         mayTransmit: mayTransmit
       )
     }
-    if referenceMemo.resolved == .estonian2025, !referenceMemo.attemptedDirectoryDiscovery {
-      discoverEstonian2025Directory()
+    if referenceMemo.resolved == .estonian2025, !referenceMemo.completedDirectoryDiscovery {
+      try discoverEstonian2025Directory()
     }
     let selected = try transmit(
       .selectSigningEnvironment(

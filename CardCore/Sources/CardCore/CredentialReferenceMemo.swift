@@ -49,8 +49,8 @@ internal final class CredentialReferenceMemo: ~Sendable {
   /// Live PKCS#15 key references discovered from EF.PrKD, once per session.
   internal var discoveredKeyReferences: [CardSigningKey: UInt8] = [:]
 
-  /// Whether PKCS#15 directory discovery has already been attempted in this session.
-  internal var attemptedDirectoryDiscovery = false
+  /// Whether all directories named by EF.OD have been read in this session.
+  internal var completedDirectoryDiscovery = false
 
   /// The EF.AOD file identifier discovered from EF.OD, when present.
   internal var discoveredAodFile: FileIdentifier?

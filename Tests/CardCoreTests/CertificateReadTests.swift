@@ -7,11 +7,33 @@ import Testing
 
 @Suite
 internal struct CertificateReadTests {
+  /// An independent definite-length SEQUENCE with one OCTET STRING.
+  ///
+  /// The content length leaves a partial second READ BINARY response.
+  private static let multiChunkObject = WireHex.data(
+    "3081A50481A2" + String(repeating: "AB", count: 162))
+
+  @Test("An invalid certificate header or a partial body cannot select another slot")
+  internal func malformedCertificate() {
+    for reply in [
+      "ABABABAB9000", "CDCDCDCD9000", "EEFF9000", "12349000", "6C6D9000",
+      "3082019000", "300402016282",
+    ] {
+      let channel = ScriptedChannel([
+        ("00A4000C023F00", "9000"), ("00A4020C024336", "9000"), ("00B0000080", reply),
+      ])
+      #expect(throws: CardOperationError.readFailed(.truncatedObject)) {
+        _ = try CardOperations(channel: channel).readCertificate(.issuing)
+      }
+      #expect(channel.isExhausted)
+    }
+  }
+
   @Test
   internal func authenticationLeafReadsUnderTheApplication() throws {
     // Auth leaf lives under the PKCS#15 application: select app, select
     // EF.4331, read to a short chunk. A tiny synthetic DER stands in.
-    let der = String(repeating: "AB", count: 12)
+    let der = "300A0408ABABABABABABABAB"
     let channel = ScriptedChannel([
       ("00A4040C0CA000000063504B43532D3135", "9000"),
       ("00A4020C024331", "9000"),
@@ -26,7 +48,7 @@ internal struct CertificateReadTests {
   @Test
   internal func issuingCertificateReadsUnderTheMainFile() throws {
     // Issuer chain lives under MF: select MF, select EF.4336, read.
-    let der = String(repeating: "CD", count: 8)
+    let der = "30060404CDCDCDCD"
     let channel = ScriptedChannel([
       ("00A4000C023F00", "9000"),
       ("00A4020C024336", "9000"),
@@ -42,7 +64,7 @@ internal struct CertificateReadTests {
   internal func mainFileSelectFallsBackToSelectByName() throws {
     // First MF variant (P1=00) is refused; the by-name variant (P1=04)
     // is tried and succeeds.
-    let der = "EEFF"
+    let der = "3004020200EE"
     let channel = ScriptedChannel([
       ("00A4000C023F00", "6A82"),
       ("00A4040C023F00", "9000"),
@@ -59,7 +81,7 @@ internal struct CertificateReadTests {
   internal func elementaryFileSelectFallsBackToSelectByFileId() throws {
     // Under the app, the EF-under-DF variant (P1=02) is refused; the
     // by-file-id variant (P1=00) succeeds.
-    let der = "1234"
+    let der = "300402021234"
     let channel = ScriptedChannel([
       ("00A4040C0CA000000063504B43532D3135", "9000"),
       ("00A4020C024331", "6A82"),
@@ -95,7 +117,7 @@ internal struct CertificateReadTests {
     // The organization card keeps its issuing CA in EF.4333 under the
     // main file (S4-2 v4.0 §4.6.6): the citizen home EF.4336 is
     // refused, the organization home answers.
-    let der = String(repeating: "4A", count: 8)
+    let der = "300604044A4A4A4A"
     let channel = ScriptedChannel([
       ("00A4000C023F00", "9000"),
       ("00A4020C024336", "6A82"),
@@ -118,7 +140,7 @@ internal struct CertificateReadTests {
     // success for the absent file and the read then refuses with no
     // current file - the location loop must treat that as "not
     // here" and carry on to MF -> DF.ESIGN by name -> EF.4332.
-    let der = String(repeating: "5B", count: 10)
+    let der = "300804065B5B5B5B5B5B"
     let channel = ScriptedChannel([
       ("00A4040C0CA000000063504B43532D3135", "9000"),
       ("00A4020C024332", "6A82"),
@@ -141,7 +163,7 @@ internal struct CertificateReadTests {
     // file-identifier variant can answer success without making the
     // directory current - and the identifier stays as the fallback
     // for a card that refuses selection by name.
-    let der = "6C6D"
+    let der = "300402026C6D"
     let channel = ScriptedChannel([
       ("00A4040C0CA000000063504B43532D3135", "9000"),
       ("00A4020C024332", "6A82"),
@@ -160,22 +182,25 @@ internal struct CertificateReadTests {
 
   @Test
   internal func certificateProgressUsesTheDeclaredLengthAndOnlyAcceptedBytes() throws {
-    let first = "3081A5" + String(repeating: "A1", count: 125)
-    let second = String(repeating: "B2", count: 40)
-    let channel = ScriptedChannel([
-      ("00A4040C0CA000000063504B43532D3135", "9000"),
-      ("00A4020C024331", "9000"),
-      ("00B0000080", first + "9000"),
-      ("00B0008028", second + "9000"),
+    let der = Self.multiChunkObject
+    let first = der.prefix(ReadChunkLength.plain.count)
+    let second = der.dropFirst(first.count)
+    let success = WireHex.data("9000")
+    let channel = ScriptedChannel(wire: [
+      (WireHex.data("00A4040C0CA000000063504B43532D3135"), success),
+      (WireHex.data("00A4020C024331"), success),
+      (WireHex.data("00B0000080"), first + success),
+      (WireHex.data("00B0008028"), second + success),
     ])
     let capture = CardProgressCapture()
     let read = try capture.run {
       try CardOperations(channel: channel).readCertificate(.authentication)
     }
-    #expect(read == WireHex.data(first + second))
+    #expect(read == der)
     #expect(
       capture.events == [
-        .certificate(accepted: 128, total: 168), .certificate(accepted: 168, total: 168),
+        .certificate(accepted: first.count, total: der.count),
+        .certificate(accepted: der.count, total: der.count),
       ])
     #expect(channel.isExhausted)
   }
@@ -183,35 +208,36 @@ internal struct CertificateReadTests {
   @Test
   internal func declaredMaximumLengthIsKnownBeforeTheLastChunk() {
     // The four-byte header and the 0x7FFC content bytes exactly fill direct addressing.
-    let first = "30827FFC" + String(repeating: "A1", count: 124)
-    let channel = ScriptedChannel([
-      ("00A4040C0CA000000063504B43532D3135", "9000"),
-      ("00A4020C024331", "9000"),
-      ("00B0000080", first + "9000"),
-      ("00B0008080", "6985"),
+    let header = WireHex.data("30827FFC")
+    let first = header + Data(count: ReadChunkLength.plain.count - header.count)
+    let success = WireHex.data("9000")
+    let channel = ScriptedChannel(wire: [
+      (WireHex.data("00A4040C0CA000000063504B43532D3135"), success),
+      (WireHex.data("00A4020C024331"), success),
+      (WireHex.data("00B0000080"), first + success),
+      (WireHex.data("00B0008080"), WireHex.data("6985")),
     ])
     let capture = CardProgressCapture()
     _ = try? capture.run { try CardOperations(channel: channel).readCertificate(.authentication) }
     #expect(
       capture.events == [
-        .certificate(accepted: 128, total: BinaryReadAssembler.maximumTotalLength)
+        .certificate(accepted: first.count, total: BinaryReadAssembler.maximumTotalLength)
       ])
     #expect(channel.isExhausted)
   }
-
-  @Test
-  internal func multiChunkCertificateAssemblesInOrder() throws {
-    let first = String(repeating: "A1", count: 128)
-    let second = String(repeating: "B2", count: 40)
-    let channel = ScriptedChannel([
-      ("00A4040C0CA000000063504B43532D3135", "9000"),
-      ("00A4020C024331", "9000"),
-      ("00B0000080", first + "9000"),
-      ("00B0008080", second + "9000"),
+  @Test("A contact certificate cannot end before its declared length")
+  internal func shortFinalChunk() {
+    let first = Self.multiChunkObject.prefix(ReadChunkLength.plain.count)
+    let success = WireHex.data("9000")
+    let channel = ScriptedChannel(wire: [
+      (WireHex.data("00A4040C0CA000000063504B43532D3135"), success),
+      (WireHex.data("00A4020C024331"), success),
+      (WireHex.data("00B0000080"), first + success),
+      (WireHex.data("00B0008028"), WireHex.data("AB6282")),
     ])
-    let read = try CardOperations(channel: channel)
-      .readCertificate(.authentication)
-    #expect(read == WireHex.data(first + second))
+    #expect(throws: CardOperationError.readFailed(.truncatedObject)) {
+      _ = try CardOperations(channel: channel).readCertificate(.authentication)
+    }
     #expect(channel.isExhausted)
   }
 }

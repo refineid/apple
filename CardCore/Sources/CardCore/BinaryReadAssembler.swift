@@ -203,8 +203,11 @@ public struct BinaryReadAssembler: Equatable, Sendable {
       continuation = .standard
       return
     }
-    if continuation != .unframed || mode == .registrationSerial, shortChunk || endOfFile {
-      terminal = .failed(.truncatedObject)
+    if mode != .toEndOfFile, shortChunk || endOfFile {
+      // Only a validated header and the full declared content can complete
+      // an object. A short contact reply alone cannot establish its size.
+      terminal = .failed(
+        collected.isEmpty && mode == .singleDerObject ? .emptyFile : .truncatedObject)
       return
     }
     if response.payload.isEmpty || shortChunk || endOfFile || offset >= cap {
@@ -226,7 +229,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
       cap = total
       knownDerLength = true
       if chunkLength == .secureMessaged, continuation == .unframed { continuation = .larger }
-    } else if chunkLength == .secureMessaged, !collected.isEmpty {
+    } else if !collected.isEmpty {
       terminal = .failed(.truncatedObject)
     }
   }

@@ -37,7 +37,7 @@ extension CardOperations {
     for numbering: CredentialReferenceSet
   ) throws -> Data {
     if numbering == .estonian2025 {
-      discoverEstonian2025Directory()
+      try discoverEstonian2025Directory()
       let file = referenceMemo.discoveredAodFile ?? .estonian2025Aod
       return try readElementaryFile(file, expectedLength: nil)
     }

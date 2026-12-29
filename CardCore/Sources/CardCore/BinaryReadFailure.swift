@@ -16,9 +16,20 @@ public enum BinaryReadFailure: Equatable, Sendable {
   /// violation; the accumulated data cannot be trusted.
   case oversizedChunk
 
-  /// The protected file ended before its declared DER length.
+  /// The file lacked a complete header or ended before its declared DER length.
   case truncatedObject
 
   /// The card answered something other than success or end-of-file.
   case unexpectedStatus(StatusWord)
+
+  /// Another location can supply a missing certificate, but it must
+  /// never hide a malformed response from a populated file.
+  internal var permitsCertificateFallback: Bool {
+    switch self {
+    case .truncatedObject, .oversizedChunk, .objectTooLarge:
+      false
+    case .unexpectedStatus, .emptyFile:
+      true
+    }
+  }
 }
