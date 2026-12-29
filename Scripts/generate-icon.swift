@@ -1,110 +1,118 @@
+#!/usr/bin/env swift
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
+// Usage: Scripts/generate-icon.swift <repo-root>
+// Generates the flat layers and document in Sources/App/AppIcon.icon.
+// Icon Composer applies glass, shadows and the background gradient.
 
-// The RefineID app-icon source artwork, as code - SVG only.
-//
-// Design: an identity card and its gold chip, over the Finnish flag blue.
-//
-// Run: swift Scripts/generate-icon.swift <repo-root>
-// Emits the Icon Composer document Sources/App/AppIcon.icon/ (icon.json
-// plus the flat card and chip layers in Assets/). That bundle is the
-// single icon artifact; actool compiles it into every appearance.
-//
-// Rules the output obeys:
-//   - 1024 canvas: the App Store icon size and Icon Composer's point space
-//     (icon.json translation-in-points lives there), so viewBox is 1:1.
-//   - whole pixels only, and offsets rounded to tens where there is a choice.
-//   - the chip engraving is written as centre +/- offset, so its halves are
-//     exact mirrors and the figure is symmetric by construction.
-//   - the SVG is pretty-printed and each feature carries an <!-- --> comment.
-
+import CoreGraphics
 import Foundation
 
+enum ArtworkError: Error {
+  case output
+  case usage
+}
+
+struct Asset {
+  let path: String
+  let data: Data
+
+  init(_ path: String, _ text: String) {
+    self.path = path
+    data = Data(text.utf8)
+  }
+
+  /// Validate the complete destination set before replacing individual files.
+  ///
+  /// The root belongs to the caller. Refuse links below it and leave files
+  /// outside the generated set alone.
+  static func write(_ assets: [Self], in root: URL) throws {
+    let manager = FileManager.default
+    try manager.createDirectory(at: root, withIntermediateDirectories: true)
+    var destinations: [URL] = []
+    for asset in assets {
+      var folder = root
+      let parts = asset.path.split(separator: "/")
+      for part in parts.dropLast() {
+        folder.appendPathComponent(String(part), isDirectory: true)
+        if let kind = try itemType(at: folder) {
+          guard kind == .typeDirectory else { throw ArtworkError.output }
+        } else {
+          try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        }
+      }
+      let file = root.appendingPathComponent(asset.path)
+      if let kind = try itemType(at: file), kind != .typeRegular { throw ArtworkError.output }
+      destinations.append(file)
+    }
+    for (asset, destination) in zip(assets, destinations) {
+      try asset.data.write(to: destination, options: .atomic)
+      print("Wrote \(asset.path)")
+    }
+  }
+
+  private static func itemType(at url: URL) throws -> FileAttributeType? {
+    do {
+      let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+      guard let type = attributes[.type] as? FileAttributeType else { throw ArtworkError.output }
+      return type
+    } catch CocoaError.fileReadNoSuchFile {
+      return nil
+    }
+  }
+}
+
+struct Panel {
+  let frame: CGRect
+  let radius: Int
+
+  func svg(_ attributes: String = "") -> String {
+    let origin = "x=\"\(Int(frame.minX))\" y=\"\(Int(frame.minY))\""
+    let dimensions = "width=\"\(Int(frame.width))\" height=\"\(Int(frame.height))\""
+    let tail = attributes.isEmpty ? "" : " " + attributes
+    return "<rect \(origin) \(dimensions) rx=\"\(radius)\"\(tail)/>"
+  }
+}
+
+// Icon Composer's point space is the 1024-pixel master, with whole-pixel
+// layer coordinates. A flipped SVG group keeps all design coordinates y-up.
 let canvas = 1024
+let board = CGRect(x: 0, y: 0, width: canvas, height: canvas)
+let cardSize = (width: 700, height: 440)
+let cardCorner = 45
+let cardBounds = CGRect(x: 0, y: 0, width: cardSize.width, height: cardSize.height)
+let card = Panel(
+  frame: cardBounds.offsetBy(dx: board.midX - cardBounds.midX, dy: board.midY - cardBounds.midY),
+  radius: cardCorner)
+let contact = (left: 240, bottom: 520, width: 150, height: 120)
+let contactCorner = 35
+let chip = Panel(
+  frame: CGRect(x: contact.left, y: contact.bottom, width: contact.width, height: contact.height),
+  radius: contactCorner)
+let chipIconOffset = (right: 35, down: 75)
 
-guard CommandLine.arguments.count == 2 else {
-  FileHandle.standardError.write(Data("usage: generate-icon.swift <repo-root>\n".utf8))
-  exit(1)
-}
-let repoRoot = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
-let iconBundle = repoRoot.appendingPathComponent("Sources/App/AppIcon.icon", isDirectory: true)
-let iconAssets = iconBundle.appendingPathComponent("Assets", isDirectory: true)
-// Recreate the assets directory so a retired layer can never linger.
-try? FileManager.default.removeItem(at: iconAssets)
-do {
-  try FileManager.default.createDirectory(at: iconAssets, withIntermediateDirectories: true)
-} catch {
-  FileHandle.standardError.write(
-    Data("failed to create directory \(iconAssets.path): \(error)\n".utf8))
-  exit(1)
-}
+// The ring meets both band lines. Each dot sits halfway between a band
+// and its edge. Mirror the upper band about the pad's horizontal axis.
+let cx = Int(chip.frame.midX)
+let cy = Int(chip.frame.midY)
+let chipLeft = Int(chip.frame.minX)
+let chipRight = Int(chip.frame.maxX)
+let chipBottom = Int(chip.frame.minY)
+let chipTop = Int(chip.frame.maxY)
+let ringRadius = 30
+let bandTop = cy + ringRadius
+let bandBottom = cy - ringRadius
+let upperBand = CGRect(x: chipLeft, y: bandTop, width: contact.width, height: chipTop - bandTop)
+let dotGap = Int(upperBand.midY) - cy
+let dotRadius = 5
+let dome = (outer: 40, control: 30, inner: 10)
+let chipEngraveWidth = 6
 
-// ---------------------------------------------------------------- palette
-// Background: the law blue, applied as the .icon automatic-gradient fill
-// (see icon.json, sRGB #134483). Valtioneuvoston päätös Suomen lipun
-// väreistä (SDK 827/1993) defines the blue colorimetrically (§3, CIE
-// D65, d/2°: Y 5.86, x 0.1856, y 0.1696) and itself calls PMS 294C only
-// an approximation (§5) with a ΔE*ab ≤ 4 tolerance (§6). The primary xyY
-// definition converts to sRGB #134483 (ΔE 3.4 to the decree's own Lab
-// cross-definition - within its own tolerance).
-//
-// Flat layer fills (Liquid Glass: the system provides depth).
+// Project colors. The automatic gradient uses our sRGB approximation
+// to the colorimetry in Finnish decree 827/1993, section 3.
 let flatCard = "#FFFFFF"
 let flatChip = "#D9B96B"
 let chipEngraveColor = "#77602F"
-let chipEngraveWidth = 6
-
-// ---------------------------------------------------------------- geometry
-// All coordinates are y-up (drawn inside a flipped group) and whole pixels.
-//
-// Card: centred on the 1024 canvas.
-let cardWidth = 700
-let cardHeight = 440
-let cardCornerRadius = 45
-let cardX = (canvas - cardWidth) / 2  // 162
-let cardY = (canvas - cardHeight) / 2  // 292
-
-// Chip pad, upper-left on the card (Icon Composer nudges the whole chip
-// layer toward the card centre by chipOffset* when it composes).
-let chipWidth = 150
-let chipHeight = 120
-let chipCornerRadius = 35
-let chipX = 240
-let chipY = 520
-let chipLeft = chipX  // 240
-let chipRight = chipX + chipWidth  // 390
-let chipBottom = chipY  // 520  (y-up: the pad's lower edge)
-let chipTop = chipY + chipHeight  // 640  (the pad's upper edge)
-let cx = chipX + chipWidth / 2  // 315  the vertical mirror axis
-let cy = chipY + chipHeight / 2  // 580  the horizontal mirror axis
-
-// Engraving offsets from the centre (cx, cy). Everything is drawn as
-// cx +/- <x-offset> and cy +/- <y-offset>, so both halves are identical.
-let bandGap = 30  // the two horizontal band lines sit at cy +/- bandGap
-let ringRadius = 30  // the central contact ring (touches both band lines)
-let domeOuterX = 40  // a corner dome arc leaves its band line here
-let domeCtrlX = 30  // the dome arc's quadratic control point
-let domeInnerX = 10  // and the dome arc meets the card edge here
-// Each index dot is centred in its band zone (between a band line at
-// cy +/- bandGap and the card edge at cy +/- chipHeight/2), so this is
-// derived, not rounded: (30 + 60) / 2 = 45, i.e. cy +/- 45.
-let dotGap = (bandGap + chipHeight / 2) / 2
-let dotRadius = 5
-
-let bandTop = cy + bandGap  // 610
-let bandBottom = cy - bandGap  // 550
-
-let chipIconOffsetX = 35
-let chipIconOffsetY = 75
-
-// ---------------------------------------------------------------- helpers
-func roundedRect(x: Int, y: Int, width: Int, height: Int, radius: Int, _ attributes: String)
-  -> String
-{
-  let tail = attributes.isEmpty ? "" : " " + attributes
-  return
-    "<rect x=\"\(x)\" y=\"\(y)\" width=\"\(width)\" height=\"\(height)\" rx=\"\(radius)\"\(tail)/>"
-}
 
 func circle(cx: Int, cy: Int, radius: Int, fill: String) -> String {
   "<circle cx=\"\(cx)\" cy=\"\(cy)\" r=\"\(radius)\" fill=\"\(fill)\" stroke=\"none\"/>"
@@ -121,21 +129,6 @@ func layer(_ body: [String]) -> String {
   return lines.joined(separator: "\n") + "\n"
 }
 
-func write(_ content: String, to url: URL) {
-  guard let data = content.data(using: .utf8) else {
-    FileHandle.standardError.write(Data("failed to encode UTF-8 content for \(url.path)\n".utf8))
-    exit(1)
-  }
-  do {
-    try data.write(to: url)
-  } catch {
-    FileHandle.standardError.write(Data("failed to write \(url.path): \(error)\n".utf8))
-    exit(1)
-  }
-  print("wrote \(url.path)")
-}
-
-// ---------------------------------------------------------------- chip path
 // The contact engraving as (comment, path) features. Each path holds the
 // mirrored commands for one feature, so left=right and top=bottom, and each
 // is emitted with an <!-- --> comment so the SVG explains itself.
@@ -155,10 +148,10 @@ let engravingFeatures: [(label: String, path: String)] = [
   ),
   (
     "four corner dome arcs, band line to card edge, mirrored on both axes",
-    "M \(cx - domeOuterX) \(bandTop) Q \(cx - domeCtrlX) \(chipTop) \(cx - domeInnerX) \(chipTop) "
-      + "M \(cx + domeOuterX) \(bandTop) Q \(cx + domeCtrlX) \(chipTop) \(cx + domeInnerX) \(chipTop) "
-      + "M \(cx - domeOuterX) \(bandBottom) Q \(cx - domeCtrlX) \(chipBottom) \(cx - domeInnerX) \(chipBottom) "
-      + "M \(cx + domeOuterX) \(bandBottom) Q \(cx + domeCtrlX) \(chipBottom) \(cx + domeInnerX) \(chipBottom)"
+    "M \(cx - dome.outer) \(bandTop) Q \(cx - dome.control) \(chipTop) \(cx - dome.inner) \(chipTop) "
+      + "M \(cx + dome.outer) \(bandTop) Q \(cx + dome.control) \(chipTop) \(cx + dome.inner) \(chipTop) "
+      + "M \(cx - dome.outer) \(bandBottom) Q \(cx - dome.control) \(chipBottom) \(cx - dome.inner) \(chipBottom) "
+      + "M \(cx + dome.outer) \(bandBottom) Q \(cx + dome.control) \(chipBottom) \(cx + dome.inner) \(chipBottom)"
   ),
   (
     "mid contact lines from each card edge to the ring (left, right)",
@@ -166,20 +159,7 @@ let engravingFeatures: [(label: String, path: String)] = [
   ),
 ]
 
-// ---------------------------------------------------------------- layers
-write(
-  layer([
-    "\t<!-- the card body -->",
-    "\t"
-      + roundedRect(
-        x: cardX, y: cardY, width: cardWidth, height: cardHeight, radius: cardCornerRadius,
-        "fill=\"\(flatCard)\""),
-  ]),
-  to: iconAssets.appendingPathComponent("layer-card.svg")
-)
-
-let chipPad = roundedRect(
-  x: chipX, y: chipY, width: chipWidth, height: chipHeight, radius: chipCornerRadius, "")
+let chipPad = chip.svg()
 var chipBody = [
   "\t<defs>",
   "\t\t<clipPath id=\"pad\">",
@@ -187,10 +167,7 @@ var chipBody = [
   "\t\t</clipPath>",
   "\t</defs>",
   "\t<!-- gold contact pad -->",
-  "\t"
-    + roundedRect(
-      x: chipX, y: chipY, width: chipWidth, height: chipHeight, radius: chipCornerRadius,
-      "fill=\"\(flatChip)\""),
+  "\t" + chip.svg("fill=\"\(flatChip)\""),
   "\t<g clip-path=\"url(#pad)\" fill=\"none\" stroke=\"\(chipEngraveColor)\" stroke-width=\"\(chipEngraveWidth)\">",
 ]
 for feature in engravingFeatures {
@@ -203,9 +180,7 @@ chipBody.append("\t\t<!-- index dots, one centred in each band zone -->")
 chipBody.append("\t\t" + circle(cx: cx, cy: cy + dotGap, radius: dotRadius, fill: chipEngraveColor))
 chipBody.append("\t\t" + circle(cx: cx, cy: cy - dotGap, radius: dotRadius, fill: chipEngraveColor))
 chipBody.append("\t</g>")
-write(layer(chipBody), to: iconAssets.appendingPathComponent("layer-chip.svg"))
 
-// ---------------------------------------------------------------- .icon
 let iconJson = """
   {
     "fill" : {
@@ -222,8 +197,8 @@ let iconJson = """
             "position" : {
               "scale" : 1,
               "translation-in-points" : [
-                \(chipIconOffsetX),
-                \(chipIconOffsetY)
+                \(chipIconOffset.right),
+                \(chipIconOffset.down)
               ]
             }
           },
@@ -249,8 +224,26 @@ let iconJson = """
     }
   }
   """
-// Byte-identical with Icon Composer's save: trim the multi-line
-// template's trailing newline, which the canonical file lacks.
-let canonicalJson = iconJson.hasSuffix("\n") ? String(iconJson.dropLast()) : iconJson
-write(canonicalJson, to: iconBundle.appendingPathComponent("icon.json"))
-print("wrote \(iconBundle.path)")
+
+func appArtwork() -> [Asset] {
+  let bundle = "Sources/App/AppIcon.icon"
+  let cardLayer = layer(["\t<!-- the card body -->", "\t" + card.svg("fill=\"\(flatCard)\"")])
+  return [
+    Asset("\(bundle)/Assets/layer-card.svg", cardLayer),
+    Asset("\(bundle)/Assets/layer-chip.svg", layer(chipBody)),
+    Asset("\(bundle)/icon.json", iconJson),
+  ]
+}
+
+do {
+  var args = CommandLine.arguments.dropFirst().makeIterator()
+  guard let path = args.next(), !path.isEmpty, !path.hasPrefix("-"), args.next() == nil
+  else { throw ArtworkError.usage }
+  try Asset.write(appArtwork(), in: URL(fileURLWithPath: path, isDirectory: true))
+} catch ArtworkError.usage {
+  FileHandle.standardError.write(Data("Usage: generate-icon.swift <repo-root>\n".utf8))
+  exit(EXIT_FAILURE)
+} catch {
+  FileHandle.standardError.write(Data("Cannot generate the requested artwork.\n".utf8))
+  exit(EXIT_FAILURE)
+}
