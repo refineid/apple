@@ -51,6 +51,12 @@
       case .credentialInvalidated:
         "retryFloor: credential invalidated"
 
+      case .expiredBeforeCredential:
+        "operationExpired: login deadline reached"
+
+      case .lockedBeforeCredential:
+        "cardError: access to the original card was lost"
+
       case .heldPin1Unconfirmed:
         "operationFailed: held PIN unconfirmed"
 

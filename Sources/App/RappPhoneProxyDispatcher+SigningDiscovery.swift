@@ -178,7 +178,8 @@
         let number = resolvedCardAccessNumber(isReader: false), deferred.isCurrent
       else { return .refusedBeforeCredentialTransmit(.cardUnavailable) }
       return await RappCardExecutor.withCard(
-        cardAccessNumber: number, operation: .identity, organization: nil
+        cardAccessNumber: number, operation: .identity, requiresExistingField: false,
+        organization: nil
       ) { operations, context in
         guard context?.source == .nearField, context?.permits() == true,
           deferred.isCurrent, !cancelled.isCancelled

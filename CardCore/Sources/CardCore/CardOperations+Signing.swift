@@ -32,17 +32,20 @@ extension CardOperations {
   /// Computes an authentication signature over `digest` with the
   /// PIN1-gated key.
   ///
-  /// PIN1 must already be verified in this session.
+  /// PIN1 must already be verified in this session. Check permission after
+  /// all preparation, immediately before the signature command.
   public func computeAuthenticationSignature(
     overDigest digest: Data,
     algorithm: SigningAlgorithm,
-    expectedSignatureLength: ExpectedResponseLength?
+    expectedSignatureLength: ExpectedResponseLength?,
+    mayTransmit: () -> Bool = { true }
   ) throws -> Data {
     try computeSignature(
       overDigest: digest,
       algorithm: algorithm,
       key: .authentication,
-      expectedSignatureLength: expectedSignatureLength
+      expectedSignatureLength: expectedSignatureLength,
+      mayTransmit: mayTransmit
     )
   }
 
@@ -61,7 +64,8 @@ extension CardOperations {
       overDigest: digest,
       algorithm: algorithm,
       key: .qualifiedSignature,
-      expectedSignatureLength: expectedSignatureLength
+      expectedSignatureLength: expectedSignatureLength,
+      mayTransmit: { true }
     )
   }
 
@@ -90,7 +94,8 @@ extension CardOperations {
     overDigest digest: Data,
     algorithm: SigningAlgorithm,
     key: CardSigningKey,
-    expectedSignatureLength: ExpectedResponseLength?
+    expectedSignatureLength: ExpectedResponseLength?,
+    mayTransmit: () -> Bool
   ) throws -> Data {
     try requireActivatedCard()
     CardOperationProgress.observer?(.signing)
@@ -98,7 +103,8 @@ extension CardOperations {
       return try computeEstonian2018Signature(
         overDigest: digest,
         algorithm: algorithm,
-        key: key
+        key: key,
+        mayTransmit: mayTransmit
       )
     }
     if referenceMemo.resolved == .estonian2025, !referenceMemo.attemptedDirectoryDiscovery {
@@ -117,6 +123,7 @@ extension CardOperations {
         throw CardOperationError.signRejected(hashed.statusWord)
       }
     }
+    guard mayTransmit() else { throw CancellationError() }
     let signed = try transmitSignature(
       signatureCommand(
         overDigest: digest,
@@ -139,7 +146,8 @@ extension CardOperations {
   private func computeEstonian2018Signature(
     overDigest digest: Data,
     algorithm: SigningAlgorithm,
-    key: CardSigningKey
+    key: CardSigningKey,
+    mayTransmit: () -> Bool
   ) throws -> Data {
     guard algorithm.scheme == .ecdsa else {
       throw CardOperationError.signRejected(.conditionsNotSatisfied)
@@ -153,6 +161,7 @@ extension CardOperations {
       guard selected.statusWord == .success else {
         throw CardOperationError.signRejected(selected.statusWord)
       }
+      guard mayTransmit() else { throw CancellationError() }
       let signed = try transmitSignature(.internalAuthenticate(overDigest: normalized))
       guard signed.statusWord == .success else {
         throw CardOperationError.signRejected(signed.statusWord)

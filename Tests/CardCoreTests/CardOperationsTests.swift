@@ -89,6 +89,23 @@ internal struct CardOperationsTests {
   }
 
   @Test
+  internal func previousVerificationCannotMaskANewCounterRefusal() throws {
+    let card = VirtualIDCard.Scenario.activatedNearField.snapshot.card
+    let query = CommandApdu.readRetryCounter(role: .pin1, references: .citizen)
+    let channel = TypedScriptedChannel(exchanges: [
+      (query, .status(.success)),
+      (query, .status(.authenticationBlocked)),
+      (.readCredentialAttributes(role: .pin1, references: .citizen), .pinChangeRecord(card.pin1)),
+      (.readCredentialAttributes(role: .pin2, references: .citizen), .pinChangeRecord(card.pin2)),
+    ])
+    let operations = CardOperations(channel: channel)
+    #expect(try operations.probeRetryCounter(role: .pin1) == .verified)
+    #expect(try operations.liveAuthenticationStatus() == .locked)
+    #expect(operations.probedRetryCounter(role: .pin1) == .locked)
+    #expect(channel.isExhausted)
+  }
+
+  @Test
   internal func probeClassifiesTerminalStates() throws {
     let channel = TypedScriptedChannel(exchanges: [
       (.readRetryCounter(role: .pin1, references: .citizen), .status(.authenticationBlocked)),
@@ -157,6 +174,26 @@ internal struct CardOperationsTests {
     let channel = try TypedScriptedChannel(file: .tokenInfo, contents: missingSerial)
     #expect(throws: CardOperationError.tokenInfoMalformed) {
       _ = try CardOperations(channel: channel).readChipSerial()
+    }
+    #expect(channel.isExhausted)
+  }
+
+  @Test
+  internal func verifiedAuthenticationCanStillStopAfterLoadingTheDigest() throws {
+    let card = VirtualIDCard.Scenario.activatedNearField.snapshot.card
+    let algorithm = SigningAlgorithm(hash: .sha256, scheme: .rsaPss)
+    let digest = Data(repeating: UInt8(ascii: "D"), count: algorithm.hash.digestByteCount)
+    let channel = TypedScriptedChannel(exchanges: [
+      (.readRetryCounter(role: .pin1, references: .citizen), .status(.success)),
+      (.readCredentialAttributes(role: .pin1, references: .citizen), .pinChangeRecord(card.pin1)),
+      (.readCredentialAttributes(role: .pin2, references: .citizen), .pinChangeRecord(card.pin2)),
+      (.selectSigningEnvironment(algorithm: algorithm, key: .authentication), .status(.success)),
+      (.loadExternalHash(digest), .status(.success)),
+    ])
+    #expect(throws: CancellationError.self) {
+      _ = try CardOperations(channel: channel).computeAuthenticationSignature(
+        overDigest: digest, algorithm: algorithm, expectedSignatureLength: nil,
+        mayTransmit: { false })
     }
     #expect(channel.isExhausted)
   }

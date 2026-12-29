@@ -94,18 +94,6 @@ internal actor WarmNearField<Field: NearField> {
     self.report = report
   }
 
-  /// Runs `body` on a worker thread: card commands block until the card
-  /// answers.
-  private static func offActor<Value: Sendable>(
-    _ body: @escaping @Sendable () -> Value
-  ) async -> Value {
-    await withCheckedContinuation { continuation in
-      DispatchQueue.global(qos: .userInitiated).async {
-        continuation.resume(returning: body())
-      }
-    }
-  }
-
   /// Runs `work` on the field's channel, opening a field and preparing
   /// its channel as `opening` names first when none is held; the sheet
   /// draws the meter of `operation`.
@@ -120,12 +108,24 @@ internal actor WarmNearField<Field: NearField> {
     operation: NearFieldOperation,
     _ work: @escaping @Sendable (Field.Channel, CredentialSessionBox) -> Outcome
   ) async -> Outcome? {
+    await execute(opening: opening, operation: operation, requiresExistingField: false, work)
+  }
+
+  /// A held login can continue only on a field that is still open.
+  internal func execute<Outcome: NearFieldOutcome>(
+    opening: NearFieldOpening,
+    operation: NearFieldOperation,
+    requiresExistingField: Bool,
+    _ work: @escaping @Sendable (Field.Channel, CredentialSessionBox) -> Outcome
+  ) async -> Outcome? {
     // The serial chain and its blocking worker do not inherit task cancellation.
     let cancellation = WebEidCancellation.acquisition ?? WebEidCancellation()
     return await withTaskCancellationHandler {
       await chain.run {
         await WebEidCancellation.$acquisition.withValue(cancellation) {
-          await self.run(opening: opening, operation: operation, cancellation: cancellation, work)
+          await self.run(
+            opening: opening, operation: operation, requiresExistingField: requiresExistingField,
+            cancellation: cancellation, work)
         }
       }
     } onCancel: {
@@ -160,6 +160,7 @@ internal actor WarmNearField<Field: NearField> {
   private func run<Outcome: NearFieldOutcome>(
     opening: NearFieldOpening,
     operation: NearFieldOperation,
+    requiresExistingField: Bool,
     cancellation: WebEidCancellation,
     _ work: @escaping @Sendable (Field.Channel, CredentialSessionBox) -> Outcome
   ) async -> Outcome? {
@@ -169,7 +170,9 @@ internal actor WarmNearField<Field: NearField> {
     if case .end(let ending) = hold.tick(nowMs: clock()) {
       release(ending)
     }
-    guard let (current, reused) = await warmField(opening: NearFieldSheet.opening(operation))
+    guard
+      let (current, reused) = await warmField(
+        opening: NearFieldSheet.opening(operation), requiresExistingField: requiresExistingField)
     else { return nil }
     guard !cancellation.isCancelled else {
       if !reused { release(.closedByOwner) }
@@ -199,8 +202,10 @@ internal actor WarmNearField<Field: NearField> {
     return outcome
   }
 
-  /// The field held now when its card is still in it; otherwise a new one.
-  private func warmField(opening: String) async -> (field: Field, reused: Bool)? {
+  /// Reuse a live field, opening another only for operations that allow a fresh tap.
+  private func warmField(opening: String, requiresExistingField: Bool) async -> (
+    field: Field, reused: Bool
+  )? {
     if let field {
       if field.holdsValidCard {
         report(.reused)
@@ -208,6 +213,7 @@ internal actor WarmNearField<Field: NearField> {
       }
       release(.cardLeft)
     }
+    guard !requiresExistingField else { return nil }
     // The platform's limit on the field runs from the request, before the
     // card is even in the field, so the hold's clock starts here.
     let openedAtMs = clock()
@@ -254,7 +260,7 @@ internal actor WarmNearField<Field: NearField> {
       return nil
     }
     let box = credentials
-    let outcome: Outcome? = await Self.offActor {
+    let outcome: Outcome? = await runOnCardWorker {
       guard !cancellation.isCancelled else { return nil }
       return WebEidCancellation.$acquisition.withValue(cancellation) {
         sheet.tracking { work(prepared, box) }
@@ -355,5 +361,16 @@ internal actor WarmNearField<Field: NearField> {
     field = nil
     credentials.mutate { $0.sessionEnded() }
     report(.ended(ending, slotState: slotState))
+  }
+}
+
+/// Card commands block until the card answers, so run them on a worker thread.
+private func runOnCardWorker<Value: Sendable>(
+  _ body: @escaping @Sendable () -> Value
+) async -> Value {
+  await withCheckedContinuation { continuation in
+    DispatchQueue.global(qos: .userInitiated).async {
+      continuation.resume(returning: body())
+    }
   }
 }

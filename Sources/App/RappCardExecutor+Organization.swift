@@ -27,7 +27,9 @@
       context route: RappNearFieldSessionHolder.Context,
       observer: Pin1ProbeObserver?
     ) -> Outcome {
-      let context = route.requiring { params.cancellation?.isCancelled != true }
+      let context = route.requiring {
+        params.cancellation?.isCancelled != true && params.permitsLogin
+      }
       // PIN-PACE would take a try before we could match the live leaf.
       guard params.signingOffer?.deferred == nil,
         params.qualified || params.expectedLeaf == nil, OrganizationCardSupport.isEnabled,
@@ -38,7 +40,9 @@
       guard matchesOffer(params, prime: prime) else {
         return .refusedBeforeCredentialTransmit(.certificateUnavailable)
       }
-      let fingerprint = params.pin.sessionFingerprint
+      guard let fingerprint = params.pin.sessionFingerprint else {
+        return .refusedBeforeCredentialTransmit(.cardUnavailable)
+      }
       if context.isNegativePin(fingerprint) {
         observer?.clearHeld()
         return .refusedBeforeCredentialTransmit(.invalidCredential(params.role))
@@ -51,15 +55,15 @@
       guard context.permits() else { return .refusedBeforeCredentialTransmit(.cardUnavailable) }
       let opened: OrganizationCardOpening.Opened
       do {
-        opened = try Self.opened(plain, pin: params.pin, recordProbe: noteProbe)
+        opened = try Self.opened(plain, pin: params.pin) { probe in
+          noteProbe(probe)
+          guard context.permits(), observer?.beginAuthentication() == true else {
+            throw CancellationError()
+          }
+        }
       } catch {
         let outcome = Self.refusal(
-          error,
-          params: params,
-          context: context,
-          observer: observer,
-          recordProbe: noteProbe
-        )
+          error, params: params, context: context, observer: observer, recordProbe: noteProbe)
         if outcome == .completionAmbiguous, !didRecordProbe.withLock({ $0 }) {
           observer?.recordProbe(.noInformation)
         }
@@ -69,6 +73,17 @@
       if params.qualified {
         return signQualifiedOrganization(params, operations: operations, context: context)
       }
+      return authenticateOrganization(
+        params, operations: operations, prime: prime, context: context, observer: observer)
+    }
+
+    private static func authenticateOrganization(
+      _ params: SignParameters,
+      operations: CardOperations,
+      prime: OrganizationPrime,
+      context: RappNearFieldSessionHolder.Context,
+      observer: Pin1ProbeObserver?
+    ) -> Outcome {
       guard (try? operations.readChipSerial()) == prime.chipSerial,
         let identity = identity(params: params, operations: operations, allowCache: true)
       else {
@@ -77,10 +92,15 @@
       }
       observer?.recordCard(identity.certificateDER)
       guard context.permits() else { return .completionAmbiguous }
-      return computeAndVerifySignature(operations: operations, identity: identity, qualified: false)
+      return computeAndVerifySignature(
+        operations: operations, identity: identity, qualified: false,
+        mayAuthenticate: context.permits)
     }
 
     private static func matchesOffer(_ params: SignParameters, prime: OrganizationPrime) -> Bool {
+      if case .heldPin1(let lease) = params.pin {
+        return RappCertificateFingerprint(certificate: prime.certificateDER) == lease.scope.card
+      }
       guard params.qualified else { return true }
       guard let der = prime.signatureCertificateDER, let expected = params.expectedLeaf else {
         return false
@@ -100,26 +120,29 @@
         return .completionAmbiguous
       }
       guard context.permits() else { return .completionAmbiguous }
-      return computeAndVerifySignature(operations: operations, identity: identity, qualified: true)
+      return computeAndVerifySignature(
+        operations: operations, identity: identity, qualified: true,
+        mayAuthenticate: context.permits)
     }
 
     /// PACE with the operation's PIN, one single-use PIN from its entry.
     private static func opened(
       _ plain: CardOperations,
       pin: SigningPin,
-      recordProbe: (@Sendable (RetryProbeOutcome) -> Void)?
+      recordProbe: @escaping @Sendable (RetryProbeOutcome) throws -> Void
     ) throws -> OrganizationCardOpening.Opened {
       switch pin {
       case .enteredPin1(let entry):
-        try OrganizationCardOpening.pin1(
+        return try OrganizationCardOpening.pin1(
           over: plain,
           entry.issue().consumeForSingleTransmission(),
           spending: .entered,
           onPinState: recordProbe
         )
 
-      case .heldPin1(let entry):
-        try OrganizationCardOpening.pin1(
+      case .heldPin1(let lease):
+        guard let entry = HeldPin1.shared.entry(for: lease) else { throw CancellationError() }
+        return try OrganizationCardOpening.pin1(
           over: plain,
           entry.issue().consumeForSingleTransmission(),
           spending: .heldPin1,
@@ -127,7 +150,7 @@
         )
 
       case .pin2(let entry):
-        try OrganizationCardOpening.pin2(
+        return try OrganizationCardOpening.pin2(
           over: plain, entry.issue().consumeForSingleTransmission())
       }
     }
@@ -145,6 +168,9 @@
     ) -> Outcome {
       let role = params.role
       switch error {
+      case is CancellationError:
+        return .refusedBeforeCredentialTransmit(observer?.prevented ?? .cardUnavailable)
+
       case PaceEstablishment.Failure.credentialBlocked:
         recordProbe?(.locked)
         return .refusedBeforeCredentialTransmit(.credentialBlocked(role))
@@ -162,7 +188,9 @@
         return .refusedBeforeCredentialTransmit(.credentialInvalidated(role))
 
       case PaceEstablishment.Failure.wrongPin(let remaining):
-        context.recordNegativePin(params.pin.sessionFingerprint, role)
+        if let fingerprint = params.pin.sessionFingerprint {
+          context.recordNegativePin(fingerprint, role)
+        }
         if role == .pin1 {
           observer?.clearHeld()
         }
@@ -181,10 +209,13 @@
 
   extension RappCardExecutor.SigningPin {
     /// The entry's fingerprint for the session's rejected-PIN memory.
-    internal var sessionFingerprint: PinFingerprint {
+    internal var sessionFingerprint: PinFingerprint? {
       switch self {
-      case .enteredPin1(let entry), .heldPin1(let entry):
+      case .enteredPin1(let entry):
         entry.sessionFingerprint()
+
+      case .heldPin1(let lease):
+        HeldPin1.shared.entry(for: lease)?.sessionFingerprint()
 
       case .pin2(let entry):
         entry.sessionFingerprint()

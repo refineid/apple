@@ -104,24 +104,15 @@
           coordinator: coordinator)
         return
       }
-      #if DEBUG
-        HolderTrace.say(
-          session: traceOrdinal, "card read starting: \(operation.kind), isReader: \(isReader)")
-      #endif
       while true {
         guard
           let outcome = await signingOutcome(
-            operationID: operationID, operation: operation, accessNumber: accessNumber)
+            operationID: operationID, operation: operation, accessNumber: accessNumber,
+            coordinator: coordinator)
         else {
-          #if DEBUG
-            HolderTrace.say(session: traceOrdinal, "signingOutcome returned nil")
-          #endif
           await invalid(operationID, coordinator: coordinator)
           return
         }
-        #if DEBUG
-          HolderTrace.say(session: traceOrdinal, "card read outcome: \(outcome)")
-        #endif
         switch await askAgainAfterRefusedPin(
           outcome, operationID: operationID, operation: operation, coordinator: coordinator)
         {
@@ -148,39 +139,16 @@
     private func signingOutcome(
       operationID: RappOperationIdentifier,
       operation: RappOperationDriver.Operation,
-      accessNumber: String?
+      accessNumber: String?,
+      coordinator: RappConnectionCoordinator
     ) async -> RappCardExecutor.Outcome? {
       guard let keyProfile = operation.keyProfile, let algorithm = operation.algorithm else {
         return nil
       }
       switch operation.kind {
       case .browserAuthenticate, .webEidAuthenticate:
-        guard let pin1 = pin1ByOperation.removeValue(forKey: operationID) else { return nil }
-        guard
-          operation.kind == .browserAuthenticate
-            || (pin1.isFreshEntry && operation.certificate != nil
-              && credentialCancellations[operationID] != nil)
-        else { return nil }
-        if operation.kind == .webEidAuthenticate, !RappCardRoute.current.usesReader,
-          registrations[operationID]?.isCurrent != true
-        {
-          return nil
-        }
-        let startingEpoch = HeldPin1.shared.epoch
-        let authOutcome = await RappCardExecutor.browserAuthentication(
-          RappCardExecutor.SignParameters(
-            cardAccessNumber: accessNumber,
-            pin: pin1,
-            keyProfile: keyProfile,
-            algorithm: algorithm,
-            digest: operation.digest, expectedLeaf: operation.certificate,
-            cancellation: credentialCancellations[operationID], login: registrations[operationID])
-        )
-        HeldPin1.shared.settle(
-          authOutcome.pin1Settlement(spending: pin1, for: operation.kind),
-          startingEpoch: startingEpoch
-        )
-        return authOutcome.outcome
+        return await authenticate(
+          operationID, operation: operation, accessNumber: accessNumber, coordinator: coordinator)
 
       case .signDocument:
         guard let pin2 = pin2ByOperation.removeValue(forKey: operationID),

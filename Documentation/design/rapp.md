@@ -67,24 +67,32 @@ encoding test (`StateConformanceTests`, `RappConformanceCorpusTests`,
 - **No credential transport:** PIN 1, PIN 2, PUK, and CAN never cross RAPP
   ([pin-and-credentials.md](pin-and-credentials.md)). The phone holds CAN
   and asks for PIN 1 / PIN 2 natively on its own screen. PIN 1 is held in
-  volatile memory only (bound to the card); PIN 2 is asked for every
+  volatile memory only. PIN 2 is asked for every
   signature or batch and never retained.
 - **Supported remote operations:** Card status/reads (`inspect_card`,
   `read_identity`, `read_certificate`—no prompt), browser authentication,
   Web eID authentication and qualified document signing. Card activation and PIN management are never
   exposed over RAPP.
+- **PIN 1 on the paired phone.** An unlocked phone may reuse PIN 1 for
+  both `browser_authenticate` and `web_eid_authenticate` across sites.
+  The authenticated pairing, authentication certificate fingerprint and
+  physical insertion or live NFC connection must all match. Each command
+  checks activation and retry status. Reuse requires a full counter
+  (five on FINEID, three on Estonian eID) or verification in this session.
+  A saved identity can stay visible after removal. It cannot authorize
+  reuse. Losing the card, reader or NFC session immediately revokes the
+  hold and outstanding approvals, even if the same card returns.
+  A refused PIN or uncertain presence also revokes the hold. A late
+  success cannot restore it. Never retry a credential command.
 - **Web eID on a paired iPad** uses `web_eid_authenticate` (§9.2).
   Both peers check the digest against the complete HTTPS origin and
-  challenge hash. The phone shows the origin supplied by the paired
-  computer after unlock and prompts for PIN 1 on every request.
-  It neither reads nor fills the held mTLS PIN cache. The phone matches
-  the live authentication leaf or [the exact registered chip](nfc-reads.md#recognizing-a-returning-card-for-web-eid).
-  It checks the selected fingerprint, activation, retry policy and current
-  selection before VERIFY. An NFC organization card that needs PIN-PACE
-  before the leaf is readable cannot satisfy this check and is refused.
-  Only `browser_authenticate` permits a held PIN. This relies on a
-  trusted requester to classify operations because a TLS token receives
-  an opaque digest. Revoke a pairing if the requester is compromised.
+  challenge hash on each request. When PIN 1 is needed, the phone shows
+  the origin supplied by the paired computer. The phone matches the live
+  authentication leaf or [the exact registered chip](nfc-reads.md#recognizing-a-returning-card-for-web-eid)
+  before VERIFY. An NFC organization card that needs PIN-PACE before
+  the leaf is readable cannot satisfy this check and is refused.
+  Each request gets its own signature. Local Web eID still requires a
+  fresh entry. Revoke a pairing if the requester is compromised.
   The Apple implementation requires matching wire versions on both peers.
 - **Known protocol gap (`organization` cards):** RAPP v26.12.29 §9.1
   `read_identity` carries no `card_kind` field, so an Apple requester cannot

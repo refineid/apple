@@ -258,6 +258,7 @@
       guard reason.peerRevokedPairing else {
         return
       }
+      HeldPin1.shared.revoke(pairID: pairID)
       try? RappPairRevocation.revoke(pairID: pairID, in: vault, clock: RappPlatformClock())
       NotificationCenter.default.post(
         name: RappPairingModel.pairingsDidChangeNotification, object: nil)

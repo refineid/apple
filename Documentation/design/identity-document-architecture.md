@@ -298,7 +298,7 @@ The browser bridges discover documents through `DocumentRegistry` and resolve th
 2. **Path B — Web eID Browser Extension**:
    - Website JS (`web-eid.js`) -> Safari Web eID Extension / Chrome & Firefox Native Host -> `DocumentRegistry`.
    - Checks `canAuthenticate` or `canSign` for the requested operation, requires a matching certificate and carries the requested `SignatureAlgorithm` compatible with the chosen `CertBundle.keyProfile`.
-   - **Fresh-PIN custody rule (`WebEidCardRunner` / `WebEidTokenSignPolicy`)**: Web eID operations **never** reuse a PIN 1 cached for CryptoTokenKit mTLS; every local Web eID ceremony collects a fresh PIN bound to its single-use lease. For remote authentication, the phone checks the [Web eID request](rapp.md#security-and-credential-boundaries), requires a fresh PIN 1 and [matches the live card to the selected leaf](nfc-reads.md#recognizing-a-returning-card-for-web-eid) before spending it. The entry cannot fill the mTLS cache.
+   - **Web eID custody** (`WebEidCardRunner` / `WebEidTokenSignPolicy`). Each local Web eID ceremony collects a fresh PIN bound to its single-use lease. The paired phone follows [RAPP custody](rapp.md#security-and-credential-boundaries) and [matches the live card to the selected leaf](nfc-reads.md#recognizing-a-returning-card-for-web-eid) before using PIN 1.
    - **Distinct authorization contexts (RAPP v26.12.29 `CardOperation.context`)**:
      - **Authentication (`browserAuthenticate`)**: supplies the browser-validated website `origin` to `RemoteDocumentReader.requestAuthentication(card, displayContext, algorithm, digest)` (or prompts locally via `LocalDocumentReader`).
      - **Web signing (`signDocument` / `batchSignDocuments`)**: supplies the document label(s) and digest(s) `[(DocumentToSign, Data)]` to `RemoteDocumentReader.requestSignature(...)` (RAPP signing carries document context rather than website origin; for raw-hash Web eID signing without a filename, the host constructs a labeled `DocumentToSign` descriptor from the validated request).
@@ -426,7 +426,7 @@ exposing retry counters to the registry.
 | Value types | [Document sources](document-sources.md#what-cardcore-implements), capabilities and per-leaf key profiles | Document readiness and certificate publication tests |
 | Selection | Slot-scoped driver events, local reader, document choices and travel tabs | DocumentRegistryTests, SoleReaderTests, LocalCardRecoveryTests |
 | Activation and retry status | An activation mint belongs to one insertion. Each publication owns its retry state. | ActivationBindingTests, DocumentRetryTests, ReaderHolderTests |
-| Phone and browser | Both requesters use the same session binding. Web eID requires fresh PIN 1. Signing has its own availability. | RemoteDocumentReaderTests, RappHeldRequesterSessionTests, RappPersistentRequesterPairingTests, IOSWebEidCoordinatorTests |
+| Phone and browser | Both requesters use the same session binding. Remote Web eID and TLS share PIN 1 only within the same pairing and uninterrupted card presence. Signing has its own availability. | HeldPin1Tests, RemoteDocumentReaderTests, RappHeldRequesterSessionTests, RappPersistentRequesterPairingTests, IOSWebEidCoordinatorTests |
 
 The Mac token extension hands off to the running app. The iPad token
 extension uses [the same binding in its own process](document-sources.md#paired-phone-implementation).

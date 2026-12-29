@@ -65,8 +65,8 @@ object. If the serial crosses the read boundary, setup continues at the
 next offset and checks the complete file. It leaves the one-read login
 optimization disabled for that registration.
 
-For a fresh paired Web eID request, capture that registration before the
-PIN 1 prompt. On a newly opened CAN channel, select EF.5032 and read
+For each paired Web eID request, capture that registration before
+checking PIN 1 custody. On a newly opened CAN channel, select EF.5032 and read
 32 bytes at offset zero. Require a complete matching serial inside the
 declared sequence and confirm the citizen profile. An incomplete read or
 a mismatch stops the operation before credential transmission. A warm

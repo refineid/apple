@@ -23,12 +23,14 @@
       case certificateUnavailable
       case credentialBlocked(CredentialRole)
       case credentialInvalidated(CredentialRole)
+      case expiredBeforeCredential
       /// The PIN 1 counter shows a refusal since the held PIN 1 was
       /// accepted, so the held value was not sent (RAPP v26.12.29 §11 item
       /// 2).
       case heldPin1Unconfirmed
       case invalidCredential(CredentialRole)
       case keyOrAlgorithmMismatch
+      case lockedBeforeCredential
       case retryFloor(CredentialRole, RetryFloorVerdict)
     }
 
@@ -102,29 +104,10 @@
       ) -> CardBoundPin1<RappCertificateFingerprint>.Settlement {
         switch outcome {
         case .result:
-          switch pin1 {
-          case .enteredPin1(let entry):
-            guard action == .browserAuthenticate else {
-              return .probed(preVerifyProbe ?? .noInformation, pristineAllowance: pristineAllowance)
-            }
-            return .accepted(
-              entry,
-              preVerifyProbe: preVerifyProbe ?? .noInformation,
-              card: authenticatedCard,
-              pristineAllowance: pristineAllowance
-            )
+          return loginSettlement(spending: pin1, for: action)
 
-          case .heldPin1:
-            return .probed(
-              preVerifyProbe ?? .noInformation,
-              pristineAllowance: pristineAllowance
-            )
-
-          case .pin2:
-            return .unchanged
-          }
-
-        case .rejected(.credential(.pin1, _)),
+        case .completionAmbiguous, .rejected(.cardAccessNumber),
+          .rejected(.credential(.pin1, _)),
           .refusedBeforeCredentialTransmit(.invalidCredential(.pin1)),
           .refusedBeforeCredentialTransmit(.keyOrAlgorithmMismatch),
           .refusedBeforeCredentialTransmit(.certificateUnavailable):
@@ -133,7 +116,8 @@
         case .refusedBeforeCredentialTransmit(.cardUnavailable):
           return .cardUnavailable
 
-        case .refusedBeforeCredentialTransmit(.heldPin1Unconfirmed),
+        case .refusedBeforeCredentialTransmit(.lockedBeforeCredential),
+          .refusedBeforeCredentialTransmit(.heldPin1Unconfirmed),
           .refusedBeforeCredentialTransmit(.retryFloor(.pin1, _)),
           .refusedBeforeCredentialTransmit(.credentialBlocked(.pin1)),
           .refusedBeforeCredentialTransmit(.credentialInvalidated(.pin1)):
@@ -149,27 +133,47 @@
           return .unchanged
         }
       }
+
+      private func loginSettlement(
+        spending pin1: SigningPin, for action: RappOperationDriver.OperationKind
+      ) -> CardBoundPin1<RappCertificateFingerprint>.Settlement {
+        switch pin1 {
+        case .enteredPin1(let entry):
+          guard action == .browserAuthenticate || action == .webEidAuthenticate else {
+            return .probed(preVerifyProbe ?? .noInformation, pristineAllowance: pristineAllowance)
+          }
+          return .accepted(
+            entry,
+            preVerifyProbe: preVerifyProbe ?? .noInformation,
+            card: authenticatedCard,
+            pristineAllowance: pristineAllowance
+          )
+
+        case .heldPin1:
+          return .probed(
+            preVerifyProbe ?? .noInformation,
+            pristineAllowance: pristineAllowance
+          )
+
+        case .pin2:
+          return .unchanged
+        }
+      }
     }
 
     /// The PIN a signature spends (RAPP v26.12.29 section 8.2 item 3, section
     /// 11 item 2).
     ///
-    /// Each case carries the holder's zeroizing entry; every card command
-    /// is sent a single-use PIN the entry issues for it.
+    /// The held case carries a revocable lease. Each transmission consumes
+    /// a single-use PIN from the entry.
     internal enum SigningPin: Sendable {
       /// PIN 1 the holder typed for this browser authentication.
       case enteredPin1(Pin1Entry)
       /// PIN 1 held from an earlier operation the card accepted; spent only
       /// while the card's PIN 1 counter shows no refusal since.
-      case heldPin1(Pin1Entry)
+      case heldPin1(HeldPin1.Lease)
       /// PIN 2 the holder typed for this signature or batch.
       case pin2(Pin2Entry)
-
-      /// Whether the holder entered PIN 1 for this operation.
-      internal var isFreshEntry: Bool {
-        if case .enteredPin1 = self { return true }
-        return false
-      }
 
       internal var role: CredentialRole {
         switch self {
@@ -191,6 +195,7 @@
           .entered
         }
       }
+
     }
 
     internal struct SignParameters {
@@ -203,6 +208,7 @@
       internal var cancellation: WebEidCancellation?
       internal var signingOffer: PhonePersistentTokenRelay.SigningOffer?
       internal var login: RegisteredWebLogin?
+      internal var approval: HeldPin1.Login?
 
       internal var role: CredentialRole { pin.role }
 
@@ -258,6 +264,7 @@
       await withCard(
         cardAccessNumber: cardAccessNumber,
         operation: operation,
+        requiresExistingField: false,
         organization: nil,
         personal: { operations, _ in work(operations) }
       )
@@ -275,6 +282,7 @@
     internal static func withCard(
       cardAccessNumber: String?,
       operation: NearFieldOperation,
+      requiresExistingField: Bool,
       organization: (
         @Sendable (CardOperations, RappNearFieldSessionHolder.Context) -> Outcome
       )?,
@@ -308,6 +316,7 @@
         return await RappNearFieldSessionHolder.shared.execute(
           opening: .organizationCard,
           operation: operation,
+          requiresExistingField: requiresExistingField,
           organization
         ) ?? .refusedBeforeCredentialTransmit(.cardUnavailable)
       }
@@ -318,6 +327,7 @@
         let result = await RappNearFieldSessionHolder.shared.execute(
           opening: .cardAccessNumber(cardAccessNumber),
           operation: operation,
+          requiresExistingField: requiresExistingField,
           work
         )
       else {

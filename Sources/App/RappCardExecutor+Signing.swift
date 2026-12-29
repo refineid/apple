@@ -6,12 +6,21 @@
   import Foundation
   import RappEngine
   import Security
+  import UIKit
 
   extension RappCardExecutor {
+    @MainActor
     internal static func browserAuthentication(
       _ parameters: SignParameters
     ) async -> BrowserAuthenticationOutcome {
-      let observer = Pin1ProbeObserver()
+      let observer = Pin1ProbeObserver(deadline: parameters.approval?.deadline ?? 0)
+      let center = NotificationCenter.default
+      let lock = center.addObserver(
+        forName: UIApplication.protectedDataWillBecomeUnavailableNotification,
+        object: nil, queue: nil
+      ) { _ in observer.phoneLocked() }
+      defer { center.removeObserver(lock) }
+      if ProtectedDataLockState().isLocked { observer.phoneLocked() }
       let outcome = await WebEidCancellation.$acquisition.withValue(parameters.cancellation) {
         await sign(parameters, observer: observer)
       }
@@ -42,6 +51,8 @@
       await withCard(
         cardAccessNumber: params.cardAccessNumber,
         operation: params.qualified ? .signature : .authentication,
+        requiresExistingField: params.pin.requiresExistingField
+          || params.approval?.resuming == true,
         organization: { plain, context in
           executeOrganizationSign(params, on: plain, context: context, observer: observer)
         },
@@ -57,13 +68,13 @@
       context: RappNearFieldSessionHolder.Context?,
       observer: Pin1ProbeObserver?
     ) -> Outcome {
-      guard params.cancellation?.isCancelled != true else {
+      guard params.cancellation?.isCancelled != true, params.permitsLogin else {
         return .refusedBeforeCredentialTransmit(.cardUnavailable)
       }
       let liveContext: RappNearFieldSessionHolder.Context?
       if let login = params.login {
         guard let context, context.source == .nearField, context.permits(),
-          params.pin.isFreshEntry, params.cancellation?.isCancelled == false,
+          params.role == .pin1, params.cancellation?.isCancelled == false,
           params.expectedLeaf == login.fingerprint, login.isCurrent
         else { return .refusedBeforeCredentialTransmit(.cardUnavailable) }
         liveContext = context.requiring { login.isCurrent }
@@ -78,8 +89,12 @@
       } else {
         liveContext = context
       }
+      if params.role == .pin1, liveContext == nil || observer == nil {
+        return .refusedBeforeCredentialTransmit(.cardUnavailable)
+      }
       return signOnCurrentCard(
-        params, with: operations, liveContext: liveContext, observer: observer)
+        params, with: operations,
+        liveContext: liveContext?.requiring { params.permitsLogin }, observer: observer)
     }
 
     private static func signOnCurrentCard(
@@ -91,8 +106,9 @@
       let usePrime = params.permitsPersonalPrime && liveContext?.source == .nearField
       guard
         let identity = identity(params: params, operations: operations, allowCache: usePrime),
-        params.expectedLeaf == nil
-          || params.expectedLeaf == RappCertificateFingerprint(certificate: identity.certificateDER)
+        let fingerprint = RappCertificateFingerprint(certificate: identity.certificateDER),
+        params.pin.matches(fingerprint),
+        params.expectedLeaf == nil || params.expectedLeaf == fingerprint
       else {
         observer?.clearHeld()
         return .refusedBeforeCredentialTransmit(.keyOrAlgorithmMismatch)
@@ -111,30 +127,52 @@
           return .refusedBeforeCredentialTransmit(.certificateUnavailable)
         }
       }
-      if let verificationOutcome = verifyCredential(
-        params.pin, cancellation: params.cancellation,
-        operations: operations,
-        context: liveContext
-      ) {
-        if params.role == .pin1, case .rejected = verificationOutcome {
-          observer?.clearHeld()
-        }
-        return verificationOutcome
+      if let refusal = verifyBeforeSignature(
+        params, operations: operations, liveContext: liveContext, observer: observer)
+      {
+        return refusal
       }
       liveContext?.markRoleProbed(params.role)
 
       guard liveContext?.permits() != false, params.cancellation?.isCancelled != true else {
         return .completionAmbiguous
       }
+      // With a verified hold, the signature itself is the first credential command.
       let result = computeAndVerifySignature(
-        operations: operations,
-        identity: identity,
-        qualified: params.qualified
-      )
+        operations: operations, identity: identity, qualified: params.qualified
+      ) {
+        liveContext?.permits() != false && params.cancellation?.isCancelled != true
+          && observer?.beginAuthentication() != false
+      }
+      if let prevented = observer?.prevented { return .refusedBeforeCredentialTransmit(prevented) }
       guard liveContext?.permits() != false, params.cancellation?.isCancelled != true else {
         return .completionAmbiguous
       }
       return result
+    }
+
+    private static func verifyBeforeSignature(
+      _ params: SignParameters,
+      operations: CardOperations,
+      liveContext: RappNearFieldSessionHolder.Context?,
+      observer: Pin1ProbeObserver?
+    ) -> Outcome? {
+      if let verificationOutcome = verifyCredential(
+        params.pin, cancellation: params.cancellation,
+        operations: operations,
+        context: liveContext?.requiring { observer?.beginAuthentication() ?? true }
+      ) {
+        if params.role == .pin1, case .rejected = verificationOutcome {
+          observer?.clearHeld()
+        }
+        if verificationOutcome == .refusedBeforeCredentialTransmit(.cardUnavailable),
+          let prevented = observer?.prevented
+        {
+          return .refusedBeforeCredentialTransmit(prevented)
+        }
+        return verificationOutcome
+      }
+      return nil
     }
 
     private static func checkRetryFloor(
@@ -143,9 +181,8 @@
       context: RappNearFieldSessionHolder.Context?,
       observer: Pin1ProbeObserver?
     ) -> Outcome? {
-      // Check the card again before spending a newly entered PIN 1,
-      // including when a previous operation kept this NFC session open.
-      if params.pin.isFreshEntry || context?.isRoleProbed(params.role) != true
+      // Apply admission even when a previous operation kept the channel open.
+      if params.role == .pin1 || context?.isRoleProbed(params.role) != true
         || operations.probedRetryCounter(role: params.role) == nil
       {
         let evaluation = evaluateRetryFloor(operations: operations, pin: params.pin)
@@ -174,7 +211,11 @@
       let role = pin.role
       let probe: RetryProbeOutcome
       do {
-        probe = try operations.probeRetryCounter(role: role)
+        if case .heldPin1 = pin {
+          probe = try operations.liveAuthenticationStatus()
+        } else {
+          probe = try operations.probeRetryCounter(role: role)
+        }
       } catch {
         return (.noInformation, .cardUnavailable)
       }
@@ -207,19 +248,28 @@
       context: RappNearFieldSessionHolder.Context?
     ) -> Outcome? {
       switch pin {
-      case .enteredPin1(let entry), .heldPin1(let entry):
-        verifyRolePin1(entry, cancellation: cancellation, operations: operations, context: context)
+      case .enteredPin1(let entry):
+        return verifyRolePin1(
+          entry, cancellation: cancellation, operations: operations, context: context)
+
+      case .heldPin1(let lease):
+        guard let entry = HeldPin1.shared.entry(for: lease) else {
+          return .refusedBeforeCredentialTransmit(.cardUnavailable)
+        }
+        if operations.probedRetryCounter(role: .pin1) == .verified { return nil }
+        return verifyRolePin1(
+          entry, cancellation: cancellation, operations: operations, context: context)
 
       case .pin2(let entry):
-        verifyRolePin2(entry, cancellation: cancellation, operations: operations, context: context)
+        return verifyRolePin2(
+          entry, cancellation: cancellation, operations: operations, context: context)
       }
     }
 
     /// Verifies PIN 1 for this operation.
     ///
-    /// The card keeps no verified state from one signature to the next on
-    /// a held channel: a PSO sent without a fresh VERIFY is refused with
-    /// security status not satisfied.
+    /// Always verify newly entered digits. Only a fresh verified status
+    /// can let an approved hold skip this step.
     private static func verifyRolePin1(
       _ entry: Pin1Entry,
       cancellation: WebEidCancellation?,
@@ -261,7 +311,8 @@
     internal static func computeAndVerifySignature(
       operations: CardOperations,
       identity: Identity,
-      qualified: Bool
+      qualified: Bool,
+      mayAuthenticate: () -> Bool
     ) -> Outcome {
       do {
         let raw =
@@ -274,7 +325,8 @@
           : operations.computeAuthenticationSignature(
             overDigest: identity.request.digest,
             algorithm: identity.request.algorithm,
-            expectedSignatureLength: identity.request.expectedSignatureLength
+            expectedSignatureLength: identity.request.expectedSignatureLength,
+            mayTransmit: mayAuthenticate
           )
         // Verified locally in its DER form; the wire carries the card's
         // raw value (RAPP v26.12.29 §9.2).

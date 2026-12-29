@@ -41,6 +41,11 @@ CryptoTokenKit and Web eID authentication in supported browsers).
   handling app or token extension while the card stays present. It is never
   written to Keychain, disk, user defaults, or shared extension storage, and
   does not survive process exit, card removal, or device restart.
+- **Paired authentication.** [RAPP](rapp.md#security-and-credential-boundaries)
+  allows TLS and Web eID across sites to share PIN 1 for the same pairing,
+  authentication certificate and uninterrupted card connection. Removing
+  the card or ending the NFC session revokes pending uses immediately.
+  The saved NFC registration remains available for a later tap.
 - **Supplied to card.** PIN 1 is supplied locally to the card on the custodian
   device; verification is performed on-card.
 - **Full-retry-limit rule.** PIN 1 is held in memory *only* while the card

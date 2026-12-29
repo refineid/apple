@@ -68,6 +68,7 @@
         return await withCard(
           cardAccessNumber: cardAccessNumber,
           operation: .signature,
+          requiresExistingField: false,
           organization: { plain, context in
             signEach(parameters, counter: counter, recorder: recorder) { params in
               guard !request.cancellation.isCancelled, monitor.permits(route) else {

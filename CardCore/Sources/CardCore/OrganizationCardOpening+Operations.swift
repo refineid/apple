@@ -9,7 +9,7 @@ extension OrganizationCardOpening {
     over plain: CardOperations,
     _ pin: consuming Pin1Transmission,
     spending: PinAdmission.Spending,
-    onPinState: ((RetryProbeOutcome) -> Void)? = nil
+    onPinState: ((RetryProbeOutcome) throws -> Void)? = nil
   ) throws -> Opened {
     try Self.pin1(over: plain.channel, pin, spending: spending, onPinState: onPinState)
   }

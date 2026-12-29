@@ -7,7 +7,7 @@
   import RappEngine
   import Security
 
-  /// One selected NFC registration attached only to a fresh Web eID prompt.
+  /// One selected NFC registration bound to the current Web eID request.
   internal struct RegisteredWebLogin: Sendable {
     private let selection: DocumentRegistry.AntennaRegistration
     internal var registration: PrimeStore.Registration { selection.registration }

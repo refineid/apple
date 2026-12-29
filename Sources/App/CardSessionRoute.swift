@@ -21,6 +21,9 @@ internal enum CardSessionRoute: Equatable, Sendable {
 
     internal func interrupt() {
       route.withLock { $0 = nil }
+      #if os(iOS) && REFINEID_LOCAL_CARD
+        HeldPin1.shared.clear()
+      #endif
     }
 
     internal func topologyChanged(from old: [String], to new: [String]) {

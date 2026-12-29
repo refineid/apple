@@ -84,6 +84,26 @@ internal struct OrganizationCardOpeningTests {
   }
 
   @Test
+  internal func revokedAfterCounterCheckSendsNoGeneralAuthenticate() throws {
+    let card = try Self.card(pin: .pin1)
+    #expect(throws: CancellationError.self) {
+      try OrganizationCardOpening.pin1(
+        over: card, try Self.pin1(), spending: .heldPin1,
+        onPinState: { probe in
+          #expect(Pin1Retention.permitsHolding(after: probe))
+          throw CancellationError()
+        })
+    }
+    #expect(Self.sentSecurityEnvironment(card))
+    #expect(
+      !card.plainCommands.contains { command in
+        command.count > SyntheticPaceCardValues.instructionOffset
+          && command[command.startIndex + SyntheticPaceCardValues.instructionOffset]
+            == SyntheticPaceCardValues.generalAuthenticate
+      })
+  }
+
+  @Test
   internal func aHeldPin1IsNotSentToACardThatRefusedSinceItWasAccepted() throws {
     var configuration = try PaceEstablishmentTests.organizationCardConfiguration(pin: .pin1)
     configuration.authenticationTemplateStatusHex = PaceEstablishmentTests.fourTriesLeftStatusHex

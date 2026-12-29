@@ -98,6 +98,16 @@ extension CardOperations {
     return outcome
   }
 
+  /// Read live PIN 1 status before reusing a credential on an open channel.
+  ///
+  /// A previous successful VERIFY may have authorized just one signature.
+  public func liveAuthenticationStatus() throws -> RetryProbeOutcome {
+    referenceMemo.probedRetryCounters[.pin1] = nil
+    let probe = try probeRetryCounter(role: .pin1)
+    try requireActivatedCard()
+    return probe
+  }
+
   /// Probes all three credentials for the explicit status display.
   ///
   /// `includingPuk` exists for diagnostics over an interface that refuses
