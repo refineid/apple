@@ -62,6 +62,23 @@ encoding test (`StateConformanceTests`, `RappConformanceCorpusTests`,
     Both platforms embed it. Archive inspection checks the distinct
     driver class and the Mac pairing keychain group.
 
+### Safari issuer matching
+
+Safari can filter a paired identity out before asking the token to
+sign if the server requests a root and Safari only sees the leaf.
+The requester publishes the authentication leaf immediately. It can
+append one verified intermediate to that same CryptoTokenKit
+configuration. A replacement or withdrawal cancels the lookup. The
+pair and exact leaf must still match when the lookup finishes.
+
+A local cached issuer is a candidate. For DVV G5R and G5E test leaves,
+two exact CA Issuers addresses can also select fixed HTTPS downloads
+from DVV through `SigningNetwork`. No leaf, pairing data or credentials
+go to the directory. An unavailable issuer leaves the original offer
+intact. RefineID checks the issuer's CA constraints, dates, name and
+signature relationship. The intermediate has no signing key on the
+token and grants no trust. This requires no RAPP wire change.
+
 ## Security and credential boundaries
 
 - **No credential transport:** PIN 1, PIN 2, PUK, and CAN never cross RAPP

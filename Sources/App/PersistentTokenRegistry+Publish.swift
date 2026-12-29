@@ -137,6 +137,7 @@
         let configuration = driver.addTokenConfiguration(for: instanceID)
         configuration.configurationData = pairing.configurationData
         configuration.keychainItems = [certificateItem, keyItem]
+        shared.supplyIssuer(for: auth, pairing: pairing)
       }
       guard publishedCertificateDER() == certificateDER, publishedPairID() == pairing.pairID else {
         withdrawPublishedIdentity()

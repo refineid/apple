@@ -156,29 +156,38 @@ approval. Check the published authentication certificate's issuer and
 validity on the iPad before changing the pairing.
 
 For an organization test card issued by **DVV TEST Certificates - G5R**,
-use a dedicated test simulator. Get the G5R issuer and **DVV TEST Root
-CA - G3 RSA** from [DVV's test CA page](https://dvv.fi/en/test-ca-certificates).
-Verify both DER files against the SHA-256 values on that page before
-installing either. Stop on any mismatch.
+use a dedicated test simulator. If you need test trust, get **DVV TEST
+Root CA - G3 RSA** from [DVV's test CA page](https://dvv.fi/en/test-ca-certificates).
+Verify the DER file against the SHA-256 value on that page before
+installing it. Stop on any mismatch. Adding a root changes trust for
+every app on that simulator. Keep both Macs' trust settings unchanged.
 
 ```sh
-shasum -a 256 dvv-test-g3-rsa.cer dvv-test-g5r.cer
-```
-
-Set `IPAD_UDID` to the intended booted iPad's identifier from
-`xcrun simctl list devices booted`. Adding a root changes trust for
-every app on that simulator. Install only the matching test root as an
-anchor and add the issuer as an ordinary certificate.
-
-```sh
-xcrun simctl keychain "${IPAD_UDID:?}" add-cert dvv-test-g5r.cer
+shasum -a 256 dvv-test-g3-rsa.cer
+# Set IPAD_UDID to the intended iPad from xcrun simctl list devices booted.
 xcrun simctl keychain "${IPAD_UDID:?}" add-root-cert dvv-test-g3-rsa.cer
 ```
 
-Open a fresh DVV login in Safari. A request reaching the paired phone
-confirms that Safari selected the identity. Cancel there to check the
-handoff without a PIN attempt. Keep test trust confined to test
-devices. The Mac's keychain and the simulator's keychain are separate.
+Adding G5R with `simctl keychain add-cert` can leave it in the simulator
+bridge's access group. Safari then finds one identity, reports no
+matching issuer parent and filters the list down to zero. RefineID
+publishes the verified intermediate on the paired token itself.
+
+For the live regression test, use a dedicated Finnish simulator with
+only the paired test identity available and no saved login choice.
+Boot exactly one iPad, open RefineID and wait for the test card to
+appear. With XcodeBuildMCP's `axe` on PATH, run the following command.
+
+```sh
+REFINEID_REAL_CARD_TESTS=1 python3.15 Scripts/TestIpadDvv.py
+```
+
+The check restarts simulator Safari without clearing tabs, opens the
+same HTTPS link as DVV's **Tunnistaudu** button, checks the DVV
+certificate sheet and taps **Kumoa**. It fails if the sheet never
+appears or stays open. It saves no screenshots or page text. For the
+separate live phone check, start a fresh test session with no cached
+PIN, select **Jatka** on the DVV sheet and cancel at the phone prompt.
 
 ## Safari can retain a dead client-identity path
 
