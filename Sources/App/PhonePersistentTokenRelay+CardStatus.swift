@@ -198,7 +198,7 @@
         route: route,
         generation: route.usesReader ? nil : PrimeStore.registration?.generation,
         authentication: servedCardFingerprint)
-      if let previous = signingOrigin, previous.route != route {
+      if let previous = signingOrigin, previous != origin {
         TravelDisclosure.shared.endPresentation()
       }
       let changed = origin != signingOrigin

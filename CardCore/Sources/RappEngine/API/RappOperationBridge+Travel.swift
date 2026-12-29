@@ -40,6 +40,19 @@ extension RappOperationBridge {
     }
   }
 
+  /// The local continuous-clock deadline for releasing this approved travel read.
+  public func travelConsentDeadlineMs(operationId: RappOperationIdentifier) throws -> UInt64 {
+    try locked {
+      guard !closed, case .proxy(let engine) = side, let live = engine.live,
+        live.operationIdentifier == operationId, live.stage == .executing,
+        case .readTravel = live.request.operation
+      else { throw RappBindingError.WrongPhase }
+      return try live.request.localDeadlineMilliseconds(
+        maximumLifetimeMilliseconds: min(
+          maximumLifetimeMilliseconds, OperationRequest.defaultLifetimeMilliseconds))
+    }
+  }
+
   /// Send one fragment per transport turn, checking the approval and deadline each time.
   ///
   /// Supply the result on the first turn only. A terminal step releases the card.

@@ -41,7 +41,7 @@ internal protocol NearField: AnyObject, Sendable {
 
   /// Opens the card session and prepares it as `opening` names; nil when
   /// the card did not answer.
-  func prepareChannel(_ opening: NearFieldOpening) async -> Channel?
+  func prepareChannel(_ opening: NearFieldOpening, sheet: NearFieldSheet) async -> Channel?
 
   /// Replaces the message on the sheet.
   func show(_ text: String)

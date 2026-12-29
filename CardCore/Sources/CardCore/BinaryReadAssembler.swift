@@ -58,6 +58,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
   private var collected: Data
   private var offset: Int
   private var cap: Int
+  private var knownDerLength = false
   private var continuation = Continuation.unframed
   private var retriedEndOfFile = false
   private var useMaximumLengthOnce = false
@@ -65,6 +66,13 @@ public struct BinaryReadAssembler: Equatable, Sendable {
 
   /// The exact field that ended a first-window registration read.
   internal private(set) var registrationSerial: TokenInfoFile.SerialField?
+
+  /// A corrected length, failed read or unframed file contributes no bytes.
+  internal var certificateProgress: CardOperationProgress? {
+    guard mode == .certificate, knownDerLength, offset > 0 else { return nil }
+    if case .failed = terminal { return nil }
+    return .certificate(accepted: min(offset, cap), total: cap)
+  }
 
   private var requestedCount: Int {
     if useMaximumLengthOnce { return ExpectedResponseLength.maximum }
@@ -216,6 +224,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
         return
       }
       cap = total
+      knownDerLength = true
       if chunkLength == .secureMessaged, continuation == .unframed { continuation = .larger }
     } else if chunkLength == .secureMessaged, !collected.isEmpty {
       terminal = .failed(.truncatedObject)

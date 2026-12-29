@@ -111,21 +111,32 @@ presentation. Saving either image requires an explicit export.
 ## Paired travel reads on iPad
 
 With no local card, open **Travel Document** (**Matkustustiedot**) in the
-toolbar when the paired device offers a scanner. Choose **Scan**
-(**Skannaa**) to request the parsed text. The
+toolbar when the paired device offers a scanner. Opening the sheet
+requests the parsed text once. Reopening it makes a new request. The
 [details view](../../Sources/App/TravelDocumentDetails.swift) shows
 the surname followed by all given names, date of birth, sex, personal
-number when available, nationality, issuing country, document type,
-document number and expiry date. An existing remote identity binds
-each request to its authentication certificate fingerprint.
+number when available, nationality, issuing country, document number and
+expiry date. Document type is used for matching only. Opening a paired
+identity binds the request to its authentication certificate fingerprint.
 
 **Load photo** and **Load signature** each start a separate RAPP request.
 The device holding the document shows the requester and the exact fields
-for approval each time. An image request asks for that image, document
+each time. An image request asks for that image, document
 number, issuing country and document type. All three identifiers must
 match the initial details before the iPad adds the image. A missing
 signature leaves the other results intact. The raw machine-readable zone
 and the CAN stay on the device reading the document.
+
+When an iPhone uses a USB reader and a network connection, **Share**
+for all ten text fields also covers photo and signature on demand. Entering a CAN alone grants nothing.
+After verified text delivery, an image request from that same session and
+pairing can proceed while the original reader insertion and certificate
+binding remain valid. The phone shows the request, progress and **Cancel**.
+It checks the original EF.SOD again before releasing the image.
+Changing the request scope, losing the reader or session, locking the
+phone, leaving the foreground, cancellation or failure ends permission.
+The built-in NFC antenna ends its session after each read. Bluetooth
+only confirms queueing the data. Both paths require a fresh **Share**.
 
 [ICAO Doc 9303 Part 5, note j](https://www.icao.int/sites/default/files/publications/DocSeries/9303_p5_cons_en.pdf#page=25)
 places a continued TD1 document number and its check digit in the first
@@ -214,7 +225,18 @@ Use one status line and leave one empty line above the progress row.
 A second status line can hide the dots on the system sheet. Card reads
 show the hold instruction after detection. PIN and PUK operations keep
 their title visible. Markers turn blue as each step starts and red on
-failure.
+failure. The opening message includes **0 %** before detection, including
+when a document read starts or a paired computer reuses a warm field.
+A new tap starts its own count. **100 %** requires a successful operation.
+For travel documents see [file progress](nfc-reads.md#travel-document-progress).
+
+For other operations each completed step below contributes an equal
+share. Within the channel step the four PACE exchanges count as each
+finishes. A FINEID certificate advances its step by the fraction of its
+declared DER length received. Repeated reads cannot advance the same
+fraction twice. A batch advances its final step for each recorded
+signature. Progress can pause or jump when the total length is unknown.
+The meter sends no card commands and makes no time estimates.
 
 | Operation | Name | Steps |
 |---|---|---|
@@ -227,8 +249,8 @@ failure.
 | PUK reset | `"Resetting PIN 1"`, `"Resetting PIN 2"` | card found, secure channel, PIN |
 
 - **Errors & security delay:** A failed step turns red (replaced by the
-  error sentence where one exists); anti-tamper delay seconds follow the
-  markers on the same row during setup.
+  error sentence where one exists). During an anti-tamper delay the
+  seconds replace the dots and the percentage stays visible.
 - **Warm field:** Between RAPP operations the sheet keeps the last meter
   until the next operation draws its own ([rapp.md](rapp.md)).
 

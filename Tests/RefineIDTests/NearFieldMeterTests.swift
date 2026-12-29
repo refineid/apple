@@ -7,8 +7,9 @@ import Testing
 @testable import RefineIDTestHost
 
 /// Every NFC operation draws one meter: the operation's name on the
-/// first line, a ball per step on the second; a failure turns its step
-/// red and its sentence follows.
+/// first line, then a ball per step and the completion percentage.
+///
+/// A failure turns its step red and its sentence follows.
 @Suite
 internal struct NearFieldMeterTests {
   /// What a sheet drew, in order.
@@ -39,8 +40,10 @@ internal struct NearFieldMeterTests {
   }
 
   /// The whole message for `markers` and `operation`.
-  private static func message(_ markers: [String], _ operation: NearFieldOperation) -> String {
-    operation.title + "\n\n" + Self.row(markers)
+  private static func message(
+    _ markers: [String], _ operation: NearFieldOperation, count: String
+  ) -> String {
+    operation.title + "\n\n" + Self.row(markers) + "  " + count
   }
 
   private static func activeStatus(_ operation: NearFieldOperation) -> String {
@@ -90,7 +93,7 @@ internal struct NearFieldMeterTests {
   internal func openingMeter() {
     let operation = NearFieldOperation.setup
     let white = Array(repeating: NearFieldMeter.waiting, count: operation.steps.count)
-    #expect(NearFieldSheet.opening(operation) == Self.message(white, operation))
+    #expect(NearFieldSheet.opening(operation) == Self.message(white, operation, count: "0 %"))
   }
 
   @Test("Placement, detection and completion are distinct across card operations")
@@ -99,14 +102,16 @@ internal struct NearFieldMeterTests {
       let opening = NearFieldSheet.opening(operation)
       if operation != .setup { #expect(opening.contains(NearFieldMeter.placement)) }
       #expect(!opening.contains(NearFieldMeter.detected))
+      #expect(opening.contains("  0 %"))
       var meter = NearFieldMeter(operation)
       meter.reach(.secureChannel)
-      #expect(meter.text == Self.activeStatus(operation) + "\n\n" + meter.markers)
+      let progress = "  \(100 / operation.steps.count) %"
+      #expect(meter.text == Self.activeStatus(operation) + "\n\n" + meter.markers + progress)
       var failed = meter
       failed.fail(at: nil)
-      #expect(failed.text == operation.title + "\n\n" + failed.markers)
+      #expect(failed.text == operation.title + "\n\n" + failed.markers + progress)
       meter.finish()
-      #expect(meter.text == operation.title + "\n\n" + meter.markers)
+      #expect(meter.text == operation.title + "\n\n" + meter.markers + "  100 %")
     }
   }
 
@@ -114,10 +119,11 @@ internal struct NearFieldMeterTests {
   internal func meterFitsTheSheet() {
     for operation in NearFieldOperation.allCases {
       var meter = NearFieldMeter(operation)
-      for step in operation.steps {
+      for (index, step) in operation.steps.enumerated() {
         meter.reach(step)
         let status = step == .found ? operation.title : Self.activeStatus(operation)
-        #expect(meter.text.components(separatedBy: "\n") == [status, "", meter.markers])
+        let row = meter.markers + "  \(100 * index / operation.steps.count) %"
+        #expect(meter.text.components(separatedBy: "\n") == [status, "", row])
       }
     }
   }
@@ -131,7 +137,7 @@ internal struct NearFieldMeterTests {
       NearFieldMeter.reached, NearFieldMeter.reached,
       NearFieldMeter.waiting, NearFieldMeter.waiting, NearFieldMeter.waiting,
     ]
-    #expect(meter.text == Self.message(markers, .authentication))
+    #expect(meter.text == Self.message(markers, .authentication, count: "20 %"))
     meter.advance()
     #expect(meter.states == [.done, .done, .running, .waiting, .waiting])
     meter.reach(.found)
@@ -194,13 +200,13 @@ internal struct NearFieldMeterTests {
     #expect(foreign.states == [.done, .failed, .waiting])
   }
 
-  @Test("The recovery countdown follows the balls under the name, and ends as the meter alone")
+  @Test("The recovery countdown replaces only the dots and leaves progress unchanged")
   internal func recoveryText() {
     var meter = NearFieldMeter(.setup)
     meter.reach(.secureChannel)
     #expect(
       meter.recoveryText(remainingSeconds: Self.countdownSeconds)
-        == NearFieldMeter.detected + "\n\n" + meter.markers
+        == NearFieldMeter.detected + "\n\n20 %"
         + NearFieldMeter.textGap + "\(Self.countdownSeconds)s")
     #expect(meter.recoveryText(remainingSeconds: .zero) == meter.text)
   }
@@ -215,9 +221,25 @@ internal struct NearFieldMeterTests {
       drawing.lines.last
         == sheet.current.recoveryText(remainingSeconds: NearFieldSheet.defaultRecoverySeconds))
     sheet.stopRecovery()
+    #expect(drawing.lines.last == sheet.current.text)
     sheet.reach(.certificate)
     try await Task.sleep(for: Self.pastOneTick)
     #expect(drawing.lines.last == sheet.current.text)
+  }
+
+  @Test
+  internal func cancellingDoesNotClaimSuccessOrBlameTheCard() {
+    let drawing = Drawing()
+    let sheet = NearFieldSheet(.authentication) { text in drawing.draw(text) }
+    sheet.reach(.secureChannel)
+    let before = drawing.lines
+    sheet.complete(.cancelled)
+    #expect(drawing.lines == before)
+    #if os(iOS)
+      #expect(
+        WebEidCardRunner.completion(of: .failure(.userCancelled), operation: .authentication)
+          == .cancelled)
+    #endif
   }
 
   @Test("The sheet redraws the meter on every change, and the sentence after a failure")
@@ -225,7 +247,7 @@ internal struct NearFieldMeterTests {
     let drawing = Drawing()
     let sheet = NearFieldSheet(.resetPin2) { text in drawing.draw(text) }
     sheet.reach(.secureChannel)
-    sheet.advance()
+    sheet.channelOpened()
     sheet.fail(at: nil, saying: Self.failureSentence)
     var meter = NearFieldMeter(.resetPin2)
     meter.reach(.secureChannel)

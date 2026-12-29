@@ -294,7 +294,8 @@ internal struct WarmNearFieldTests {
     #expect(
       reader.latest?.sheetLines == [
         found, working, finished.text,
-        found, working, broken.text, NearFieldMeter.cardNotRead,
+        NearFieldMeter(.authentication).text, found, working, broken.text,
+        NearFieldMeter.cardNotRead,
       ])
   }
 }

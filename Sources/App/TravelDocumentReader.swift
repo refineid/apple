@@ -4,7 +4,6 @@
 import CardCore
 import CryptoTokenKit
 import Foundation
-import os
 
 /// Reads ICAO Doc 9303 travel document data (`EF.DG1`, `EF.DG2`, `EF.DG7`,
 /// optional `EF.DG11`/`EF.DG12`, `EF.SOD`, `EF.DG14` CA, `EF.DG15` AA) over a
@@ -91,49 +90,6 @@ internal enum TravelDocumentReader {
     internal let source: ReadSource
   }
 
-  private struct ReadChannel: CardChannel {
-    let source: any CardChannel
-    let cancelled: OSAllocatedUnfairLock<Bool>
-
-    var readChunkLength: ReadChunkLength { source.readChunkLength }
-
-    func transmit(_ payload: Data) throws -> Data {
-      guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
-      return try source.transmit(payload)
-    }
-  }
-
-  private struct Request: Sendable {
-    let access: CardAccessNumber
-    let selection: TravelDocumentSelection
-    let expectedCertificate: Data?
-    let expectedSecurityObject: Data?
-    let progress: @Sendable (TravelDocumentProgress) -> Void
-    let cancelled = OSAllocatedUnfairLock(initialState: false)
-
-    func read(
-      _ source: any CardChannel, message: ((String) -> Void)? = nil
-    ) throws -> TravelDocumentData {
-      guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
-      let channel = ReadChannel(source: source, cancelled: cancelled)
-      try? CardOperations(channel: channel).selectMainFile()
-      let secure = try CardOperations.openTravelDocumentChannel(
-        over: channel, password: PacePassword(cardAccessNumber: access))
-      guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
-      var lastPercentage: Int?
-      return try CardOperations.readTravelDocument(
-        over: secure, selection: selection, expectedSecurityObject: expectedSecurityObject,
-        expectedCertificate: expectedCertificate
-      ) { event in
-        guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
-        guard event.percentage != lastPercentage else { return }
-        lastPercentage = event.percentage
-        message?(NearFieldMeter.detected + "\n\n" + "\(event.percentage) %")
-        progress(event)
-      }
-    }
-  }
-
   @TaskLocal internal static var detected: (@Sendable () async throws -> Void)?
 
   /// Brief settle pause after a PC/SC card reset before starting PACE.
@@ -174,7 +130,7 @@ internal enum TravelDocumentReader {
       } onCancel: {
         request.cancelled.withLock { $0 = true }
       }
-      guard !Task.isCancelled else { throw ReadError.communicationInterrupted }
+      try Task.checkCancellation()
       return result
     } catch let failure as ReadError {
       throw failure
@@ -201,16 +157,14 @@ internal enum TravelDocumentReader {
     if let atrBytes, FineidCardModel.refusesCanTravelDocument(answerToReset: atrBytes) {
       throw .notTravelDocument
     }
-    let document = try await runSmartCardSession(
+    let capture = try await runSmartCardSession(
       smartCard: smartCard,
       slotName: slotName,
       isContactless: atrBytes.map { AnswerToReset.indicatesContactlessInterface(bytes: $0) }
         ?? false,
       request: request)
-    guard await DocumentRegistry.shared.bindings[slotName] == documentID else {
-      throw .noCardPresent
-    }
-    return ReadResult(document: document, source: .readerSlot(slotName, documentID))
+    let binding = await DocumentRegistry.shared.bindings[slotName]
+    return try request.accept(capture, source: source, binding: binding)
   }
 
   /// Keep the original handle through a desktop reset to detect a replacement.
@@ -231,9 +185,9 @@ internal enum TravelDocumentReader {
     slotName: String,
     isContactless: Bool,
     request: Request
-  ) async throws(ReadError) -> TravelDocumentData {
+  ) async throws(ReadError) -> Capture {
     let wrappedCard = CardMaintenance.UncheckedCard(smartCard)
-    let outcome: Result<TravelDocumentData, ReadError> = await withCheckedContinuation {
+    let outcome: Result<Capture, ReadError> = await withCheckedContinuation {
       continuation in
       DispatchQueue.global(qos: .userInitiated).async {
         guard let sessionCard = preparedCard(wrappedCard.card, slotName: slotName) else {
@@ -247,7 +201,7 @@ internal enum TravelDocumentReader {
         }
         do {
           let document = try SmartCardChannel(sessionCard).withSession { channel in
-            try request.read(channel)
+            try request.read(channel, message: nil)
           }
           continuation.resume(returning: .success(document))
         } catch {
@@ -265,8 +219,7 @@ internal enum TravelDocumentReader {
     ) async throws(ReadError) -> ReadResult {
       let session: NearFieldCardSession
       do {
-        session = try await NearFieldCardSession.open(
-          message: String(localized: "Hold your passport or ID card against the phone."))
+        session = try await NearFieldCardSession.open(message: NearFieldMeter.travelOpening)
       } catch NearFieldCardSession.Failure.dismissed {
         throw .communicationInterrupted
       } catch {
@@ -284,12 +237,12 @@ internal enum TravelDocumentReader {
       } catch {
         throw .communicationInterrupted
       }
-      session.update(message: NearFieldMeter.detected)
-      let outcome: Result<TravelDocumentData, ReadError> = await withCheckedContinuation {
+      session.update(message: NearFieldMeter.travel(NearFieldMeter.detected, received: 0))
+      let outcome: Result<Capture, ReadError> = await withCheckedContinuation {
         continuation in
         DispatchQueue.global(qos: .userInitiated).async {
           do {
-            let document = try session.withCardSession(waits: .nearField) { channel in
+            let document = try session.withCardSession(waits: .nearField, sheet: nil) { channel in
               try request.read(channel, message: session.update(message:))
             }
             continuation.resume(returning: .success(document))
@@ -298,10 +251,9 @@ internal enum TravelDocumentReader {
           }
         }
       }
-      let document = try outcome.get()
-      guard !Task.isCancelled else { throw .communicationInterrupted }
-      session.update(message: String(localized: "Travel document read."))
-      return ReadResult(document: document, source: .nearField)
+      let result = try request.accept(outcome.get(), source: .nearField, binding: nil)
+      session.update(message: NearFieldMeter.travelComplete)
+      return result
     }
   #endif
 }

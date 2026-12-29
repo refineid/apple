@@ -9,13 +9,33 @@
   /// Only the holder can release a read to the paired requester.
   @MainActor
   internal final class TravelDisclosure: ObservableObject {
+    internal enum Sharing: Sendable {
+      case approvedImage
+      case oneRead(hasAccess: Bool)
+      case withImages(hasAccess: Bool)
+    }
+
     internal final class Prompt: Identifiable, Sendable {
       internal let identifier = UUID()
       internal let session: UUID
       internal let operation: RappOperationIdentifier
       internal let device: String
       internal let fields: RappTravelRequest.Fields
-      internal let hasAccess: Bool
+      internal let sharing: Sharing
+
+      internal var hasAccess: Bool {
+        switch sharing {
+        case .approvedImage:
+          true
+        case .oneRead(let access), .withImages(let access):
+          access
+        }
+      }
+
+      internal var automatic: Bool {
+        if case .approvedImage = sharing { return true }
+        return false
+      }
 
       internal var labels: [String] {
         var items: [String] = []
@@ -27,18 +47,30 @@
         return items
       }
 
-      internal init(
+      internal convenience init(
         session: UUID,
         operation: RappOperationIdentifier,
         device: String,
         fields: RappTravelRequest.Fields,
         hasAccess: Bool
       ) {
+        self.init(
+          session: session, operation: operation, device: device, fields: fields,
+          sharing: .oneRead(hasAccess: hasAccess))
+      }
+
+      internal init(
+        session: UUID,
+        operation: RappOperationIdentifier,
+        device: String,
+        fields: RappTravelRequest.Fields,
+        sharing: Sharing
+      ) {
         self.session = session
         self.operation = operation
         self.device = device
         self.fields = fields
-        self.hasAccess = hasAccess
+        self.sharing = sharing
       }
     }
 
@@ -49,6 +81,10 @@
     }
 
     internal static let shared = TravelDisclosure()
+    #if os(iOS)
+      internal let phone = PhoneTravelPermission()
+    #endif
+    @Published internal private(set) var percentage: Int?
     @Published internal private(set) var prompt: Prompt?
     private var decision: CheckedContinuation<CardAccessNumber?, Never>?
     private var reporter: RappConnectionCoordinator?
@@ -73,6 +109,9 @@
     }
 
     internal func endPresentation() {
+      #if os(iOS)
+        phone.reset()
+      #endif
       if let prompt { resolve(prompt.identifier, allow: false, entered: nil) }
       stopReading()
     }
@@ -86,7 +125,14 @@
       self.reporter = nil
       do {
         try await reporter.reportProgress(operationID: request.operation, event: .consentShown)
-        if prompt === request { ready = true }
+        guard prompt === request else { return }
+        ready = true
+        if request.automatic, let access = stored {
+          let answer = decision
+          stored = nil
+          decision = nil
+          answer?.resume(returning: access)
+        }
       } catch {
         resolve(request.identifier, allow: false, entered: nil)
       }
@@ -95,7 +141,9 @@
     internal func ask(
       _ request: Prompt, access: CardAccessNumber?, coordinator: RappConnectionCoordinator
     ) async -> CardAccessNumber? {
-      guard decision == nil, !Task.isCancelled else { return nil }
+      guard prompt == nil, decision == nil, !Task.isCancelled,
+        !request.automatic || access != nil
+      else { return nil }
       return await withTaskCancellationHandler {
         await withCheckedContinuation { answer in
           reporter = coordinator
@@ -108,7 +156,33 @@
       }
     }
 
+    #if os(iOS)
+      /// Close the live image disclosure in the same actor turn that renews permission.
+      internal func delivered(
+        _ attempt: PhoneTravelPermission.Attempt, evidence: PhoneTravelPermission.Evidence
+      ) {
+        guard phone.permits(attempt) else { return }
+        if attempt.image != nil {
+          guard prompt?.session == attempt.source.session, prompt?.operation == attempt.operation,
+            prompt?.automatic == true
+          else { return }
+          percentage = nil
+          ready = false
+          prompt = nil
+        }
+        phone.delivered(attempt, evidence: evidence)
+      }
+
+      internal func report(_ value: Int, for attempt: PhoneTravelPermission.Attempt) {
+        guard phone.permits(attempt), prompt?.automatic == true else { return }
+        percentage = value
+      }
+    #endif
+
     internal func cancel(session: UUID, operation: RappOperationIdentifier?) {
+      #if os(iOS)
+        phone.cancel(session: session, operation: operation)
+      #endif
       if let transfer, transfer.session == session,
         operation == nil || transfer.operation == operation
       {
@@ -121,7 +195,18 @@
     }
 
     internal func resolve(_ identifier: UUID, allow: Bool, entered: CardAccessNumber?) {
-      guard prompt?.identifier == identifier, !allow || ready else { return }
+      guard let request = prompt, request.identifier == identifier,
+        !allow || (ready && !request.automatic)
+      else { return }
+      if !allow {
+        #if os(iOS)
+          phone.cancel(session: request.session, operation: request.operation)
+        #endif
+        if transfer?.session == request.session, transfer?.operation == request.operation {
+          stopReading()
+        }
+      }
+      percentage = nil
       let answer = decision
       let access = entered ?? stored
       ready = false

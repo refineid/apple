@@ -29,6 +29,8 @@ internal enum WarmNearFieldFakes {
     /// The card did not answer.
     case unanswered
 
+    internal static var cancelledAfterDispatch: Self { .unanswered }
+
     internal var cardAnswered: Bool {
       self != .unanswered
     }
@@ -182,8 +184,9 @@ internal enum WarmNearFieldFakes {
       !isMissing && channel.send(.keepAlive)
     }
 
-    internal func prepareChannel(_: NearFieldOpening) -> Card? {
+    internal func prepareChannel(_: NearFieldOpening, sheet _: NearFieldSheet) async -> Card? {
       guard !isMissing, card.send(.pace) else { return nil }
+      await WarmNearFieldFakes.duringPreparation?()
       return card
     }
 
@@ -256,4 +259,6 @@ internal enum WarmNearFieldFakes {
       }
     }
   }
+
+  @TaskLocal internal static var duringPreparation: (@Sendable () async -> Void)?
 }

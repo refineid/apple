@@ -242,18 +242,24 @@ saves only a long-term archival signature, so the gate requires:
 
 Use a paired development phone with NFC enabled and no login identity.
 Open RefineID on the iPad simulator before the phone starts serving.
-On Mac, open **View → Travel Document** before the connection. Test one
-requester at a time so an idle session can stay with that requester.
+On Mac, leave the local reader empty. Verify that **View → Travel Document**
+is disabled before the scanner is available. Check both requesters.
 
 1. Check that the iPad has no `remoteTravelDocument` button before the
    scanner report. Start serving on the phone. The button must appear
-   without navigating away. Tap it. On Mac the open window must update
-   without reopening it.
-2. Tap `requestRemoteTravel`. Verify that the phone asks for text fields
-   only. Cancel on the phone and verify that another scan is possible.
+   without navigating away. The Mac command becomes available without
+   prompting the phone or showing any CAN field on the Mac.
+2. Tap the button on iPad or choose **View → Travel Document** on Mac.
+   Verify that the phone asks for text once immediately, without a second
+   action on the requester. Cancel on the phone. Verify that the remote
+   view closes and the phone stays idle until another deliberate opening.
 3. For an approved read, check for `loadTravelDocumentPortrait` and
    `loadTravelDocumentSignature`. Request one at a time. Stop serving
-   and confirm the old session no longer accepts requests.
+   and confirm the old session no longer accepts requests. Reconnecting
+   or returning from the background must not reopen the remote view.
+   Interrupt the connection during opening and after a read. Neither
+   requester may offer a CAN field. Confirm a local reader removal also
+   retires its field, even when the same slot is reused.
 
 Use accessibility identifiers for automation. Keep screenshots, UI trees,
 document values and credentials out of test reports.

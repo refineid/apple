@@ -1,6 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CardCore
 import Foundation
 
 /// Keeps one operation's ``NearFieldMeter`` and redraws the NFC sheet
@@ -18,6 +19,13 @@ import Foundation
 /// draw happen only under the lock, and `draw` is itself safe to call
 /// from any thread.
 internal final class NearFieldSheet: @unchecked Sendable {
+  /// Cancellation dismisses the sheet without inventing a failed step.
+  internal enum Completion: Equatable, Sendable {
+    case cancelled
+    case failed(NearFieldStep?)
+    case succeeded
+  }
+
   /// Estimated length of a card's anti-tamper delay, in seconds.
   internal static let defaultRecoverySeconds: Int = 45
 
@@ -54,7 +62,16 @@ internal final class NearFieldSheet: @unchecked Sendable {
   /// The setup view already shows placement beside its illustration.
   internal static func opening(_ operation: NearFieldOperation) -> String {
     if operation == .setup { return NearFieldMeter(operation).text }
-    return operation.title + NearFieldMeter.lineBreak + NearFieldMeter.placement
+    return operation.title + NearFieldMeter.textGap + NearFieldMeter.count(0)
+      + NearFieldMeter.lineBreak + NearFieldMeter.placement
+  }
+
+  /// Scope updates to this operation's worker, including when a channel stays open.
+  internal func tracking<Value>(_ work: () throws -> Value) rethrows -> Value {
+    try CardOperationProgress.$observer.withValue(
+      { [self] event in
+        change { $0.record(event) }
+      }, operation: work)
   }
 
   /// `step` runs now and every step before it is done.
@@ -62,9 +79,20 @@ internal final class NearFieldSheet: @unchecked Sendable {
     change { $0.reach(step) }
   }
 
-  /// The step running now is done and the next one runs.
-  internal func advance() {
-    change { $0.advance() }
+  /// Channel preparation may have already reported PACE confirmation.
+  internal func channelOpened() {
+    change { $0.channelOpened() }
+  }
+
+  internal func complete(_ completion: Completion) {
+    switch completion {
+    case .cancelled:
+      stopRecovery()
+    case .failed(let step):
+      fail(at: step)
+    case .succeeded:
+      finish()
+    }
   }
 
   /// Every step is done.
@@ -115,9 +143,12 @@ internal final class NearFieldSheet: @unchecked Sendable {
   /// Stops the recovery countdown.
   internal func stopRecovery() {
     lock.withLock {
-      recoveryTimer?.cancel()
+      guard let timer = recoveryTimer else { return }
+      timer.cancel()
       recoveryTimer = nil
       recoveryGeneration += 1
+      recoverySecondsLeft = 0
+      draw(meter.text)
     }
   }
 
@@ -133,8 +164,10 @@ internal final class NearFieldSheet: @unchecked Sendable {
 
   private func change(_ body: (inout NearFieldMeter) -> Void) {
     lock.withLock {
+      let previous = meter
       body(&meter)
-      draw(meter.text)
+      guard previous != meter else { return }
+      draw(meter.recoveryText(remainingSeconds: recoveryTimer == nil ? 0 : recoverySecondsLeft))
     }
   }
 

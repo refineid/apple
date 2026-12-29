@@ -26,7 +26,7 @@
   /// The card is only usable inside its exclusive session: a sessionless
   /// `TKSmartCard.transmit` on the Built-in NFC Slot is parked by `ctkd`
   /// forever -- it neither answers nor fails. This type therefore hands
-  /// out no bare card. Card I/O goes through ``withCardSession(_:)``,
+  /// out no bare card. Card I/O goes through ``withCardSession(sheet:_:)``,
   /// which begins the session before the first APDU.
   ///
   /// Ending is asymmetric on purpose, and ``isMissing`` is what says so.
@@ -240,17 +240,21 @@
 
     /// Runs `body` inside the card's exclusive session, near-field budget.
     internal func withCardSession<Value>(
+      sheet: NearFieldSheet,
       _ body: (SmartCardChannel) throws -> Value
     ) throws -> Value {
-      try withCardSession(waits: .nearField, body)
+      try withCardSession(waits: .nearField, sheet: sheet, body)
     }
 
     /// Runs `body` inside the card's exclusive session with an explicit wait budget.
     internal func withCardSession<Value>(
       waits: SmartCardChannel.ResponseWait,
+      sheet: NearFieldSheet?,
       _ body: (SmartCardChannel) throws -> Value
     ) throws -> Value {
-      try SmartCardChannel(nearField: card, waits: waits).withSession(body)
+      let channel = SmartCardChannel(nearField: card, waits: waits)
+      guard let sheet else { return try channel.withSession(body) }
+      return try sheet.tracking { try channel.withSession(body) }
     }
 
     /// The card's exclusive session, open until its owner ends it.

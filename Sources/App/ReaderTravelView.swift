@@ -23,7 +23,9 @@
           }
         } else if model.isReading {
           TravelDocumentMeter(percentage: model.percentage)
-        } else if scenePhase == .active, readyForEntry {
+        } else if scenePhase == .active, readyForEntry,
+          DocumentRegistry.shared.bindings[tab.slotName] == tab.documentID
+        {
           accessField
         }
       }

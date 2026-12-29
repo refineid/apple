@@ -202,6 +202,7 @@ public struct PaceEstablishment {
     let pinState = try setAuthenticationTemplate(suite: suite, password: password)
     let nonce = try recoverNonce(with: password)
     reportPhase("nonce", since: started)
+    CardOperationProgress.observer?(.pace(.nonce))
 
     let mappingScalar = nextScalar(Curve.self)
     let terminalMappingPoint = Curve.multiplyGenerator(by: mappingScalar)
@@ -216,6 +217,7 @@ public struct PaceEstablishment {
     )
     .adding(Curve.multiply(cardMappingPoint, by: mappingScalar))
     reportPhase("mapping", since: started)
+    CardOperationProgress.observer?(.pace(.mapping))
 
     let agreementScalar = nextScalar(Curve.self)
     let terminalPublicKey = Curve.multiply(mappedGenerator, by: agreementScalar)
@@ -229,6 +231,7 @@ public struct PaceEstablishment {
       sharedSecret: Curve.multiply(cardPublicKey, by: agreementScalar)
     )
     reportPhase("agreement", since: started)
+    CardOperationProgress.observer?(.pace(.agreement))
 
     try confirm(
       keys: keys,
@@ -238,6 +241,7 @@ public struct PaceEstablishment {
       password: password
     )
     reportPhase("confirmation", since: started)
+    CardOperationProgress.observer?(.pace(.confirmation))
     return Established(keys: keys, pinState: pinState.selected, companionState: pinState.companion)
   }
 }

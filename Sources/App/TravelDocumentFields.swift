@@ -24,6 +24,9 @@ internal enum TravelDocumentFields {
     .issuingCountry, .documentType, .documentNumber, .dateOfExpiry,
   ]
 
+  /// The document format is needed for disclosure and to bind later image reads.
+  internal static let displayOrder = documentOrder.filter { $0 != .documentType }
+
   /// Calendar days in the local time zone used by TravelDocumentMrz.
   internal static var calendar: DateFormatter {
     let formatter = DateFormatter()

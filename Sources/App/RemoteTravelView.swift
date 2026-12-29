@@ -2,49 +2,51 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if REFINEID_REMOTE_CARD
+  import CardCore
   import RappEngine
   import SwiftUI
 
-  /// One request at a time.
-  ///
   /// The sealed result is the only source of fields.
   internal struct RemoteTravelView: View {
     nonisolated private static let percentScale = 100
-    internal let scanner: RemoteTravelScanner
+    internal let opening: RemoteTravelPresentation
+    internal let dismiss: () -> Void
 
+    @ObservedObject private var demoMode = DemoMode.shared
+    @ObservedObject private var presence = CardPresence.shared
     @Environment(\.scenePhase)
     private var phase
-    @State private var attempt: UUID?
-    @State private var item: TravelDocumentMedia.Item?
-    @State private var percentage: Int?
-    @State private var result: RemoteTravelResult?
-    @State private var failed = false
+
+    private var scanner: RemoteTravelScanner { opening.scanner }
+    private var reads: RemoteTravelReads { opening.reads }
+    private var current: Bool {
+      !demoMode.isActive && !presence.blocksPhone && scanner.isCurrent
+    }
+    private var active: Bool { phase == .active && current }
 
     internal var body: some View {
+      let attempt = active ? reads.attempt : nil
       Form {
-        if phase == .active, scanner.isCurrent {
-          if result == nil, let name = scanner.name {
+        if active {
+          if reads.result == nil, let name = scanner.name {
             Text(verbatim: name)
               .font(.headline)
               .accessibilityIdentifier("remoteTravelName")
           }
-          if let result {
+          if let result = reads.result {
             TravelDocumentImages(media: result.media, mrz: nil, loading: attempt != nil) { item in
-              start(item)
+              if active { reads.request(item) }
             }
           }
           if attempt != nil {
-            TravelDocumentMeter(percentage: percentage)
+            TravelDocumentMeter(percentage: reads.percentage)
             Button("Cancel", role: .cancel, action: cancel)
-          } else if result == nil {
-            Button("Scan") { start(nil) }
-              .accessibilityIdentifier("requestRemoteTravel")
           }
-          if failed {
+          if reads.failed {
             Text("Could not read travel document data.")
               .foregroundStyle(.secondary)
           }
-          if let result {
+          if let result = reads.result {
             TravelDocumentDetails(values: result.details)
           }
         }
@@ -55,61 +57,44 @@
         guard let attempt else { return }
         await read(attempt)
       }
-      .onChange(of: scanner.isCurrent) { _, current in
-        if !current { clear() }
+      .onChange(of: current, initial: true) { _, valid in
+        if !valid { close() }
       }
-      .onChange(of: phase) { _, current in
-        if current != .active { clear() }
+      .onChange(of: phase, initial: true) { previous, next in
+        if next == .background || (previous == .active && next != .active) { close() }
       }
-      .onDisappear { clear() }
-    }
-
-    private func start(_ item: TravelDocumentMedia.Item?) {
-      guard attempt == nil, scanner.isCurrent, phase == .active else { return }
-      self.item = item
-      failed = false
-      attempt = UUID()
+      .onDisappear { reads.clear() }
     }
 
     private func read(_ operation: UUID) async {
-      guard scanner.isCurrent, phase == .active else { return }
+      guard !Task.isCancelled, active, reads.claim(operation) else { return }
       do {
-        let requested = item
-        let response = try await scanner.read(item: requested) { count in
+        let response = try await scanner.read(item: reads.item) { count in
           let percent = count.accepted * Self.percentScale / count.total
-          Task { @MainActor in
-            guard attempt == operation, percent > (percentage ?? -1) else { return }
-            percentage = percent
-          }
+          Task { @MainActor in reads.report(percent, for: operation) }
         }
-        guard !Task.isCancelled, scanner.isCurrent, phase == .active, attempt == operation
-        else { return }
-        if let requested {
-          if let merged = result?.adding(response, for: requested) {
-            result = merged
-          } else {
-            failed = true
-          }
-        } else {
-          result = response
-        }
+        guard !Task.isCancelled, active else { return }
+        reads.finish(operation, response: response)
+      } catch RappHeldRequesterSession.OperationError.terminal(.userCancelled) {
+        guard !Task.isCancelled, active, reads.attempt == operation else { return }
+        cancel()
       } catch {
-        guard !Task.isCancelled, attempt == operation else { return }
-        failed = true
+        guard !Task.isCancelled, active else { return }
+        reads.finish(operation, response: nil)
       }
-      cancel()
     }
 
     private func cancel() {
-      attempt = nil
-      percentage = nil
-      item = nil
+      if reads.result == nil {
+        close()
+      } else {
+        reads.cancel()
+      }
     }
 
-    private func clear() {
-      cancel()
-      result = nil
-      failed = false
+    private func close() {
+      reads.clear()
+      dismiss()
     }
   }
 #endif

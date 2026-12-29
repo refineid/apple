@@ -49,7 +49,8 @@
     /// Whether the session closed, so nothing of it waits for an unlock.
     internal var sessionEnded = false
     internal var travelAccess:
-      [RappOperationIdentifier: (route: CardSessionRoute, access: CardAccessNumber)] = [:]
+      [RappOperationIdentifier: (approval: PhoneTravelPermission.Attempt, access: CardAccessNumber)] =
+        [:]
 
     // MARK: Lifecycle
 

@@ -22,6 +22,7 @@
           openTravelDocument()
         }
         .keyboardShortcut("t", modifiers: [.command, .shift])
+        .disabled(!TravelDocumentWindow.Selection.canOpen)
         Divider()
         Toggle(String(localized: "Demo Mode"), isOn: demoModeBinding)
           .keyboardShortcut("d", modifiers: [.command, .option])

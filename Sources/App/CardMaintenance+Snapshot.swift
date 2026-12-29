@@ -56,7 +56,8 @@
       let sheet = held.meter(.cardStatus)
       return await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
-          let answer = try? held.withCardSession { channel -> ConnectionSnapshotResult in
+          let answer = try? held.withCardSession(sheet: sheet) {
+            channel -> ConnectionSnapshotResult in
             guard monitor.permits(route) else { return .failed }
             let result = snapshotFromChannel(
               channel, cardAccessNumber: cardAccessNumber, readsPinLengths: readsPinLengths,
@@ -108,7 +109,7 @@
         let operations = try connectionOperations(
           over: channel,
           cardAccessNumber: cardAccessNumber)
-        sheet?.advance()
+        sheet?.channelOpened()
         guard let activation = operations.activationClassification() else {
           return .failed
         }
@@ -156,7 +157,7 @@
         let sheet = held.meter(.cardStatus)
         return await withCheckedContinuation { continuation in
           DispatchQueue.global(qos: .userInitiated).async {
-            let report = try? held.withCardSession { channel -> DebugModeReport in
+            let report = try? held.withCardSession(sheet: sheet) { channel -> DebugModeReport in
               debugReportFromChannel(
                 channel, cardAccessNumber: cardAccessNumber, sheet: sheet)
             }
@@ -183,7 +184,7 @@
           let operations = try connectionOperations(
             over: channel,
             cardAccessNumber: cardAccessNumber)
-          sheet.advance()
+          sheet.channelOpened()
           let activation = operations.activationClassification()
           let pin1Record = try? operations.readPinChangeRecord(role: .pin1)
           let pin2Record = try? operations.readPinChangeRecord(role: .pin2)

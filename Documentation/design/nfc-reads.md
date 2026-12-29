@@ -355,8 +355,9 @@ Never export credentials, serials, retry counts or certificate contents.
 
 [Travel file reads](../../CardCore/Sources/CardCore/CardOperations+TravelFiles.swift)
 use the ICAO Doc 9303 Part 10 data group inventory in EF.SOD. The phone
-gives placement guidance until detection. It asks the holder to keep
-still while PACE opens the channel. The meter starts after DG1, EF.SOD
+shows **0 %** with placement guidance from the moment the sheet opens.
+It asks the holder to keep still while PACE opens the channel. The
+first byte count becomes available after DG1, EF.SOD
 and the headers of every selected and listed file have arrived. This
 includes DG14 and DG15 when listed. The initial identity read skips
 DG2 and DG7 entirely, including their headers. Opening the details
@@ -372,10 +373,11 @@ costs no extra command compared to reading the files sequentially.
 Later reads use direct offsets. Each successful chunk advances by its
 payload length. A length correction contributes nothing. The sheet
 shows the integer part of 100 times accepted bytes divided by the fixed
-total. No timer advances it.
+total, capped at **99 %** until the read and its checks succeed.
+Only then does the phone show **100 %**. No timer advances it.
 
-Completion means the chip supplied the bytes. A malformed MRZ,
-interruption or mismatch against a listed digest prevents publication.
+A malformed MRZ, interruption or mismatch against a listed digest
+prevents publication.
 The checks establish consistency with EF.SOD. They do not establish
 trust in the issuing country’s certificate chain. The result belongs
 only to the active view and clears on dismissal, loss of activity or

@@ -229,7 +229,10 @@
       continuation.yield(.answered(operationID: operationID))
     }
 
-    internal func handleOperation(_ commands: [RappOperationDriver.Command]) async {
+    internal func handleOperation(
+      _ commands: [RappOperationDriver.Command],
+      travel: RappTravelWrite?
+    ) async {
       for command in commands where phase == .operating || phase == .closingOperation {
         if let event = Event(command) {
           continuation.yield(event)
@@ -237,7 +240,7 @@
         }
         switch command {
         case .send(let frame, let release):
-          await sendOperationFrame(frame, release: release)
+          await sendOperationFrame(frame, release: release, travel: travel)
 
         case .awaitCloseEcho:
           ownCloseLeft = true
@@ -257,7 +260,8 @@
 
     private func sendOperationFrame(
       _ frame: Data,
-      release: RappOperationDriver.FrameRelease
+      release: RappOperationDriver.FrameRelease,
+      travel: RappTravelWrite?
     ) async {
       do {
         // A slow BLE frame may still be draining when liveness or status changes.
@@ -265,11 +269,15 @@
         let previous = sending
         let write = Task { [transport] in
           try await previous?.value
-          guard phase != .closed else { throw CancellationError() }
-          try await transport.send(frame)
+          try await travel?.validate()
+          guard phase != .closed, travel == nil || phase == .operating else {
+            throw CancellationError()
+          }
+          try Task.checkCancellation()
+          try await RappTravelWrite.$pending.withValue(travel) { try await transport.send(frame) }
         }
         sending = write
-        try await write.value
+        try await RappTravelWrite.wait(for: write, travel: travel, owner: self)
         guard let operation else {
           await finish(.transportFailure)
           return

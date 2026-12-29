@@ -37,9 +37,15 @@ actions the selected card supports.
 
 **View → Travel Document** uses the selected local reader. With no
 local card it can request a [paired scan](ios.md#paired-travel-reads-on-ipad).
+The command is disabled when neither source is available. A local CAN
+field requires a live card in that Mac's reader. A paired read always
+leaves CAN entry on the device holding the card. Disconnecting never
+changes a paired read into a local one.
 Selecting a paired identity in the main window binds the images and
 document details to that card.
-Neither action starts the remote read until the user chooses **Scan**.
+Opening the window or sheet requests the text once from that scanner.
+Images load only when selected. A scanner change or leaving the
+foreground closes the remote view. Open it again to make a new request.
 
 To offer a Finnish passport on a reader, open **Travel Document**,
 select the passport and choose **Passport reader → Offer to…**. Select

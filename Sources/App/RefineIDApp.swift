@@ -85,6 +85,8 @@ internal struct RefineIDApp: App {
 
     @Environment(\.openWindow)
     private var openWindow
+
+    @State private var travel = TravelDocumentWindow.Selection()
   #endif
 
   @ObservedObject private var demoMode = DemoMode.shared
@@ -107,6 +109,7 @@ internal struct RefineIDApp: App {
     #if os(macOS)
       Window(Self.statusWindowTitle, id: Self.statusWindowID) {
         rootContent
+          .environment(travel)
           .windowFullScreenBehavior(.disabled)
       }
       .defaultSize(width: StatusLayout.windowWidth, height: StatusLayout.windowHeight)
@@ -120,14 +123,12 @@ internal struct RefineIDApp: App {
         RefineIDCommands(
           demoMode: demoMode,
           demoModeBinding: demoModeBinding,
-          openTravelDocument: {
-            openWindow(id: TravelDocumentWindow.windowID)
-          }
+          openTravelDocument: { travel.openFromMenu(openWindow) }
         )
       }
 
       PinCodesWindow()
-      TravelDocumentWindow()
+      TravelDocumentWindow(selection: travel)
 
       #if FEATURE_SCS || FEATURE_TIMESTAMP_CONFIG || FEATURE_PDF_STAMP
         Settings {

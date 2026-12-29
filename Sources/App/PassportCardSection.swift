@@ -18,6 +18,8 @@
       static let spinnerSpacing: CGFloat = 8
     }
 
+    @Environment(TravelDocumentWindow.Selection.self)
+    private var travel
     @Environment(\.openWindow)
     private var openWindow
     @Environment(\.scenePhase)
@@ -35,11 +37,9 @@
       Group {
         if attempt != nil {
           HStack(spacing: Layout.spinnerSpacing) {
-            ProgressView()
-              .controlSize(.small)
             Text(String(localized: "Reading passport…"))
               .foregroundStyle(.secondary)
-            if let percentage { Text(verbatim: "\(percentage) %").monospacedDigit() }
+            Text(verbatim: NearFieldMeter.count(percentage ?? 0)).monospacedDigit()
             Spacer()
           }
         } else if let holderName {
@@ -152,7 +152,7 @@
           throw TravelDocumentReader.ReadError.noCardPresent
         }
         holderName = Self.displayName(from: result.document)
-        openWindow(id: TravelDocumentWindow.windowID)
+        travel.openLocal(openWindow)
       } catch TravelDocumentReader.ReadError.accessKeyRejected {
         guard current(token, document: passport.documentID) else { return }
         refused = true

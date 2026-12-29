@@ -159,6 +159,47 @@ internal struct CertificateReadTests {
   }
 
   @Test
+  internal func certificateProgressUsesTheDeclaredLengthAndOnlyAcceptedBytes() throws {
+    let first = "3081A5" + String(repeating: "A1", count: 125)
+    let second = String(repeating: "B2", count: 40)
+    let channel = ScriptedChannel([
+      ("00A4040C0CA000000063504B43532D3135", "9000"),
+      ("00A4020C024331", "9000"),
+      ("00B0000080", first + "9000"),
+      ("00B0008028", second + "9000"),
+    ])
+    let capture = CardProgressCapture()
+    let read = try capture.run {
+      try CardOperations(channel: channel).readCertificate(.authentication)
+    }
+    #expect(read == WireHex.data(first + second))
+    #expect(
+      capture.events == [
+        .certificate(accepted: 128, total: 168), .certificate(accepted: 168, total: 168),
+      ])
+    #expect(channel.isExhausted)
+  }
+
+  @Test
+  internal func declaredMaximumLengthIsKnownBeforeTheLastChunk() {
+    // The four-byte header and the 0x7FFC content bytes exactly fill direct addressing.
+    let first = "30827FFC" + String(repeating: "A1", count: 124)
+    let channel = ScriptedChannel([
+      ("00A4040C0CA000000063504B43532D3135", "9000"),
+      ("00A4020C024331", "9000"),
+      ("00B0000080", first + "9000"),
+      ("00B0008080", "6985"),
+    ])
+    let capture = CardProgressCapture()
+    _ = try? capture.run { try CardOperations(channel: channel).readCertificate(.authentication) }
+    #expect(
+      capture.events == [
+        .certificate(accepted: 128, total: BinaryReadAssembler.maximumTotalLength)
+      ])
+    #expect(channel.isExhausted)
+  }
+
+  @Test
   internal func multiChunkCertificateAssemblesInOrder() throws {
     let first = String(repeating: "A1", count: 128)
     let second = String(repeating: "B2", count: 40)

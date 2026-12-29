@@ -156,11 +156,13 @@
 
     /// The transport closed under the session.
     internal func transportClosed() {
+      TravelDisclosure.shared.cancel(session: identifier, operation: nil)
       Task { [coordinator] in await coordinator.transportClosed() }
     }
 
     /// Ends the session at once, without waiting for its close to travel.
     internal func close() {
+      TravelDisclosure.shared.cancel(session: identifier, operation: nil)
       Task { [coordinator] in
         await coordinator.transportClosed()
         await coordinator.close()
@@ -282,6 +284,7 @@
     /// The session ended: every operation of it is over (§8.1 item 3), and
     /// its own summons goes.
     private func ended() {
+      TravelDisclosure.shared.cancel(session: identifier, operation: nil)
       hasEnded = true
       statusDelivery.reset()
       HolderSummons.shared.cancel(owner: identifier)

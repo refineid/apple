@@ -118,8 +118,10 @@ internal final class TravelDocumentModel: ObservableObject {
 
   /// Starts reading the active travel document over its targeted card reader
   /// or iOS NFC antenna.
-  internal func read() {
-    guard let can = CardAccessNumber(digits: cardAccessNumber) else { return }
+  internal func read(for target: AccessTarget) {
+    guard accessTarget == target, let can = CardAccessNumber(digits: cardAccessNumber) else {
+      return
+    }
     read(access: can)
   }
 
@@ -250,6 +252,13 @@ internal final class TravelDocumentModel: ObservableObject {
 
   internal func binding(_ slotName: String?) -> DocumentID? {
     slots.first { $0.slotName == slotName }?.documentID
+  }
+
+  /// Never substitute NFC for a stale selection or an insertion still being resolved.
+  internal func hasLocalTarget(in bindings: [String: DocumentID], nearField: Bool) -> Bool {
+    if slots.isEmpty { return nearField && bindings.isEmpty }
+    guard let name = activeSlotName, let identifier = binding(name) else { return false }
+    return bindings[name] == identifier
   }
 
   internal func isCurrent(_ document: DocumentID?, slotName: String?) -> Bool {

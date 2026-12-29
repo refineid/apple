@@ -5,6 +5,13 @@
   import RappEngine
 
   extension RappOperationDriver {
+    internal struct TravelStep: Sendable {
+      internal let actions: [Command]
+      internal let deadline: UInt64
+      internal let expired: Bool
+      internal let finished: Bool
+    }
+
     internal func beginTravel(_ request: RappTravelRequest) throws -> [Command] {
       try commands(
         bridge.beginTravel(
@@ -22,11 +29,16 @@
     }
 
     internal func nextTravelFrame(_ result: RappTravelResult?, operationID: RappOperationIdentifier)
-      throws -> (actions: [Command], finished: Bool)
+      throws -> TravelStep
     {
-      let step = try bridge.nextTravelFrame(
-        result, operationId: operationID, nowMs: clock.monotonicMilliseconds())
-      return (commands(step.action), step.finished)
+      // Read the original deadline while this operation still owns the
+      // bridge. Sealing the last result makes it terminal.
+      let deadline = try bridge.travelConsentDeadlineMs(operationId: operationID)
+      let now = clock.monotonicMilliseconds()
+      let step = try bridge.nextTravelFrame(result, operationId: operationID, nowMs: now)
+      return TravelStep(
+        actions: commands(step.action), deadline: deadline, expired: now > deadline,
+        finished: step.finished)
     }
 
     internal func takeTravelWithdrawal() -> (actions: [Command], ended: RappOperationIdentifier)? {
@@ -37,6 +49,10 @@
   }
 
   extension RappConnectionCoordinator {
+    internal func handleOperation(_ commands: [RappOperationDriver.Command]) async {
+      await handleOperation(commands, travel: nil)
+    }
+
     internal func beginTravel(_ request: RappTravelRequest) async throws {
       let driver = try operationDriver()
       await handleOperation(try await driver.beginTravel(request))
@@ -60,7 +76,8 @@
     public func completeTravel(
       _ result: RappTravelResult,
       operationID: RappOperationIdentifier,
-      isCurrent: @MainActor @Sendable () -> Bool
+      onDelivery: (@MainActor @Sendable () -> Void)? = nil,
+      isCurrent: @escaping @MainActor @Sendable () -> Bool
     ) async throws {
       let driver = try operationDriver()
       var first: RappTravelResult? = result
@@ -69,10 +86,21 @@
         guard await isCurrent() else { throw CancellationError() }
         let step = try await driver.nextTravelFrame(first, operationID: operationID)
         first = nil
-        await handleOperation(step.actions)
-        if step.finished { break }
+        if step.expired {
+          await handleOperation(step.actions)
+          answered(operationID)
+          throw CancellationError()
+        }
+        let delivery = RappTravelWrite(deadline: step.deadline, current: isCurrent)
+        await handleOperation(step.actions, travel: delivery)
+        guard phase == .operating else { throw CancellationError() }
+        if step.finished {
+          defer { answered(operationID) }
+          try Task.checkCancellation()
+          try await delivery.commit(onDelivery)
+          return
+        }
       }
-      answered(operationID)
     }
   }
 #endif

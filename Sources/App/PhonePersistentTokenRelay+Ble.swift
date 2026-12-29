@@ -127,6 +127,11 @@
       let center = NotificationCenter.default
       lifecycleObservers = [
         center.addObserver(
+          forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
+        ) { _ in
+          MainActor.assumeIsolated { TravelDisclosure.shared.phone.interruptReader() }
+        },
+        center.addObserver(
           forName: UIApplication.protectedDataWillBecomeUnavailableNotification,
           object: nil, queue: .main
         ) { _ in

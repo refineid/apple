@@ -29,7 +29,8 @@
         for: execution.entry.kind,
         isRecovery: execution.isRecovery
       )
-      return try execution.session.withCardSession(waits: waitBudget) { channel in
+      return try execution.session.withCardSession(waits: waitBudget, sheet: execution.sheet) {
+        channel in
         switch execution.entry.kind {
         case .personal:
           guard let entered = execution.entry.personalAccessNumber() else {
