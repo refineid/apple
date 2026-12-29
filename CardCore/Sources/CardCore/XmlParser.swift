@@ -98,10 +98,6 @@ internal struct XmlParser {
   internal static let space = UInt8(ascii: " ")
   internal static let doubleQuote = UInt8(ascii: "\"")
   internal static let singleQuote = UInt8(ascii: "'")
-  internal static let hyphen = UInt8(ascii: "-")
-  internal static let underscore = UInt8(ascii: "_")
-  internal static let period = UInt8(ascii: ".")
-
   /// The whole source, indexed from zero.
   internal let bytes: Data
 
@@ -115,7 +111,7 @@ internal struct XmlParser {
   internal var open: [Int] = []
 
   /// Every `Id` attribute value seen so far.
-  internal var identifiers: Set<String> = []
+  internal var identifiers: Set<Data> = []
 
   /// Nodes created so far, bounded by `maximumNodes`.
   internal var nodes = 0
@@ -139,24 +135,9 @@ internal struct XmlParser {
   /// Throws `XmlReadError` when the bytes are not UTF-8, not
   /// well-formed, use a refused feature, or exceed the bounds.
   internal static func parse(_ source: Data) throws -> [XmlDocument.Element] {
-    guard String(data: source, encoding: .utf8) != nil else { throw XmlReadError.notUtf8 }
+    guard String(validating: source, as: UTF8.self) != nil else { throw XmlReadError.notUtf8 }
     var parser = Self(bytes: source)
     return try parser.document()
-  }
-
-  /// Whether `scalar` is an XML `Char` (XML 1.0 section 2.2
-  /// production 2).
-  internal static func isXmlCharacter(_ scalar: Unicode.Scalar) -> Bool {
-    switch scalar.value {
-    case XmlValues.tabScalar, XmlValues.lineFeedScalar, XmlValues.carriageReturnScalar:
-      true
-
-    case XmlValues.characterRange1, XmlValues.characterRange2, XmlValues.characterRange3:
-      true
-
-    default:
-      false
-    }
   }
 
   /// Whether `token` occurs in `bytes` at `offset`; the first byte is
@@ -166,27 +147,6 @@ internal struct XmlParser {
     return bytes[offset...].starts(with: token)
   }
 
-  /// Whether `byte` may start a name.
-  ///
-  /// An ASCII letter, an underscore, or any byte of a non-ASCII
-  /// character (Namespaces in XML 1.0 section 3 over XML 1.0 section
-  /// 2.3 `NameStartChar`, colon excluded). Every non-ASCII character is
-  /// accepted; the ASCII subset is exact.
-  internal static func isNameStart(_ byte: UInt8) -> Bool {
-    (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte)
-      || (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
-      || byte == Self.underscore
-      || byte >= XmlValues.firstNonAsciiByte
-  }
-
-  /// Whether `byte` may continue a name.
-  internal static func isNameCharacter(_ byte: UInt8) -> Bool {
-    Self.isNameStart(byte)
-      || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
-      || byte == Self.hyphen
-      || byte == Self.period
-  }
-
   /// End-of-line handling (XML 1.0 section 2.11): CR LF and a lone CR
   /// both become LF.
   internal static func normalisedLineEnds(_ text: String) -> String {
@@ -194,11 +154,15 @@ internal struct XmlParser {
       .replacingOccurrences(of: "\r", with: "\n")
   }
 
-  /// `slice` as text, every character inside the XML `Char` set.
+  /// Decode a fragment without consuming a leading U+FEFF.
+  ///
+  /// The document prolog alone handles an encoding signature. The
+  /// encoding-aware Foundation initializer also strips it at the
+  /// beginning of a text node or attribute, changing the XML payload.
   internal static func validated(_ slice: Data) throws -> String {
     guard
-      let text = String(bytes: slice, encoding: .utf8),
-      text.unicodeScalars.allSatisfy(Self.isXmlCharacter)
+      let text = String(validating: slice, as: UTF8.self),
+      text.unicodeScalars.allSatisfy(XmlValues.isCharacter)
     else {
       throw XmlReadError.malformed("character outside the XML Char set")
     }
@@ -246,43 +210,34 @@ internal struct XmlParser {
     throw XmlReadError.malformed(what)
   }
 
-  /// A run of name bytes, colons included.
+  /// Read one NCName, leaving a namespace separator for qualifiedName().
+  ///
+  /// Scan ASCII punctuation on the wire, then validate decoded scalars.
+  /// A UTF-8 continuation byte alone carries no evidence of a name.
   internal mutating func nameToken() throws -> String {
     let start = position
-    guard let first = peek, Self.isNameStart(first) else {
-      throw XmlReadError.malformed("name expected")
-    }
-    position += 1
-    while let byte = peek, Self.isNameCharacter(byte) || byte == Self.colon {
+    while let byte = peek {
+      let scalar = Unicode.Scalar(byte)
+      if scalar.isASCII, !XmlValues.continuesName(scalar) { break }
       position += 1
     }
-    guard let token = String(bytes: bytes[start..<position], encoding: .utf8) else {
-      throw XmlReadError.malformed("name expected")
-    }
+    guard let token = String(validating: bytes[start..<position], as: UTF8.self),
+      XmlValues.isNamePart(token)
+    else { throw XmlReadError.malformed("name expected") }
     return token
   }
 
-  /// A `QName` (Namespaces in XML 1.0 section 4): one optional prefix
-  /// and a local part, both `NCName`s.
+  /// A QName consists of one NCName or a prefix and local NCName
+  /// separated by exactly one colon (Namespaces in XML 1.0 section 4).
   internal mutating func qualifiedName() throws -> QualifiedName {
-    let token = try nameToken()
-    let parts = token.split(separator: ":", omittingEmptySubsequences: false)
-    switch parts.count {
-    case 1:
-      return QualifiedName(prefix: nil, localName: token)
-
-    case XmlValues.qualifiedNameParts:
-      guard
-        let prefixStart = parts[0].utf8.first, Self.isNameStart(prefixStart),
-        let localStart = parts[1].utf8.first, Self.isNameStart(localStart)
-      else {
-        throw XmlReadError.malformed("empty name part")
-      }
-      return QualifiedName(prefix: String(parts[0]), localName: String(parts[1]))
-
-    default:
+    let first = try nameToken()
+    guard peek == Self.colon else { return QualifiedName(prefix: nil, localName: first) }
+    position += 1
+    let local = try nameToken()
+    guard peek != Self.colon else {
       throw XmlReadError.malformed("name with more than one colon")
     }
+    return QualifiedName(prefix: first, localName: local)
   }
 
   /// Counts one more node against `maximumNodes`.

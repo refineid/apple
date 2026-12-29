@@ -20,7 +20,7 @@ import Foundation
 /// sections 3 and 4.
 internal struct XmlCanonicalizer {
   /// A namespace declaration in scope or rendered.
-  internal struct Binding: Equatable {
+  internal struct Binding {
     /// The prefix; empty for the default namespace.
     internal let prefix: String
 
@@ -95,7 +95,7 @@ internal struct XmlCanonicalizer {
   private static func precedes(_ lhs: XmlDocument.Attribute, _ rhs: XmlDocument.Attribute) -> Bool {
     let leftNamespace = lhs.namespace ?? ""
     let rightNamespace = rhs.namespace ?? ""
-    guard leftNamespace == rightNamespace else {
+    guard XmlValues.sameSpelling(leftNamespace, rightNamespace) else {
       return Self.precedes(leftNamespace, rightNamespace)
     }
     return Self.precedes(lhs.localName, rhs.localName)
@@ -188,7 +188,9 @@ internal struct XmlCanonicalizer {
   private func candidatePrefixes(of element: XmlElement, scope: [Binding]) -> [String] {
     var candidates: [String] = []
     func add(_ prefix: String) {
-      if !candidates.contains(prefix) { candidates.append(prefix) }
+      if !candidates.contains(where: { XmlValues.sameSpelling($0, prefix) }) {
+        candidates.append(prefix)
+      }
     }
     switch method.algorithm {
     case .exclusive(let inclusive):
@@ -214,9 +216,9 @@ internal struct XmlCanonicalizer {
   private func declarationsToRender(_ element: XmlElement, scope: [Binding]) -> [Binding] {
     var declarations: [Binding] = []
     for prefix in candidatePrefixes(of: element, scope: scope) {
-      let uri = scope.first { $0.prefix == prefix }?.uri ?? ""
-      let inEffect = rendered.last { $0.prefix == prefix }?.uri ?? ""
-      if uri != inEffect {
+      let uri = scope.first { XmlValues.sameSpelling($0.prefix, prefix) }?.uri ?? ""
+      let inEffect = rendered.last { XmlValues.sameSpelling($0.prefix, prefix) }?.uri ?? ""
+      if !XmlValues.sameSpelling(uri, inEffect) {
         declarations.append(Binding(prefix: prefix, uri: uri))
       }
     }

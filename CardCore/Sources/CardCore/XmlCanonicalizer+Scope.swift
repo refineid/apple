@@ -51,9 +51,9 @@ extension XmlCanonicalizer {
 
     case .canonical10:
       for attribute in ancestors.flatMap(\.data.attributes)
-      where attribute.namespace == XmlDocument.namespaceXml {
+      where XmlValues.sameSpelling(attribute.namespace, XmlDocument.namespaceXml) {
         if !own.contains(where: { $0.isXml(attribute.localName) }),
-          !inherited.contains(where: { $0.localName == attribute.localName })
+          !inherited.contains(where: { XmlValues.sameSpelling($0.localName, attribute.localName) })
         {
           inherited.append(attribute)
         }
@@ -78,7 +78,9 @@ extension XmlCanonicalizer {
     var scope = parentScope
     for declaration in element.data.declarations {
       let binding = Binding(prefix: declaration.prefix ?? "", uri: declaration.uri)
-      if let existing = scope.firstIndex(where: { $0.prefix == binding.prefix }) {
+      if let existing = scope.firstIndex(where: { item in
+        XmlValues.sameSpelling(item.prefix, binding.prefix)
+      }) {
         scope[existing] = binding
       } else {
         scope.append(binding)
@@ -98,7 +100,7 @@ extension XmlCanonicalizer {
     while let ancestor = current {
       for declaration in ancestor.data.declarations {
         let prefix = declaration.prefix ?? ""
-        if !scope.contains(where: { $0.prefix == prefix }) {
+        if !scope.contains(where: { XmlValues.sameSpelling($0.prefix, prefix) }) {
           scope.append(Binding(prefix: prefix, uri: declaration.uri))
         }
       }

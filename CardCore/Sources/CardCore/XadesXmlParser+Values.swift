@@ -110,7 +110,7 @@ extension XadesXmlParser {
       let target = qualifying.attribute(Attribute.target),
       let sigId = signature.attribute(Attribute.identifier),
       !sigId.isEmpty,
-      target == AsicVerification.sameDocumentUriPrefix + sigId
+      XmlValues.sameSpelling(target, AsicVerification.sameDocumentUriPrefix + sigId)
     else {
       parsed.hasStructuralError = true
       return

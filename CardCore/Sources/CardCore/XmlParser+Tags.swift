@@ -38,9 +38,11 @@ extension XmlParser {
         sorted.declarations.append(XmlDocument.Declaration(prefix: nil, uri: attribute.value))
 
       case (XmlDocument.prefixXmlns, XmlDocument.prefixXml):
-        guard attribute.value == XmlDocument.namespaceXml else {
+        guard XmlValues.sameSpelling(attribute.value, XmlDocument.namespaceXml) else {
           throw XmlReadError.malformed("xml prefix rebound")
         }
+        sorted.declarations.append(
+          XmlDocument.Declaration(prefix: XmlDocument.prefixXml, uri: attribute.value))
 
       case (XmlDocument.prefixXmlns, XmlDocument.prefixXmlns):
         throw XmlReadError.malformed("xmlns prefix declared")
@@ -53,10 +55,12 @@ extension XmlParser {
         sorted.plain.append(attribute)
       }
     }
-    let prefixes = sorted.declarations.map(\.prefix)
+    let prefixes = sorted.declarations.map { Data(($0.prefix ?? "").utf8) }
     guard Set(prefixes).count == prefixes.count else {
       throw XmlReadError.malformed("duplicate namespace declaration")
     }
+    // Check repeated explicit xml declarations before omitting the implicit binding.
+    sorted.declarations.removeAll { $0.prefix == XmlDocument.prefixXml }
     return sorted
   }
 
@@ -64,7 +68,9 @@ extension XmlParser {
   /// relative (Canonical XML 1.0 section 2.1 fails on one), and empty
   /// only when undeclaring the default.
   private static func checkDeclaredUri(_ uri: String, allowsEmpty: Bool) throws {
-    guard uri != XmlDocument.namespaceXml, uri != XmlDocument.namespaceXmlns else {
+    guard !XmlValues.sameSpelling(uri, XmlDocument.namespaceXml),
+      !XmlValues.sameSpelling(uri, XmlDocument.namespaceXmlns)
+    else {
       throw XmlReadError.malformed("reserved namespace declared")
     }
     if uri.isEmpty {
@@ -121,7 +127,9 @@ extension XmlParser {
     if prefix == XmlDocument.prefixXml { return XmlDocument.namespaceXml }
     var current: Int? = index
     while let element = current {
-      if let declaration = elements[element].declarations.first(where: { $0.prefix == prefix }) {
+      if let declaration = elements[element].declarations.first(where: { item in
+        XmlValues.sameSpelling(item.prefix, prefix)
+      }) {
         return declaration.uri.isEmpty ? nil : declaration.uri
       }
       current = elements[element].parent
@@ -135,8 +143,8 @@ extension XmlParser {
     _ = skipWhitespace()
     try expect(Data([Self.tagClose]), "unterminated end tag")
     guard
-      elements[current].prefix == name.prefix,
-      elements[current].localName == name.localName
+      XmlValues.sameSpelling(elements[current].prefix, name.prefix),
+      XmlValues.sameSpelling(elements[current].localName, name.localName)
     else {
       throw XmlReadError.malformed("end tag does not match the start tag")
     }
@@ -179,12 +187,15 @@ extension XmlParser {
       }
       let localName = attribute.name.localName
       guard
-        !attributes.contains(where: { $0.localName == localName && $0.namespace == namespace })
+        !attributes.contains(where: { item in
+          XmlValues.sameSpelling(item.localName, localName)
+            && XmlValues.sameSpelling(item.namespace, namespace)
+        })
       else {
         throw XmlReadError.malformed("duplicate attribute")
       }
       if namespace == nil, localName == XmlDocument.attributeId {
-        guard identifiers.insert(attribute.value).inserted else {
+        guard identifiers.insert(Data(attribute.value.utf8)).inserted else {
           throw XmlReadError.malformed("duplicate Id")
         }
       }
