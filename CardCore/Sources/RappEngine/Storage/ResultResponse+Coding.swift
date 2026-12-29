@@ -66,7 +66,7 @@ extension ResultResponse {
     case .readCertificate:
       result = .certificate(try takeOperationBytes(&map, "certificate"))
 
-    case .browserAuthenticate, .webEidAuthenticate, .signDocument:
+    case .browserAuthenticate, .webEidAuthenticate, .signDocument, .scsSign:
       result = .signature(try takeOperationBytes(&map, "signature"))
 
     case .batchSignDocuments:

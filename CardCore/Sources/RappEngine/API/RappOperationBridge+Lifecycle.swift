@@ -75,6 +75,18 @@ extension RappOperationBridge {
       operationId: operationId, localStartMs: localStartMs, expiresAfterMs: expiresAfterMs)
   }
 
+  /// Requests the exact SCS step and key under its corresponding grant.
+  public func beginScsSign(
+    operationId: RappOperationIdentifier,
+    request: RappScsRequest,
+    localStartMs: UInt64,
+    expiresAfterMs: UInt64
+  ) throws -> RappBridgeAction {
+    try beginOperation(
+      .scsSign(request), operationId: operationId, localStartMs: localStartMs,
+      expiresAfterMs: expiresAfterMs)
+  }
+
   /// Begins a document signature over a document digest.
   ///
   /// For a package, `documentName` is the package's own name and
@@ -175,7 +187,7 @@ extension RappOperationBridge {
         return violationClose()
       }
       if case .requester(let engine) = side,
-        engine.travelExpired(now: nowMs, maximum: maximumLifetimeMilliseconds)
+        engine.releaseExpired(now: nowMs, maximum: maximumLifetimeMilliseconds)
       {
         return closingAction()
       }
@@ -218,7 +230,7 @@ extension RappOperationBridge {
       guard awaitingEcho == nil else { return .noAction }
       guard !closed else { return .sessionClosed(reason: nil, endedOperation: nil) }
       if case .requester(let engine) = side,
-        engine.travelExpired(now: nowMs, maximum: maximumLifetimeMilliseconds)
+        engine.releaseExpired(now: nowMs, maximum: maximumLifetimeMilliseconds)
       {
         return closingAction()
       }

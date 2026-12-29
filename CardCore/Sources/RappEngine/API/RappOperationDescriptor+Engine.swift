@@ -8,7 +8,7 @@ import Foundation
 /// The public names are the ones callers already wrote against, so they are
 /// kept even where the engine spells a value differently.
 extension RappOperationDescriptor {
-  /// Describes one operation for the holder, carrying only its digest.
+  /// Describes the operation and its consent evidence for the holder.
   internal init(_ operation: CardOperation) {
     switch operation {
     case .inspectCard, .readIdentity, .readCertificate:
@@ -34,6 +34,12 @@ extension RappOperationDescriptor {
         keyProfile: RappCardKeyProfile(profile),
         algorithm: RappSignatureAlgorithm(algorithm), digest: digest,
         certificate: binding.certificate)
+
+    case .scsSign(let request):
+      self.init(
+        kind: .scsSign, displayContext: request.binding.origin, keyProfile: request.keyProfile,
+        algorithm: request.algorithm, digest: request.digest,
+        certificate: request.binding.authenticationFingerprint, scs: request.binding)
 
     case .signDocument(let document, let profile, let algorithm, let digest):
       self.init(

@@ -5,11 +5,12 @@ import Foundation
 
 /// What the holder is being asked to allow.
 ///
-/// The digest is already hashed, so no document or challenge content reaches
-/// the engine.
+/// Documents stay with the requester. SCS includes evidence for the custodian.
 public struct RappOperationDescriptor: Equatable, Sendable {
   /// The consent fields and document binding for a travel request.
   public internal(set) var travel: RappTravelRequest?
+  /// The SCS origin, card, key and evidence, if this is an SCS signature.
+  public let scs: RappScsBinding?
   /// Which operation is being asked for.
   public var kind: RappOperationKind
   /// The origin or document name to show the holder.
@@ -20,7 +21,7 @@ public struct RappOperationDescriptor: Equatable, Sendable {
   public var algorithm: RappSignatureAlgorithm?
   /// The already-hashed value to be signed.
   public var digest: Data
-  /// Required live authentication certificate for Web eID.
+  /// Required live authentication certificate for Web eID and SCS.
   public var certificate: RappCertificateFingerprint?
   /// A batch's document names, in signing order; empty otherwise.
   public var documentNames: [String]
@@ -40,8 +41,10 @@ public struct RappOperationDescriptor: Equatable, Sendable {
     certificate: RappCertificateFingerprint? = nil,
     documentNames: [String] = [],
     digests: [Data] = [],
-    containedFiles: [String] = []
+    containedFiles: [String] = [],
+    scs: RappScsBinding? = nil
   ) {
+    self.scs = scs
     self.kind = kind
     self.displayContext = displayContext
     self.keyProfile = keyProfile

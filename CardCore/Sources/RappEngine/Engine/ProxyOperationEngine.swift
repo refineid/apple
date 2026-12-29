@@ -16,7 +16,7 @@ internal struct ProxyOperationEngine {
   internal var travelProgress: RappTravelProgress?
   internal var outgoing: ArraySlice<TypedMessage>?
   internal var withdrawal: ProxyDispatch?
-  internal var travelPrompt = false
+  internal var consentShown = false
   internal var live: AuthorizationTransaction?
 
   internal var seen: Set<RappOperationIdentifier>

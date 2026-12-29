@@ -135,7 +135,8 @@ internal struct NetworkContractTests {
       // Debug probes.
       "Sources/App/DebugListenProbe.swift": "#if DEBUG",
       // Only a holder opt-in starts the Mac loopback service.
-      "Sources/App/ScsServer.swift": "#if FEATURE_SCS",
+      "Sources/App/ScsServer.swift":
+        "#if (FEATURE_SCS && os(macOS)) || (DEBUG && os(iOS) && targetEnvironment(simulator))",
       "Sources/App/MacTravelServer.swift":
         "#if os(macOS) && REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD",
       // The card holder's half of a pairing, compiled only with the

@@ -177,7 +177,7 @@ Neither generation goes on the wire. See DVV SCS 1.3 sections
 
 [Core's SCS design](https://github.com/refineid/core/blob/main/Documentation/architecture/scs-over-rapp.md)
 defines the shared contract. Swift implements it independently. The Mac
-has a local SCS backend. RAPP v26.12.29 has no SCS action. A working
+has a local SCS backend. RAPP v26.12.29 §9.5 defines `scs_sign`. A working
 paired TLS login or Web eID extension does not provide SCS.
 
 **Mac requester.** Keep the [opt-in localhost server](network-contract.md)
@@ -207,6 +207,15 @@ Safari stays foreground, with correct Origin and cancellation. Account
 for [app suspension](https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time).
 Keep iPad SCS unavailable until that entry point works. No extra scan
 button, always-running app server or LAN listener is part of the design.
+
+The [iPad simulator fixture](../virtual-id-card.md#ipad-scs-loopback)
+exercises the Swift host and two encrypted RAPP peers with synthetic keys.
+Direct and two-step requests retain the exact selected leaf. The Swift
+request distinguishes an authentication challenge, signed begin
+response, raw document and detached CMS. The begin request carries the
+signed service JWS and public response input for independent verification. Execute takes its public server
+key from that agreement. The shared agreement secret stays on the browser host. A changed leaf or
+key algorithm invalidates the agreement even on the same insertion.
 
 **Phone custodian.** iPhone and Android check the selected live key
 and the SCS operation before authorizing card access. Authentication

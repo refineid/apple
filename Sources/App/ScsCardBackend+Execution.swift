@@ -51,9 +51,10 @@
       exchange: ScsCardExchange
     ) -> Result<Data, ScsBackendFailure> {
       let purpose = request.purpose
-      guard
+      guard !request.isExpired,
         let serial = try? operations.readChipSerial(),
-        let leaf = resolveSessionLeaf(operations, purpose: purpose),
+        let leaf = freshLeaf(operations, purpose: purpose, serial: serial),
+        leaf == request.expectedLeaf,
         let cert = SecCertificateCreateWithData(nil, leaf as CFData),
         let profile = CardKeyProfile.resolve(fromCertificate: cert)
       else {
@@ -93,6 +94,21 @@
       return verifyAndSign(operations, ceremony: ceremony, exchange: exchange)
     }
 
+    private func freshLeaf(
+      _ operations: CardOperations, purpose: ScsSignPurpose, serial: ChipSerial
+    ) -> Data? {
+      let key: CardSigningKey = purpose == .authentication ? .authentication : .qualifiedSignature
+      let slot: CertificateSlot = purpose == .authentication ? .authentication : .qualifiedSignature
+      guard let leaf = try? operations.readCertificate(slot),
+        operations.canPublishCertificate(key, leaf: leaf)
+      else {
+        leafCache.withLock { $0.invalidate() }
+        return nil
+      }
+      leafCache.withLock { $0.store(leaf: leaf, for: purpose, serial: serial) }
+      return leaf
+    }
+
     internal func currentLeaf(for purpose: ScsSignPurpose) -> Data? {
       let resolved = withCard(timeoutSeconds: Self.readTimeoutSeconds) { [self] operations in
         resolveSessionLeaf(operations, purpose: purpose)
@@ -112,19 +128,14 @@
         return nil
       }
       let key: CardSigningKey = purpose == .authentication ? .authentication : .qualifiedSignature
-      let cached = leafCache.withLock { $0.cachedLeaf(for: purpose, serial: serial) }
-      let slot: CertificateSlot =
-        purpose == .authentication ? .authentication : .qualifiedSignature
-      guard let leaf = cached ?? (try? operations.readCertificate(slot)),
-        operations.canPublishCertificate(key, leaf: leaf)
-      else {
+      guard let cached = leafCache.withLock({ $0.cachedLeaf(for: purpose, serial: serial) }) else {
+        return freshLeaf(operations, purpose: purpose, serial: serial)
+      }
+      guard operations.canPublishCertificate(key, leaf: cached) else {
         leafCache.withLock { $0.invalidate() }
         return nil
       }
-      if cached == nil {
-        leafCache.withLock { $0.store(leaf: leaf, for: purpose, serial: serial) }
-      }
-      return leaf
+      return cached
     }
 
     private func verifyAndSign(
@@ -139,6 +150,9 @@
         signerName: ceremony.signerName,
         sha256Hex: ceremony.request.sha256Hex
       )
+      guard !ceremony.request.isExpired else {
+        return .failure(.credentialRefused("transaction expired"))
+      }
       let entered = ScsPinPrompt.request(context: context, exchange: exchange)
       guard
         exchange.liveBinding != nil,
@@ -161,11 +175,11 @@
       do {
         switch consume entered {
         case .pin1(let pin):
-          guard exchange.beginVerification() else {
+          guard !ceremony.request.isExpired, exchange.beginVerification() else {
             return .failure(.credentialRefused("card selection expired"))
           }
           try operations.verifyPin1(pin.consumeForSingleTransmission())
-          guard exchange.liveBinding != nil else {
+          guard !ceremony.request.isExpired, exchange.liveBinding != nil else {
             return .failure(.credentialRefused("card selection expired"))
           }
           publishHolderNotice(nil, exchange: exchange)
@@ -178,11 +192,11 @@
           )
 
         case .pin2(let pin):
-          guard exchange.beginVerification() else {
+          guard !ceremony.request.isExpired, exchange.beginVerification() else {
             return .failure(.credentialRefused("card selection expired"))
           }
           try operations.verifyPin2(pin.consumeForSingleTransmission())
-          guard exchange.liveBinding != nil else {
+          guard !ceremony.request.isExpired, exchange.liveBinding != nil else {
             return .failure(.credentialRefused("card selection expired"))
           }
           publishHolderNotice(nil, exchange: exchange)

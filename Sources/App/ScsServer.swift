@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if FEATURE_SCS && os(macOS)
+#if (FEATURE_SCS && os(macOS)) || (DEBUG && os(iOS) && targetEnvironment(simulator))
   import CardCore
   import Foundation
   import Network
@@ -206,7 +206,7 @@
         connection.cancel()
         return
       }
-      ScsLog.info("server: \(exchange.request.method) \(exchange.request.path)")
+      ScsLog.info("server: request received")
       if exchange.request.isStatelessFastPath {
         sendAndClose(executor.dispatchFastPath(exchange), over: connection)
         return

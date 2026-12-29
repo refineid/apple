@@ -45,14 +45,6 @@ public struct ScsSignRequestDocument: Codable, Equatable, Sendable {
   /// The requested signature form, when the caller sent one.
   public let signatureType: String?
 
-  /// The card key this request selects.
-  public var purpose: ScsSignPurpose {
-    let qualified = selector?.keyusages.contains { usage in
-      usage.caseInsensitiveCompare("nonRepudiation") == .orderedSame
-    }
-    return qualified == true ? .qualified : .authentication
-  }
-
   /// Builds a request document for tests and local callers.
   public init(
     content: String,

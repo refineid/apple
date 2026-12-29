@@ -15,6 +15,9 @@ extension CardOperationResult {
       (.signature, .signDocument):
       true
 
+    case (.signature(let signature), .scsSign(let request)):
+      signature.count == request.keyProfile.engineProfile.signatureBytes
+
     case (.travel(let manifest), .readTravel(let request)):
       manifest.answers(request)
 

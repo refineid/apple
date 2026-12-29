@@ -164,7 +164,7 @@
     @ViewBuilder
     private func alertActions(for req: RappAuthorizationRequest) -> some View {
       SecureField(
-        req.action == .documentSignature ? "Signature PIN 2" : "Basic PIN 1",
+        req.action.requiresPin2 ? "Signature PIN 2" : "Basic PIN 1",
         text: Binding(
           get: { enteredPin },
           set: { enteredPin = LimitedDigits.pin($0) }
@@ -172,7 +172,7 @@
       )
       .keyboardType(.numberPad)
       .textContentType(.none)
-      .accessibilityIdentifier(req.action == .documentSignature ? "rappPin2" : "rappPin1")
+      .accessibilityIdentifier(req.action.requiresPin2 ? "rappPin2" : "rappPin1")
 
       Button("OK") {
         submitPin(for: req)
@@ -190,34 +190,24 @@
     /// Turns the text field's value into a zeroizing PIN entry and clears
     /// the field; no `String` of the digits outlives this call.
     private func submitPin(for req: RappAuthorizationRequest) {
-      switch req.action {
-      case .browserAuthentication, .webEidAuthentication:
-        let entry = Pin1Entry(digits: enteredPin)
-        enteredPin = ""
-        if let entry {
-          authorizationInbox.approveBrowserAuthentication(req.requestID, pin1: entry)
-        } else {
+      defer { enteredPin = "" }
+      if req.action.requiresPin2 {
+        guard let entry = Pin2Entry(digits: enteredPin) else {
           authorizationInbox.deny(req.requestID)
+          return
         }
-
-      case .documentSignature:
-        let entry = Pin2Entry(digits: enteredPin)
-        enteredPin = ""
-        if let entry {
-          authorizationInbox.approveDocumentSignature(req.requestID, pin2: entry)
-        } else {
+        authorizationInbox.approvePin2(req.requestID, pin2: entry)
+      } else {
+        guard let entry = Pin1Entry(digits: enteredPin) else {
           authorizationInbox.deny(req.requestID)
+          return
         }
+        authorizationInbox.approvePin1(req.requestID, pin1: entry)
       }
     }
 
     private func isPinValid(_ pin: String, for action: RappAuthorizationRequest.Action) -> Bool {
-      switch action {
-      case .browserAuthentication, .webEidAuthentication:
-        Pin1(digits: pin) != nil
-      case .documentSignature:
-        Pin2(digits: pin) != nil
-      }
+      action.requiresPin2 ? Pin2(digits: pin) != nil : Pin1(digits: pin) != nil
     }
   }
 

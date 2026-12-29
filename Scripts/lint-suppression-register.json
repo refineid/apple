@@ -165,22 +165,6 @@
       "count": 1
     },
     {
-      "file": "CardCore/Sources/RappEngine/Operation/CardOperation.swift",
-      "command": "disable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/Operation/CardOperation.swift",
-      "command": "enable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
       "file": "CardCore/Sources/RappEngine/Runtime/LivenessDecision.swift",
       "command": "disable",
       "rules": [
@@ -382,22 +366,6 @@
     },
     {
       "file": "CardCore/Sources/RappEngine/Storage/ProfileName.swift",
-      "command": "enable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/Storage/ResultError.swift",
-      "command": "disable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/Storage/ResultError.swift",
       "command": "enable",
       "rules": [
         "sorted_enum_cases"

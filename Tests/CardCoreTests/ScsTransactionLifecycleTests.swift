@@ -103,6 +103,7 @@ internal struct ScsTransactionLifecycleTests {
       backend: scripted
     )
     _ = try executed.get()
+    #expect(scripted.chainReads == 2)
     let attributes = try #require(scripted.signedData.last)
     #expect(attributes.firstRange(of: expectedDigest) != nil)
     #expect(attributes.firstRange(of: document) == nil)
@@ -185,11 +186,12 @@ internal struct ScsTransactionLifecycleTests {
     #expect(scripted.signedData.count == 2)
   }
 
-  @Test
-  internal func executeConsumesAgreementOnDocumentChange() throws {
+  @Test(arguments: [true, false])
+  internal func executeConsumesAgreementOnDocumentChange(replaceOnlyLeaf: Bool) throws {
     let service = service()
     let scripted = backend()
     let original = scripted.documentBinding
+    let originalChain = scripted.chain
     let manager = ScsTransactionManager()
     let now = Date()
     let begun = manager.begin(
@@ -199,7 +201,11 @@ internal struct ScsTransactionLifecycleTests {
     let jwe = try executeJwe(
       key: key,
       payload: ["version": "1.3", "content": Data("doc".utf8).base64EncodedString()])
-    scripted.documentBinding = ScsDocumentBinding(selection: UUID(), source: UUID())
+    if replaceOnlyLeaf {
+      scripted.chain = [ScsTestCertificate.make().der]
+    } else {
+      scripted.documentBinding = ScsDocumentBinding(selection: UUID(), source: UUID())
+    }
     let refused = manager.execute(
       compactJwe: jwe, origin: Self.origin, at: now, backend: scripted)
     guard case .failure(let changed) = refused else {
@@ -208,6 +214,7 @@ internal struct ScsTransactionLifecycleTests {
     }
     #expect(changed.code == 403)
     scripted.documentBinding = original
+    scripted.chain = originalChain
     let replay = manager.execute(
       compactJwe: jwe, origin: Self.origin, at: now, backend: scripted)
     guard case .failure(let consumed) = replay else {

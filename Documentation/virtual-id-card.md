@@ -209,6 +209,39 @@ while its VoiceOver label and value remain localized. Tests use identifiers,
 never translated visible text, except where the translation itself is the
 assertion.
 
+### iPad SCS loopback
+
+Boot exactly one development iPad simulator, install a Debug build
+through the release manager and set IPAD_UDID to that simulator.
+With Python 3.15, OpenSSL 3 and Node.js on PATH, run
+`python3.15 -B Scripts/TestIpadScs.py` on the simulator host.
+
+The script restarts the simulator app with `--test-ipad-scs`. It
+generates a short-lived TLS identity in a temporary directory, destroys
+the issuing key and trusts the test CA only in the two test clients.
+The Swift listener binds a temporary loopback port. Clients send the
+standard SCS Host header to the strict HTTP parser. This isolates the
+simulator from a Mac already serving port 53952. The test removes its
+files and restarts the app normally on exit.
+
+Two synthetic keys live only in the simulator process. The test checks
+HTTPS, preflight, version, origin and role refusals, direct signatures,
+signed begin replies, encrypted execute, detached CMS verification with
+OpenSSL and single use. No real card, pairing or credential is needed.
+The simulator runs two encrypted RAPP peers. The virtual phone alone
+simulates approval. To exercise Safari, free TCP port 53952 on the Mac
+and run the script with `--safari`. This trusts the disposable one-day
+loopback CA on the selected simulator. Its issuing key has already been
+destroyed. Safari checks version and both direct signatures during a
+finite background task. This test does not establish long-term background
+availability. The encrypted transaction checks use native test clients.
+
+For separate physical acceptance, a Debug phone must explicitly launch
+with `--test-scs-custodian`. A simulator launched with both
+`--test-ipad-scs` and `--test-ipad-scs-paired` waits for a confirmed
+phone offer with the same temporary TLS fixture. It never substitutes
+the virtual card. Keep PIN entry on the phone for every signature.
+
 ### Physical-card tests
 
 Physical reader and NFC suites remain separate evidence. They verify Apple

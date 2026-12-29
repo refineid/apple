@@ -19,10 +19,20 @@
       action: RappAuthorizationRequest.Action,
       coordinator: RappConnectionCoordinator
     ) async -> Bool {
+      await awaitUnlock(
+        operationID: operationID, requiresPin2: action.requiresPin2, coordinator: coordinator)
+    }
+
+    internal func awaitUnlock(
+      operationID: RappOperationIdentifier,
+      requiresPin2: Bool,
+      coordinator: RappConnectionCoordinator
+    ) async -> Bool {
       guard !sessionEnded else { return false }
       let turn = ServedSession.Turn(session: session, operation: operationID)
       let wait = RappUnlockWait(
-        requestID: requestID(for: operationID), requester: requesterName, action: action)
+        requestID: requestID(for: operationID), requester: requesterName, requiresPin2: requiresPin2
+      )
       let inbox = inbox
       return await unlockGate.pass(turn) { [traceOrdinal] in
         #if DEBUG

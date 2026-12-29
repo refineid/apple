@@ -170,7 +170,7 @@
 
     /// Why the holder is asked for the PIN again, or nil when the outcome
     /// ends the operation as it stands.
-    private func pinRequest(after outcome: RappNfcCardExecutor.Outcome) -> PinRequest? {
+    internal func pinRequest(after outcome: RappNfcCardExecutor.Outcome) -> PinRequest? {
       switch outcome {
       case .rejected(.credential(let role, let remaining?))
       where role != .puk && remaining.attemptsRemaining >= RetryFloor.minimumAttemptsToProceed:
@@ -285,7 +285,7 @@
           role: role, verdict: verdict, remaining: remaining))
     }
 
-    private func applyRejectedCredential(_ rejection: RappCardExecutor.Rejection) {
+    internal func applyRejectedCredential(_ rejection: RappCardExecutor.Rejection) {
       switch rejection {
       case .cardAccessNumber:
         CardCredentialStore.forgetEveryCardAccessNumber()
@@ -309,6 +309,7 @@
     }
 
     internal func cancel(_ operationID: RappOperationIdentifier) async {
+      if scs.turn == operationID { scs.clear() }
       travelAccess.removeValue(forKey: operationID)
       #if DEBUG
         HolderTrace.say(session: traceOrdinal, "cancel: one operation")

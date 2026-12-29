@@ -31,7 +31,7 @@
       case .readAuthenticationCertificate:
         await fulfillCertificateRead(operationID: operationID, coordinator: coordinator)
 
-      case .readTravel, .browserAuthenticate, .webEidAuthenticate, .signDocument,
+      case .readTravel, .browserAuthenticate, .webEidAuthenticate, .scsSign, .signDocument,
         .batchSignDocuments:
         await invalid(operationID, coordinator: coordinator)
       }
@@ -85,6 +85,10 @@
       operation: RappOperationDriver.Operation,
       coordinator: RappConnectionCoordinator
     ) async {
+      if operation.kind == .scsSign {
+        await executeScs(operationID, operation: operation, coordinator: coordinator)
+        return
+      }
       if let request = operation.travel {
         await executeTravel(request, operationID: operationID, coordinator: coordinator)
         return
@@ -167,7 +171,7 @@
             signingOffer: selectedSigningOffer))
 
       case .inspectCard, .readTravel, .readIdentity, .readAuthenticationCertificate,
-        .readSignatureCertificate, .batchSignDocuments:
+        .readSignatureCertificate, .scsSign, .batchSignDocuments:
         return nil
       }
     }

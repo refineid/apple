@@ -1,10 +1,6 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-// The cases are listed in the order the specification registers the
-// operations, so the source reads line for line against the document.
-// swiftlint:disable sorted_enum_cases
-
 import Foundation
 
 /// The closed set of remote card operations.
@@ -12,41 +8,48 @@ import Foundation
 /// A request describes a user-visible goal. It never carries a raw APDU, a
 /// card access number, or a PIN; the authorizer collects those locally.
 internal enum CardOperation: Equatable {
-  case inspectCard
-
-  case readIdentity
-  case readTravel(RappTravelRequest)
-
-  case readCertificate(kind: CertificateKind)
+  /// Signs one or more documents under one PIN 2 entry (RAPP section 9.3).
+  case batchSignDocuments(
+    documentNames: [String], keyProfile: CardKeyProfile, algorithm: SignatureAlgorithm,
+    digests: [Data])
 
   case browserAuthenticate(
     origin: String, keyProfile: CardKeyProfile, algorithm: SignatureAlgorithm, digest: Data)
+  case inspectCard
+  case readCertificate(kind: CertificateKind)
+  case readIdentity
+  case readTravel(RappTravelRequest)
+  case scsSign(RappScsRequest)
 
-  case webEidAuthenticate(
-    binding: RappWebEidBinding, keyProfile: CardKeyProfile,
-    algorithm: SignatureAlgorithm, digest: Data)
-
-  /// Signs one document, or one package with the files it holds (RAPP
-  /// v26.12.29 §9.3).
+  /// Signs one document, or one package with the files it holds (RAPP section 9.3).
   case signDocument(
     document: DocumentToSign, keyProfile: CardKeyProfile, algorithm: SignatureAlgorithm,
     digest: Data)
 
-  /// Signs one or more documents under one PIN 2 entry (RAPP v26.12.29
-  /// §9.3); names and digests pair up by position.
-  case batchSignDocuments(
-    documentNames: [String], keyProfile: CardKeyProfile, algorithm: SignatureAlgorithm,
-    digests: [Data])
+  case webEidAuthenticate(
+    binding: RappWebEidBinding, keyProfile: CardKeyProfile,
+    algorithm: SignatureAlgorithm, digest: Data)
 
   /// Whether this action requires explicit holder approval, which the
   /// custodian takes before the card command (RAPP v26.12.29 §8.2 items 3
   /// and 6).
   internal var isConsequential: Bool {
     switch self {
-    case .browserAuthenticate, .webEidAuthenticate, .signDocument, .batchSignDocuments, .readTravel:
+    case .browserAuthenticate, .webEidAuthenticate, .signDocument, .batchSignDocuments, .readTravel,
+      .scsSign:
       true
 
     case .inspectCard, .readIdentity, .readCertificate:
+      false
+    }
+  }
+
+  /// Travel and SCS always require a fresh prompt before approval.
+  internal var requiresConsentNotice: Bool {
+    switch self {
+    case .readTravel, .scsSign:
+      true
+    default:
       false
     }
   }
@@ -74,6 +77,9 @@ internal enum CardOperation: Equatable {
     case .browserAuthenticate, .webEidAuthenticate:
       .authentication
 
+    case .scsSign(let request):
+      request.binding.kind.profile
+
     case .signDocument, .batchSignDocuments:
       .documentSigning
     }
@@ -99,6 +105,9 @@ internal enum CardOperation: Equatable {
     case .webEidAuthenticate:
       "web_eid_authenticate"
 
+    case .scsSign:
+      "scs_sign"
+
     case .signDocument:
       "sign_document"
 
@@ -115,6 +124,9 @@ internal enum CardOperation: Equatable {
 
     case .webEidAuthenticate(let binding, _, _, _):
       ["origin": .text(binding.origin)]
+
+    case .scsSign(let request):
+      ["origin": .text(request.binding.origin)]
 
     case .browserAuthenticate(let origin, _, _, _):
       ["origin": .text(origin)]
@@ -134,6 +146,9 @@ internal enum CardOperation: Equatable {
       return [:]
 
     case .readTravel(let request):
+      return request.payload
+
+    case .scsSign(let request):
       return request.payload
 
     case .readCertificate(let kind):
@@ -162,7 +177,7 @@ internal enum CardOperation: Equatable {
     }
   }
 
-  private static func validateNamedDigest(
+  internal static func validateNamedDigest(
     _ displayContext: String,
     _ keyProfile: CardKeyProfile,
     _ algorithm: SignatureAlgorithm,
@@ -192,37 +207,52 @@ internal enum CardOperation: Equatable {
   ) throws -> Self {
     var context = context
     var payload = payload
-    let operation: Self
+    let operation = try take(action: action, context: &context, payload: &payload)
+    guard context.isEmpty, payload.isEmpty else { throw CardOperationError.unexpectedField }
+    try operation.validate()
+    return operation
+  }
+
+  /// Consume only the fields registered for this action.
+  private static func take(
+    action: String,
+    context: inout [String: WireValue],
+    payload: inout [String: WireValue]
+  ) throws -> Self {
     switch action {
     case "inspect_card":
-      operation = .inspectCard
+      .inspectCard
 
     case "read_identity":
-      operation = .readIdentity
+      .readIdentity
 
     case "read_travel_document":
-      operation = .readTravel(try RappTravelRequest.take(&payload))
+      .readTravel(try RappTravelRequest.take(&payload))
 
     case "read_certificate":
-      operation = .readCertificate(kind: try takeCertificateKind(&payload))
+      .readCertificate(kind: try takeCertificateKind(&payload))
 
     case "browser_authenticate":
-      operation = .browserAuthenticate(
+      .browserAuthenticate(
         origin: try takeOperationText(&context, "origin"),
         keyProfile: try takeKeyProfile(&payload),
         algorithm: try takeAlgorithm(&payload),
         digest: try takeOperationBytes(&payload, "digest"))
 
     case "web_eid_authenticate":
-      operation = .webEidAuthenticate(
+      .webEidAuthenticate(
         binding: try RappWebEidBinding.take(
           origin: takeOperationText(&context, "origin"), from: &payload),
         keyProfile: try takeKeyProfile(&payload),
         algorithm: try takeAlgorithm(&payload),
         digest: try takeOperationBytes(&payload, "digest"))
 
+    case "scs_sign":
+      .scsSign(
+        try RappScsRequest.take(origin: takeOperationText(&context, "origin"), from: &payload))
+
     case "sign_document":
-      operation = .signDocument(
+      .signDocument(
         document: DocumentToSign(
           name: try takeOperationText(&context, "document_name"),
           containedFiles: try takeContainedFiles(&context)),
@@ -231,7 +261,7 @@ internal enum CardOperation: Equatable {
         digest: try takeOperationBytes(&payload, "digest"))
 
     case "batch_sign_documents":
-      operation = .batchSignDocuments(
+      .batchSignDocuments(
         documentNames: try takeOperationTextArray(&context, "document_names"),
         keyProfile: try takeKeyProfile(&payload),
         algorithm: try takeAlgorithm(&payload),
@@ -240,9 +270,6 @@ internal enum CardOperation: Equatable {
     default:
       throw CardOperationError.unknownAction
     }
-    guard context.isEmpty, payload.isEmpty else { throw CardOperationError.unexpectedField }
-    try operation.validate()
-    return operation
   }
 
   /// Rejects an operation whose parameters do not agree with each other.
@@ -250,6 +277,9 @@ internal enum CardOperation: Equatable {
     switch self {
     case .inspectCard, .readIdentity, .readCertificate, .readTravel:
       return
+
+    case .scsSign(let request):
+      try request.validate()
 
     case .webEidAuthenticate(let binding, let keyProfile, let algorithm, let digest):
       let origin = binding.origin
@@ -273,5 +303,3 @@ internal enum CardOperation: Equatable {
     }
   }
 }
-
-// swiftlint:enable sorted_enum_cases

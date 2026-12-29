@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
+import CryptoKit
 import Foundation
 import Testing
 
@@ -55,7 +56,7 @@ internal struct ScsDetachedCmsTests {
     #expect(cms.signedAttributes.firstRange(of: digest) != nil)
 
     let signature = Data(repeating: 0xEE, count: 384)
-    let signedData = cms.signedData(signature: signature)
+    let signedData = try cms.signedData(signature: signature, key: .rsa)
     // ContentInfo: SEQUENCE { id-signedData, [0] SignedData }.
     #expect(signedData.first == 0x30)
     let signedDataOid = DerEncoder.objectIdentifier("1.2.840.113549.1.7.2")
@@ -68,5 +69,24 @@ internal struct ScsDetachedCmsTests {
     let implicitAttributes =
       Data([0xA0]) + cms.signedAttributes.dropFirst()
     #expect(signedData.firstRange(of: implicitAttributes) != nil)
+  }
+
+  @Test
+  internal func encodesTheEcSignatureAndBindsTheLeaf() throws {
+    let signer = ScsTestCertificate.make()
+    let prepared = ScsDetachedCms.prepare(
+      digest: Data(repeating: 0x42, count: 32), certificates: [signer.der], hashName: "SHA256"
+    )
+    let cms = try prepared.get()
+    let signature = try signer.key.signature(for: cms.signedAttributes)
+    let encoded = try cms.signedData(signature: signature.rawRepresentation, key: .ecdsa)
+    let ecdsa = DerEncoder.objectIdentifier("1.2.840.10045.4.3.2")
+    #expect(encoded.firstRange(of: DerEncoder.sequence([ecdsa])) != nil)
+    #expect(encoded.firstRange(of: DerEncoder.octetString(signature.derRepresentation)) != nil)
+    let leafDigest = Data(SHA256.hash(data: signer.der))
+    #expect(cms.signedAttributes.firstRange(of: leafDigest) != nil)
+    #expect(throws: ScsBackendFailure.self) {
+      try cms.signedData(signature: Data(), key: .ecdsa)
+    }
   }
 }

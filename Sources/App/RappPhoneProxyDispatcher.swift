@@ -40,6 +40,8 @@
     internal var selectedSigningOffer: PhonePersistentTokenRelay.SigningOffer?
     internal var signingRead: RappOperationIdentifier?
     internal var readCancellation: WebEidCancellation?
+    /// Only this authenticated session can answer a matching SCS execute.
+    internal var scs = ScsSession()
     /// PIN 2 the holder typed for each signature or batch, until the card
     /// command spends it; never kept beyond it (RAPP v26.12.29 §11 item 2).
     internal var pin2ByOperation: [RappOperationIdentifier: Pin2Entry] = [:]
@@ -95,7 +97,8 @@
 
     internal func receive(
       _ event: RappConnectionCoordinator.Event,
-      from coordinator: RappConnectionCoordinator
+      from coordinator: RappConnectionCoordinator,
+      scsOffer: PhonePersistentTokenRelay.SigningLifetime?
     ) async {
       guard await acceptsRoute(event, from: coordinator) else { return }
       switch event {
@@ -103,6 +106,11 @@
         return
 
       case .inspectPrerequisites(let operationID, let operation):
+        if operation.kind == .scsSign {
+          await inspectScs(
+            operationID, operation: operation, offer: scsOffer, coordinator: coordinator)
+          return
+        }
         await inspectPrerequisites(
           operationID: operationID, operation: operation, coordinator: coordinator)
 
@@ -146,6 +154,7 @@
       let prompts = Array(requestIDs.values)
       let waiting = Array(requestIDs.keys)
       sessionEnded = true
+      scs.clear()
       travelAccess.removeAll()
       readCancellation?.trip()
       signingRead = nil

@@ -238,7 +238,7 @@ internal struct ScsDispatcherTests {
         selection: UUID(), source: UUID())
 
       func certificateChain(for _: ScsSignPurpose) -> [Data] { [Data([0x30, 0x00])] }
-      func keyAlgorithm(for _: ScsSignPurpose) -> ScsKeyAlgorithm? { .rsa }
+      func keyAlgorithm(for _: Data) -> ScsKeyAlgorithm? { .rsa }
       func sign(_: ScsSignRequest) throws -> Data { throw SecretInternalError() }
     }
 

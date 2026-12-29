@@ -9,6 +9,9 @@ internal struct OperationRequest: Equatable {
   /// The lifetime a request that names none receives (§8.1 item 2).
   internal static let defaultLifetimeMilliseconds: UInt64 = 300_000
 
+  /// SCS limits an agreement to 60 seconds from admission of its begin (section 9.5).
+  internal static let scsAgreementLifetimeMilliseconds: UInt64 = 60_000
+
   /// Used once per session.
   internal let operationIdentifier: RappOperationIdentifier
 
@@ -24,6 +27,14 @@ internal struct OperationRequest: Equatable {
   internal let expiresAfterMilliseconds: UInt64
 
   internal let operation: CardOperation
+
+  /// The original SCS agreement deadline, even when the begin has a shorter deadline.
+  internal var scsAgreementDeadline: UInt64? {
+    guard case .scsSign(let request) = operation, case .begin = request.binding.form else {
+      return nil
+    }
+    return deadline(after: Self.scsAgreementLifetimeMilliseconds)
+  }
 
   internal init(
     operationIdentifier: RappOperationIdentifier,
@@ -88,6 +99,10 @@ internal struct OperationRequest: Equatable {
       throw CardOperationError.profileActionMismatch
     }
     try operation.validate()
+    if case .scsSign(let request) = operation, request.binding.form.agreement == operationIdentifier
+    {
+      throw CardOperationError.invalidField(field: "agreement")
+    }
     if case .signDocument(let document, _, _, _) = operation, document.containedFiles != nil {
       try ensureFitsOneFrame()
     }
@@ -112,6 +127,10 @@ internal struct OperationRequest: Equatable {
     try validate()
     guard maximumLifetimeMilliseconds > 0 else { throw CardOperationError.invalidLifetime }
     let lifetime = min(expiresAfterMilliseconds, maximumLifetimeMilliseconds)
+    return min(deadline(after: lifetime), scsAgreementDeadline ?? .max)
+  }
+
+  private func deadline(after lifetime: UInt64) -> UInt64 {
     let (deadline, overflowed) = localStartMilliseconds.addingReportingOverflow(lifetime)
     return overflowed ? UInt64.max : deadline
   }

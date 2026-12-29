@@ -8,7 +8,7 @@ import Testing
 
 /// The transaction flow over an ECDSA card key.
 ///
-/// The begin JWT signs as ES384 over SHA-384 - the digest the P-384
+/// The begin JWT signs as ES256 over SHA-256 - the digest the P-256
 /// qualified key serves - and execute accepts the ECDSA algorithm
 /// name (RFC 7518 section 3.1; DVV SCS specification v1.3 §2.7).
 @Suite
@@ -16,13 +16,13 @@ internal struct ScsEcdsaTransactionTests {
   private static let origin = "https://dvv.fineid.fi"
 
   @Test
-  internal func beginSignsEs384OverSha384() throws {
+  internal func beginSignsEs256OverSha256() throws {
     let material = ScsTestCertificate.make()
     let agreement = P256.KeyAgreement.PrivateKey()
     let scripted = ScriptedScsBackend(
       chain: [material.der],
       algorithm: .ecdsa,
-      signature: Data(repeating: 0xEC, count: 96)
+      signature: Data(repeating: 0xEC, count: 64)
     )
     func segment(_ json: [String: Any]) -> String {
       let data = (try? JSONSerialization.data(withJSONObject: json)) ?? Data()
@@ -50,8 +50,8 @@ internal struct ScsEcdsaTransactionTests {
       Base64Url.decode(response.components(separatedBy: ".")[0]))
     let header = try #require(
       try JSONSerialization.jsonObject(with: headerData) as? [String: Any])
-    #expect(header["alg"] as? String == "ES384")
-    #expect(scripted.signedHashes == [.sha384])
+    #expect(header["alg"] as? String == "ES256")
+    #expect(scripted.signedHashes == [.sha256])
     #expect(scripted.signedPurposes == [.qualified])
   }
 }

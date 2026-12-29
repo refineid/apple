@@ -79,6 +79,7 @@
       internal var bluetoothPeer: UUID?
       internal var travelProgress: (@Sendable (RappTravelProgress) -> Void)?
       internal var pending: AsyncThrowingStream<RappOperationResult, any Error>.Continuation?
+      internal var scsTurn: ScsTurn?
       /// Whether an operation holds the session's turn (§8.1 item 1).
       internal var operating = false
       internal var cardBinding: CardBinding?
@@ -152,9 +153,22 @@
     internal static func settle(
       _ state: OSAllocatedUnfairLock<State>, _ outcome: Result<RappOperationResult, any Error>
     ) {
+      settle(state, outcome, identifier: nil, from: nil)
+    }
+
+    internal static func settle(
+      _ state: OSAllocatedUnfairLock<State>,
+      _ outcome: Result<RappOperationResult, any Error>,
+      identifier: RappOperationIdentifier?,
+      from coordinator: RappConnectionCoordinator?
+    ) {
       let waiting = state.withLock {
         state -> AsyncThrowingStream<RappOperationResult, any Error>.Continuation? in
+        if let identifier, let scs = state.scsTurn {
+          guard scs.identifier == identifier, state.coordinator === coordinator else { return nil }
+        }
         let pending = state.pending
+        state.scsTurn = nil
         state.pending = nil
         state.travelProgress = nil
         return pending
@@ -284,8 +298,16 @@
 
     /// Reports the end once and releases the transport.
     internal func finish(_ reason: RappConnectionCoordinator.CloseReason) {
+      finish(reason, ifPending: nil)
+    }
+
+    internal func finish(
+      _ reason: RappConnectionCoordinator.CloseReason,
+      ifPending identifier: RappOperationIdentifier?
+    ) {
       let first = state.withLock { state -> Bool in
         guard !state.finished else { return false }
+        if let identifier, state.scsTurn?.identifier != identifier { return false }
         state.finished = true
         state.established = false
         return true

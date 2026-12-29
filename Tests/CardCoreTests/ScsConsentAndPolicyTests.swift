@@ -54,10 +54,10 @@ internal struct ScsConsentAndPolicyTests {
   internal func consentDetailsIncludeExactSha256AndSanitizeSigner() {
     let payload = Data("contract-bytes-to-sign".utf8)
     let request = ScsSignRequest(
-      purpose: .qualified,
+      operation: .document(serverKey: nil), expectedLeaf: ScsTestCertificate.make().der,
       hash: .sha256,
       data: payload,
-      origin: "https://dvv.fineid.fi"
+      origin: "https://dvv.fineid.fi", deadline: .distantFuture
     )
     let expectedHex = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
     #expect(request.sha256Hex == expectedHex)
@@ -124,5 +124,48 @@ internal struct ScsConsentAndPolicyTests {
     #expect(cache.cachedLeaf(for: .qualified, serial: secondCard) == leafTwo)
     cache.invalidate()
     #expect(cache.cachedLeaf(for: .qualified, serial: secondCard) == nil)
+  }
+
+  @Test
+  internal func rejectsAReplySignedByAnotherKeyOrForOtherBytes() throws {
+    let signer = ScsTestCertificate.make()
+    let message = Data("request".utf8)
+    let request = ScsSignRequest(
+      operation: .document(serverKey: nil), expectedLeaf: signer.der,
+      hash: .sha256, data: message, origin: "https://example.test", deadline: .distantFuture)
+    let signature = try signer.key.signature(for: message).rawRepresentation
+    let wrongKey = try ScsTestCertificate.make().key.signature(for: message).rawRepresentation
+    let wrongData = try signer.key.signature(for: Data("other".utf8)).rawRepresentation
+    #expect(try request.verifiedSignature(signature) == signature)
+    for invalid in [wrongKey, wrongData, Data()] {
+      #expect(throws: ScsBackendFailure.self) {
+        try request.verifiedSignature(invalid)
+      }
+    }
+  }
+
+  @Test(arguments: [true, false])
+  internal func rejectsExpiredOrMalformedRequestsBeforeSigning(malformed: Bool) throws {
+    let signer = ScsTestCertificate.make()
+    let scripted = ScriptedScsBackend(chain: [signer.der], algorithm: .ecdsa, signature: Data())
+    let deadline: DispatchTime = malformed ? .distantFuture : .now()
+    let state = ScsAgreedTransaction(
+      key: SymmetricKey(size: .bits256), origin: "https://example.test",
+      binding: try #require(scripted.documentBinding), purpose: .qualified,
+      fingerprint: SHA256.hash(data: signer.der), algorithm: .ecdsa, serverKey: "test",
+      lifetime: .init(createdAt: Date(), deadline: deadline))
+    let body = try JSONSerialization.data(withJSONObject: [
+      "version": "1.3", "content": malformed ? "!" : Data("doc".utf8).base64EncodedString(),
+      "signatureAlgorithm": "ECDSA",
+    ])
+    let payload = try JSONDecoder().decode(ScsExecuteDocument.self, from: body)
+    let result = ScsTransactionExecution.respond(payload: payload, state: state, backend: scripted)
+    guard case .failure(let refusal) = result else {
+      Issue.record("unexpected SCS signature")
+      return
+    }
+    #expect(refusal.code == 400)
+    #expect(scripted.signedData.isEmpty)
+    if malformed { #expect(scripted.chainReads == 0) }
   }
 }

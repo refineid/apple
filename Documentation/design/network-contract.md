@@ -138,6 +138,12 @@ Both `Config/RefineID-Store-Info.plist` (macOS) and
 
 ### iOS
 
+The [iPad simulator fixture](../virtual-id-card.md#ipad-scs-loopback)
+uses an ephemeral IPv4 loopback port (53952 for Safari) and an explicit Debug launch
+argument. The fixture accepts signature requests for its synthetic
+origin only. It has no reader or phone fallback. Normal launches and
+physical devices have no iPad SCS listener.
+
 - **Remote Access Peripheral (RAPP).** When Remote Access is enabled on the
   phone, the device serves paired computers over local network
   (`_refineid-stream._tcp`, `NSLocalNetworkUsageDescription`) and Bluetooth

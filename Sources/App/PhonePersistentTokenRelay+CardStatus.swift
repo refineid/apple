@@ -225,6 +225,15 @@
       let previous = previousSigningStatus
       if changed || previous?.signing != status.signing {
         signingLifetime.revoke()
+        let withdrewCard: Bool
+        if changed, let previous, case .present = previous.card {
+          withdrewCard = true
+        } else {
+          withdrewCard = false
+        }
+        for session in sessions.values {
+          session.revokeScs(signingLifetime, withdrewCard: withdrewCard)
+        }
         signingLifetime = SigningLifetime()
       }
       previousSigningStatus = status

@@ -12,6 +12,7 @@ internal final class ScriptedScsBackend: ScsSigningBackend {
     selection: UUID(), source: UUID())
 
   internal var withdrawDuringSign = false
+  internal private(set) var chainReads = 0
   internal var chain: [Data]
   internal var algorithm: ScsKeyAlgorithm
   internal var signature: Data
@@ -32,10 +33,11 @@ internal final class ScriptedScsBackend: ScsSigningBackend {
   }
 
   internal func certificateChain(for _: ScsSignPurpose) -> [Data] {
-    chain
+    chainReads += 1
+    return chain
   }
 
-  internal func keyAlgorithm(for _: ScsSignPurpose) -> ScsKeyAlgorithm? {
+  internal func keyAlgorithm(for _: Data) -> ScsKeyAlgorithm? {
     algorithm
   }
 
