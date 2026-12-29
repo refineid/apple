@@ -143,6 +143,16 @@
       }
     }
 
+    private func receivedStatus(_ status: RappCardStatus) {
+      let withdrawn = state.withLock { held -> RappOperationIdentifier? in
+        held.observe(status)
+        guard let turn = held.scsTurn, !turn.matches(held) else { return nil }
+        return turn.identifier
+      }
+      report(.cardStatus(status))
+      if let withdrawn { finish(.localRequest, ifPending: withdrawn) }
+    }
+
     internal func receive(
       _ event: RappConnectionCoordinator.Event, from coordinator: RappConnectionCoordinator
     ) async {
@@ -153,10 +163,7 @@
         report(.established)
 
       case .cardStatus(let status):
-        state.withLock { held in
-          held.observe(status)
-        }
-        report(.cardStatus(status))
+        receivedStatus(status)
 
       case .peerNamed(let name):
         report(.peerNamed(name))
@@ -168,13 +175,15 @@
       case .progress(_, let progressEvent):
         RappRequesterNotices.post(progress: progressEvent)
 
-      case .completed(_, let result):
+      case .completed(let identifier, let result):
         RappRequesterNotices.post(RappRequesterNotices.cardWaitEnded)
-        Self.settle(state, .success(result))
+        Self.settle(state, .success(result), identifier: identifier, from: coordinator)
 
-      case .terminal(_, let reason):
+      case .terminal(let identifier, let reason):
         RappRequesterNotices.post(RappRequesterNotices.cardWaitEnded)
-        Self.settle(state, .failure(OperationError.terminal(reason)))
+        Self.settle(
+          state, .failure(OperationError.terminal(reason)), identifier: identifier,
+          from: coordinator)
 
       case .operationEnded, .answered:
         // A revocation echo may still be in flight. Only the definitive

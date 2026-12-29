@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # Copyright 2026 Petri Koistinen
 # SPDX-License-Identifier: Apache-2.0
-"""Exercise the actual simulator listener without changing system trust."""
+"""Exercise the actual simulator listener with a throwaway virtual pair."""
 
+import argparse
 import base64
 import contextlib
 import http.client
@@ -16,6 +17,8 @@ import subprocess
 import tempfile
 import time
 from typing import Any
+
+from TestIpadScsSafari import exercise
 
 BUNDLE = "fi.refineid.ReFineID"
 HOST = "127.0.0.1"
@@ -131,7 +134,6 @@ def issue(folder: Path) -> ssl.SSLContext:
         "-macalg",
         "sha1",
     )
-    Path(private).unlink()
     return ssl.create_default_context(cafile=ca)
 
 
@@ -192,7 +194,7 @@ def verify(folder: Path, response: dict[str, Any], message: bytes) -> bytes:
     return public
 
 
-def check(context: ssl.SSLContext, port: int, origin: str, folder: Path) -> None:
+def check(context: ssl.SSLContext, port: int, origin: str, folder: Path) -> tuple[bytes, bytes]:
     for _ in range(50):
         try:
             version = json.loads(request(context, port, origin, "GET"))
@@ -243,9 +245,17 @@ def check(context: ssl.SSLContext, port: int, origin: str, folder: Path) -> None
     if outcome.returncode:
         raise SystemExit("Failed to verify the two-step SCS transaction.")
     print("PASS. Verified begin, authentication, detached CMS and replay rejection.")
+    return auth, qualified
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--safari",
+        action="store_true",
+        help="trust the disposable one-day loopback CA on the test iPad and use Safari",
+    )
+    safari = parser.parse_args().safari
     os.umask(0o077)
     device = ipad()
     app = Path(run("xcrun", "simctl", "get_app_container", device, BUNDLE, "data").decode().strip())
@@ -253,15 +263,17 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as work, socket.socket() as site, socket.socket() as service:
         folder = Path(work)
         site.bind((HOST, 0))
-        service.bind((HOST, 0))
+        service.bind((HOST, PORT if safari else 0))
         port = service.getsockname()[1]
         site_port = site.getsockname()[1]
         context = issue(folder)
+        if not safari:
+            (folder / "server.key").unlink()
         fixture.mkdir(mode=0o700)
         try:
             shutil.move(folder / "server.p12", fixture / "server.p12")
             (fixture / "ports.json").write_text(
-                json.dumps({"sitePort": site_port, "servicePort": port})
+                json.dumps({"sitePort": site_port, "servicePort": port, "safari": safari})
             )
             service.close()
             run(
@@ -273,7 +285,10 @@ def main() -> None:
                 BUNDLE,
                 "--test-ipad-scs",
             )
-            check(context, port, f"https://{HOST}:{site_port}", folder)
+            keys = check(context, port, f"https://{HOST}:{site_port}", folder)
+            if safari:
+                site.close()
+                exercise(run, device, folder, site_port, keys, verify)
         finally:
             shutil.rmtree(fixture, ignore_errors=True)
             run("xcrun", "simctl", "launch", "--terminate-running-process", device, BUNDLE)

@@ -84,6 +84,9 @@
     /// Frames enter the coordinator in arrival order through this bounded
     /// chain.
     private let frameDelivery = OrderedDelivery(capacity: OrderedDelivery.relayFrameCapacity)
+    // A previous request may still be in transit when the same card comes back.
+    // Once its offer ends, only a fresh encrypted session can start SCS.
+    private var scsWithdrawn = false
     private let statusDelivery = OrderedDelivery(capacity: OrderedDelivery.relayFrameCapacity)
     /// The operations that hold or wait for the card, or whose steps still
     /// run.
@@ -187,6 +190,18 @@
       if !delivered { report(self, .frameOverrun) }
     }
 
+    internal func revokeScs(
+      _ offer: PhonePersistentTokenRelay.SigningLifetime, withdrewCard: Bool
+    ) {
+      if withdrewCard, isEstablished, RappPhoneProxyDispatcher.ScsSession.enabled {
+        scsWithdrawn = true
+        close()
+      }
+      Task { [dispatcher, coordinator] in
+        await dispatcher.revokeScs(offer, coordinator: coordinator)
+      }
+    }
+
     private func receive(_ event: RappConnectionCoordinator.Event) {
       #if DEBUG
         HolderTrace.say(session: traceOrdinal, "session event \(eventCaseName(event))")
@@ -197,17 +212,28 @@
         report(self, .established)
 
       case .inspectPrerequisites(let operationID, let operation):
+        if operation.kind == .scsSign,
+          scsWithdrawn || !RappPhoneProxyDispatcher.ScsSession.enabled
+        {
+          Task { [coordinator] in
+            try? await coordinator.requestInvalidOrUnsupported(operationID: operationID)
+          }
+          return
+        }
+        let offer =
+          operation.kind == .scsSign && !scsWithdrawn
+          ? PhonePersistentTokenRelay.shared.signingLifetime : nil
         runs[operationID] = Run(
           route: DocumentRegistry.shared.sessionRoute, isTravel: operation.travel != nil)
         runStep(of: operationID) { [self] in
           guard await takeCard(for: operationID) else { return }
-          await dispatcher.receive(event, from: coordinator)
+          await dispatcher.receive(event, from: coordinator, scsOffer: offer)
         }
 
       case .awaitUserApproval(let operationID, _), .executeSafeRead(let operationID, _),
         .executeCardCommand(let operationID, _):
         runStep(of: operationID) { [self] in
-          await dispatcher.receive(event, from: coordinator)
+          await dispatcher.receive(event, from: coordinator, scsOffer: nil)
         }
 
       case .answered(let operationID), .completed(let operationID, _),
@@ -235,7 +261,9 @@
     /// Hands `event` to the dispatcher beside any step under way: it takes
     /// down what is left of an operation, its prompt included.
     private func tellDispatcher(_ event: RappConnectionCoordinator.Event) {
-      Task { [dispatcher, coordinator] in await dispatcher.receive(event, from: coordinator) }
+      Task { [dispatcher, coordinator] in
+        await dispatcher.receive(event, from: coordinator, scsOffer: nil)
+      }
     }
 
     /// Runs `body`, a dispatcher step of `operationID`, after every step

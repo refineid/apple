@@ -40,6 +40,8 @@
           let relay = PhonePersistentTokenRelay.shared
           return relay.signingOffer != nil || relay.deferredSigning != nil
         }
+      case .scsSign:
+        return false
       case .inspectCard, .readTravel, .readIdentity, .readAuthenticationCertificate,
         .browserAuthenticate,
         .webEidAuthenticate:
@@ -83,6 +85,10 @@
       operation: RappOperationDriver.Operation,
       coordinator: RappConnectionCoordinator
     ) async {
+      if operation.kind == .scsSign {
+        await approveScs(operationID, operation: operation, coordinator: coordinator)
+        return
+      }
       if let request = operation.travel {
         await requestTravel(request, operationID: operationID, coordinator: coordinator)
         return
@@ -247,7 +253,7 @@
         pin2ByOperation[operationID] = pin2
         return true
 
-      case .denied:
+      case .approvedScsAuthentication, .approvedScsSignature, .denied:
         return false
       }
     }
@@ -264,6 +270,9 @@
 
       case .browserAuthenticate, .webEidAuthenticate, .signDocument:
         return hasSigningDescriptor(operation)
+
+      case .scsSign:
+        return false
 
       case .batchSignDocuments:
         return operation.keyProfile != nil && operation.algorithm != nil
@@ -296,7 +305,7 @@
         .documentSignature
 
       case .inspectCard, .readTravel, .readIdentity, .readAuthenticationCertificate,
-        .readSignatureCertificate:
+        .readSignatureCertificate, .scsSign:
         nil
       }
     }

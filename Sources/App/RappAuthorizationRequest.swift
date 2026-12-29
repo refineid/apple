@@ -7,14 +7,25 @@
 
   /// One authenticated RAPP request awaiting the card holder's decision.
   ///
-  /// The digest, PIN 1, CAN, keys, and wire frame are deliberately absent.
-  /// SwiftUI receives only the requesting computer's name, the documents a
-  /// signature names, and an action category.
+  /// SwiftUI receives only the holder-facing evidence. No credentials,
+  /// agreement material, keys or wire frames belong in the prompt.
   internal struct RappAuthorizationRequest: Sendable, Equatable {
     internal enum Action: Sendable, Equatable {
       case browserAuthentication
       case documentSignature
+      case scs(ScsApprovalDetails)
       case webEidAuthentication(origin: WebEidOrigin)
+
+      internal var requiresPin2: Bool {
+        switch self {
+        case .browserAuthentication, .webEidAuthentication:
+          false
+        case .documentSignature:
+          true
+        case .scs(let evidence):
+          evidence.purpose == .qualified
+        }
+      }
     }
 
     internal let requestID: String
@@ -38,6 +49,9 @@
 
       case .documentSignature:
         RappAuthorizationPrompt.signatureTitle
+
+      case .scs(let evidence):
+        evidence.title
       }
     }
 
@@ -50,6 +64,9 @@
       case .webEidAuthentication(let origin):
         RappAuthorizationPrompt.authenticationMessage(computer: requester) + "\n" + origin.value
 
+      case .scs(let evidence):
+        evidence.message(requester: requester)
+
       case .documentSignature:
         if let package = documentNames.first, documentNames.count == 1, !containedFiles.isEmpty {
           RappAuthorizationPrompt.packageMessage(
@@ -58,6 +75,14 @@
           RappAuthorizationPrompt.signatureMessage(computer: requester, documents: documentNames)
         }
       }
+    }
+
+    /// Origin, card and document evidence belong on the unlocked phone.
+    internal var notificationMessage: String {
+      if case .scs = action {
+        return String(localized: "\(requester) requests your approval. Open RefineID to review.")
+      }
+      return message
     }
   }
 #endif

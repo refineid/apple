@@ -92,7 +92,7 @@ extension ProxyOperationEngine {
     {
       return try finishFailure(operationIdentifier: operationIdentifier, failure: .requestExpired)
     }
-    if case .readTravel = operation.request.operation, !travelPrompt {
+    if operation.request.operation.requiresConsentNotice, !consentShown {
       throw EngineError.invalidLocalTransition
     }
     let command: AuthorizedCardCommand
@@ -228,7 +228,7 @@ extension ProxyOperationEngine {
         .operationResult(
           .failure(operationIdentifier: operationIdentifier, failure: failure)))
     }
-    travelPrompt = false
+    consentShown = false
     travelProgress = nil
     live = AuthorizationTransaction(request: request)
     return .inspectPrerequisites(operationIdentifier: operationIdentifier)
@@ -262,7 +262,14 @@ extension ProxyOperationEngine {
     } catch {
       throw EngineError.invalidLocalTransition
     }
-    if operation.isTerminal { outgoing = nil }
+    if operation.isTerminal {
+      outgoing = nil
+      // Only the custodian's separately verified agreement survives a begin.
+      if case .scsSign = operation.request.operation {
+        live = nil
+        return
+      }
+    }
     live = operation
   }
 }

@@ -6,8 +6,8 @@ import Foundation
 /// The requester's operations on one session: one live at a time, every
 /// identifier used once.
 ///
-/// Nothing outlives the session; a requester that did not receive a result
-/// starts a new operation (RAPP v26.12.29 §8.1 item 3).
+/// Nothing outlives the session. A missing signature result is uncertain
+/// and must never trigger an automatic retry (RAPP section 9.5).
 internal struct RequesterOperationEngine {
   /// Until the first progress event, another report can cross our outbound request.
   private struct Withdrawal {
@@ -25,10 +25,19 @@ internal struct RequesterOperationEngine {
     self.live = nil
   }
 
-  internal func travelExpired(now: UInt64, maximum: UInt64) -> Bool {
-    guard let live, case .readTravel = live.operation else { return false }
-    let deadline = try? live.localDeadlineMilliseconds(
-      maximumLifetimeMilliseconds: min(maximum, OperationRequest.defaultLifetimeMilliseconds))
+  /// Travel disclosures and SCS signatures cannot be released after their deadlines.
+  internal func releaseExpired(now: UInt64, maximum: UInt64) -> Bool {
+    guard let live else { return false }
+    let limit: UInt64
+    switch live.operation {
+    case .readTravel:
+      limit = min(maximum, OperationRequest.defaultLifetimeMilliseconds)
+    case .scsSign:
+      limit = maximum
+    default:
+      return false
+    }
+    let deadline = try? live.localDeadlineMilliseconds(maximumLifetimeMilliseconds: limit)
     return deadline.map { now > $0 } ?? true
   }
 

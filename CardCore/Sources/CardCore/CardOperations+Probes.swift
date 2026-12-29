@@ -108,6 +108,16 @@ extension CardOperations {
     return probe
   }
 
+  /// Check PIN 2 again for a new signature on an uninterrupted channel.
+  ///
+  /// The preceding verification authorized only its own signature.
+  public func liveSigningStatus() throws -> RetryProbeOutcome {
+    referenceMemo.probedRetryCounters[.pin2] = nil
+    let probe = try probeRetryCounter(role: .pin2)
+    try requireActivatedCard()
+    return probe
+  }
+
   /// Probes all three credentials for the explicit status display.
   ///
   /// `includingPuk` exists for diagnostics over an interface that refuses

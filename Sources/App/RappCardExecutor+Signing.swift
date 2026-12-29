@@ -241,7 +241,7 @@
       }
     }
 
-    private static func verifyCredential(
+    internal static func verifyCredential(
       _ pin: SigningPin,
       cancellation: WebEidCancellation?,
       operations: CardOperations,
@@ -320,7 +320,8 @@
           ? operations.computeQualifiedSignature(
             overDigest: identity.request.digest,
             algorithm: identity.request.algorithm,
-            expectedSignatureLength: identity.request.expectedSignatureLength
+            expectedSignatureLength: identity.request.expectedSignatureLength,
+            mayTransmit: mayAuthenticate
           )
           : operations.computeAuthenticationSignature(
             overDigest: identity.request.digest,
@@ -328,8 +329,7 @@
             expectedSignatureLength: identity.request.expectedSignatureLength,
             mayTransmit: mayAuthenticate
           )
-        // Verified locally in its DER form; the wire carries the card's
-        // raw value (RAPP v26.12.29 §9.2).
+        // Verify DER locally and return the raw card value.
         guard
           let verifiable = identity.request.wireSignature(from: raw),
           identity.request.isSatisfied(by: verifiable, from: identity.publicKey)

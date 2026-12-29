@@ -9,7 +9,8 @@ extension RappOperationDriver.OperationKind {
     case .inspectCard, .readIdentity, .readAuthenticationCertificate, .readSignatureCertificate:
       return true
 
-    case .readTravel, .browserAuthenticate, .webEidAuthenticate, .signDocument, .batchSignDocuments:
+    case .readTravel, .browserAuthenticate, .webEidAuthenticate, .scsSign, .signDocument,
+      .batchSignDocuments:
       return false
     }
   }

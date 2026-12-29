@@ -63,6 +63,42 @@ extension RappOperationBridge {
     return try finishFailure(operationId: operationId, failure: .requestExpired)
   }
 
+  /// The begin's agreement expires 60 seconds after local admission, including queue time.
+  public func scsAgreementDeadline(operationId: RappOperationIdentifier) throws -> UInt64 {
+    try locked {
+      guard !closed, case .proxy(let engine) = side,
+        let deadline = engine.request(operationId)?.scsAgreementDeadline
+      else { throw RappBindingError.WrongPhase }
+      return deadline
+    }
+  }
+
+  /// The original SCS deadline applies during inspection, the prompt and execution.
+  public func scsDeadline(operationId: RappOperationIdentifier) throws -> UInt64 {
+    try locked {
+      guard !closed, case .proxy(let engine) = side,
+        let request = engine.request(operationId), case .scsSign = request.operation
+      else { throw RappBindingError.WrongPhase }
+      return try request.localDeadlineMilliseconds(
+        maximumLifetimeMilliseconds: maximumLifetimeMilliseconds)
+    }
+  }
+
+  /// Cancel an approved SCS operation whose credential command has yet to start.
+  public func expireUnstartedScs(operationId: RappOperationIdentifier, nowMs: UInt64) throws
+    -> RappBridgeAction
+  {
+    try locked {
+      guard !closed, case .proxy(let engine) = side,
+        engine.live?.stage == .executing
+      else { throw RappBindingError.WrongPhase }
+    }
+    guard try scsDeadline(operationId: operationId) < nowMs else {
+      throw RappBindingError.WrongPhase
+    }
+    return try finishFailure(operationId: operationId, failure: .requestExpired)
+  }
+
   /// The holder declined (§8.2 item 3).
   public func deny(operationId: RappOperationIdentifier) throws -> RappBridgeAction {
     try finishFailure(operationId: operationId, failure: .userDenied)
@@ -144,11 +180,13 @@ extension RappOperationBridge {
   {
     try locked {
       guard case .proxy(var engine) = side, !closed else { throw RappBindingError.WrongPhase }
-      if case .readTravel = engine.request(operationId)?.operation, event == .consentShown {
-        guard engine.live?.stage == .awaitingConsent, !engine.travelPrompt else {
+      if event == .consentShown,
+        engine.request(operationId)?.operation.requiresConsentNotice == true
+      {
+        guard engine.live?.stage == .awaitingConsent, !engine.consentShown else {
           throw RappBindingError.WrongPhase
         }
-        engine.travelPrompt = true
+        engine.consentShown = true
         side = .proxy(engine)
       }
       let message: TypedMessage

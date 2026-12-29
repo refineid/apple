@@ -136,6 +136,7 @@
       case readSignatureCertificate
       case browserAuthenticate
       case webEidAuthenticate
+      case scsSign
       case signDocument
       case batchSignDocuments
 
@@ -161,6 +162,9 @@
         case .webEidAuthenticate:
           self = .webEidAuthenticate
 
+        case .scsSign:
+          self = .scsSign
+
         case .signDocument:
           self = .signDocument
 
@@ -178,7 +182,9 @@
       public let travel: RappTravelRequest?
       /// User-visible request context such as an origin or a document name.
       public let displayContext: String?
-      /// Expected authentication leaf for a Web eID login.
+      /// Card, key, origin and evidence the custodian checks for an SCS signature.
+      public let scs: RappScsBinding?
+      /// Expected authentication leaf for Web eID and SCS.
       public let certificate: RappCertificateFingerprint?
       /// Card key profile for signing operations; nil otherwise.
       public let keyProfile: KeyProfile?
@@ -197,6 +203,7 @@
       internal init(_ value: RappOperationDescriptor) {
         kind = OperationKind(value.kind)
         travel = value.travel
+        scs = value.scs
         displayContext = value.displayContext
         certificate = value.certificate
         keyProfile = value.keyProfile.map(KeyProfile.init)

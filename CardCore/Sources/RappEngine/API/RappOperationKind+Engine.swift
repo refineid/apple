@@ -17,18 +17,18 @@ extension RappOperationKind {
     case .readIdentity:
       self = .readIdentity
 
-    case .readCertificate(let kind):
-      switch kind {
-      case .authentication:
-        self = .readAuthenticationCertificate
-      case .signature:
-        self = .readSignatureCertificate
-      }
+    case .readCertificate(.authentication):
+      self = .readAuthenticationCertificate
+    case .readCertificate(.signature):
+      self = .readSignatureCertificate
 
     case .browserAuthenticate:
       self = .browserAuthenticate
     case .webEidAuthenticate:
       self = .webEidAuthenticate
+
+    case .scsSign:
+      self = .scsSign
 
     case .signDocument:
       self = .signDocument

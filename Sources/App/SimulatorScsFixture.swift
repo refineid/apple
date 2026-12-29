@@ -10,14 +10,16 @@
   /// The test harness owns a short-lived TLS identity and a separate
   /// loopback site.
   ///
-  /// The virtual reader signs only for that site.
+  /// Both modes accept requests only from that site.
   internal struct SimulatorScsFixture {
     private struct Configuration: Decodable {
       let sitePort: UInt16
       let servicePort: UInt16
+      let safari: Bool
     }
 
-    internal let reader: VirtualScsReader
+    internal let safari: Bool
+    internal let origin: String
     internal let parameters: NWParameters
 
     internal init() throws {
@@ -32,7 +34,8 @@
         let port = NWEndpoint.Port(rawValue: config.servicePort),
         let identity = Self.localIdentity(data)
       else { throw ScsBackendFailure.signingUnavailable("invalid simulator fixture") }
-      reader = try VirtualScsReader(origin: "https://127.0.0.1:\(config.sitePort)")
+      safari = config.safari
+      origin = "https://127.0.0.1:\(config.sitePort)"
       let tls = NWProtocolTLS.Options()
       sec_protocol_options_set_local_identity(tls.securityProtocolOptions, identity)
       parameters = NWParameters(tls: tls)

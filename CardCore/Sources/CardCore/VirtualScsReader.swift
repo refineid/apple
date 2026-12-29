@@ -4,6 +4,7 @@
 #if DEBUG
   import CryptoKit
   import Foundation
+  import Security
 
   /// An isolated reader for loopback integration tests.
   ///
@@ -52,6 +53,33 @@
 
     /// Both roles use separate P-384 keys.
     public func keyAlgorithm(for _: Data) -> ScsKeyAlgorithm? { .ecdsa }
+
+    #if canImport(RappEngine)
+      /// Emulate a card command on a digest approved by the virtual custodian.
+      internal func signDigest(_ authorization: ScsCustodian.Authorization) throws -> Data {
+        let selected = identity(for: authorization.purpose)
+        guard authorization.origin == origin, authorization.leaf == selected.leaf,
+          !authorization.isExpired,
+          let function = WebEidHashFunction.allCases.first(where: { function in
+            function.signingHash == authorization.hash
+          }),
+          function != .sha224, authorization.digest.count == function.digestByteCount
+        else { throw ScsRemoteSignature.refused }
+        let attributes: [CFString: Any] = [
+          kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom,
+          kSecAttrKeyClass: kSecAttrKeyClassPrivate,
+          kSecAttrKeySizeInBits: CardKeyProfile.ecdsaP384.keySizeInBits,
+        ]
+        guard
+          let key = SecKeyCreateWithData(
+            selected.key.x963Representation as CFData, attributes as CFDictionary, nil),
+          let der = SecKeyCreateSignature(
+            key, function.ecdsaDigestAlgorithm, authorization.digest as CFData, nil),
+          let raw = CardKeyProfile.ecdsaP384.rawSignature(fromWire: der as Data)
+        else { throw ScsBackendFailure.signingUnavailable("virtual signature failed") }
+        return raw
+      }
+    #endif
 
     /// Sign only on behalf of the local test site.
     public func sign(_ request: ScsSignRequest) throws -> Data {

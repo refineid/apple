@@ -54,18 +54,19 @@ extension CardOperations {
   ///
   /// PIN2 must have been verified in this session, immediately before
   /// this call - it is never cached, so one verification serves one
-  /// signature.
+  /// signature. Recheck permission immediately before that signature.
   public func computeQualifiedSignature(
     overDigest digest: Data,
     algorithm: SigningAlgorithm,
-    expectedSignatureLength: ExpectedResponseLength?
+    expectedSignatureLength: ExpectedResponseLength?,
+    mayTransmit: () -> Bool = { true }
   ) throws -> Data {
     try computeSignature(
       overDigest: digest,
       algorithm: algorithm,
       key: .qualifiedSignature,
       expectedSignatureLength: expectedSignatureLength,
-      mayTransmit: { true }
+      mayTransmit: mayTransmit
     )
   }
 
@@ -173,6 +174,7 @@ extension CardOperations {
       guard selected.statusWord == .success else {
         throw CardOperationError.signRejected(selected.statusWord)
       }
+      guard mayTransmit() else { throw CancellationError() }
       let signed = try transmitSignature(.computeSignature(overDigest: normalized))
       guard signed.statusWord == .success else {
         throw CardOperationError.signRejected(signed.statusWord)

@@ -228,9 +228,19 @@ Two synthetic keys live only in the simulator process. The test checks
 HTTPS, preflight, version, origin and role refusals, direct signatures,
 signed begin replies, encrypted execute, detached CMS verification with
 OpenSSL and single use. No real card, pairing or credential is needed.
-A passing run covers a foreground iPad with native test clients. Safari
-foreground operation, cancellation and a paired phone remain separate
-acceptance checks.
+The simulator runs two encrypted RAPP peers. The virtual phone alone
+simulates approval. To exercise Safari, free TCP port 53952 on the Mac
+and run the script with `--safari`. This trusts the disposable one-day
+loopback CA on the selected simulator. Its issuing key has already been
+destroyed. Safari checks version and both direct signatures during a
+finite background task. This test does not establish long-term background
+availability. The encrypted transaction checks use native test clients.
+
+For separate physical acceptance, a Debug phone must explicitly launch
+with `--test-scs-custodian`. A simulator launched with both
+`--test-ipad-scs` and `--test-ipad-scs-paired` waits for a confirmed
+phone offer with the same temporary TLS fixture. It never substitutes
+the virtual card. Keep PIN entry on the phone for every signature.
 
 ### Physical-card tests
 

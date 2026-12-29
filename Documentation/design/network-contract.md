@@ -139,7 +139,7 @@ Both `Config/RefineID-Store-Info.plist` (macOS) and
 ### iOS
 
 The [iPad simulator fixture](../virtual-id-card.md#ipad-scs-loopback)
-uses an ephemeral IPv4 loopback port and an explicit Debug launch
+uses an ephemeral IPv4 loopback port (53952 for Safari) and an explicit Debug launch
 argument. The fixture accepts signature requests for its synthetic
 origin only. It has no reader or phone fallback. Normal launches and
 physical devices have no iPad SCS listener.

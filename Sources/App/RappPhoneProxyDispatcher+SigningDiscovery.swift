@@ -16,6 +16,7 @@
     }
 
     internal final class SigningLifetime: Equatable, Sendable {
+      internal let identifier = UUID()
       private let active = OSAllocatedUnfairLock(initialState: true)
 
       internal var isActive: Bool { active.withLock { $0 } }

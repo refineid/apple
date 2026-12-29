@@ -65,18 +65,26 @@
       UISoundLibrary.play(named: "Handoff-EncoreInfinitum")
     }
 
-    internal func approveBrowserAuthentication(
+    internal func approvePin1(
       _ requestID: String,
       pin1: Pin1Entry
     ) {
-      complete(requestID, with: .approvedBrowserAuthentication(pin1: pin1))
+      if case .scs = request?.action {
+        complete(requestID, with: .approvedScsAuthentication(pin1: pin1))
+      } else {
+        complete(requestID, with: .approvedBrowserAuthentication(pin1: pin1))
+      }
     }
 
-    internal func approveDocumentSignature(
+    internal func approvePin2(
       _ requestID: String,
       pin2: Pin2Entry
     ) {
-      complete(requestID, with: .approvedDocumentSignature(pin2: pin2))
+      if case .scs = request?.action {
+        complete(requestID, with: .approvedScsSignature(pin2: pin2))
+      } else {
+        complete(requestID, with: .approvedDocumentSignature(pin2: pin2))
+      }
     }
 
     internal func deny(_ requestID: String) {
@@ -112,7 +120,7 @@
       let center = UNUserNotificationCenter.current()
       let content = UNMutableNotificationContent()
       content.title = request.title
-      content.body = request.message
+      content.body = request.notificationMessage
       content.sound = .default
       // The paired computer is waiting now; a Focus may still silence
       // it, since the holder can turn Time Sensitive off per Focus.

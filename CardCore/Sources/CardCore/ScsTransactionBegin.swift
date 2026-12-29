@@ -3,11 +3,14 @@
 
 import CryptoKit
 import Foundation
+import Security
 
 /// The stateless work of the `begin` step.
 ///
 /// JWS verification, key agreement, and the card-signed response JWT
-/// (DVV SCS specification v1.3 §2.7.2). The manager owns only the
+/// (DVV SCS specification v1.3 §2.7.2).
+///
+/// The manager owns only the
 /// pending slot; everything else happens here.
 internal enum ScsTransactionBegin {
   /// One completed begin: the compact response JWT and the agreed
@@ -27,6 +30,23 @@ internal enum ScsTransactionBegin {
     lifetime: ScsAgreedTransaction.Lifetime,
     backend: any ScsSigningBackend
   ) -> Result<Outcome, ScsTransactionError> {
+    switch verifiedRequest(segments: segments, at: lifetime.createdAt) {
+    case .failure(let error):
+      return .failure(error)
+    case .success(let payload):
+      return agreed(
+        payload: payload, serviceRequest: Data(segments.joined(separator: ".").utf8),
+        origin: origin, lifetime: lifetime, backend: backend)
+    }
+  }
+
+  /// Verify the original compact JWS independently at each endpoint.
+  internal static func verifiedRequest(
+    segments: [String], at now: Date
+  ) -> Result<ScsBeginDocument, ScsTransactionError> {
+    guard segments.count == ScsValues.jwsSignatureIndex + 1 else {
+      return .failure(.badRequest("invalid JWS"))
+    }
     let header: ScsJoseHeaderDocument
     let payload: ScsBeginDocument
     switch ScsTransactionCodec.decodeSegment(
@@ -62,13 +82,24 @@ internal enum ScsTransactionBegin {
       certificateDer: certificate,
       signingInput: signingInput,
       signature: signature,
-      at: lifetime.createdAt
+      at: now
     ) {
       return .failure(refusal)
     }
-    return agreed(
-      payload: payload, serviceRequest: Data(segments.joined(separator: ".").utf8),
-      origin: origin, lifetime: lifetime, backend: backend)
+    return .success(payload)
+  }
+
+  /// The JWS curve is the actual leaf curve, independent of the service key.
+  internal static func suite(
+    for algorithm: ScsKeyAlgorithm, leaf: Data
+  ) -> (algorithm: String, hash: SigningHash) {
+    if algorithm == .rsa { return ("RS256", .sha256) }
+    if let certificate = SecCertificateCreateWithData(nil, leaf as CFData),
+      CardKeyProfile.resolve(fromCertificate: certificate) == .ecdsaP256
+    {
+      return ("ES256", .sha256)
+    }
+    return ("ES384", .sha384)
   }
 
   /// The key-agreement half, after JWS verification.
@@ -138,13 +169,7 @@ internal enum ScsTransactionBegin {
     backend: any ScsSigningBackend,
     state: ScsAgreedTransaction
   ) -> Result<Outcome, ScsTransactionError> {
-    let suite: (algorithm: String, hash: SigningHash) =
-      switch state.algorithm {
-      case .ecdsa:
-        ("ES384", .sha384)
-      case .rsa:
-        ("RS256", .sha256)
-      }
+    let suite = suite(for: state.algorithm, leaf: leaf)
     let header = ScsResponseHeaderDocument(
       alg: suite.algorithm,
       kid: ScsTransactionCodec.keyIdentifier(chain: response.chain),

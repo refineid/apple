@@ -15,7 +15,7 @@ public enum RappOperationResult: Equatable, Sendable {
   /// `inspect_card`: the card's answer to reset, or its historical bytes;
   /// empty when the custodian's platform exposes neither.
   case inspection(answerToReset: Data)
-  /// `browser_authenticate` or `sign_document`: the signature.
+  /// A single signature for TLS, Web eID, document signing or SCS.
   case signature(Data)
   /// `batch_sign_documents`: the signatures, one per document, in order.
   case signatures([Data])

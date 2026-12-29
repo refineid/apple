@@ -10,6 +10,7 @@ public enum RappOperationKind: Sendable {
   case readIdentity
   case readSignatureCertificate
   case readTravel
+  case scsSign
   case signDocument
   case webEidAuthenticate
 }

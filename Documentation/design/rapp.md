@@ -55,7 +55,7 @@ encoding test (`StateConformanceTests`, `RappConformanceCorpusTests`,
   - **macOS** requests the paired phone over a stream or Bluetooth.
     The separate SCS setting controls the Mac loopback signing server.
     [SCS over RAPP](document-sources.md#scs-over-rapp) describes the
-    paired reader design. The current wire has no SCS action.
+    paired reader design. RAPP §9.5 defines the separate `scs_sign` action.
 - **CryptoTokenKit extension separation:**
   - `RefineIDTokenExtension.appex` (`fi.refineid.ReFineID.token`) drives
     local readers/NFC only and holds no RAPP network entitlement.

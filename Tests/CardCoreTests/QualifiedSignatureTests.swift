@@ -14,6 +14,28 @@ import Testing
 @Suite
 internal struct QualifiedSignatureTests {
   @Test
+  internal func revokedSelectionStopsAfterHashBeforeQualifiedSignature() throws {
+    let algorithm = SigningAlgorithm(hash: .sha384, scheme: .ecdsa)
+    let digest = FineidTestVector.sha384Digest
+    let channel = try TypedScriptedChannel(
+      activated: .citizen,
+      [
+        (
+          .command(.selectSigningEnvironment(algorithm: algorithm, key: .qualifiedSignature)),
+          .status(.success)
+        ),
+        (.command(.loadExternalHash(digest)), .status(.success)),
+      ])
+    let operations = CardOperations(channel: channel)
+    #expect(throws: CancellationError.self) {
+      try operations.computeQualifiedSignature(
+        overDigest: digest, algorithm: algorithm, expectedSignatureLength: nil,
+        mayTransmit: { false })
+    }
+    #expect(channel.isExhausted)
+  }
+
+  @Test
   internal func revokedSelectionStopsAfterDiscoveryBeforePin2Verification() throws {
     let channel = try TypedScriptedChannel(activated: .citizen)
     let operations = CardOperations(channel: channel)

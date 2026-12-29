@@ -4,9 +4,10 @@
 import CryptoKit
 import Foundation
 
-/// The SHA-256 digest of the DER encoding of a card's authentication
-/// certificate (RAPP v26.12.29 §8.4 item 2), naming which card the custodian
-/// serves.
+/// The SHA-256 digest of a DER-encoded card certificate.
+///
+/// The authentication leaf names the card on offer (RAPP section 8.4).
+/// SCS additionally binds the selected signing leaf (section 9.5).
 public struct RappCertificateFingerprint: Hashable, Sendable {
   /// Byte length of a SHA-256 digest (§7.1 `bstr .size 32`).
   internal static let byteCount = SHA256.byteCount
@@ -19,8 +20,7 @@ public struct RappCertificateFingerprint: Hashable, Sendable {
     digest
   }
 
-  /// The fingerprint of `certificate`, the DER encoding of an
-  /// authentication certificate; nil for an empty one.
+  /// The fingerprint of a DER certificate, or nil for an empty input.
   public init?(certificate: Data) {
     guard !certificate.isEmpty else { return nil }
     digest = Data(SHA256.hash(data: certificate))

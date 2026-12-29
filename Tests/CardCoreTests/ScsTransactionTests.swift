@@ -13,18 +13,18 @@ import Testing
 internal struct ScsTransactionTests {
   /// One relying-service side of a transaction: its certificate,
   /// its signing key, and its agreement key.
-  private struct Service {
-    let material: ScsTestCertificate.Material
-    let agreement: P256.KeyAgreement.PrivateKey
+  internal struct Service {
+    internal let material: ScsTestCertificate.Material
+    internal let agreement: P256.KeyAgreement.PrivateKey
 
-    var serverKeyB64: String {
+    internal var serverKeyB64: String {
       agreement.publicKey.derRepresentation.base64EncodedString()
     }
   }
 
-  private static let origin = "https://dvv.fineid.fi"
+  internal static let origin = "https://dvv.fineid.fi"
 
-  private func service() -> Service {
+  internal func service() -> Service {
     Service(material: ScsTestCertificate.make(), agreement: P256.KeyAgreement.PrivateKey())
   }
 
@@ -36,7 +36,7 @@ internal struct ScsTransactionTests {
     )
   }
 
-  private func beginJws(
+  internal func beginJws(
     _ service: Service,
     keyusages: [String]
   ) -> Data {
@@ -61,7 +61,7 @@ internal struct ScsTransactionTests {
 
   /// The transaction key as the relying service derives it from the
   /// begin response.
-  private func serviceKey(_ service: Service, beginResponse: String) throws -> SymmetricKey {
+  internal func serviceKey(_ service: Service, beginResponse: String) throws -> SymmetricKey {
     let payloadSegment = beginResponse.components(separatedBy: ".")[1]
     let payload = try #require(Base64Url.decode(payloadSegment))
     let json = try #require(
@@ -74,7 +74,7 @@ internal struct ScsTransactionTests {
     return SymmetricKey(data: shared)
   }
 
-  private func executeJwe(
+  internal func executeJwe(
     key: SymmetricKey,
     payload: [String: Any]
   ) throws -> Data {
