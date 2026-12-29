@@ -208,10 +208,22 @@ Scripts/apple-app-store-connect-release-manager.swift builds macos
 Scripts/apple-app-store-connect-release-manager.swift submissions
 ```
 
-The release version is `YY.M.D` in UTC. The build number is the UTC time of
-day `hour * 100 + minute`. Capture the version and build printed by the
-release script and use that exact pair for every later command. Do not
-recompute it after the clock enters another minute.
+The release version is `YY.M.D` in UTC. The build number is whole Unix seconds,
+as specified by `Version.xcconfig`. Only the PKCS#11 module stamp uses the UTC
+time of day (`HHMM`). Keep the exact version and build printed by the script
+for every later command.
+
+The manager checks all three decimal parts of
+[`CFBundleShortVersionString`](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring)
+and one to three parts of
+[`CFBundleVersion`](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion).
+RefineID limits each field to 18 ASCII characters, including periods, and
+rejects leading zeroes in multi-digit parts. Omitted build parts compare as
+zero for ordering. The archive and every extension must retain the exact
+requested build string. The attachment command matches that string or a
+specific build ID. Candidate and preflight accept at most one platform selection and one
+`--build-number`. Only candidate accepts an upload choice. It defaults to a
+local export.
 
 App Store Connect will not accept the same build number twice for one version.
 If the intended pair already exists, do not upload another artifact with that
@@ -233,6 +245,13 @@ The command must:
 4. Archive with the `TestFlight` configuration.
 5. Pass the Swift manager's built-in `inspect-archive` gates.
 6. Export to `build/testflight/export-macos`.
+
+An iOS candidate must support both iPhone and iPad and require arm64 without
+requiring NFC hardware. The inspector checks the
+[device family and capability keys](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/iPhoneOSKeys.html)
+against `Version.xcconfig`. It compares ISO 7816-5 application identifiers
+as [whole octets](https://docs.oracle.com/en/java/javacard/3.2/jcapi/api_classic/javacard/framework/AID.html)
+and requires every discovery identifier in the app's NFC selection list.
 
 The inspected archive is:
 
@@ -339,6 +358,12 @@ After explicit approval for the named tester group:
 ```sh
 Scripts/apple-app-store-connect-release-manager.swift distribute macos <group> <build-id>
 ```
+
+Use `beta-groups` to confirm the intended TestFlight audience. Copy its
+`id=<identifier>` selector for a group with an ambiguous name or a name
+that contains control characters. The same selector works for adding and
+removing testers. If that selector is itself another group's literal name,
+the manager refuses it. An unambiguous bare identifier still works.
 
 The command first sets the build's TestFlight **What to Test** in every
 locale from `whatToTest` in `Metadata/appstore.json`, the platform's own

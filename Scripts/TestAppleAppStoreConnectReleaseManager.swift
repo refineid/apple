@@ -135,6 +135,12 @@ private func isolatedEnvironment(home: URL, overrides: [String: String]) -> [Str
   return environment
 }
 
+private func rejected(_ name: String, _ arguments: [String], _ reason: String) -> CommandCase {
+  CommandCase(
+    name: name, arguments: arguments, envFile: nil, extraEnvironment: [:], files: [:],
+    expectedStatus: rejectedExitStatus, expectedOutput: { _ in "FAIL: \(reason)" })
+}
+
 private func commandCases() -> [CommandCase] {
   [
     CommandCase(
@@ -157,96 +163,88 @@ private func commandCases() -> [CommandCase] {
       expectedStatus: successExitStatus,
       expectedOutput: { _ in "would stamp " }
     ),
-    CommandCase(
-      name: "unknown command fails cleanly without credentials",
-      arguments: ["--not-a-command"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: unknown command or wrong arguments: '--not-a-command'" }
-    ),
-    CommandCase(
-      name: "unknown candidate flag fails cleanly",
-      arguments: ["candidate", "--not-a-flag"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: unknown candidate argument: --not-a-flag" }
-    ),
-    CommandCase(
-      name: "contradictory candidate upload flags fail cleanly",
-      arguments: ["candidate", "--upload", "--no-upload"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: cannot combine --upload and --no-upload" }
-    ),
-    CommandCase(
-      name: "preflight missing build number fails cleanly",
-      arguments: ["preflight", "--build-number"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: missing value for --build-number" }
-    ),
-    CommandCase(
-      name: "beta-groups rejects unknown flag cleanly",
-      arguments: ["beta-groups", "--bad-flag"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: usage: beta-groups [--json]" }
-    ),
-    CommandCase(
-      name: "beta-groups reports missing credentials cleanly",
-      arguments: ["beta-groups"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: ASC_KEY_ID is not set" }
-    ),
-    CommandCase(
-      name: "invalid JSON body fails before credentials",
-      arguments: ["api", "POST", "/v1/apps", "not-json"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: the body is not a JSON object" }
-    ),
-    CommandCase(
-      name: "relative API path is rejected before credentials",
-      arguments: ["api", "GET", "v1/apps"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: bad path: v1/apps" }
-    ),
-    CommandCase(
-      name: "foreign host URL is rejected before credentials",
-      arguments: ["get", "https://example.com/v1/apps"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: bad path: https://example.com/v1/apps" }
-    ),
-    CommandCase(
-      name: "store command reports missing ASC_KEY_ID",
-      arguments: ["app-id"],
-      envFile: nil,
-      extraEnvironment: [:],
-      files: [:],
-      expectedStatus: rejectedExitStatus,
-      expectedOutput: { _ in "FAIL: ASC_KEY_ID is not set" }
-    ),
+    rejected(
+      "unknown command fails cleanly without credentials", ["--not-a-command"],
+      "unknown command or wrong arguments: '--not-a-command'"),
+    rejected(
+      "duplicate candidate build", ["candidate", "--build-number", "1", "--build-number", "2"],
+      "duplicate --build-number"),
+    rejected(
+      "duplicate preflight build", ["preflight", "--build-number", "1", "--build-number", "2"],
+      "duplicate --build-number"),
+    rejected("duplicate upload flag", ["candidate", "--upload", "--upload"], "duplicate --upload"),
+    rejected("preflight cannot upload", ["preflight", "--upload"], "unknown preflight argument"),
+    rejected(
+      "missing value before flag", ["candidate", "--build-number", "--upload"],
+      "missing value for --build-number"),
+    rejected(
+      "preflight refuses bad versions first", ["preflight", "--build-number", "1..2"],
+      "invalid build number"),
+    rejected(
+      "candidate refuses bad versions first", ["candidate", "--build-number", "1.2.3.4"],
+      "invalid build number"),
+    rejected("duplicate selection", ["preflight", "ios", "macos"], "preflight accepts one"),
+    rejected("unrecognized tag channel", ["stamp", "--tag", "other"], "--tag needs a channel"),
+    rejected("unexpected tag operand", ["stamp", "--tag", "other", "wrong"], "usage: stamp"),
+    rejected("missing version", ["submit", "macos"], "unknown command or wrong arguments"),
+    rejected("empty version", ["submit", "macos", " "], "empty command argument"),
+    rejected(
+      "too many operands", ["api", "GET", "/v1/apps", "{}", "extra"],
+      "unknown command or wrong arguments"),
+    rejected(
+      "refuse stray prune option", ["prune-assets", "--unexpected"],
+      "unknown command or wrong arguments"),
+    rejected(
+      "refuse incomplete attachment", ["attach-build", "macos", "26.2.1"],
+      "unknown command or wrong arguments"),
+    rejected(
+      "check exact attachment arity", ["attach-build", "macos", "26.2.1", "1", "unexpected"],
+      "unknown command or wrong arguments"),
+    rejected(
+      "reject invalid submit version locally", ["submit", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "validate the version report locally", ["version", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "reject invalid metadata version locally", ["metadata", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "reject invalid ensure-version version locally", ["ensure-version", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "reject invalid review-contact version locally", ["review-contact", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "reject invalid screenshots version locally", ["screenshots", "ios", "26.2"],
+      "invalid marketing version"),
+    rejected(
+      "reject invalid attach-build version locally", ["attach-build", "ios", "26.2", "opaque"],
+      "invalid marketing version"),
+    rejected(
+      "unknown candidate flag fails cleanly", ["candidate", "--not-a-flag"],
+      "unknown candidate argument: --not-a-flag"),
+    rejected(
+      "contradictory candidate upload flags fail cleanly",
+      ["candidate", "--upload", "--no-upload"], "cannot combine --upload and --no-upload"),
+    rejected(
+      "preflight missing build number fails cleanly", ["preflight", "--build-number"],
+      "missing value for --build-number"),
+    rejected(
+      "beta-groups rejects unknown flag cleanly", ["beta-groups", "--bad-flag"],
+      "usage: beta-groups [--json]"),
+    rejected(
+      "beta-groups reports missing credentials cleanly", ["beta-groups"], "ASC_KEY_ID is not set"),
+    rejected(
+      "invalid JSON body fails before credentials", ["api", "POST", "/v1/apps", "not-json"],
+      "the body is not a JSON object"),
+    rejected(
+      "relative API path is rejected before credentials", ["api", "GET", "v1/apps"],
+      "bad path: v1/apps"),
+    rejected(
+      "foreign host URL is rejected before credentials", ["get", "https://example.com/v1/apps"],
+      "bad path: https://example.com/v1/apps"),
+    rejected("store command reports missing ASC_KEY_ID", ["app-id"], "ASC_KEY_ID is not set"),
     CommandCase(
       name: "env file loads export and quoted values",
       arguments: ["app-id"],
@@ -380,6 +378,39 @@ private let lifecycleDriver = #"""
       result.stderr == String(repeating: lifecycleStderr, count: lifecycleRepeatCount)
     else { releaseFail("synthetic capture mismatch") }
     print("synthetic-capture-ok")
+  case "failed-binary-scan":
+    let result = releaseRun(
+      "/usr/bin/env", ["python3", "-c", lifecycleEmitter, String(lifecycleSingleOutputRepeatCount), String(EXIT_FAILURE)],
+      capture: true, allowFailure: true)
+    _ = releaseBinaryInspectionOutput(result)
+    releaseFail("accepted failed binary inspection")
+  case "malformed-pages", "malformed-items":
+    releaseReportSubmissions("first") { path in
+      if path == "first" {
+        let data: [[String: Any]] = [["id": "test", "attributes": ["state": "INCOMPLETE"]]]
+        if lifecycleMode == "malformed-pages" {
+          return ["data": data, "links": ["next": false]]
+        }
+        return ["data": data, "links": ["next": NSNull()]]
+      }
+      return ["data": [], "links": ["next": ["href": "invalid"]]]
+    }
+  case "incomplete-report":
+    releaseReportSubmissions("first") { path in
+      switch path {
+      case "first":
+        return ["data": [["id": "test", "attributes": ["state": "COMPLETE"]]],
+          "links": ["next": "/last"]]
+      case "/v1/reviewSubmissions/test/items":
+        return ["data": [["id": "one"]], "links": ["next": "/more-items"]]
+      case "/more-items":
+        return ["data": [["id": "two"]]]
+      case "/last":
+        releaseFail("synthetic later failure")
+      default:
+        releaseFail("unexpected synthetic request")
+      }
+    }
   case "capture-failure":
     releaseRun("/usr/bin/env", ["python3", "-c", lifecycleEmitter,
       String(lifecycleSingleOutputRepeatCount), String(EXIT_FAILURE)], capture: true)
@@ -398,6 +429,141 @@ private let lifecycleDriver = #"""
       FileHandle.standardOutput.write(Data("synthetic-signal-ready\n".utf8))
       DispatchSemaphore(value: lifecycleSemaphoreValue).wait()
     }
+  case "archive-profiles":
+    typealias AID = ReleaseApplicationIdentifier
+    // ISO 7816-5 permits a RID alone through a RID plus the full extension.
+    let provider = "A000000018"
+    let longest = "A0000000181002030000000000000001"
+    let invalid = [
+      "", "A0000000", provider + "A", longest + "00", "+000000018",
+      "A00000001G", "A00000001\u{FF18}", provider + "\n",
+    ]
+    guard let identifiers = AID.list([provider, longest]),
+      identifiers.contains(where: { $0.hex == provider }),
+      AID.list([provider.lowercased(), longest]) == identifiers,
+      AID.list([]) == nil, AID.list([provider, provider.lowercased()]) == nil,
+      invalid.allSatisfy({ AID($0) == nil && AID.list([provider, $0]) == nil })
+    else { releaseFail("archive AID checks") }
+
+    func universal(_ families: [Any], _ requirements: [String]) -> Bool {
+      releaseSupportsUniversalApp([
+        "UIDeviceFamily": families, "UIRequiredDeviceCapabilities": requirements,
+      ])
+    }
+    // UIDeviceFamily table in the Info.plist Key Reference.
+    let phone = 1
+    let tablet = 2
+    let universalFamily = [phone, tablet]
+    let arm = ["arm64"]
+    guard universal(universalFamily, arm), universal(universalFamily.reversed(), arm),
+      !universal([phone], arm), !universal([tablet], arm), !universal([true, tablet], arm),
+      !universal([phone, Double(tablet)], arm), !universal([phone, phone], arm),
+      !universal([phone, tablet, tablet], arm), !universal([phone, Int.max], arm),
+      !universal(universalFamily, []), !universal(universalFamily, arm + ["nfc"]),
+      !releaseSupportsUniversalApp([:])
+    else { releaseFail("universal archive requirements") }
+
+    let products = releaseFileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let app = products.appendingPathComponent("Applications/RefineID.app")
+    defer { try? releaseFileManager.removeItem(at: products) }
+    try releaseFileManager.createDirectory(at: app, withIntermediateDirectories: true)
+    guard releaseHasOnlyApp(app, in: products) else { releaseFail("missing expected app") }
+    for extra in ["Other.app", "Extra/Deep/Other.app", "Applications/RefineID.app/Extra.APP"] {
+      let foreign = products.appendingPathComponent(extra)
+      try releaseFileManager.createDirectory(at: foreign, withIntermediateDirectories: true)
+      guard !releaseHasOnlyApp(app, in: products) else { releaseFail("extra app was accepted") }
+      try releaseFileManager.removeItem(at: foreign)
+    }
+    try releaseFileManager.removeItem(at: app)
+    let alternate = products.appendingPathComponent("alternate")
+    try releaseFileManager.createDirectory(at: alternate, withIntermediateDirectories: true)
+    try releaseFileManager.createSymbolicLink(at: app, withDestinationURL: alternate)
+    guard !releaseHasOnlyApp(app, in: products) else { releaseFail("linked app was accepted") }
+    print("synthetic-archive-profiles-ok")
+  case "release-numbers":
+    typealias Number = ReleaseBundleNumber
+    let invalid = [
+      "", ".", "..", ".1", "1.", "1..2", "1.2.", "1.2.3.4", "1.2.x", "1.0.00", "01",
+      "+1", "-1", " 1", "1 ", "1\n", "\u{FF11}", "1234567890123456789",
+    ]
+    guard invalid.allSatisfy({ Number($0, as: .build) == nil }),
+      Number("123456789012345678", as: .build) != nil,
+      Number("26.3", as: .marketing) == nil,
+      Number("26.3.7", as: .marketing) != nil,
+      let short = Number("1", as: .build),
+      let middle = Number("1.0", as: .build),
+      let full = Number("1.0.0", as: .build),
+      let patch = Number("1.0.9", as: .build),
+      let next = Number("1.0.10", as: .build),
+      let minor = Number("1.2", as: .build),
+      let major = Number("2", as: .build),
+      short == middle, middle == full, full < patch, patch < next, next < minor, minor < major,
+      short.matchesStamp("1"), !short.matchesStamp("1.0"), !full.matchesStamp("2.0.0"),
+      !full.matchesStamp(nil)
+    else { releaseFail("bundle number parsing or numeric ordering failed") }
+
+    // UTC leap day 2024-02-29 at 05:07:09. The module uses HHMM, the app seconds.
+    let date = Date(timeIntervalSince1970: 1_709_183_229)
+    let stamp = releaseCalendarVersion(now: date)
+    let justAfterMidnight = Date(timeIntervalSince1970: 1_709_165_229)
+    guard stamp.marketing == "24.2.29", stamp.build == "1709183229",
+      stamp.moduleStamp == "24.2.29.507",
+      releaseCalendarVersion(now: justAfterMidnight).moduleStamp == "24.2.29.7"
+    else { releaseFail("UTC build stamp changed") }
+    let local = ReleaseCandidateRequest(.candidate, arguments: [])
+    let upload = ReleaseCandidateRequest(
+      .candidate, arguments: ["--build-number", "7.0", "--upload", "ios"])
+    let check = ReleaseCandidateRequest(.preflight, arguments: ["macos", "--build-number", "7"])
+    guard !local.upload, local.platforms == [.ios, .macos],
+      upload.upload, upload.platforms == [.ios], upload.build.text == "7.0",
+      !check.upload, check.platforms == [.macos], check.build == upload.build
+    else { releaseFail("release request parsing failed") }
+    print("synthetic-release-numbers-ok")
+  case "complete-columns":
+    let version = "123456789012345678"
+    let state = "PENDING_DEVELOPER_RELEASE"
+    let identifier = "id=synthetic"
+    let header = "  " + version + " " + state + " " + identifier
+    let lines = releaseTable([[version, state, identifier], ["1", "VALID", identifier]])
+    guard releaseTable([]).isEmpty,
+      lines.first == header, lines.last?.count == header.count,
+      lines.last?.hasSuffix(identifier) == true,
+      releaseTable([["Review\tGroup", "Line\nBreak"]]) == ["  Review\\tGroup Line\\nBreak"],
+      releaseDisplayField("Review\tGroup") != releaseDisplayField("Review\\tGroup"),
+      releaseDisplayField("Review\tGroup") != releaseDisplayField("Review Group")
+    else { releaseFail("operator report lost content or changed row boundaries") }
+    func group(_ id: String, _ name: String) -> [String: Any] {
+      ["id": id, "attributes": ["name": name]]
+    }
+    let internalTeam = group("internal-team", "Review\tGroup")
+    let externalTeam = group("external-team", "Review Group")
+    let groups = [internalTeam, externalTeam]
+    func id(_ selector: String, _ options: [[String: Any]]) -> String? {
+      ReleaseBetaGroups(options)?.matching(selector)?["id"] as? String
+    }
+    let ambiguous = groups + [group("other-team", "Review Group")]
+    let collision = groups + [group("other-team", "internal-team")]
+    let reserved = groups + [group("other-team", "id=external-team")]
+    let missingID: [String: Any] = ["attributes": ["name": "Review Group"]]
+    let whitespace = groups + [group("other-team", "Review Group ")]
+    guard let display = ReleaseBetaGroups(whitespace)?.lines,
+      display.contains(where: { $0.contains("\"Review\\tGroup\"") && $0.contains("id=internal-team") }),
+      display.contains(where: { $0.contains("\"Review Group\"") && $0.contains("id=external-team") }),
+      display.contains(where: { $0.contains("\"Review Group \"") && $0.contains("id=other-team") }),
+      id("id=external-team", reserved) == nil,
+      id("external-team", reserved) == "external-team",
+      id("Review Group", [missingID] + groups) == nil,
+      ReleaseBetaGroups([["id": "test"]]) == nil,
+      ReleaseBetaGroups(groups + [internalTeam]) == nil,
+      id("Review Group", groups) == "external-team",
+      id("Review\tGroup", groups) == nil,
+      id("Review\\tGroup", groups) == nil,
+      id("id=internal-team", groups) == "internal-team",
+      id("Review Group", ambiguous) == nil,
+      id("internal-team", collision) == nil,
+      id("id=internal-team", collision) == "internal-team"
+    else { releaseFail("group selection was ambiguous") }
+    print("synthetic-complete-columns-ok")
   case "safari-configuration":
     let pointKey = "NSExtensionPointIdentifier"
     let handlerKey = "NSExtensionPrincipalClass"
@@ -470,9 +636,16 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("show-simulator", successExitStatus, "synthetic-simulator-ok", nil),
     ("install-local", successExitStatus, "synthetic-local-ok", nil),
     ("install-temporary", successExitStatus, "synthetic-temporary-ok", nil),
+    ("archive-profiles", successExitStatus, "synthetic-archive-profiles-ok", nil),
+    ("release-numbers", successExitStatus, "synthetic-release-numbers-ok", nil),
+    ("complete-columns", successExitStatus, "synthetic-complete-columns-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),
+    ("failed-binary-scan", rejectedExitStatus, "FAIL: binary string inspection failed", nil),
+    ("malformed-pages", rejectedExitStatus, "FAIL: malformed collection continuation", nil),
+    ("malformed-items", rejectedExitStatus, "FAIL: malformed collection continuation", nil),
+    ("incomplete-report", rejectedExitStatus, "FAIL: synthetic later failure", nil),
     ("capture-failure", rejectedExitStatus, "FAIL: command failed:", nil),
     ("stamp-success", successExitStatus, "synthetic-stamp-active", nil),
     ("stamp-failure", rejectedExitStatus, "FAIL: command failed: /usr/bin/false", nil),
@@ -502,7 +675,18 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
         !["inherit", "capture-failure"].contains(mode)
         || (result.output.contains("synthetic-stdout\n")
           && result.output.contains("synthetic-stderr\n"))
-      guard result.status == status, result.output.contains(expected), restored, streams else {
+      let complete = !mode.hasPrefix("malformed-") || !result.output.contains("INCOMPLETE")
+      let redacted =
+        mode != "failed-binary-scan"
+        || (!result.output.contains("synthetic-stdout")
+          && !result.output.contains("synthetic-stderr"))
+      let retained =
+        mode != "incomplete-report"
+        || result.output.contains("COMPLETE versions=2")
+      guard result.status == status, result.output.contains(expected), restored, streams, complete,
+        redacted,
+        retained
+      else {
         failures += 1
         FileHandle.standardError.write(
           Data(

@@ -42,7 +42,7 @@
 //   apple-app-store-connect-release-manager.swift state
 //   apple-app-store-connect-release-manager.swift builds <ios|macos>
 //   apple-app-store-connect-release-manager.swift version <ios|macos> <versionString>
-//   apple-app-store-connect-release-manager.swift distribute <ios|macos> [group]
+//   apple-app-store-connect-release-manager.swift distribute <ios|macos> [group [build-id]]
 //   apple-app-store-connect-release-manager.swift add-tester <email> [group]
 //   apple-app-store-connect-release-manager.swift invite <email>
 //   apple-app-store-connect-release-manager.swift ensure-version <ios|macos> <versionString>
@@ -238,12 +238,16 @@ private func releasePlist(at url: URL) -> [String: Any] {
   }
 }
 
-private func releaseRegex(_ pattern: String, matches value: String) -> Bool {
-  guard let expression = try? NSRegularExpression(pattern: pattern) else {
-    releaseFail("invalid internal release regex: \(pattern)")
-  }
-  let range = NSRange(value.startIndex..<value.endIndex, in: value)
-  return expression.firstMatch(in: value, range: range) != nil
+/// Partial output from binary inspection must never reach the terminal.
+private func releaseBinaryStrings(_ executable: URL) -> String {
+  let output = releaseRun(
+    "/usr/bin/strings", ["-a", executable.path], capture: true, allowFailure: true)
+  return releaseBinaryInspectionOutput(output)
+}
+
+private func releaseBinaryInspectionOutput(_ output: ReleaseProcessResult) -> String {
+  guard output.status == 0 else { releaseFail("binary string inspection failed") }
+  return output.stdout
 }
 
 private struct ReleaseArchiveLayout {
@@ -408,31 +412,45 @@ private func releaseHasAIDKey(_ plistURL: URL) -> Bool {
   return attributes?["com.apple.ctk.aid"] != nil
 }
 
-private func releaseIsValidAidHex(_ value: String) -> Bool {
-  guard (10...32).contains(value.count), value.count.isMultiple(of: 2) else {
-    return false
+/// The release tool runs without linking CardCore.
+///
+/// Enforce the ISO 7816-5 octet limits used by ApplicationIdentifier.
+private struct ReleaseApplicationIdentifier: Hashable {
+  private static let registeredProviderBytes = 5
+  private static let maximumBytes = 16
+  let hex: String
+
+  init?(_ value: String) {
+    var digits = value.makeIterator()
+    var bytes = 0
+    while let high = digits.next() {
+      guard let low = digits.next(), high.isASCII, high.isHexDigit, low.isASCII, low.isHexDigit,
+        bytes < Self.maximumBytes
+      else { return nil }
+      bytes += 1
+    }
+    guard bytes >= Self.registeredProviderBytes else { return nil }
+    hex = value.uppercased()
   }
-  return value.unicodeScalars.allSatisfy { scalar in
-    ("0"..."9").contains(scalar)
-      || ("A"..."F").contains(scalar)
-      || ("a"..."f").contains(scalar)
+
+  static func list(_ strings: [String]) -> Set<Self>? {
+    var values: Set<Self> = []
+    for string in strings {
+      guard let identifier = Self(string), values.insert(identifier).inserted else { return nil }
+    }
+    return values.isEmpty ? nil : values
   }
 }
 
-private func releaseDiscoveryAIDs(_ plistURL: URL) -> [String]? {
+private func releaseDiscoveryAIDs(_ plistURL: URL) -> Set<ReleaseApplicationIdentifier>? {
   let plist = releasePlist(at: plistURL)
   let extensionDictionary = plist["NSExtension"] as? [String: Any]
   let attributes = extensionDictionary?["NSExtensionAttributes"] as? [String: Any]
   if let aid = attributes?["com.apple.ctk.aid"] as? String {
-    return releaseIsValidAidHex(aid) ? [aid] : nil
+    return ReleaseApplicationIdentifier.list([aid])
   }
-  if let aids = attributes?["com.apple.ctk.aid"] as? [String],
-    !aids.isEmpty,
-    aids.allSatisfy(releaseIsValidAidHex)
-  {
-    return aids
-  }
-  return nil
+  guard let aids = attributes?["com.apple.ctk.aid"] as? [String] else { return nil }
+  return ReleaseApplicationIdentifier.list(aids)
 }
 
 private func releaseTokenExtensionConfiguration(
@@ -461,6 +479,43 @@ private func releaseSafariExtensionConfigurationIsValid(in plist: [String: Any])
     return attributes is [String: Any]
   }
   return true
+}
+
+/// Apple's Info.plist Key Reference, UIDeviceFamily table.
+private enum ReleaseDeviceFamily: Int, CaseIterable {
+  case phone = 1
+  case tablet = 2
+}
+
+/// Every shipping configuration in Version.xcconfig is universal.
+///
+/// The phone checks NFC at run time and the tablet can use USB or RAPP.
+private func releaseSupportsUniversalApp(_ plist: [String: Any]) -> Bool {
+  guard let families = plist["UIDeviceFamily"] as? [NSNumber],
+    families.count == ReleaseDeviceFamily.allCases.count,
+    let requirements = plist["UIRequiredDeviceCapabilities"] as? [String],
+    requirements.contains("arm64"), !requirements.contains("nfc")
+  else { return false }
+  var remaining = Set(ReleaseDeviceFamily.allCases)
+  for raw in families {
+    guard CFGetTypeID(raw) == CFNumberGetTypeID(), !CFNumberIsFloatType(raw),
+      let code = Int(exactly: raw), let family = ReleaseDeviceFamily(rawValue: code),
+      remaining.remove(family) != nil
+    else { return false }
+  }
+  return remaining.isEmpty
+}
+
+/// A single app in Products/Applications is the entire shipping product.
+///
+/// Count nested apps too, including apps with no additional Mach-O file.
+private func releaseHasOnlyApp(_ expected: URL, in products: URL) -> Bool {
+  let apps = releaseDescendants(of: products).filter { $0.pathExtension.lowercased() == "app" }
+  guard apps.count == 1, let app = apps.first,
+    app.standardizedFileURL.path == expected.standardizedFileURL.path,
+    let info = try? app.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+  else { return false }
+  return info.isDirectory == true && info.isSymbolicLink == false
 }
 
 private func inspectReleaseArchive(
@@ -523,15 +578,8 @@ private func inspectReleaseArchive(
   }
 
   let products = archive.appendingPathComponent("Products")
-  let appCount = releaseDescendants(of: products).filter { url in
-    guard url.pathExtension == "app", releaseIsDirectory(url) else {
-      return false
-    }
-    let relative = url.path.dropFirst(products.path.count)
-    return relative.split(separator: "/").count <= 2
-  }.count
-  guard appCount == 1 else {
-    releaseFail("expected 1 .app in archive, found \(appCount)")
+  guard releaseHasOnlyApp(layout.app, in: products) else {
+    releaseFail("archive must contain only Products/Applications/RefineID.app")
   }
 
   let pluginCount: Int
@@ -553,8 +601,10 @@ private func inspectReleaseArchive(
   var unexpectedMachO: [String] = []
   let descendants = releaseDescendants(of: layout.app)
   for url in descendants {
-    let values = try? url.resourceValues(forKeys: [.isRegularFileKey])
-    guard values?.isRegularFile == true,
+    guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey]),
+      let regular = values.isRegularFile
+    else { releaseFail("could not inspect the type of an archive entry") }
+    guard regular,
       !expectedExecutablePaths.contains(url.standardizedFileURL.path)
     else {
       continue
@@ -565,20 +615,17 @@ private func inspectReleaseArchive(
       capture: true,
       allowFailure: true
     )
+    guard result.status == 0 else { releaseFail("could not identify an archive entry") }
     if result.stdout.contains("Mach-O") {
-      unexpectedMachO.append(url.path)
+      unexpectedMachO.append(url.lastPathComponent)
     }
   }
   guard unexpectedMachO.isEmpty else {
     releaseFail("unexpected Mach-O files:\n\(unexpectedMachO.joined(separator: "\n"))")
   }
   for forbidden in ["dylib", "framework", "so", "a"] {
-    let hits = descendants.filter { $0.pathExtension == forbidden }.prefix(5)
-    guard hits.isEmpty else {
-      releaseFail(
-        "forbidden *.\(forbidden) content:\n"
-          + hits.map(\.path).joined(separator: "\n")
-      )
+    if let hit = descendants.first(where: { $0.pathExtension.lowercased() == forbidden }) {
+      releaseFail("forbidden *.\(forbidden) content in \(hit.lastPathComponent)")
     }
   }
   releaseNote("no unexpected executables, libraries, or frameworks")
@@ -607,24 +654,18 @@ private func inspectReleaseArchive(
     + #"\[(persistent-relay|persistent-token)\]|"#
     + #"^(sign|session|discovery|mintFromPrime|createToken|supports|beginAuth|unseal|reader|prime): |"#
     + #"^--(diagnostics|trace|reset-card-state|forget-can|prime)$"#
+  guard let forbiddenPattern = try? NSRegularExpression(pattern: forbiddenStrings) else {
+    releaseFail("invalid internal diagnostic string pattern")
+  }
   for executable in executables {
-    let output = releaseRun(
-      "/usr/bin/strings",
-      ["-a", executable.path],
-      capture: true
-    ).stdout
-    let leaked = Array(
-      Set(
-        output.split(whereSeparator: \.isNewline)
-          .map(String.init)
-          .filter { releaseRegex(forbiddenStrings, matches: $0) }
-      ).sorted().prefix(10)
-    )
-    guard leaked.isEmpty else {
-      releaseFail(
-        "\(executable.lastPathComponent): diagnostic or logging strings present:\n"
-          + leaked.joined(separator: "\n")
-      )
+    let output = releaseBinaryStrings(executable)
+    if output.split(whereSeparator: \.isNewline).contains(where: { line in
+      let text = String(line)
+      let range = NSRange(text.startIndex..<text.endIndex, in: text)
+      return forbiddenPattern.firstMatch(in: text, range: range) != nil
+    }) {
+      // A matched binary string is untrusted and may itself contain sensitive text.
+      releaseFail("\(executable.lastPathComponent): diagnostic or logging strings present")
     }
   }
   releaseNote("no diagnostic or logging strings in any binary")
@@ -905,17 +946,17 @@ private func inspectReleaseArchive(
   else {
     releaseFail("app version or build is missing from \(layout.appPlist.path)")
   }
-  guard releaseParseVersionComponents(appVersion) != nil else {
+  guard ReleaseBundleNumber(appVersion, as: .marketing) != nil else {
     releaseFail("invalid CFBundleShortVersionString '\(appVersion)' in \(layout.appPlist.path)")
   }
-  guard releaseParseVersionComponents(appBuild) != nil else {
+  guard let archiveBuild = ReleaseBundleNumber(appBuild, as: .build) else {
     releaseFail("invalid CFBundleVersion '\(appBuild)' in \(layout.appPlist.path)")
   }
   if let expectedMarketingVersion, appVersion != expectedMarketingVersion {
     releaseFail(
       "archive version mismatch: expected \(expectedMarketingVersion), found \(appVersion)")
   }
-  if let expectedBuildNumber, appBuild != expectedBuildNumber {
+  if let expectedBuildNumber, !archiveBuild.matchesStamp(expectedBuildNumber) {
     releaseFail(
       "archive build mismatch: expected \(expectedBuildNumber), found \(appBuild)")
   }
@@ -924,7 +965,7 @@ private func inspectReleaseArchive(
     guard plist["CFBundleShortVersionString"] as? String == appVersion else {
       releaseFail("version mismatch: app \(appVersion) vs \(plistURL.path)")
     }
-    guard plist["CFBundleVersion"] as? String == appBuild else {
+    guard archiveBuild.matchesStamp(plist["CFBundleVersion"] as? String) else {
       releaseFail("build mismatch: app \(appBuild) vs \(plistURL.path)")
     }
   }
@@ -1035,26 +1076,11 @@ private func inspectReleaseArchive(
           + "configurations demand it (Version.xcconfig)"
       )
     }
-    guard let deviceFamily = appPlist["UIDeviceFamily"] as? [Int],
-      deviceFamily == [1] || deviceFamily == [1, 2]
-    else {
+    guard releaseSupportsUniversalApp(appPlist) else {
       releaseFail(
-        "the iOS artifact targeted device family is invalid (Version.xcconfig)"
-      )
+        "expected an arm64 iPhone and iPad app with no NFC requirement (Version.xcconfig)")
     }
-    guard let capabilities = appPlist["UIRequiredDeviceCapabilities"] as? [String],
-      capabilities.contains("arm64")
-    else {
-      releaseFail("the iOS artifact does not declare arm64 requirement")
-    }
-    if deviceFamily == [1] {
-      guard capabilities.contains("nfc") else {
-        releaseFail("iPhone-only artifact must declare nfc capability")
-      }
-      releaseNote("iPhone-only artifact requiring iOS 26.0 and an NFC antenna")
-    } else {
-      releaseNote("Universal iPhone + iPad artifact requiring iOS 26.0 and arm64")
-    }
+    releaseNote("universal iPhone and iPad artifact requiring iOS 26.0 and arm64")
     guard
       let usesNonExemptEncryption =
         appPlist["ITSAppUsesNonExemptEncryption"] as? Bool
@@ -1087,16 +1113,12 @@ private func inspectReleaseArchive(
       )
     }
     if layout.platform == "iOS" {
-      let selectIdentifiers = Set(
-        (appPlist["com.apple.developer.nfc.readersession.iso7816.select-identifiers"] as? [String])
-          ?? []
-      )
-      let missing = discoveryAIDs.filter { !selectIdentifiers.contains($0) }
-      guard missing.isEmpty else {
-        releaseFail(
-          "iOS Info.plist missing NFC select-identifiers for discovery AIDs: "
-            + missing.joined(separator: ", ")
-        )
+      let key = "com.apple.developer.nfc.readersession.iso7816.select-identifiers"
+      guard let values = appPlist[key] as? [String],
+        let selected = ReleaseApplicationIdentifier.list(values),
+        discoveryAIDs.isSubset(of: selected)
+      else {
+        releaseFail("iOS NFC select-identifiers must be valid and include every discovery AID")
       }
     }
   }
@@ -1118,21 +1140,15 @@ private func inspectReleaseArchive(
   }
   releaseNote("privacy manifest present")
 
-  let quarantine = releaseRun(
-    "/usr/bin/xattr",
-    ["-rl", layout.app.path],
-    capture: true,
-    allowFailure: true
-  ).combinedOutput
-  let quarantined = quarantine.split(whereSeparator: \.isNewline).filter {
-    $0.contains("com.apple.quarantine")
-  }.prefix(5)
-  guard quarantined.isEmpty else {
-    releaseFail(
-      "quarantined files in archive:\n"
-        + quarantined.map(String.init).joined(separator: "\n")
-    )
-  }
+  // List attribute names only. A failed traversal cannot establish a clean archive.
+  let attributes = releaseRun(
+    "/usr/bin/xattr", ["-rs", layout.app.path], capture: true, allowFailure: true)
+  guard attributes.status == 0 else { releaseFail("could not inspect archive attributes") }
+  guard
+    !attributes.stdout.split(whereSeparator: \.isNewline).contains(where: {
+      $0.hasSuffix(": com.apple.quarantine")
+    })
+  else { releaseFail("quarantined files in archive") }
   releaseNote("no quarantine attributes")
 
   let verification = releaseRun(
@@ -1152,7 +1168,7 @@ private func inspectReleaseArchive(
   print("PASS: \(archive.path) (\(layout.platform))")
 }
 
-private enum ReleaseCandidatePlatform: String {
+private enum ReleaseCandidatePlatform: String, CaseIterable {
   case ios
   case macos
 
@@ -1222,9 +1238,8 @@ private func releaseEnvironment() -> [String: String] {
     }
     var value = line[line.index(after: separator)...]
       .trimmingCharacters(in: .whitespaces)
-    if value.count >= 2,
-      (value.first == "\"" && value.last == "\"")
-        || (value.first == "'" && value.last == "'")
+    if let open = value.first, open == "\"" || open == "'",
+      value.dropFirst().last == open
     {
       value.removeFirst()
       value.removeLast()
@@ -1433,71 +1448,113 @@ private func api(
   return response.body
 }
 
-/// Follows App Store Connect `links.next` pagination so build and profile
-/// lookups never silently stop at the first page.
+/// Only an absent or null continuation marks the end of a collection.
+private func releaseContinuation(_ page: [String: Any]) -> String? {
+  guard let raw = page["links"] else { return nil }
+  guard let links = raw as? [String: Any] else { releaseFail("malformed collection links") }
+  guard let next = links["next"], !(next is NSNull) else { return nil }
+  guard let path = next as? String, path.hasPrefix("/") || path.hasPrefix(ascAPIBase + "/"),
+    !path.hasPrefix("//"), !path.contains(where: \.isWhitespace)
+  else { releaseFail("malformed collection continuation") }
+  return path
+}
+
+/// Visit collections as each response arrives, so reports can retain completed rows.
+private func releasePages(
+  _ initialPath: String,
+  maxPages: Int = 100,
+  fetch: (String) -> [String: Any],
+  receive: ([[String: Any]], [[String: Any]]) -> Void
+) {
+  var nextPath: String? = initialPath
+  var seen = Set<String>()
+  while let currentPath = nextPath {
+    guard seen.count < maxPages, seen.insert(currentPath).inserted else {
+      releaseFail("App Store Connect pagination repeated or exceeded its limit")
+    }
+    let page = fetch(currentPath)
+    guard let pageData = page["data"] as? [[String: Any]] else {
+      releaseFail("unexpected App Store Connect collection shape")
+    }
+    nextPath = releaseContinuation(page)
+    receive(pageData, page["included"] as? [[String: Any]] ?? [])
+  }
+}
+
+/// Follow links.next even when a build or profile is absent from the first page.
 private func apiAllPages(
   _ initialPath: String,
-  credentials: ReleaseUploadCredentials? = nil,
-  maxPages: Int = 100
+  credentials: ReleaseUploadCredentials? = nil
 ) -> (data: [[String: Any]], included: [[String: Any]]) {
-  var nextPath: String? = initialPath
   var allData: [[String: Any]] = []
   var allIncluded: [[String: Any]] = []
-  var pages = 0
-  while let currentPath = nextPath {
-    pages += 1
-    guard pages <= maxPages else {
-      releaseFail("App Store Connect pagination exceeded \(maxPages) pages on \(initialPath)")
-    }
-    let page = api("GET", currentPath, credentials: credentials)
-    guard let pageData = page["data"] as? [[String: Any]] else {
-      releaseFail("unexpected App Store Connect collection shape on \(currentPath)")
-    }
-    allData.append(contentsOf: pageData)
-    if let pageIncluded = page["included"] as? [[String: Any]] {
-      allIncluded.append(contentsOf: pageIncluded)
-    }
-    nextPath = (page["links"] as? [String: Any])?["next"] as? String
+  let fetch = { (path: String) in api("GET", path, credentials: credentials) }
+  releasePages(initialPath, fetch: fetch) { data, included in
+    allData.append(contentsOf: data)
+    allIncluded.append(contentsOf: included)
   }
   return (allData, allIncluded)
 }
 
-/// Parses a `CFBundleShortVersionString` or `CFBundleVersion`:
-/// 1 to 3 dot-separated non-negative ASCII integers, at most 18 characters,
-/// with no leading zeros on multi-digit components.
-private func releaseParseVersionComponents(_ value: String) -> [Int]? {
-  guard !value.isEmpty, value.count <= 18 else { return nil }
-  let parts = value.split(separator: ".", omittingEmptySubsequences: false)
-  guard (1...3).contains(parts.count) else { return nil }
-  var result: [Int] = []
-  for part in parts {
-    guard !part.isEmpty, part.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
-    if part.count > 1, part.first == "0" { return nil }
-    guard let number = Int(part) else { return nil }
-    result.append(number)
+/// Apple's CFBundleVersion has one to three decimal components.
+///
+/// Missing build components compare as zero. CFBundleShortVersionString
+/// requires a complete major.minor.patch. RefineID release policy also
+/// rejects leading zeroes and limits either field to 18 ASCII characters.
+private struct ReleaseBundleNumber: Comparable {
+  enum Field {
+    case marketing
+    case build
   }
-  return result
-}
 
-/// Compares two parsed Apple version tuples (trailing omitted components
-/// are treated as zero, matching App Store Connect comparison rules).
-private func releaseCompareVersions(_ lhs: [Int], _ rhs: [Int]) -> Int {
-  let count = max(lhs.count, rhs.count)
-  for index in 0..<count {
-    let left = index < lhs.count ? lhs[index] : 0
-    let right = index < rhs.count ? rhs[index] : 0
-    if left != right {
-      return left < right ? -1 : 1
-    }
+  private static let maximumLength = 18
+  private let components: (major: Int, minor: Int, patch: Int)
+  let text: String
+
+  init?(_ value: String, as field: Field) {
+    guard !value.isEmpty, value.utf8.count <= Self.maximumLength else { return nil }
+    var parts = value.split(separator: ".", omittingEmptySubsequences: false).makeIterator()
+    guard let first = parts.next() else { return nil }
+    let middle = parts.next()
+    let last = parts.next()
+    guard parts.next() == nil, field == .build || last != nil,
+      let major = Self.component(first),
+      let minor = Self.component(middle ?? "0"),
+      let patch = Self.component(last ?? "0")
+    else { return nil }
+    text = value
+    components = (major, minor, patch)
   }
-  return 0
+
+  private static func component(_ digits: Substring) -> Int? {
+    guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
+      digits.first != "0" || digits.count == 1
+    else { return nil }
+    return Int(digits)
+  }
+
+  static func requireMarketing(_ value: String) -> String {
+    guard let version = Self(value, as: .marketing) else {
+      releaseFail("invalid marketing version")
+    }
+    return version.text
+  }
+
+  static func == (left: Self, right: Self) -> Bool { left.components == right.components }
+  static func < (left: Self, right: Self) -> Bool { left.components < right.components }
+
+  /// Build ordering ignores missing zero components.
+  ///
+  /// The released artifact must preserve the exact stamp used for store
+  /// attachment and extensions.
+  func matchesStamp(_ stamp: String?) -> Bool { text == stamp }
 }
 
 private func releaseHighestUploadedBuild(
   platform: ReleaseCandidatePlatform,
   marketingVersion: String,
   credentials: ReleaseUploadCredentials?
-) -> (build: String, parts: [Int])? {
+) -> ReleaseBundleNumber? {
   let targetPlatform = platform == .ios ? "IOS" : "MAC_OS"
   let path =
     "/v1/builds?filter[app]=\(appID())"
@@ -1515,11 +1572,11 @@ private func releaseHighestUploadedBuild(
       marketingByRecord[id] = version
     }
   }
-  var highest: (build: String, parts: [Int])?
+  var highest: ReleaseBundleNumber?
   for entry in builds {
     guard let attributes = entry["attributes"] as? [String: Any],
       let buildString = attributes["version"] as? String,
-      let parts = releaseParseVersionComponents(buildString)
+      let number = ReleaseBundleNumber(buildString, as: .build)
     else {
       let id = entry["id"] as? String ?? "unknown"
       releaseFail(
@@ -1537,42 +1594,31 @@ private func releaseHighestUploadedBuild(
       }
       guard entryMarketing == marketingVersion else { continue }
     }
-    if let current = highest {
-      if releaseCompareVersions(parts, current.parts) > 0 {
-        highest = (buildString, parts)
-      }
-    } else {
-      highest = (buildString, parts)
-    }
+    if let current = highest, current >= number { continue }
+    highest = number
   }
   return highest
 }
 
 private func releasePreflightCandidate(
-  platforms: [ReleaseCandidatePlatform],
-  marketingVersion: String,
-  buildNumber: String,
-  credentials: ReleaseUploadCredentials?
+  _ request: ReleaseCandidateRequest,
+  credentials: ReleaseUploadCredentials
 ) {
-  guard releaseParseVersionComponents(marketingVersion) != nil else {
-    releaseFail("invalid marketing version: '\(marketingVersion)'")
-  }
-  guard let requestedParts = releaseParseVersionComponents(buildNumber) else {
-    releaseFail(
-      "invalid build number '\(buildNumber)': expected 1-3 dot-separated integers (<= 18 chars)")
-  }
+  let marketingVersion = request.marketing
+  let buildNumber = request.build.text
+  let platforms = request.platforms
   for platform in platforms {
     if let highest = releaseHighestUploadedBuild(
       platform: platform, marketingVersion: marketingVersion, credentials: credentials)
     {
-      guard releaseCompareVersions(requestedParts, highest.parts) > 0 else {
+      guard request.build > highest else {
         releaseFail(
           "preflight failed for \(platform.rawValue): build \(buildNumber) is not higher than "
-            + "previously uploaded build \(highest.build)")
+            + "previously uploaded build \(highest.text)")
       }
       releaseNote(
         "preflight \(platform.rawValue): \(marketingVersion) (\(buildNumber)) > "
-          + "highest uploaded \(highest.build)")
+          + "highest uploaded \(highest.text)")
     } else {
       releaseNote(
         "preflight \(platform.rawValue): \(marketingVersion) (\(buildNumber)) "
@@ -1807,92 +1853,82 @@ private func releaseWriteExportOptions(
   }
 }
 
-private func releasePreflightCommand(_ arguments: [String]) {
-  var selection = "all"
-  var sawSelection = false
-  var buildOverride: String?
-  var index = 0
-  while index < arguments.count {
-    let argument = arguments[index]
-    switch argument {
-    case "ios", "macos", "all":
-      guard !sawSelection else {
-        releaseFail("preflight accepts one of ios, macos, or all")
-      }
-      selection = argument
-      sawSelection = true
-      index += 1
-    case "--build-number":
-      let next = index + 1
-      guard next < arguments.count else {
-        releaseFail("missing value for --build-number")
-      }
-      buildOverride = arguments[next]
-      index += 2
-    default:
-      releaseFail("unknown preflight argument: \(argument)")
-    }
+/// Parse the full request before looking up credentials or invoking any build tools.
+private struct ReleaseCandidateRequest {
+  enum Operation: String {
+    case preflight
+    case candidate
   }
-  let version = releaseCalendarVersion()
-  let buildNumber = buildOverride ?? version.build
-  let platforms: [ReleaseCandidatePlatform] =
-    switch selection {
-    case "ios": [.ios]
-    case "macos": [.macos]
-    default: [.ios, .macos]
+
+  private enum UploadChoice {
+    case local
+    case upload
+  }
+
+  let platforms: [ReleaseCandidatePlatform]
+  let upload: Bool
+  let marketing: String
+  let build: ReleaseBundleNumber
+
+  init(_ operation: Operation, arguments: [String]) {
+    var selection: [ReleaseCandidatePlatform]?
+    var override: String?
+    var uploadChoice: UploadChoice?
+    var options = arguments.makeIterator()
+    while let argument = options.next() {
+      switch argument {
+      case "ios", "macos", "all":
+        guard selection == nil else {
+          releaseFail("\(operation.rawValue) accepts one of ios, macos, or all")
+        }
+        if let platform = ReleaseCandidatePlatform(rawValue: argument) {
+          selection = [platform]
+        } else {
+          selection = ReleaseCandidatePlatform.allCases
+        }
+      case "--build-number":
+        guard override == nil else { releaseFail("duplicate --build-number") }
+        guard let value = options.next(), !value.isEmpty, !value.hasPrefix("--") else {
+          releaseFail("missing value for --build-number")
+        }
+        override = value
+      case "--upload", "--no-upload":
+        guard operation == .candidate else {
+          releaseFail("unknown preflight argument: \(argument)")
+        }
+        let requested: UploadChoice = argument == "--upload" ? .upload : .local
+        if let uploadChoice {
+          releaseFail(
+            uploadChoice == requested
+              ? "duplicate \(argument)" : "cannot combine --upload and --no-upload")
+        }
+        uploadChoice = requested
+      default:
+        releaseFail("unknown \(operation.rawValue) argument: \(argument)")
+      }
     }
-  let credentials = releaseUploadCredentials()
-  releasePreflightCandidate(
-    platforms: platforms,
-    marketingVersion: version.marketing,
-    buildNumber: buildNumber,
-    credentials: credentials)
+    let version = releaseCalendarVersion()
+    guard let number = ReleaseBundleNumber(override ?? version.build, as: .build) else {
+      releaseFail("invalid build number. See the release runbook for accepted versions.")
+    }
+    marketing = ReleaseBundleNumber.requireMarketing(version.marketing)
+    build = number
+    platforms = selection ?? ReleaseCandidatePlatform.allCases
+    upload = uploadChoice == .upload
+  }
+}
+
+private func releasePreflightCommand(_ arguments: [String]) {
+  let request = ReleaseCandidateRequest(.preflight, arguments: arguments)
+  releasePreflightCandidate(request, credentials: releaseUploadCredentials())
 }
 
 private func releaseCandidate(_ arguments: [String]) {
-  enum CandidateUploadMode {
-    case localOnly
-    case upload
-  }
-  var selection = "all"
-  var sawSelection = false
-  var uploadMode: CandidateUploadMode?
-  var buildOverride: String?
-  var index = 0
-  while index < arguments.count {
-    let argument = arguments[index]
-    switch argument {
-    case "--upload":
-      guard uploadMode != .localOnly else {
-        releaseFail("cannot combine --upload and --no-upload")
-      }
-      uploadMode = .upload
-      index += 1
-    case "--no-upload":
-      guard uploadMode != .upload else {
-        releaseFail("cannot combine --upload and --no-upload")
-      }
-      uploadMode = .localOnly
-      index += 1
-    case "--build-number":
-      let next = index + 1
-      guard next < arguments.count else {
-        releaseFail("missing value for --build-number")
-      }
-      buildOverride = arguments[next]
-      index += 2
-    case "ios", "macos", "all":
-      guard !sawSelection else {
-        releaseFail("candidate accepts one of ios, macos, or all")
-      }
-      selection = argument
-      sawSelection = true
-      index += 1
-    default:
-      releaseFail("unknown candidate argument: \(argument)")
-    }
-  }
-  let upload = uploadMode == .upload
+  let request = ReleaseCandidateRequest(.candidate, arguments: arguments)
+  let upload = request.upload
+  let platforms = request.platforms
+  let marketingVersion = request.marketing
+  let buildNumber = request.build.text
 
   let status = releaseRun(
     "/usr/bin/git",
@@ -1904,13 +1940,6 @@ private func releaseCandidate(_ arguments: [String]) {
     releaseFail("the working tree is dirty; commit the exact release candidate first")
   }
 
-  let version = releaseCalendarVersion()
-  let marketingVersion = version.marketing
-  let buildNumber = buildOverride ?? version.build
-  guard releaseParseVersionComponents(buildNumber) != nil else {
-    releaseFail(
-      "invalid build number '\(buildNumber)': expected 1-3 dot-separated integers (<= 18 chars)")
-  }
   let commit = releaseRun(
     "/usr/bin/git",
     ["rev-parse", "--short", "HEAD"],
@@ -1918,25 +1947,12 @@ private func releaseCandidate(_ arguments: [String]) {
     capture: true
   ).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
 
-  let platforms: [ReleaseCandidatePlatform]
-  switch selection {
-  case "ios":
-    platforms = [.ios]
-  case "macos":
-    platforms = [.macos]
-  default:
-    platforms = [.ios, .macos]
-  }
   let credentials =
     upload
     ? releaseUploadCredentials()
     : releaseUploadCredentialsIfAvailable()
   if let credentials {
-    releasePreflightCandidate(
-      platforms: platforms,
-      marketingVersion: marketingVersion,
-      buildNumber: buildNumber,
-      credentials: credentials)
+    releasePreflightCandidate(request, credentials: credentials)
   }
   let outputRoot = releaseRepositoryRoot.appendingPathComponent("build/testflight")
   do {
@@ -2768,9 +2784,10 @@ private struct ReleaseVersion {
 }
 
 /// The calendar version of a build cut now: UTC `YY.M.D` for marketing,
-/// UTC Unix timestamp (`date -u +%s`) for `CFBundleVersion` so macOS and
-/// iOS build numbers increase monotonically forever across days and
-/// releases, and `YY.M.D.HHMM` for the PKCS#11 2-byte firmware encoding.
+/// whole Unix seconds for `CFBundleVersion` and `YY.M.D.HHMM` for the
+/// PKCS#11 module.
+///
+/// Preflight checks for clock rollback and duplicate builds.
 private func releaseCalendarVersion(now: Date = Date()) -> ReleaseVersion {
   var calendar = Calendar(identifier: .gregorian)
   calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
@@ -2786,9 +2803,13 @@ private func releaseCalendarVersion(now: Date = Date()) -> ReleaseVersion {
   else {
     releaseFail("could not derive the UTC release version")
   }
-  let marketing = String(format: "%02d.%d.%d", year % 100, month, day)
+  let yearsPerCentury = 100
+  let marketing = "\(year % yearsPerCentury).\(month).\(day)"
   let epochSeconds = Int(now.timeIntervalSince1970)
-  let moduleStamp = "\(marketing).\(hour * 100 + minute)"
+  // The bridge reads HHMM as one integer. Preserve zeroes inside the
+  // minute field, without a leading zero when the clock is before 01:00.
+  let hhmm = hour == 0 ? String(minute) : String(format: "%d%02d", hour, minute)
+  let moduleStamp = "\(marketing).\(hhmm)"
   return ReleaseVersion(
     marketing: marketing,
     build: String(epochSeconds),
@@ -2946,20 +2967,19 @@ private func releaseWithInstallStamp(
 /// Tagging is opt-in: a stamp only sets a build number, a tag asserts a
 /// commit is a release for a named channel.
 private func releaseStamp(_ arguments: [String]) {
-  switch arguments {
-  case ["--dry-run"]:
+  switch ReleaseOperands(arguments) {
+  case .one("--dry-run"):
     let version = releaseCalendarVersion()
     print("would stamp \(version.marketing) (\(version.build))")
 
-  case []:
+  case .empty:
     let version = releaseCalendarVersion()
     releaseStampFiles(version)
     print(
       "stamped \(version.marketing) (\(version.build)). Next: review the diff, commit, "
         + "then \(toolName).swift stamp --tag <dev|beta|rc>")
 
-  case let tagged where tagged.count == 2 && tagged[0] == "--tag":
-    let channel = tagged[1]
+  case .pair("--tag", let channel):
     guard ["dev", "beta", "rc"].contains(channel) else {
       releaseFail("--tag needs a channel: dev, beta or rc")
     }
@@ -4087,12 +4107,12 @@ private func printReleaseManagerUsage() {
       beta-info
           Push the app-level TestFlight beta description from Metadata/appstore.json.
       state | submissions | app-id | version <ios|macos> <version>
-      get <path> | api <METHOD> <path> [<json-or-file>]
+      get <path> | api <METHOD> <path> [<json>|-]
       add-tester <email> [<group>] | remove-tester <email> [<group>] | invite <email>
       ensure-version <ios|macos> <version> | attach-build <ios|macos> <version> <build-or-id>
       metadata <ios|macos> <version> | app-info | review-contact <ios|macos> <version>
       screenshots <ios|macos> <version> | asset-library | prune-assets [--dry-run]
-      age-rating | export-compliance <build-id> | pricing | submit <ios|macos> <version>
+      age-rating | export-compliance <ios|macos> | pricing | submit <ios|macos> <version>
 
     Screenshot visibility:
       screenshots updates App Store version assets, not beta build assets.
@@ -4675,45 +4695,82 @@ func pushPricing() {
   print("pricing: free, all territories, based on \(base)")
 }
 
-// Every review submission, and whether it is one.
-//
-// The state is not the answer: READY_FOR_REVIEW means a container could
-// be sent, not that anything was. A submission is real when it carries
-// a version and has a submitted date, which is what this prints.
-//
-// An empty container is left behind whenever a version is refused for
-// review, and the API can create one but not remove it: DELETE is not
-// an allowed operation on this resource, and an empty one is "not in a
-// cancellable state" either. App Store Connect's own Submissions page
-// deletes them, so those are named here rather than silently listed.
+/// Escape terminal controls and backslashes without conflating different values.
+private func releaseDisplayField(_ text: String, quoted: Bool = false) -> String {
+  var rendered = ""
+  for scalar in text.unicodeScalars {
+    switch scalar.properties.generalCategory {
+    case .control, .format, .lineSeparator, .paragraphSeparator:
+      rendered += scalar.escaped(asASCII: true)
+    default:
+      if scalar == "\\" || (quoted && scalar == "\"") { rendered += "\\" }
+      rendered.unicodeScalars.append(scalar)
+    }
+  }
+  return quoted ? "\"\(rendered)\"" : rendered
+}
+
+/// Preserve full versions, states, and identifiers in operator reports.
+///
+/// Each value contributes to its column width. Keep untrusted control
+/// characters out of the terminal and never truncate the final field.
+private func releaseTable(_ rows: [[String]], quoteNames: Bool = false) -> [String] {
+  let cells = rows.map { row in
+    row.enumerated().map { index, text in
+      releaseDisplayField(text, quoted: quoteNames && index == row.startIndex)
+    }
+  }
+  var widths: [Int: Int] = [:]
+  for row in cells {
+    for (column, field) in row.enumerated() {
+      widths[column] = max(widths[column, default: 0], field.count)
+    }
+  }
+  return cells.map { row in
+    let fields = row.enumerated().map { column, field in
+      guard column != row.indices.last else { return field }
+      let fill = widths[column, default: field.count] - field.count
+      return field + String(repeating: " ", count: fill)
+    }
+    return "  " + fields.joined(separator: " ")
+  }
+}
+
+private func printReleaseTable(_ rows: [[String]]) {
+  for line in releaseTable(rows) { print(line) }
+}
+
+/// A submitted date and an item distinguish a submission from an empty
+/// review container.
+///
+/// Print each completed row before requesting the next. A failed later
+/// request still exits unsuccessfully.
+private func releaseReportSubmissions(_ path: String, fetch: (String) -> [String: Any]) {
+  var empty = true
+  releasePages(path, fetch: fetch) { entries, _ in
+    for entry in entries {
+      guard let id = entry["id"] as? String else { releaseFail("submission without identifier") }
+      let attributes = entry["attributes"] as? [String: Any] ?? [:]
+      let submitted = attributes["submittedDate"] as? String
+      var items = 0
+      releasePages("/v1/reviewSubmissions/\(id)/items", fetch: fetch) { page, _ in
+        items += page.count
+      }
+      let note = items == 0 && submitted == nil ? " (empty container)" : ""
+      printReleaseTable([
+        [
+          attributes["platform"] as? String ?? "-", attributes["state"] as? String ?? "-",
+          "versions=\(items)", "submitted=\(submitted ?? "-")\(note)",
+        ]
+      ])
+      empty = false
+    }
+  }
+  if empty { print("no review submissions") }
+}
+
 func submissions() {
-  let all = dataArray(
-    api(
-      "GET", "/v1/reviewSubmissions?filter[app]=\(appID())&limit=50"))
-  guard !all.isEmpty else {
-    print("no review submissions")
-    return
-  }
-  for entry in all {
-    guard let id = entry["id"] as? String else { continue }
-    let attributes = entry["attributes"] as? [String: Any] ?? [:]
-    let submitted = attributes["submittedDate"] as? String
-    let items = dataArray(api("GET", "/v1/reviewSubmissions/\(id)/items")).count
-    let note =
-      (items == 0 && submitted == nil)
-      ? "   empty; delete it in App Store Connect"
-      : ""
-    print(
-      String(
-        format: "  %@ %@ versions=%d submitted=%@%@",
-        (attributes["platform"] as? String ?? "-")
-          .padding(toLength: 7, withPad: " ", startingAt: 0),
-        (attributes["state"] as? String ?? "-")
-          .padding(toLength: 20, withPad: " ", startingAt: 0),
-        items,
-        submitted ?? "-",
-        note))
-  }
+  releaseReportSubmissions("/v1/reviewSubmissions?filter[app]=\(appID())") { api("GET", $0) }
 }
 
 // Submits a platform's version for App Review. This is the one step that
@@ -5179,6 +5236,7 @@ func builds(_ platformName: String) {
     guard let id = (relationship?["data"] as? [String: Any])?["id"] as? String else { return nil }
     return included["\(type)/\(id)"]
   }
+  var rows: [[String]] = []
   for build in dataArray(response) {
     let buildID = build["id"] as? String ?? "-"
     let attributes = build["attributes"] as? [String: Any] ?? [:]
@@ -5190,41 +5248,88 @@ func builds(_ platformName: String) {
         "betaReviewState"] as? String ?? "none"
     let expired = (attributes["expired"] as? Bool ?? false) ? " expired" : ""
     let buildString = attributes["version"] as? String ?? "-"
-    let paddedBuild =
-      buildString.count < 10
-      ? buildString.padding(toLength: 10, withPad: " ", startingAt: 0)
-      : buildString
-    print(
-      String(
-        format: "  %@ build %@ %@ beta=%@%@ id=%@",
-        marketing.padding(toLength: 10, withPad: " ", startingAt: 0),
-        paddedBuild,
-        (attributes["processingState"] as? String ?? "").padding(
-          toLength: 10, withPad: " ", startingAt: 0),
-        review, expired, buildID))
+    rows.append([
+      marketing, "build", buildString, attributes["processingState"] as? String ?? "-",
+      "beta=\(review)\(expired)", "id=\(buildID)",
+    ])
+  }
+  printReleaseTable(rows)
+}
+
+/// Resolve a TestFlight audience from a complete, unambiguous directory.
+private struct ReleaseBetaGroups {
+  private struct Entry {
+    let id: String
+    let name: String
+    let attributes: [String: Any]
+    let record: [String: Any]
+
+    var fields: [String] {
+      let kind: String
+      if let internalGroup = attributes["isInternalGroup"] as? Bool {
+        kind = internalGroup ? "internal" : "external"
+      } else {
+        kind = "unknown"
+      }
+      func flag(_ key: String) -> String {
+        guard let value = attributes[key] as? Bool else { return "unknown" }
+        return value ? "yes" : "no"
+      }
+      return [
+        name, kind, "all-builds=\(flag("hasAccessToAllBuilds"))",
+        "public-link=\(flag("publicLinkEnabled"))", "id=\(id)",
+      ]
+    }
+  }
+
+  private let entries: [Entry]
+  var records: [[String: Any]] { entries.map(\.record) }
+  var lines: [String] { releaseTable(entries.map(\.fields), quoteNames: true) }
+
+  init?(_ groups: [[String: Any]]) {
+    var ids = Set<String>()
+    var valid: [Entry] = []
+    for group in groups {
+      guard let id = group["id"] as? String, !id.isEmpty,
+        id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "-_.".contains($0)) }),
+        ids.insert(id).inserted, let attributes = group["attributes"] as? [String: Any],
+        let name = attributes["name"] as? String,
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      else { return nil }
+      valid.append(Entry(id: id, name: name, attributes: attributes, record: group))
+    }
+    entries = valid
+  }
+
+  func matching(_ selector: String) -> [String: Any]? {
+    guard !selector.isEmpty, selector == releaseDisplayField(selector),
+      selector == selector.trimmingCharacters(in: .whitespacesAndNewlines)
+    else { return nil }
+    if selector.hasPrefix("id=") {
+      // A literal name can predate the selector spelling. Never silently
+      // switch an existing name-based command to another audience.
+      guard !entries.contains(where: { $0.name == selector }) else { return nil }
+      return entries.first(where: { "id=" + $0.id == selector })?.record
+    }
+    let matches = entries.filter { selector == $0.id || selector == $0.name }
+    return matches.count == 1 ? matches.first?.record : nil
   }
 }
 
-private func releaseBetaGroups() -> [[String: Any]] {
+private func releaseBetaGroups() -> ReleaseBetaGroups {
   let path =
     "/v1/apps/\(appID())/betaGroups"
     + "?fields[betaGroups]=name,isInternalGroup,hasAccessToAllBuilds,publicLinkEnabled"
     + "&limit=200"
-  return apiAllPages(path).data
+  guard let directory = ReleaseBetaGroups(apiAllPages(path).data) else {
+    releaseFail("incomplete or inconsistent TestFlight group list")
+  }
+  return directory
 }
 
 private func releaseFindBetaGroup(named groupName: String) -> [String: Any] {
-  let groups = releaseBetaGroups()
-  guard
-    let group = groups.first(where: {
-      ($0["attributes"] as? [String: Any])?["name"] as? String == groupName
-        || $0["id"] as? String == groupName
-    })
-  else {
-    let available =
-      groups.compactMap { ($0["attributes"] as? [String: Any])?["name"] as? String }.sorted()
-    let hint = available.isEmpty ? "" : " (available: \(available.joined(separator: ", ")))"
-    releaseFail("no beta group named '\(groupName)'\(hint)")
+  guard let group = releaseBetaGroups().matching(groupName) else {
+    releaseFail("expected one beta group. Check names and identifiers with beta-groups.")
   }
   return group
 }
@@ -5238,22 +5343,10 @@ private func betaGroupsCommand(_ arguments: [String]) {
   }
   let groups = releaseBetaGroups()
   if asJSON {
-    printJSON(["data": groups])
+    printJSON(["data": groups.records])
     return
   }
-  for group in groups {
-    let id = group["id"] as? String ?? "-"
-    let attributes = group["attributes"] as? [String: Any] ?? [:]
-    let name = attributes["name"] as? String ?? "-"
-    let kind = (attributes["isInternalGroup"] as? Bool == true) ? "internal" : "external"
-    let allBuilds =
-      (attributes["hasAccessToAllBuilds"] as? Bool == true) ? "all-builds=yes" : "all-builds=no"
-    let publicLink =
-      (attributes["publicLinkEnabled"] as? Bool == true) ? "public-link=yes" : "public-link=no"
-    let paddedName =
-      name.count < 16 ? name.padding(toLength: 16, withPad: " ", startingAt: 0) : name
-    print("  \(paddedName) \(kind)  \(allBuilds)  \(publicLink)  id=\(id)")
-  }
+  for line in groups.lines { print(line) }
 }
 
 // Distributes the named candidate, or the newest build when no ID is given.
@@ -5450,10 +5543,10 @@ func state() {
   let path =
     "/v1/apps/\(appID())/appStoreVersions?fields[appStoreVersions]="
     + "versionString,platform,appStoreState,build&include=build"
-    + "&fields[builds]=version&limit=50"
-  let response = api("GET", path)
+    + "&fields[builds]=version"
+  let response = apiAllPages(path)
   var buildVersions: [String: String] = [:]
-  for entry in (response["included"] as? [[String: Any]] ?? [])
+  for entry in response.included
   where entry["type"] as? String == "builds" {
     if let id = entry["id"] as? String, let attributes = entry["attributes"] as? [String: Any],
       let version = attributes["version"] as? String
@@ -5461,34 +5554,59 @@ func state() {
       buildVersions[id] = version
     }
   }
-  for version in dataArray(response) {
+  var rows: [[String]] = []
+  for version in response.data {
     let attributes = version["attributes"] as? [String: Any] ?? [:]
     let relationship = (version["relationships"] as? [String: Any])?["build"] as? [String: Any]
     let buildID = (relationship?["data"] as? [String: Any])?["id"] as? String
     let build = buildID.flatMap { buildVersions[$0] } ?? "-"
-    print(
-      String(
-        format: "  %@ %@ %@ build=%@",
-        (attributes["platform"] as? String ?? "").padding(toLength: 7, withPad: " ", startingAt: 0),
-        (attributes["versionString"] as? String ?? "").padding(
-          toLength: 10, withPad: " ", startingAt: 0),
-        (attributes["appStoreState"] as? String ?? "").padding(
-          toLength: 24, withPad: " ", startingAt: 0),
-        build))
+    rows.append([
+      attributes["platform"] as? String ?? "-", attributes["versionString"] as? String ?? "-",
+      attributes["appStoreState"] as? String ?? "-", "build=\(build)",
+    ])
+  }
+  printReleaseTable(rows)
+}
+
+/// Bind complete positional arguments in the dispatch pattern.
+///
+/// Options with their own grammar are handled by the corresponding command.
+private enum ReleaseOperands {
+  case empty
+  case excess
+  case one(String)
+  case pair(String, String)
+  case triple(String, String, String)
+
+  init(_ values: [String]) {
+    var words = values.makeIterator()
+    guard let first = words.next() else {
+      self = .empty
+      return
+    }
+    guard let second = words.next() else {
+      self = .one(first)
+      return
+    }
+    guard let third = words.next() else {
+      self = .pair(first, second)
+      return
+    }
+    self = words.next() == nil ? .triple(first, second, third) : .excess
   }
 }
 
 let arguments = Array(CommandLine.arguments.dropFirst())
-if arguments.isEmpty || ["help", "--help", "-h"].contains(arguments[0]) {
+guard let command = arguments.first, !["help", "--help", "-h"].contains(command) else {
   printReleaseManagerUsage()
   exit(0)
 }
-guard let command = arguments.first else {
-  releaseFail("a command is required; see the header")
-}
 let rest = Array(arguments.dropFirst())
 
-switch (command, rest.count) {
+guard !rest.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+  releaseFail("empty command argument")
+}
+switch (command, ReleaseOperands(rest)) {
 case ("install-devices", _):
   installDevices(rest)
 case ("install-macos", _):
@@ -5507,43 +5625,50 @@ case ("candidate", _):
   releaseCandidate(rest)
 case ("preflight", _):
   releasePreflightCommand(rest)
-case ("inspect-archive", 1):
-  inspectReleaseArchive(URL(fileURLWithPath: rest[0]))
+case ("inspect-archive", .one(let path)):
+  inspectReleaseArchive(URL(fileURLWithPath: path))
 case ("capture-screenshots", _):
   releaseCaptureScreenshots(rest)
-case ("get", 1):
-  printJSON(api("GET", rest[0]))
-case ("api", 2):
-  printJSON(api(rest[0].uppercased(), rest[1]))
-case ("api", 3):
-  printJSON(api(rest[0].uppercased(), rest[1], body: readBody(rest[2])))
-case ("app-id", 0): print(appID())
-case ("state", 0): state()
+case ("get", .one(let path)):
+  printJSON(api("GET", path))
+case ("api", .pair(let method, let path)):
+  printJSON(api(method.uppercased(), path))
+case ("api", .triple(let method, let path, let input)):
+  printJSON(api(method.uppercased(), path, body: readBody(input)))
+case ("app-id", .empty): print(appID())
+case ("state", .empty): state()
 case ("beta-groups", _): betaGroupsCommand(rest)
-case ("builds", 1): builds(rest[0])
-case ("version", 2): versionReport(rest[0], rest[1])
-case ("distribute", 1): distribute(rest[0], "Beta")
-case ("distribute", 2): distribute(rest[0], rest[1])
-case ("distribute", 3): distribute(rest[0], rest[1], rest[2])
-case ("add-tester", 1): addTester(rest[0], "Beta")
-case ("add-tester", 2): addTester(rest[0], rest[1])
-case ("remove-tester", 1): removeTester(rest[0], "Beta")
-case ("remove-tester", 2): removeTester(rest[0], rest[1])
-case ("invite", 1): invite(rest[0])
-case ("ensure-version", 2): print(ensureVersion(rest[0], rest[1]))
-case ("attach-build", 3): attachBuild(rest[0], rest[1], rest[2])
-case ("metadata", 2): pushMetadata(rest[0], rest[1])
-case ("app-info", 0): pushAppInfo()
-case ("review-contact", 2): reviewContact(rest[0], rest[1])
-case ("screenshots", 2): pushScreenshots(rest[0], rest[1])
-case ("asset-library", 0): assetLibrary()
-case ("prune-assets", 0): pruneAssets(false)
-case ("prune-assets", 1) where rest[0] == "--dry-run": pruneAssets(true)
-case ("beta-info", 0): pushBetaInfo()
-case ("age-rating", 0): pushAgeRating()
-case ("export-compliance", 1): pushExportCompliance(rest[0])
-case ("pricing", 0): pushPricing()
-case ("submissions", 0): submissions()
-case ("submit", 2): submit(rest[0], rest[1])
+case ("builds", .one(let platform)): builds(platform)
+case ("version", .pair(let platform, let version)):
+  versionReport(platform, ReleaseBundleNumber.requireMarketing(version))
+case ("distribute", .one(let platform)): distribute(platform, "Beta")
+case ("distribute", .pair(let platform, let group)): distribute(platform, group)
+case ("distribute", .triple(let platform, let group, let build)): distribute(platform, group, build)
+case ("add-tester", .one(let email)): addTester(email, "Beta")
+case ("add-tester", .pair(let email, let group)): addTester(email, group)
+case ("remove-tester", .one(let email)): removeTester(email, "Beta")
+case ("remove-tester", .pair(let email, let group)): removeTester(email, group)
+case ("invite", .one(let email)): invite(email)
+case ("ensure-version", .pair(let platform, let version)):
+  print(ensureVersion(platform, ReleaseBundleNumber.requireMarketing(version)))
+case ("attach-build", .triple(let platform, let version, let build)):
+  attachBuild(platform, ReleaseBundleNumber.requireMarketing(version), build)
+case ("metadata", .pair(let platform, let version)):
+  pushMetadata(platform, ReleaseBundleNumber.requireMarketing(version))
+case ("app-info", .empty): pushAppInfo()
+case ("review-contact", .pair(let platform, let version)):
+  reviewContact(platform, ReleaseBundleNumber.requireMarketing(version))
+case ("screenshots", .pair(let platform, let version)):
+  pushScreenshots(platform, ReleaseBundleNumber.requireMarketing(version))
+case ("asset-library", .empty): assetLibrary()
+case ("prune-assets", .empty): pruneAssets(false)
+case ("prune-assets", .one("--dry-run")): pruneAssets(true)
+case ("beta-info", .empty): pushBetaInfo()
+case ("age-rating", .empty): pushAgeRating()
+case ("export-compliance", .one(let platform)): pushExportCompliance(platform)
+case ("pricing", .empty): pushPricing()
+case ("submissions", .empty): submissions()
+case ("submit", .pair(let platform, let version)):
+  submit(platform, ReleaseBundleNumber.requireMarketing(version))
 default: releaseFail("unknown command or wrong arguments: '\(command)'; see the header")
 }
