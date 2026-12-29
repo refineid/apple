@@ -67,6 +67,16 @@
       consecutiveSecureChannelStalls >= Self.recoveryStallThreshold
     }
 
+    /// Recheck after feedback, before any CAN correction becomes visible.
+    internal static func passportFailure(
+      _ error: TravelDocumentReader.ReadError, lifetime: UUID, in travel: TravelDocumentModel
+    ) -> CardPriming.Outcome? {
+      guard travel.lifetime == lifetime else { return nil }
+      return CardPriming.Outcome(
+        stored: false, registered: false, summary: error.localizedDescription,
+        refusal: error == .accessKeyRejected ? .wrongCardAccessNumber : nil)
+    }
+
     /// Refreshes what is stored, without touching any secret.
     internal func refresh() {
       contents = CardCredentialStore.contents()
@@ -83,8 +93,8 @@
     /// The selected kind binds the entry to CAN or PIN 1. A personal
     /// card's setup sends no PIN: PIN 1 is asked for when it first signs
     /// (RAPP v26.12.29 §11 item 2).
-    internal func prime(entry: CardPriming.SetupEntry) async {
-      guard !isRunning else { return }
+    internal func prime(entry: CardPriming.SetupEntry) async -> TravelDocumentReader.ReadResult? {
+      guard !isRunning else { return nil }
       // Even if NFC becomes unavailable, a new attempt has no previous result.
       cardKind = entry.kind
       lastRunResult = .notRun
@@ -97,33 +107,54 @@
           #if DEBUG
             DevErrorLog.report("demonstration setup refused: card mode unsupported", source: .app)
           #endif
-          return
+          return nil
         }
         await primeVirtualCard(cardAccessNumber: entered)
-        return
+        return nil
       }
       refresh()
-      guard allowsNearField else { return }
+      guard allowsNearField else { return nil }
       isRunning = true
       // The meter on the system NFC sheet carries progress; the holder
       // is looking at the card, not at this screen.
-      let outcome = await CardSetupReadLoop.run(
+      let lifetime = TravelDocumentModel.shared.lifetime
+      let result = await runSetup(entry: entry, lifetime: lifetime)
+      defer {
+        refresh()
+        isRunning = false
+      }
+      switch result {
+      case .passport(let read):
+        return read
+      case .passportFailed(let error):
+        finishPrime(Self.passportFailure(error, lifetime: lifetime, in: .shared))
+      case .identity(let outcome):
+        finishPrime(outcome)
+      case nil:
+        finishPrime(nil)
+      }
+      return nil
+    }
+
+    private func runSetup(
+      entry: CardPriming.SetupEntry, lifetime: UUID
+    ) async -> CardPriming.SetupResult? {
+      await CardSetupReadLoop.run(
         attempt: {
-          let outcome = await CardPriming.prime(entry: entry, isRecovery: self.isRecoveryModeNext)
-          if outcome.refusal == .secureChannelTimedOut {
+          let result = await CardPriming.prime(
+            entry: entry, isRecovery: self.isRecoveryModeNext, travelLifetime: lifetime)
+          if case .identity(let outcome) = result, outcome.refusal == .secureChannelTimedOut {
             self.consecutiveSecureChannelStalls += 1
           } else {
             self.consecutiveSecureChannelStalls = 0
           }
-          return outcome
+          return result
         },
-        shouldRetry: { outcome in
-          entry.kind == .personal && outcome.retryable && !outcome.cancelled
+        shouldRetry: { result in
+          guard case .identity(let outcome) = result else { return false }
+          return entry.kind == .personal && outcome.retryable && !outcome.cancelled
         },
         pause: { try await Task.sleep(for: CardSetupReadLoop.retryInterval) })
-      finishPrime(outcome)
-      refresh()
-      isRunning = false
     }
 
     /// Publishes only the final result of the operation across all its fields.

@@ -66,19 +66,9 @@
     /// admission and card presence only; credential use waits for the unlock
     /// (``CustodianUnlockGate``).
     internal var servedCardFingerprint: RappCertificateFingerprint? {
-      let route = DocumentRegistry.shared.sessionRoute
-      guard route.isCurrent else { return nil }
-      if !route.usesReader, !UIApplication.shared.isProtectedDataAvailable {
-        return primedFingerprintWhileLocked
-      }
-      let document = DocumentRegistry.shared.servedDocument(on: route)
-      let fingerprint = document?.certificates.auth.flatMap { auth in
-        RappCertificateFingerprint(certificate: auth.leafDER)
-      }
-      if !route.usesReader, primedFingerprintWhileLocked != fingerprint {
-        primedFingerprintWhileLocked = fingerprint
-      }
-      return fingerprint
+      let registry = DocumentRegistry.shared
+      let route = registry.sessionRoute
+      return fingerprint(on: route, document: registry.servedDocument(on: route))
     }
 
     /// The primed card's fingerprint as last read with protected data
@@ -102,24 +92,9 @@
     }
 
     /// A scanner offer is usable only while the holder can approve this selection.
-    internal var offersTravel: Bool {
-      let registry = DocumentRegistry.shared
-      let route = registry.sessionRoute
-      guard !scannerSuspended, UIApplication.shared.applicationState == .active,
-        UIApplication.shared.isProtectedDataAvailable, route.isCurrent
-      else { return false }
-      switch route {
-      case .unavailable:
-        return false
-      case .antenna:
-        return SupportedCardTransports.offersNearField
-      case .reader(let choice):
-        guard
-          let found = registry.insertions.values.first(where: { $0.documentID == choice.document })
-        else { return false }
-        return DocumentKind(model: found.observation.cardModel).capabilities
-          .supportsCanTravelDocument
-      }
+    private var canShowTravel: Bool {
+      !scannerSuspended && UIApplication.shared.applicationState == .active
+        && UIApplication.shared.isProtectedDataAvailable
     }
 
     /// Which card the phone holds, and whether a contact card reader is
@@ -131,13 +106,18 @@
     /// connected. An operation the card did not answer changes nothing here.
     internal var cardStatus: RappCardStatus {
       let reader: RappCardReader = CardPresence.shared.isReaderConnected ? .attached : .absent
-      guard let fingerprint = servedCardFingerprint else {
+      let registry = DocumentRegistry.shared
+      let route = registry.sessionRoute
+      let selection = registry.phoneSelection(on: route)
+      let travel = canShowTravel && selection?.travel != nil && route.isCurrent
+      guard let fingerprint = fingerprint(on: route, document: selection?.document) else {
         return RappCardStatus(
-          card: .absent, reader: reader, signing: .unavailable, travel: offersTravel)
+          card: .absent, reader: reader, signing: .unavailable, travel: travel)
       }
       return RappCardStatus(
-        card: .present(fingerprint), reader: reader, signing: signingAvailability(for: fingerprint),
-        travel: offersTravel)
+        card: .present(fingerprint), reader: reader,
+        signing: signingAvailability(for: fingerprint, document: selection?.document),
+        travel: travel)
     }
 
     internal var signingOffer: SigningOffer? {
@@ -154,12 +134,36 @@
         signing: signing, der: leaf.leafDER, expires: leaf.validity.upperBound, deferred: nil)
     }
 
-    private func signingAvailability(for fingerprint: RappCertificateFingerprint)
-      -> RappCardStatus.Signing
-    {
-      let registry = DocumentRegistry.shared
-      guard refusedSigningLeaf != fingerprint,
-        let document = registry.servedDocument(on: registry.sessionRoute),
+    private func fingerprint(
+      on route: CardSessionRoute, document: DocumentRegistry.ServedDocument?
+    ) -> RappCertificateFingerprint? {
+      guard route.isCurrent else { return nil }
+      if !route.usesReader, !UIApplication.shared.isProtectedDataAvailable {
+        return primedFingerprintWhileLocked
+      }
+      let fingerprint = document?.certificates.auth.flatMap { auth in
+        RappCertificateFingerprint(certificate: auth.leafDER)
+      }
+      if !route.usesReader, primedFingerprintWhileLocked != fingerprint {
+        primedFingerprintWhileLocked = fingerprint
+      }
+      return fingerprint
+    }
+
+    internal func offersTravel(
+      on route: CardSessionRoute, matching expected: RappCertificateFingerprint?
+    ) -> Bool {
+      guard canShowTravel, let selection = DocumentRegistry.shared.phoneSelection(on: route),
+        selection.travel != nil
+      else { return false }
+      guard let expected else { return true }
+      return fingerprint(on: route, document: selection.document) == expected
+    }
+
+    private func signingAvailability(
+      for fingerprint: RappCertificateFingerprint, document: DocumentRegistry.ServedDocument?
+    ) -> RappCardStatus.Signing {
+      guard refusedSigningLeaf != fingerprint, let document,
         let auth = document.certificates.auth,
         RappCertificateFingerprint(certificate: auth.leafDER) == fingerprint
       else { return .unavailable }

@@ -35,6 +35,10 @@ actions the selected card supports.
 
 ## Travel documents
 
+The menu and reader tabs exclude recognized organization cards. A passport
+in a second slot remains available. Unrecognized documents still allow a
+manual read without trying stored access numbers.
+
 **View → Travel Document** uses the selected local reader. With no
 local card it can request a [paired scan](ios.md#paired-travel-reads-on-ipad).
 The command is disabled when neither source is available. A local CAN

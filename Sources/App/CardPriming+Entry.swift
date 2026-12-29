@@ -16,8 +16,13 @@
       case organization(Pin1Entry)
     }
 
-    internal struct SetupEntry: Sendable, CustomReflectable {
+    internal enum SetupTarget {
+      case identity
+      case passport
+      case incompatible
+    }
 
+    internal struct SetupEntry: Sendable, CustomReflectable {
       private let credential: SetupCredential
 
       internal var kind: ContactlessCardKind {
@@ -41,6 +46,31 @@
         case .organization:
           guard let pin = Pin1Entry(digits: digits) else { return nil }
           credential = .organization(pin)
+        }
+      }
+
+      /// A positive passport match precedes any eID command or credential use.
+      ///
+      /// An unknown ATR still needs application discovery on the original eID path.
+      internal func target(answerToReset: Data) -> SetupTarget {
+        guard let atr = AnswerToReset(bytes: answerToReset),
+          let model = FineidCardModel.classify(answerToReset: atr)
+        else {
+          if kind == .personal,
+            FineidCardModel.refusesCanTravelDocument(answerToReset: answerToReset)
+          {
+            return .incompatible
+          }
+          return .identity
+        }
+        let document = DocumentKind(model: model)
+        switch credential {
+        case .personal:
+          guard document.capabilities.unsealCredential == .personalCan else { return .incompatible }
+          return document == .finnishPassport ? .passport : .identity
+        case .organization:
+          return document.capabilities.unsealCredential == .organizationCredential
+            ? .identity : .incompatible
         }
       }
 

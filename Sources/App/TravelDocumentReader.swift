@@ -226,7 +226,32 @@ internal enum TravelDocumentReader {
         throw .noCardPresent
       }
       defer { session.end() }
+      return try await readDetected(request, in: session)
+    }
 
+    /// Reuse the NFC field the setup sheet already owns.
+    @MainActor
+    internal static func passportDetails(
+      access: CardAccessNumber, in session: NearFieldCardSession, lifetime: UUID
+    ) async throws -> ReadResult {
+      let request = Request(
+        access: access, selection: Payload.details.selection,
+        expectedCertificate: nil, expectedSecurityObject: nil, progress: { _ in () })
+      let cancel: @Sendable () -> Void = { request.cancelled.withLock { $0 = true } }
+      return try await TravelDocumentModel.shared.duringSetupRead(
+        lifetime: lifetime, cancel: cancel
+      ) {
+        try await withTaskCancellationHandler {
+          try await readDetected(request, in: session)
+        } onCancel: {
+          cancel()
+        }
+      }
+    }
+
+    private static func readDetected(
+      _ request: Request, in session: NearFieldCardSession
+    ) async throws(ReadError) -> ReadResult {
       if FineidCardModel.refusesCanTravelDocument(answerToReset: session.answerToReset) {
         throw .notTravelDocument
       }

@@ -57,7 +57,7 @@ internal final class DocumentRegistry {
   /// Travel reading depends on a local document, independently of eID activation.
   internal var hasReaderTravelDocument: Bool {
     insertions.values.contains { insertion in
-      DocumentKind(model: insertion.observation.cardModel).capabilities.supportsCanTravelDocument
+      documents[insertion.documentID]?.kind.capabilities.supportsCanTravelDocument == true
     }
   }
 

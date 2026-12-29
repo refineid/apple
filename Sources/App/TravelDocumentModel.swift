@@ -64,6 +64,9 @@ internal final class TravelDocumentModel: ObservableObject {
   }
 
   internal private(set) var lifetime = UUID()
+  #if os(iOS) && REFINEID_LOCAL_CARD
+    private var cancelSetupRead: (() -> Void)?
+  #endif
 
   private var activeState: SlotState { state(for: activeSlotName) }
 
@@ -145,6 +148,41 @@ internal final class TravelDocumentModel: ObservableObject {
     updateState(for: slot) { $0.readingTask = task }
   }
 
+  #if os(iOS) && REFINEID_LOCAL_CARD
+    /// The setup sheet owns the radio until the travel view is on screen.
+    internal func duringSetupRead(
+      lifetime: UUID,
+      cancel: @escaping () -> Void,
+      read: () async throws -> TravelDocumentReader.ReadResult
+    ) async throws -> TravelDocumentReader.ReadResult {
+      guard self.lifetime == lifetime, cancelSetupRead == nil else { throw CancellationError() }
+      cancelSetupRead = cancel
+      defer { cancelSetupRead = nil }
+      do {
+        let result = try await read()
+        guard self.lifetime == lifetime else { throw CancellationError() }
+        return result
+      } catch {
+        guard self.lifetime == lifetime else { throw CancellationError() }
+        throw error
+      }
+    }
+  #endif
+
+  #if os(iOS)
+    /// Keep a local setup read only for the lifetime of the travel view.
+    internal func presentPassport(
+      _ result: TravelDocumentReader.ReadResult, access: CardAccessNumber, lifetime: UUID
+    ) -> Bool {
+      guard case .nearField = result.source, self.lifetime == lifetime,
+        expectedCertificate == nil, !isReading, document == nil, slots.isEmpty,
+        DocumentRegistry.shared.bindings.isEmpty
+      else { return false }
+      recordSuccess(result, access: access, fallbackSlot: nil)
+      return true
+    }
+  #endif
+
   /// Displays a travel document already read from the status window.
   internal func present(_ result: TravelDocumentReader.ReadResult, access: CardAccessNumber) -> Bool
   {
@@ -204,6 +242,9 @@ internal final class TravelDocumentModel: ObservableObject {
   /// every slot from memory.
   internal func clearAll() {
     lifetime = UUID()
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      cancelSetupRead?()
+    #endif
     fallbackState.readingTask?.cancel()
     for state in statesByDocument.values { state.readingTask?.cancel() }
     statesByDocument.removeAll()

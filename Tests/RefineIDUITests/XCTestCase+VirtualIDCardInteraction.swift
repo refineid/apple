@@ -290,7 +290,9 @@
 
     @MainActor
     internal func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
-      for _ in 0..<AccessibilityFrameCapture.maximumScrollAttempts where !element.isHittable {
+      // A sliver of a picker can be hittable with its tap point below the screen.
+      for _ in 0..<AccessibilityFrameCapture.maximumScrollAttempts {
+        if element.isHittable, element.frame.maxY <= app.frame.maxY { return }
         app.swipeUp()
       }
     }
