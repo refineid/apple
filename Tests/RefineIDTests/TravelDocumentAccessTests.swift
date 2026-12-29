@@ -58,4 +58,54 @@ internal struct TravelDocumentAccessTests {
     #expect(!model.hasLocalTarget(in: [:], nearField: false))
     #expect(!model.hasLocalTarget(in: local, nearField: false))
   }
+
+  @Test("An organization card cannot open a travel tab, even for a manual read")
+  internal func readerTravelSelection() {
+    let organizationATR = CardAnswers.idMe
+    let unknownATR = WireHex.data("3B00")
+    let organization = ReaderSlotObservation(
+      name: "Contact", state: .validCard, answerToReset: organizationATR)
+    let unknown = ReaderSlotObservation(
+      name: "Pad", state: .validCard, answerToReset: unknownATR)
+    #expect(!TravelTab.accepts(organization))
+    let inserted = LocalInsertion(observation: organization)
+    #expect(
+      TravelTab.from(insertion: inserted, printedSerial: nil, documentNumber: nil) == nil)
+    #expect(TravelTab.accepts(unknown))
+  }
+
+  @Test("automatic travel reads require an eligible ATR")
+  internal func automaticReadPolicy() {
+    typealias Policy = TravelDocumentReader.AutoReadPolicy
+    let unknown = WireHex.data("3B00")
+    #expect(Policy.evaluate(answerToReset: Data()) == .requireManualCan)
+    #expect(Policy.evaluate(answerToReset: unknown) == .requireManualCan)
+    #expect(Policy.evaluate(answerToReset: CardAnswers.idMe) == .blockedNotTravelDocument)
+    #expect(Policy.evaluate(answerToReset: CardAnswers.thalesV51) == .allowStoredCan)
+    #if os(iOS)
+      #expect(Policy.evaluate(answerToReset: CardAnswers.passport) == .requireManualCan)
+    #else
+      #expect(Policy.evaluate(answerToReset: CardAnswers.passport) == .allowStoredCan)
+    #endif
+    let missingCheckByte = CardAnswers.passport.dropLast()
+    #expect(Policy.evaluate(answerToReset: missingCheckByte) == .blockedNotTravelDocument)
+  }
+
+  @Test
+  internal func eligibilityStaysWithTheSelectedReader() {
+    let registry = DocumentRegistry()
+    let blocked = LocalInsertion(
+      observation: ReaderSlotObservation(
+        name: "Organization", state: .validCard, answerToReset: CardAnswers.idMe))
+    let citizen = LocalInsertion(
+      observation: ReaderSlotObservation(
+        name: "Citizen", state: .validCard, answerToReset: CardAnswers.thalesV51))
+    registry.replace([blocked, citizen])
+    #expect(
+      TravelDocumentReader.attachedCardAutoReadPolicy(
+        slotName: blocked.slotName, registry: registry) == .blockedNotTravelDocument)
+    #expect(
+      TravelDocumentReader.attachedCardAutoReadPolicy(
+        slotName: citizen.slotName, registry: registry) == .allowStoredCan)
+  }
 }

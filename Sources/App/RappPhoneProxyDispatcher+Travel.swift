@@ -18,33 +18,16 @@
     @MainActor
     private static func current(_ source: PhoneTravelPermission.Source) -> Bool {
       let relay = PhonePersistentTokenRelay.shared
-      guard !Task.isCancelled, relay.offersTravel, source.route.isCurrent,
+      guard !Task.isCancelled, relay.offersTravel(on: source.route, matching: source.certificate),
         let live = relay.sessions[source.session], live.isEstablished, !live.hasEnded,
         live.pairID == source.pairing, relay.sessionListening.withdrawal == nil
       else { return false }
-      guard let expected = source.certificate else { return true }
-      return relay.servedCardFingerprint == expected
+      return true
     }
 
     @MainActor
     private static func permitted(_ attempt: PhoneTravelPermission.Attempt) -> Bool {
       current(attempt.source) && TravelDisclosure.shared.phone.permits(attempt)
-    }
-
-    @MainActor
-    private static func travelSource(_ route: CardSessionRoute) -> TravelDocumentReader.ReadSource?
-    {
-      switch route {
-      case .antenna:
-        return .nearField
-      case .reader(let choice):
-        guard
-          let slot = DocumentRegistry.shared.bindings.first(where: { $0.value == choice.document })
-        else { return nil }
-        return .readerSlot(slot.key, choice.document)
-      case .unavailable:
-        return nil
-      }
     }
 
     @MainActor
@@ -135,7 +118,8 @@
       guard !sessionEnded, let grant = travelAccess.removeValue(forKey: operationID),
         grant.approval.source.route == route, grant.approval.fields == request.fields,
         grant.approval.source.certificate == request.certificate,
-        let source = await Self.travelSource(route)
+        let selection = await DocumentRegistry.shared.phoneSelection(on: route),
+        let source = selection.travel
       else {
         await TravelDisclosure.shared.cancel(session: session, operation: operationID)
         try? await coordinator.cardError(operationID: operationID)
@@ -145,9 +129,7 @@
         await refuseTravel(grant.approval, coordinator: coordinator)
         return
       }
-      let leaf = await MainActor.run {
-        DocumentRegistry.shared.servedDocument(on: route)?.certificates.auth?.leafDER
-      }
+      let leaf = selection.document?.certificates.auth?.leafDER
       do {
         try await TravelDisclosure.shared.run(session: session, operation: operationID) {
           let attempt = grant.approval

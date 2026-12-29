@@ -277,7 +277,7 @@
           return false
         }
         let model = CardPrimingModel()
-        await model.prime(entry: entry)
+        _ = await model.prime(entry: entry)
         let registered = model.lastRunResult == .succeeded
         DebugConsole.emit("stored: \(PhoneCardPrime.isStored)")
         DebugConsole.emit("registered: \(registered)")

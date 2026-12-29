@@ -49,6 +49,7 @@ internal enum CardSetupStateMachine {
     case classificationActivated = "classification.activated"
     case classificationActivationRequired = "classification.activation-required"
     case classificationFailed = "classification.failed"
+    case classificationPassport = "classification.passport"
     case classificationRecoveryRequired = "classification.recovery-required"
     case classificationWrongCardAccessNumber = "classification.wrong-can"
     case destinationDismissed = "destination.dismissed"
@@ -113,6 +114,7 @@ internal enum CardSetupStateMachine {
       source: .classifyingBrowser, event: .classificationActivationRequired, target: .activationHome
     ),
     .init(source: .classifyingBrowser, event: .classificationWrongCardAccessNumber, target: .home),
+    .init(source: .classifyingBrowser, event: .classificationPassport, target: .home),
     .init(source: .classifyingBrowser, event: .classificationFailed, target: .home),
 
     .init(

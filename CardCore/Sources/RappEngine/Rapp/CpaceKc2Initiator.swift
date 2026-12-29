@@ -6,7 +6,7 @@ import Foundation
 
 /// The requester's side after sending Y_A.
 internal struct CpaceKc2Initiator {
-  private let scalar: Data
+  private let scalar: CpaceScalar
   private let sid: Data
   private let context: Data
 
@@ -15,10 +15,10 @@ internal struct CpaceKc2Initiator {
 
   internal init(code: String, context: Data, offerIdentifier: Data, randomBytes: Data) throws {
     let generator = try cpaceKc2Generator(code: code, context: context, sid: offerIdentifier)
-    scalar = try cpaceSampleScalar(randomBytes)
+    scalar = try CpaceScalar(randomBytes: randomBytes)
     sid = offerIdentifier
     self.context = context
-    stepOne = generator.scalarMul(scalar).compress()
+    stepOne = scalar.multiplied(by: generator).compress()
   }
 
   /// Verifies Y_B and T_B, returning T_A and the pre-shared key.

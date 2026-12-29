@@ -4,73 +4,41 @@
 import CryptoKit
 import Foundation
 
-// swiftlint:disable no_magic_numbers
-
-// MARK: - Framing and Formatting Utilities
-
-/// LEB128 encoding of length (draft-irtf-cfrg-cpace-21 Appendix A.1.1).
-internal func cpaceEncodeLeb128Len(_ length: Int) -> Data {
-  var remainingLength = length
-  var out = Data()
-  while true {
-    if remainingLength < 128 {
-      out.append(UInt8(remainingLength))
-      break
-    }
-    let byteVal = (remainingLength & 127) | 128
-    out.append(UInt8(byteVal))
-    remainingLength >>= 7
-  }
-  return out
-}
-
-/// Prepend LEB128 length to data (draft-irtf-cfrg-cpace-21 Appendix A.1.1).
-internal func cpacePrependLen(_ data: Data) -> Data {
-  var out = cpaceEncodeLeb128Len(data.count)
-  out.append(data)
-  return out
+/// Append one length-value pair (draft-irtf-cfrg-cpace-21 Appendix A.1.1).
+private func appendLengthValue(_ bytes: Data, to output: inout Data) {
+  // LEB128 reserves the high bit for continuation and sends low groups first.
+  let payloadBits = UInt8.bitWidth - 1
+  let continuation: UInt8 = 1 << payloadBits
+  let payloadMask = continuation - 1
+  var remaining = bytes.count
+  repeat {
+    let payload = UInt8(truncatingIfNeeded: remaining) & payloadMask
+    remaining >>= payloadBits
+    output.append(remaining == 0 ? payload : payload | continuation)
+  } while remaining != 0
+  output.append(bytes)
 }
 
 /// Length-value concatenation (draft-irtf-cfrg-cpace-21 Appendix A.1.3).
 internal func cpaceLvCat(_ slices: [Data]) -> Data {
-  var out = Data()
+  var output = Data()
   for slice in slices {
-    out.append(cpaceEncodeLeb128Len(slice.count))
-    out.append(slice)
+    appendLengthValue(slice, to: &output)
   }
-  return out
+  return output
 }
 
-/// Generator string construction with zero padding (draft-irtf-cfrg-cpace-21 Section 8.1 & Appendix A.2).
+/// Fill the first SHA-512 block as specified in draft-irtf-cfrg-cpace-21 Appendix A.2.
 internal func cpaceGeneratorString(
-  dsi: Data,
-  prs: Data,
-  channelInfo: Data,
-  sid: Data,
-  sInBytes: Int
+  dsi: Data, prs: Data, channelInfo: Data, sid: Data
 ) -> Data {
-  let dsiLen = cpaceEncodeLeb128Len(dsi.count).count + dsi.count
-  let prsLen = cpaceEncodeLeb128Len(prs.count).count + prs.count
-  let used = 1 + prsLen + dsiLen
-  let lenZpad = max(0, sInBytes - used)
-  let zpad = Data(repeating: 0, count: lenZpad)
-  return cpaceLvCat([dsi, prs, zpad, channelInfo, sid])
-}
-
-/// Generator string construction with default SHA-512 block size.
-internal func cpaceGeneratorString(
-  dsi: Data,
-  prs: Data,
-  channelInfo: Data,
-  sid: Data
-) -> Data {
-  cpaceGeneratorString(
-    dsi: dsi,
-    prs: prs,
-    channelInfo: channelInfo,
-    sid: sid,
-    sInBytes: RappCpaceConstants.sha512InputBlockSize
-  )
+  var output = cpaceLvCat([dsi, prs])
+  // Appendix A.2 reserves one octet for the padding length.
+  let paddingCount = max(0, SHA512.blockByteCount - 1 - output.count)
+  appendLengthValue(Data(repeating: 0, count: paddingCount), to: &output)
+  appendLengthValue(channelInfo, to: &output)
+  appendLengthValue(sid, to: &output)
+  return output
 }
 
 /// Initiator-responder transcript encoding (draft-irtf-cfrg-cpace-21 Appendix A.3.4).
@@ -80,9 +48,7 @@ internal func cpaceTranscriptIR(
   partyBPublic: Data,
   additionalDataB: Data
 ) -> Data {
-  var out = cpaceLvCat([partyAPublic, additionalDataA])
-  out.append(cpaceLvCat([partyBPublic, additionalDataB]))
-  return out
+  cpaceLvCat([partyAPublic, additionalDataA, partyBPublic, additionalDataB])
 }
 
 /// Computes the CPace generator point g (draft-irtf-cfrg-cpace-21 Section 8.3).
@@ -96,11 +62,12 @@ internal func cpaceCalculateGenerator(
     dsi: RappCpaceConstants.dsi,
     prs: prs,
     channelInfo: channelInfo,
-    sid: sid,
-    sInBytes: RappCpaceConstants.sha512InputBlockSize
+    sid: sid
   )
   let hash = Data(SHA512.hash(data: genStr))
-  let point = RistrettoPoint.fromUniformBytes(hash)
+  guard let point = RistrettoPoint.fromUniformBytes(hash) else {
+    throw RappCpaceError.invalidPoint
+  }
   guard point != RistrettoPoint.identity else { throw RappCpaceError.identityGenerator }
   return point
 }
@@ -135,64 +102,3 @@ internal func cpaceCalculateIsk(
     transcriptIR: transcript
   )
 }
-
-/// Reduces a 64-byte wide random integer modulo Curve25519 order L.
-///
-/// L = 2^252 + 27742317777372353535851937790883648493.
-internal func cpaceReduceWideScalar(_ bytes64: Data) -> Data {
-  precondition(bytes64.count == 64, "Requires 64 bytes")
-
-  // Curve25519 order L in big-endian bytes (32 bytes)
-  let orderBytes = Data([
-    16, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0,
-    20, 222, 249, 222, 162, 247, 156, 214,
-    88, 18, 99, 26, 92, 245, 211, 237,
-  ])
-
-  var remainder = Data(repeating: 0, count: 32)
-
-  func isGreaterOrEqual(_ firstData: Data, _ secondData: Data) -> Bool {
-    for idx in 0..<32 {
-      if firstData[idx] > secondData[idx] { return true }
-      if firstData[idx] < secondData[idx] { return false }
-    }
-    return true
-  }
-
-  func subtractOrder(_ accumulator: inout Data) {
-    var borrowValue: Int = 0
-    for idx in stride(from: 31, through: 0, by: -1) {
-      let diff = Int(accumulator[idx]) - Int(orderBytes[idx]) - borrowValue
-      if diff < 0 {
-        accumulator[idx] = UInt8(diff + 256)
-        borrowValue = 1
-      } else {
-        accumulator[idx] = UInt8(diff)
-        borrowValue = 0
-      }
-    }
-  }
-
-  // Iterate from bit 511 down to 0
-  for bitIndex in stride(from: 511, through: 0, by: -1) {
-    let bytePos = bitIndex / 8
-    let bitPos = bitIndex % 8
-    let bitVal = (bytes64[bytePos] >> bitPos) & 1
-
-    var carryBit = bitVal
-    for idx in stride(from: 31, through: 0, by: -1) {
-      let val = (UInt16(remainder[idx]) << 1) | UInt16(carryBit)
-      remainder[idx] = UInt8(truncatingIfNeeded: val)
-      carryBit = UInt8(val >> 8)
-    }
-
-    if isGreaterOrEqual(remainder, orderBytes) {
-      subtractOrder(&remainder)
-    }
-  }
-
-  return Data(remainder.reversed())
-}
-
-// swiftlint:enable no_magic_numbers

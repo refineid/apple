@@ -40,6 +40,82 @@
     }
 
     @Test
+    @MainActor
+    internal func passportUsesOnlyAPersonalEntry() throws {
+      let digits = Self.digits(count: CardAccessNumber.digitCount)
+      let personal = try #require(CardPriming.SetupEntry(digits: digits, kind: .personal))
+      let organization = try #require(CardPriming.SetupEntry(digits: digits, kind: .organization))
+      let passport = CardAnswers.passport
+      let office = CardAnswers.idMe
+      let citizen = CardAnswers.thalesV50
+      #expect(personal.target(answerToReset: passport) == .passport)
+      #expect(organization.target(answerToReset: passport) == .incompatible)
+      #expect(personal.target(answerToReset: office) == .incompatible)
+      #expect(organization.target(answerToReset: office) == .identity)
+      #expect(personal.target(answerToReset: citizen) == .identity)
+      #expect(personal.target(answerToReset: Data([0])) == .identity)
+    }
+
+    #if os(iOS)
+      @Test
+      @MainActor
+      internal func leavingSetupCancelsAndDiscardsALateFailure() async {
+        let model = TravelDocumentModel()
+        var interrupted = false
+        do {
+          _ = try await model.duringSetupRead(
+            lifetime: model.lifetime, cancel: { interrupted = true },
+            read: {
+              model.clearAll()
+              throw TravelDocumentReader.ReadError.accessKeyRejected
+            })
+          Issue.record("An interrupted read completed")
+        } catch {
+          #expect(error is CancellationError)
+          #expect(interrupted)
+        }
+      }
+
+      @Test
+      @MainActor
+      internal func leavingDuringFeedbackSuppressesPassportCorrection() {
+        let model = TravelDocumentModel()
+        let lifetime = model.lifetime
+        func refusal() -> CardSetupRefusal? {
+          CardPrimingModel.passportFailure(.accessKeyRejected, lifetime: lifetime, in: model)?
+            .refusal
+        }
+        #expect(refusal() == .wrongCardAccessNumber)
+        model.clearAll()
+        #expect(refusal() == nil)
+      }
+
+      @Test
+      @MainActor
+      internal func passportDetailsRemainLocalUntilDismissal() throws {
+        let digits = Self.digits(count: CardAccessNumber.digitCount)
+        let number = try #require(CardAccessNumber(digits: digits))
+        let data = TravelDocumentData(
+          mrzString: "", parsedMrz: nil, faceImage: nil, signatureImage: nil, dg7Bytes: nil,
+          dg11Bytes: nil, dg12Bytes: nil, sodBytes: Data([1]), sodIntegrity: nil,
+          dataGroups: [.dg1, .dg2, .dg7], dg14Bytes: nil, dg15Bytes: nil,
+          chipAuthentication: nil, activeAuthentication: nil)
+        let result = TravelDocumentReader.ReadResult(document: data, source: .nearField)
+        let model = TravelDocumentModel()
+        let lifetime = model.lifetime
+        #expect(model.presentPassport(result, access: number, lifetime: lifetime))
+        #expect(model.hasAttemptedAutoRead)
+        #expect(model.media.pending == [.portrait, .signature])
+        #expect(model.media.loaded.isEmpty)
+        #expect(model.state(for: nil).access != nil)
+        model.clearAll()
+        #expect(model.state(for: nil).access == nil)
+        #expect(!model.presentPassport(result, access: number, lifetime: lifetime))
+        #expect(model.document == nil)
+      }
+    #endif
+
+    @Test
     internal func organizationEntryCannotBecomeCan() throws {
       let accepted = CardPriming.SetupEntry(
         digits: Self.digits(count: CardAccessNumber.digitCount), kind: .organization)

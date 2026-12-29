@@ -18,7 +18,7 @@
     @Observable
     internal final class Selection {
       internal static var hasLocalCard: Bool {
-        DocumentRegistry.shared.insertions.values.contains { $0.observation.state == .validCard }
+        DocumentRegistry.shared.insertions.values.contains { TravelTab.accepts($0.observation) }
       }
 
       internal static var canOpen: Bool {

@@ -47,6 +47,13 @@
   /// `platform/apple/RefineID/Local/SafariIdentityPrime+OneSystemNFC.swift`
   /// and `SafariIdentityPrime+LiveRegistration.swift`.
   extension CardPriming {
+    /// Only the eID path can produce a stored or registered identity.
+    internal enum SetupResult: Sendable {
+      case identity(Outcome)
+      case passport(TravelDocumentReader.ReadResult)
+      case passportFailed(TravelDocumentReader.ReadError)
+    }
+
     /// What one priming run achieved.
     internal struct Outcome: Sendable {
       /// Whether the primed identity reached the prime store.
@@ -133,18 +140,19 @@
     /// card's access number or an organization card's PIN 1.
     internal static func prime(
       entry: SetupEntry,
-      isRecovery: Bool
-    ) async -> Outcome {
+      isRecovery: Bool,
+      travelLifetime: UUID
+    ) async -> SetupResult {
       guard entry.kind != .organization || OrganizationCardSupport.isEnabled else {
         #if DEBUG
           DevErrorLog.report(
             "setup refused: organization card not supported in this build", source: .app)
         #endif
-        return Self.failure(Failure.organizationUnsupported)
+        return .identity(Self.failure(Failure.organizationUnsupported))
       }
       // A retry can outlive the prompt and a trip to Settings.
       guard entry.matches(OrganizationCardStore.kind()) else {
-        return Self.failure(NearFieldCardSession.Failure.dismissed)
+        return .identity(Self.failure(NearFieldCardSession.Failure.dismissed))
       }
       // Publish the kind first. NearFieldCardSession marks the field
       // exactly once before it asks the system for the slot.
@@ -158,7 +166,7 @@
         #if DEBUG
           DevErrorLog.report("setup: no card session: \(error)", source: .app)
         #endif
-        return Self.failure(error)
+        return .identity(Self.failure(error))
       }
       OperationPhaseTrace.mark("priming-session-acquired")
       defer { session.end() }
@@ -167,13 +175,53 @@
       // holder can actually see.
       let sheet = session.meter(.setup)
 
+      switch entry.target(answerToReset: session.answerToReset) {
+      case .passport:
+        guard let access = entry.personalAccessNumber() else {
+          return .identity(Self.failure(Failure.unidentifiedCard))
+        }
+        return await readPassport(
+          access: access, in: session, sheet: sheet, lifetime: travelLifetime)
+      case .incompatible:
+        sheet.fail(at: nil, saying: String(localized: "Not a supported identity card"))
+        return .identity(Self.failure(Failure.unidentifiedCard))
+      case .identity:
+        break
+      }
+
       let outcome = await Self.hold(
         session: session,
         sheet: sheet,
         entry: entry,
         isRecovery: isRecovery)
       await CardPrimingFeedback.report(succeeded: outcome.stored && outcome.registered)
-      return outcome
+      return .identity(outcome)
+    }
+
+    private static func readPassport(
+      access: CardAccessNumber,
+      in session: NearFieldCardSession,
+      sheet: NearFieldSheet,
+      lifetime: UUID
+    ) async -> SetupResult {
+      do {
+        let read = try await TravelDocumentReader.passportDetails(
+          access: access, in: session, lifetime: lifetime)
+        guard !Task.isCancelled, !session.isMissing else {
+          return .identity(Self.failure(NearFieldCardSession.Failure.dismissed))
+        }
+        await CardPrimingFeedback.report(succeeded: true)
+        return .passport(read)
+      } catch {
+        guard !Task.isCancelled, !session.isMissing,
+          let failure = error as? TravelDocumentReader.ReadError
+        else {
+          return .identity(Self.failure(NearFieldCardSession.Failure.dismissed))
+        }
+        sheet.fail(at: nil, saying: failure.localizedDescription)
+        await CardPrimingFeedback.report(succeeded: false)
+        return .passportFailed(failure)
+      }
     }
 
     /// Everything done with the card live and the panel up.

@@ -22,14 +22,23 @@ internal struct TravelTab: Equatable, Sendable {
   /// Whether this slot's ATR is positively recognized as CAN-PACE capable.
   internal let supportsCanTravelDocument: Bool
 
-  /// Builds a tab for a slot whose card has answered reset.
+  /// An unrecognized document can still be opened manually on the Mac.
+  ///
+  /// A known organization card must never offer a CAN prompt.
+  internal static func accepts(_ observation: ReaderSlotObservation) -> Bool {
+    guard observation.state == .validCard else { return false }
+    guard let atr = observation.answerToReset else { return true }
+    return FineidCardModel.travelAccess(answerToReset: atr) != .blocked
+  }
+
+  /// Builds a tab for a slot that accepts a travel read.
   internal static func from(
     insertion: LocalInsertion,
     printedSerial: String?,
     documentNumber: String?
   ) -> Self? {
     let observation = insertion.observation
-    guard observation.state == .validCard else { return nil }
+    guard Self.accepts(observation) else { return nil }
     let contactless = observation.interface == .contactless
     let kind = DocumentKind(model: observation.cardModel)
     let tabTitle = Self.resolvedTitle(
