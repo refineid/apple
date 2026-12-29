@@ -69,8 +69,13 @@
         skipping: PersistentTokenRegistry.shared.bluetoothSessionPeer)
       stopDiscovery = discovery.stop
       Task {
-        for await endpoint in discovery.found {
-          await search.found(endpoint)
+        for await event in discovery.found {
+          switch event {
+          case .endpoint(let endpoint):
+            await search.found(endpoint)
+          case .versionMismatch:
+            await search.foundVersionMismatch()
+          }
         }
         await search.endDiscovery()
       }

@@ -1,11 +1,13 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import CryptoKit
 import Foundation
+import Network
 import RappEngine
 import Testing
+
+@testable import CardCore
 
 /// Proves that session discovery publishes nothing stable, that rotating
 /// hints and withdrawals name only their own pairing, and that a dial is
@@ -24,6 +26,15 @@ internal final class StreamSessionDiscoveryTests {
   private static let hintHexLength = 16
   private static let ephemeralNamePattern = "^refineid-[0-9a-f]{8}$"
   private static let instance = "refineid-7f2a1c84"
+
+  private static func textRecord(_ fields: String...) -> Data {
+    var bytes = Data()
+    for field in fields {
+      bytes.append(UInt8(field.utf8.count))
+      bytes.append(contentsOf: field.utf8)
+    }
+    return bytes
+  }
 
   private static func pairing() throws -> Pairing {
     let custodianKey = Curve25519.KeyAgreement.PrivateKey()
@@ -58,11 +69,86 @@ internal final class StreamSessionDiscoveryTests {
   }
 
   @Test
+  internal func testRawTextPreservesValuesAndRejectsDuplicateKeys() throws {
+    let published = NWTXTRecord(StreamRendezvousName.pairingAttributes)
+    #expect(
+      StreamRendezvousName.Record(published.data)?.attributes
+        == StreamRendezvousName.pairingAttributes)
+    let repeatedStamp = NWTXTRecord(Self.textRecord("v=26.12.29", "mode=pairing", "v=26.12.29"))
+    #expect(StreamRendezvousName.Record(repeatedStamp.data) == nil)
+    let mixed = Self.textRecord("MoDe=Pairing", "V=26.12.29")
+    let decoded = try #require(StreamRendezvousName.Record(mixed)).attributes
+    #expect(decoded == ["mode": "Pairing", "v": "26.12.29"])
+    #expect(StreamRendezvousName.pairingRecord(decoded) == nil)
+    for mode in ["pairing", "session", "withdrawn"] {
+      let base = Self.textRecord("mode=\(mode)", "v=26.12.29")
+      for duplicate in ["v=26.12.29", "v=1", "V=26.12.29", "mode=\(mode)", "MoDe=session"] {
+        let repeated = Self.textRecord(duplicate)
+        #expect(StreamRendezvousName.Record(base + repeated) == nil)
+        #expect(StreamRendezvousName.Record(repeated + base) == nil)
+      }
+    }
+  }
+
+  @Test
+  internal func testRawTextRejectsMalformedFramingWithoutKeepingValidPrefix() {
+    let base = Self.textRecord("mode=session", "v=26.12.29")
+    #expect(StreamRendezvousName.Record(Data()) == nil)
+    #expect(StreamRendezvousName.Record(base.dropLast()) == nil)
+    for suffix in [
+      Data([0]), Data([1]), Data([255, 0]), Self.textRecord("hints"), Self.textRecord("hints="),
+      Self.textRecord("=value"), Self.textRecord("hints=\u{0}"), Data([3, 118, 61, 255]),
+    ] {
+      #expect(StreamRendezvousName.Record(base + suffix) == nil)
+    }
+  }
+
+  @Test
+  internal func testPairingAdvertisementRequiresExactStamp() {
+    let attributes = StreamRendezvousName.pairingAttributes
+    #expect(attributes == ["v": "26.12.29", "mode": "pairing"])
+    #expect(StreamRendezvousName.pairingRecord(attributes) == .compatible)
+    #expect(
+      StreamRendezvousName.pairingRecord(["V": "26.12.29", "MODE": "pairing"]) == .compatible)
+    for version in ["1", "26.12.28", "27.01.01"] {
+      let other = ["v": version, "mode": "pairing"]
+      #expect(StreamRendezvousName.pairingRecord(other) == .versionMismatch)
+    }
+    for malformed in [
+      ["mode": "pairing"], ["v": "026.12.29", "mode": "pairing"],
+      ["v": "26.12.29 ", "mode": "pairing"], ["v": "26.12.29", "mode": "session"],
+      ["v": "26.12.29", "mode": "pairing", "V": "26.12.29"],
+      ["v": "26.12.29", "mode": "pairing", "other": "value"],
+    ] {
+      #expect(StreamRendezvousName.pairingRecord(malformed) == nil)
+    }
+  }
+
+  @Test
+  internal func testStaleStampsCannotMatchValidHints() throws {
+    let pair = try Self.pairing()
+    var session = StreamRendezvousName.sessionRecord(
+      candidates: [try Self.candidate(pair.custodian, at: Self.instant)])
+    let hint = try pair.custodian.withdrawalHint(
+      instance: Self.instance, unixTimeSeconds: StreamRendezvousName.unixTime(Self.instant))
+    var withdrawal = StreamRendezvousName.withdrawnRecord(
+      candidates: [RappAnnouncementCandidate(hint: hint, lastUsedMs: 0)])
+    for version: String? in [nil, "1", "26.12.28", "026.12.29", "26.12.29 "] {
+      session["v"] = version
+      withdrawal["v"] = version
+      #expect(!StreamRendezvousName.sessionRecord(session, holds: pair.requester, at: Self.instant))
+      #expect(
+        !StreamRendezvousName.withdrawnRecord(
+          withdrawal, instance: Self.instance, withdraws: pair.requester, at: Self.instant))
+    }
+  }
+
+  @Test
   internal func testSessionRecordCarriesOnlyHints() throws {
     let pair = try Self.pairing()
     let record = StreamRendezvousName.sessionRecord(
       candidates: [try Self.candidate(pair.custodian, at: Self.instant)])
-    #expect((record["v"]) == ("1"))
+    #expect(record["v"] == "26.12.29")
     #expect((record["mode"]) == ("session"))
     #expect((record["hints"]?.count) == (Self.hintHexLength))
     #expect((Set(record.keys)) == (["v", "mode", "hints"]))
@@ -134,6 +220,7 @@ internal final class StreamSessionDiscoveryTests {
     let hint = try pair.custodian.withdrawalHint(instance: Self.instance, unixTimeSeconds: time)
     let record = StreamRendezvousName.withdrawnRecord(
       candidates: [RappAnnouncementCandidate(hint: hint, lastUsedMs: 0)])
+    #expect(record["v"] == "26.12.29")
     #expect((record["withdrawn"]?.split(separator: ",").count) == (8))
     #expect(
       (StreamRendezvousName.withdrawnRecord(

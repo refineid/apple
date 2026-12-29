@@ -12,6 +12,40 @@ import Security
 /// carry only values keyed by a pairing's static agreement, so nothing on
 /// the network names a person, a device or a pairing to anyone else.
 public enum StreamRendezvousName {
+  /// Rejects repeated keys before a dictionary can collapse them.
+  ///
+  /// Each DNS TXT string carries one ASCII key and value preceded by its
+  /// octet count. Mode-specific parsing then checks the exact set and stamp.
+  internal struct Record {
+    /// Version, mode and at most one list of hints.
+    private static let maximumAttributeCount = 3
+    private static let printableASCII = UInt8(ascii: " ")...UInt8(ascii: "~")
+
+    internal let attributes: [String: String]
+
+    internal init?(_ data: Data) {
+      guard !data.isEmpty else { return nil }
+      var remaining = data[...]
+      var fields: [String: String] = [:]
+      while let length = remaining.popFirst() {
+        let count = Int(length)
+        guard count > 0, count <= remaining.count, fields.count < Self.maximumAttributeCount else {
+          return nil
+        }
+        let field = remaining.prefix(count)
+        remaining = remaining.dropFirst(count)
+        guard field.allSatisfy(Self.printableASCII.contains),
+          let separator = field.firstIndex(of: UInt8(ascii: "=")),
+          let key = String(bytes: field[..<separator], encoding: .ascii)?.lowercased(),
+          let value = String(bytes: field[field.index(after: separator)...], encoding: .ascii),
+          !key.isEmpty, !value.isEmpty, fields[key] == nil
+        else { return nil }
+        fields[key] = value
+      }
+      attributes = fields
+    }
+  }
+
   // MARK: Static Properties
 
   private static let ephemeralByteCount = 4
@@ -19,7 +53,7 @@ public enum StreamRendezvousName {
   private static let ephemeralPrefix = "refineid-"
 
   /// The TXT record of a listener offering a pairing.
-  public static let pairingAttributes = ["v": "1", "mode": "pairing"]
+  public static let pairingAttributes = dictionary(RappPairingAnnouncement.entries)
 
   /// Seconds a discovery hint epoch lasts; a custodian refreshes its
   /// session record on this cadence.
@@ -30,6 +64,11 @@ public enum StreamRendezvousName {
   public static let withdrawalAnnouncementSeconds: UInt64 = 3
 
   // MARK: Static Functions
+
+  /// Only a compatible pairing announcement can be dialled.
+  public static func pairingRecord(_ record: [String: String]) -> RappPairingAnnouncement? {
+    RappPairingAnnouncement(txt: entries(record))
+  }
 
   /// A fresh random instance name for one listener.
   public static func ephemeralName() -> String {

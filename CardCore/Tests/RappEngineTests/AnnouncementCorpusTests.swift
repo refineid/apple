@@ -234,6 +234,12 @@ internal struct AnnouncementCorpusTests {
     }
   }
 
+  @Test("Bonjour uses exactly two decimal digits per RAPP component")
+  internal func twoDigitVersion() {
+    let stamp = RappNoise.WireVersion(major: 7, minor: 2, patch: 9)
+    #expect(stamp.bonjour == "07.02.09")
+  }
+
   @Test("A replayed routing nonce is refused")
   internal func replayIsRefused() {
     var cache = RoutingReplayCache()

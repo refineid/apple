@@ -51,12 +51,15 @@ internal struct PairRecordTests {
     }
   }
 
-  @Test("A format version other than the RAPP version that set the layout is rejected")
+  @Test("Saved pairings must carry the exact RAPP wire stamp")
   internal func wrongFormatVersionIsRejected() throws {
     let encoded = try makePairRecord().encoded()
-    let format = PairRecordFormat.current
-    let earlier = PairRecordFormat(year: format.year, month: format.month - 1, day: format.day)
-    for stored: WireValue in [.unsigned(format.day), earlier.value] {
+    let stamp = RappNoise.wireVersion
+    let earlier: WireValue = .array([.unsigned(26), .unsigned(12), .unsigned(12)])
+    let future: WireValue = .array([
+      .unsigned(stamp.year), .unsigned(stamp.month), .unsigned(stamp.day + 1),
+    ])
+    for stored: WireValue? in [nil, .unsigned(stamp.day), .text(stamp.bonjour), earlier, future] {
       #expect(throws: (any Error).self) {
         _ = try PairRecord.decode(try mutated(encoded, "format_version", stored))
       }

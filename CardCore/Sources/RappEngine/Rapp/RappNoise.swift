@@ -14,6 +14,16 @@ internal enum RappNoise {
     internal var year: UInt64 { major }
     internal var month: UInt64 { minor }
     internal var day: UInt64 { patch }
+
+    /// The exact ASCII value of the Bonjour TXT version.
+    internal var bonjour: String {
+      [year, month, day]
+        .map { component in
+          let digits = String(component)
+          return digits.count == 1 ? "0" + digits : digits
+        }
+        .joined(separator: ".")
+    }
   }
 
   private static let wireMajor: UInt64 = 26

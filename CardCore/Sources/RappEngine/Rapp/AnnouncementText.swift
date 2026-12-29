@@ -14,7 +14,7 @@ internal enum AnnouncementText {
 
   internal static let hintSize = 8
   internal static let versionKey = "v"
-  internal static let version = "1"
+  internal static let version = RappNoise.wireVersion.bonjour
   internal static let modeKey = "mode"
 
   private static let separator: Character = ","

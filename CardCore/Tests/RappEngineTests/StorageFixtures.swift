@@ -76,7 +76,7 @@ internal func makeUnconfirmedPairRecord() throws -> PairRecord {
 /// the record's storage keys, so a renamed key or a changed value shows.
 internal func expectedPairRecordValue() -> WireValue {
   .map([
-    "format_version": PairRecordFormat.current.value,
+    "format_version": wireVersionValue,
     "pair_id": .bytes(filler(fillerPairIdentifier, PairRecordSize.pairIdentifier)),
     "role": .text(EndpointRole.proxy.rawValue),
     "local_static_private": .bytes(filler(fillerLocalStaticPrivate, PairRecordSize.staticKey)),
