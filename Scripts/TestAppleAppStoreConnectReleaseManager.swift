@@ -186,10 +186,10 @@ private func commandCases() -> [CommandCase] {
     rejected(
       "duplicate capture platform",
       ["capture-screenshots", "--platform", "ios", "--platform", "unavailable"],
-      "usage: capture-screenshots"),
+      "duplicate --platform"),
     rejected(
       "duplicate capture locale", ["capture-screenshots", "--locale", "fi", "--locale", "invalid"],
-      "usage: capture-screenshots"),
+      "duplicate --locale"),
     rejected("duplicate selection", ["preflight", "ios", "macos"], "preflight accepts one"),
     rejected("unrecognized tag channel", ["stamp", "--tag", "other"], "--tag needs a channel"),
     rejected("unexpected tag operand", ["stamp", "--tag", "other", "wrong"], "usage: stamp"),
@@ -579,19 +579,47 @@ private let lifecycleDriver = #"""
       StorePlatform.macos.storeSize == StorePixelSize(width: 2880, height: 1800)
     else { releaseFail("store display selection") }
 
-    // Render greyscale PNGs. Core Graphics chooses the source row padding.
+    // Use padded greyscale rows for content sampling and distinguishable
+    // colour channels for the tablet. Coordinates are measured from the top.
+    let faintEdge: UInt8 = 15
     func capture(_ size: StorePixelSize, marks: [CGRect]) -> StoreFrame {
-      guard let canvas = CGContext(
-        data: nil, width: size.width, height: size.height, bitsPerComponent: UInt8.bitWidth,
-        bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
-        bitmapInfo: CGImageAlphaInfo.none.rawValue)
+      let colour = size == tablet
+      guard let rgb = CGColorSpace(name: CGColorSpace.sRGB),
+        let canvas = CGContext(
+          data: nil, width: size.width, height: size.height, bitsPerComponent: UInt8.bitWidth,
+          bytesPerRow: 0, space: colour ? rgb : CGColorSpaceCreateDeviceGray(),
+          bitmapInfo: (colour ? CGImageAlphaInfo.noneSkipLast : .none).rawValue)
       else { releaseFail("synthetic capture canvas") }
       canvas.translateBy(x: 0, y: CGFloat(size.height))
       canvas.scaleBy(x: 1, y: -1)
-      canvas.setFillColor(gray: 0, alpha: 1)
+      // Device RGB colours vary with the display profile. Specify sRGB
+      // coordinates here as well as on the independent readback below.
+      if colour {
+        canvas.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
+      } else {
+        canvas.setFillColor(gray: 0, alpha: 1)
+      }
       canvas.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height))
-      canvas.setFillColor(gray: 1, alpha: 1)
-      for rect in marks { canvas.fill(rect) }
+      for rect in marks {
+        if colour {
+          if rect.minY >= 54 {
+            canvas.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+          } else if rect.minX > 1024 {
+            canvas.setFillColor(CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1))
+          } else {
+            canvas.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+          }
+        } else {
+          canvas.setFillColor(gray: 1, alpha: 1)
+        }
+        canvas.fill(rect)
+      }
+      if colour {
+        // Less contrast than the strong stroke detector, but still visible.
+        let edgeContrast = CGFloat(faintEdge) / CGFloat(UInt8.max)
+        canvas.setFillColor(CGColor(srgbRed: edgeContrast, green: 0, blue: 0, alpha: 1))
+        canvas.fill(CGRect(x: 52, y: 2, width: 1, height: 24))
+      }
       let data = NSMutableData()
       guard let image = canvas.makeImage(),
         let output = CGImageDestinationCreateWithData(
@@ -647,13 +675,110 @@ private let lifecycleDriver = #"""
     let indicators = CGRect(x: 1900, y: 4, width: 128, height: 30)
     let below = CGRect(x: 72, y: 54, width: 300, height: 120)
     let keep = [hour, minutes, indicators, below]
+    // If the date is too close to the time, a gap before the app name
+    // could be mistaken for the boundary and leave the full date behind.
+    let closeDate = CGRect(x: 68, y: 3, width: 240, height: 50)
+    let appName = CGRect(x: 340, y: 3, width: 128, height: 50)
+    let ambiguous = capture(tablet, marks: keep + [closeDate, appName])
+    guard ipad.publish(ambiguous, to: file) != nil, try Data(contentsOf: file) == pictured.source
+    else { releaseFail("ambiguous time boundary replaced the prior capture") }
     let before = capture(tablet, marks: keep + [date])
     let expected = capture(tablet, marks: keep)
     guard ipad.publish(expected, to: file) != nil, try Data(contentsOf: file) == pictured.source,
       ipad.publish(before, to: file) == nil,
       let after = StoreFrame(try Data(contentsOf: file)), after == expected, before != expected
     else { releaseFail("date removal changed the wrong pixels") }
+    // Read the encoded samples directly. Converting a calibrated NSColor
+    // to sRGB would apply a second transform to values already in sRGB.
+    guard let check = NSBitmapImageRep(data: after.source),
+      check.colorSpace == .sRGB, check.bitsPerSample == UInt8.bitWidth
+    else { releaseFail("colour readback") }
+    func matches(_ x: Int, _ y: Int, red: UInt8, green: UInt8, blue: UInt8) -> Bool {
+      var samples = [Int](repeating: 0, count: check.samplesPerPixel)
+      check.getPixel(&samples, atX: x, y: y)
+      return samples.starts(with: [Int(red), Int(green), Int(blue)])
+    }
+    guard matches(16, 10, red: .max, green: 0, blue: 0),
+      matches(52, 10, red: faintEdge, green: 0, blue: 0),
+      matches(90, 10, red: 0, green: 0, blue: 0),
+      matches(1910, 10, red: 0, green: .max, blue: 0),
+      matches(90, 54, red: 0, green: 0, blue: .max)
+    else { releaseFail("independent sRGB comparison failed") }
     print("synthetic-store-pixels-ok")
+  case "capture-cleanup":
+    let profile = StoreSimulator(name: "synthetic", deviceType: "tablet")
+    let identifier = UUID().uuidString
+    let candidate: [String: Any] = [
+      "isAvailable": true, "udid": identifier, "name": profile.name, "deviceTypeIdentifier": profile.deviceType,
+      "state": "Booted",
+    ]
+    var different = candidate
+    different["deviceTypeIdentifier"] = "phone"
+    var unavailable = candidate
+    unavailable["isAvailable"] = false
+    var busy = candidate
+    busy["state"] = "Shutting Down"
+    guard StoreDeviceMatch(profile, in: [candidate]) == .available(identifier, wasBooted: true),
+      StoreDeviceMatch(profile, in: []) == .missing,
+      StoreDeviceMatch(profile, in: [different]) == .unsafe,
+      StoreDeviceMatch(profile, in: [candidate, different]) == .unsafe,
+      StoreDeviceMatch(profile, in: [unavailable]) == .unsafe,
+      StoreDeviceMatch(profile, in: [unavailable, candidate]) == .unsafe,
+      StoreDeviceMatch(profile, in: [busy]) == .unsafe
+    else { releaseFail("unintended capture device") }
+    let app = URL(fileURLWithPath: "synthetic.app")
+    let locale = StoreLocale(folder: "fi", language: "fi", region: "fi_FI")
+    for running in [false, true] {
+      for phase in [
+        "complete", "absent", "capture", "locale", "configuration", "launch", "query",
+        "uninstall", "retained", "termination", "capture and termination", "recovery",
+      ] {
+        var events: [String] = []
+        var installed = phase != "absent"
+        let needsShutdown = phase.contains("termination") || phase == "recovery"
+        let reject = phase.contains("capture") || phase == "recovery"
+        let session = StoreSimulatorSession(
+          identifier: "synthetic-device", platform: .ipad, wasBooted: running,
+          command: { args in
+            guard let operation = args.first else { return nil }
+            events.append(operation)
+            var reply = ""
+            switch operation {
+            case "listapps":
+              reply = installed ? "{ \"fi.refineid.ReFineID\" = {}; }" : "{}"
+              if phase == "query" { reply = "bad listing" }
+            case "uninstall":
+              guard phase != "uninstall" else { return nil }
+              installed = phase == "retained"
+            case "terminate" where needsShutdown:
+              return ReleaseProcessResult(status: 1, stdout: "", stderr: "")
+            case "shutdown" where phase == "recovery" && events.contains("terminate"):
+              return nil
+            case "status_bar" where phase == "locale", "ui" where phase == "configuration",
+              "launch" where phase == "launch":
+              return nil
+            default: break
+            }
+            return ReleaseProcessResult(status: 0, stdout: reply, stderr: "")
+          })
+        let failure = session.capture([locale], app: app) { _, _, _ in
+          reject ? "synthetic capture refusal" : nil
+        }
+        let launched = events.contains("launch")
+        var cleanup: [String] = launched ? ["terminate"] : []
+        if !running || needsShutdown { cleanup.append("shutdown") }
+        if running { cleanup.append("bootstatus") }
+        let success = ["complete", "absent", "termination"].contains(phase)
+        guard (failure == nil) == success,
+          Array(events.suffix(cleanup.count)) == cleanup,
+          (!reject || failure?.contains("synthetic capture refusal") == true),
+          (failure?.contains("Could not restore") == true) == (phase == "recovery"),
+          (phase != "absent" || !events.contains("uninstall")),
+          (!["query", "uninstall", "retained"].contains(phase) || !events.contains("install"))
+        else { releaseFail("simulator cleanup failed after \(phase)") }
+      }
+    }
+    print("synthetic-capture-cleanup-ok")
   case "safari-configuration":
     let pointKey = "NSExtensionPointIdentifier"
     let handlerKey = "NSExtensionPrincipalClass"
@@ -730,6 +855,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("release-numbers", successExitStatus, "synthetic-release-numbers-ok", nil),
     ("complete-columns", successExitStatus, "synthetic-complete-columns-ok", nil),
     ("store-pixels", successExitStatus, "synthetic-store-pixels-ok", nil),
+    ("capture-cleanup", successExitStatus, "synthetic-capture-cleanup-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),
