@@ -134,11 +134,19 @@ private func releaseRun(
   return result
 }
 
+private enum ReleaseCommandError: Error {
+  case timedOut
+}
+
 /// Callers that own resources can unwind before reporting a launch failure.
 private func releaseExecute(
-  _ executable: String, _ arguments: [String], currentDirectory: URL?, capture: Bool
+  _ executable: String, _ arguments: [String], currentDirectory: URL?, capture: Bool,
+  deadline: DispatchTime = .distantFuture
 ) throws -> ReleaseProcessResult {
+  guard DispatchTime.now() < deadline else { throw ReleaseCommandError.timedOut }
   let process = Process()
+  let finished = DispatchSemaphore(value: 0)
+  process.terminationHandler = { _ in finished.signal() }
   process.executableURL = URL(fileURLWithPath: executable)
   process.arguments = arguments
   process.currentDirectoryURL = currentDirectory
@@ -163,8 +171,15 @@ private func releaseExecute(
       stderrBytes.store(stderrPipe.fileHandleForReading.readDataToEndOfFile())
     }
   }
-  process.waitUntilExit()
-  readers.wait()
+  guard finished.wait(timeout: deadline) == .success else {
+    // This Process belongs to this invocation. Do not select by command name.
+    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+    throw ReleaseCommandError.timedOut
+  }
+  // Descendants can hold a pipe open after the direct child has exited.
+  guard readers.wait(timeout: deadline) == .success, DispatchTime.now() < deadline else {
+    throw ReleaseCommandError.timedOut
+  }
   let stdoutData = stdoutBytes.load()
   let stderrData = stderrBytes.load()
 
@@ -2508,14 +2523,17 @@ private func storeSettledCapture(
 // MARK: Mac window
 
 /// Bound polling by monotonic elapsed time, including the cost of the probe.
-private func macReady<Value>(probe: () -> Value?) -> Value? {
-  let deadline = ProcessInfo.processInfo.systemUptime + macReadinessBudget
-  repeat {
-    if let value = probe() { return value }
-    let remaining = deadline - ProcessInfo.processInfo.systemUptime
-    if remaining <= 0 { return nil }
-    Thread.sleep(forTimeInterval: min(remaining, macReadinessInterval))
-  } while ProcessInfo.processInfo.systemUptime < deadline
+private func macReady<Value>(
+  by deadline: DispatchTime = .now() + macReadinessBudget,
+  probe: (DispatchTime) -> Value?
+) -> Value? {
+  while DispatchTime.now() < deadline {
+    if let value = probe(deadline) {
+      return DispatchTime.now() < deadline ? value : nil
+    }
+    if DispatchTime.now() >= deadline { break }
+    Thread.sleep(forTimeInterval: macReadinessInterval)
+  }
   return nil
 }
 
@@ -2543,11 +2561,11 @@ private struct MacProcess {
     executable = String(path)
   }
 
-  static func list() -> [Self]? {
+  static func list(by deadline: DispatchTime = .now() + macReadinessBudget) -> [Self]? {
     guard
       let result = try? releaseExecute(
         "/bin/ps", ["-ww", "-U", String(getuid()), "-o", "pid=,comm="],
-        currentDirectory: nil, capture: true), result.status == 0
+        currentDirectory: nil, capture: true, deadline: deadline), result.status == 0
     else { return nil }
     let rows = result.stdout.split(separator: "\n").compactMap(Self.init)
     guard rows.contains(where: { $0.identifier == getpid() }) else { return nil }
@@ -2560,6 +2578,7 @@ private struct MacProcess {
 
   /// Wait for the process event, independent of AppKit's cached run loop state.
   func stop(request: () -> Bool) -> Bool {
+    let deadline = DispatchTime.now() + macQuitGraceSeconds
     let exited = DispatchSemaphore(value: 0)
     let watch = DispatchSource.makeProcessSource(
       identifier: identifier, eventMask: .exit, queue: .global())
@@ -2568,18 +2587,18 @@ private struct MacProcess {
     defer { watch.cancel() }
     func gone() -> Bool { kill(identifier, 0) != 0 && errno == ESRCH }
     if gone() { return true }
-    guard let current = Self.list() else { return false }
+    guard let current = Self.list(by: deadline) else { return false }
     guard current.contains(where: { $0.identifier == identifier && $0.executable == executable })
     else { return gone() }
     guard request() else { return gone() }
-    return exited.wait(timeout: .now() + macQuitGraceSeconds) == .success || gone()
+    return exited.wait(timeout: deadline) == .success || gone()
   }
 }
 
 /// The status window of a process: its largest on-screen window at the
 /// normal level, and that window's size in points.
 private func storeWaitForWindow(of pid: pid_t) -> (id: CGWindowID, width: Double)? {
-  macReady {
+  macReady { _ in
     let windows =
       CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
       as? [[String: Any]] ?? []
@@ -2619,8 +2638,9 @@ private func storeCaptureMacWindow(app: URL, arguments: [String], to destination
     return result?.status == 0
   }
   guard open(["-n"]) else { return "could not launch the capture app" }
-  let process = macReady { () -> MacProcess? in
-    guard let found = MacProcess.list()?.filter({ $0.executable == path }), found.count == 1,
+  let process = macReady { deadline -> MacProcess? in
+    guard let found = MacProcess.list(by: deadline)?.filter({ $0.executable == path }),
+      found.count == 1,
       let only = found.first, only.application != nil
     else { return nil }
     return only
@@ -3140,6 +3160,21 @@ private func releaseReadCommittedVersion() -> (marketing: String, build: String)
 /// Install stamps are scoped to the operation and restored before every
 /// controlled exit, including failures and dispatch-delivered signals.
 private let releaseStampLock = NSRecursiveLock()
+
+/// A signal may arrive while the stamp lock protects a staged installation.
+///
+/// Record cancellation before waiting for that lock so a pending swap
+/// can stop. Each invocation has at most one install session.
+private final class InstallCancellation: @unchecked Sendable {
+  private let lock = NSLock()
+  private var cancelled = false
+
+  var pending: Bool { lock.withLock { cancelled } }
+
+  func request() { lock.withLock { cancelled = true } }
+}
+
+private let installCancellation = InstallCancellation()
 private let releaseInterruptedExitStatus: Int32 = 130
 nonisolated(unsafe) private var releaseStampOriginals: [(URL, Data)] = []
 nonisolated(unsafe) private var releaseStampSignals: [DispatchSourceSignal] = []
@@ -3182,6 +3217,7 @@ private func releaseStampForInstall() -> ReleaseVersion {
       releaseStampSignalHandlers.append((interrupt, signal(interrupt, SIG_IGN)))
       let source = DispatchSource.makeSignalSource(signal: interrupt, queue: .global())
       source.setEventHandler {
+        installCancellation.request()
         releaseStampLock.lock()
         guard !releaseStampOriginals.isEmpty else {
           releaseStampLock.unlock()
@@ -3331,7 +3367,7 @@ private func installSignatureError(_ bundle: URL) -> String? {
   guard
     let result = try? releaseExecute(
       "/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle.path],
-      currentDirectory: nil, capture: true)
+      currentDirectory: nil, capture: true, deadline: .now() + macReadinessBudget)
   else { return "could not run codesign" }
   if result.status == 0 { return nil }
   if result.combinedOutput.contains("CSSMERR_TP_CERT_REVOKED") {
@@ -3402,7 +3438,7 @@ private enum InstallMacLocation: Equatable {
       executable.resolvingSymlinksInPath().path == executable.path,
       info.resolvingSymlinksInPath().path == info.path,
       releaseFileManager.isExecutableFile(atPath: executable.path),
-      installIdentifier(of: folder) == bundleID
+      installIdentifier(of: folder) == bundleID, installExtensionPaths(in: folder) != nil
     else {
       self = .unsafe
       return
@@ -3411,22 +3447,61 @@ private enum InstallMacLocation: Equatable {
   }
 }
 
-/// Verify all embedded macOS products against the expected bundle paths.
+/// Return only validated executable paths inside this physical bundle.
 ///
-/// Read property lists from disk because Foundation caches Bundle by URL.
-private func installCompleteApp(_ app: URL) -> Bool {
-  let expected = InstallMacExtension.allCases
-  guard case .application = InstallMacLocation(app),
-    installPlugIns(of: app).count == expected.count
-  else { return false }
-  let root = app.resolvingSymlinksInPath()
-  return expected.allSatisfy { product in
+/// A previous version can lack an extension. A link, mismatched identifier
+/// or unreadable product is never evidence of a process we may stop.
+private func installExtensionPaths(in root: URL) -> Set<String>? {
+  var paths = Set<String>()
+  for product in InstallMacExtension.allCases {
     let bundle = product.bundle(in: root)
+    var entry = stat()
+    if lstat(bundle.path, &entry) != 0 {
+      guard errno == ENOENT else { return nil }
+      continue
+    }
     let binary = bundle.appendingPathComponent("Contents/MacOS/\(product.rawValue)")
-    return binary.resolvingSymlinksInPath().path == binary.path
-      && releaseFileManager.isExecutableFile(atPath: binary.path)
-      && installIdentifier(of: bundle) == product.identifier
+    let info = bundle.appendingPathComponent("Contents/Info.plist")
+    guard binary.resolvingSymlinksInPath().path == binary.path,
+      info.resolvingSymlinksInPath().path == info.path,
+      releaseFileManager.isExecutableFile(atPath: binary.path),
+      installIdentifier(of: bundle) == product.identifier
+    else { return nil }
+    paths.insert(binary.path)
   }
+  return paths
+}
+
+private func installCompleteApp(_ app: URL) -> Bool {
+  let expected = InstallMacExtension.allCases.count
+  guard case .application = InstallMacLocation(app),
+    installPlugIns(of: app).count == expected
+  else { return false }
+  return installExtensionPaths(in: app.resolvingSymlinksInPath())?.count == expected
+}
+
+/// Claim this invocation's build product before removing it.
+///
+/// A parallel build may replace the shared product while the app quits.
+/// Leave that build untouched, including its Launch Services registrations.
+private func installRetireProduct(
+  _ built: URL, owner: InstallMacLocation, unregister: (URL) -> Void
+) -> Bool {
+  guard case .application = owner, InstallMacLocation(built) == owner else { return false }
+  unregister(built)
+  let retired = built.deletingLastPathComponent().appendingPathComponent(
+    ".refineid-installed-\(UUID().uuidString)")
+  guard InstallMacLocation(built) == owner,
+    renamex_np(built.path, retired.path, UInt32(RENAME_EXCL)) == 0
+  else { return false }
+  guard InstallMacLocation(retired) == owner else {
+    _ = renamex_np(retired.path, built.path, UInt32(RENAME_EXCL))
+    return false
+  }
+  do {
+    try releaseFileManager.removeItem(at: retired)
+    return true
+  } catch { return false }
 }
 
 /// Prepare a signed replacement on the same volume before stopping anything.
@@ -3437,6 +3512,15 @@ private func installReplaceApp(
   from built: URL, at target: URL,
   verify: (URL) -> String?, stop: () -> Bool
 ) -> String? {
+  // releaseFail and the signal handlers restore the stamp under this
+  // same lock. Neither can exit while a private staging tree is live.
+  releaseStampLock.lock()
+  defer {
+    if installCancellation.pending && !releaseStampOriginals.isEmpty {
+      exit(releaseRestoreStamp() ? releaseInterruptedExitStatus : EXIT_FAILURE)
+    }
+    releaseStampLock.unlock()
+  }
   let current = InstallMacLocation(target)
   let source = InstallMacLocation(built)
   guard current != .unsafe, case .application = source, current != source
@@ -3461,7 +3545,11 @@ private func installReplaceApp(
   }
   guard installCompleteApp(staged) else { return "incomplete macOS app or extensions" }
   if let error = verify(staged) { return error }
-  guard InstallMacLocation(target) == current, stop(), InstallMacLocation(target) == current else {
+  let candidate = InstallMacLocation(staged)
+  guard !installCancellation.pending, InstallMacLocation(target) == current, stop(),
+    !installCancellation.pending, InstallMacLocation(target) == current,
+    InstallMacLocation(staged) == candidate
+  else {
     return "running copy could not stop or installation changed during preparation"
   }
   let mode = UInt32(current == .vacant ? RENAME_EXCL : RENAME_SWAP)
@@ -3482,12 +3570,14 @@ private func installReplaceApp(
 /// Only signal extensions from the same bundle. Refuse replacement if
 /// an app or extension still uses an executable about to be exchanged.
 private func installStopMacProducts(_ target: URL) -> Bool {
-  let main = MacProcess.appPath(target)
-  let extensions = Set(
-    InstallMacExtension.allCases.map { product in
-      product.bundle(in: target).appendingPathComponent("Contents/MacOS/\(product.rawValue)")
-        .resolvingSymlinksInPath().path
-    })
+  switch InstallMacLocation(target) {
+  case .vacant: return true
+  case .unsafe: return false
+  case .application: break
+  }
+  let root = target.resolvingSymlinksInPath()
+  let main = root.appendingPathComponent("Contents/MacOS/RefineID").path
+  guard let extensions = installExtensionPaths(in: root) else { return false }
   guard let apps = MacProcess.list() else { return false }
   for process in apps where process.executable == main {
     guard process.stop(request: { process.application?.terminate() == true }) else { return false }
@@ -3550,11 +3640,11 @@ private func installPendingExtensions(
 }
 
 private func installCheckExtensions() {
-  let complete: Void? = macReady {
+  let complete: Void? = macReady { deadline in
     let pending = installPendingExtensions(in: installMacTarget) { identifier in
       try? releaseExecute(
         "/usr/bin/pluginkit", ["-m", "-A", "-D", "-v", "-i", identifier],
-        currentDirectory: nil, capture: true)
+        currentDirectory: nil, capture: true, deadline: deadline)
     }
     return pending.isEmpty ? () : nil
   }
@@ -3796,6 +3886,7 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
   let built = installMacDerivedData.appendingPathComponent(
     "Build/Products/\(configuration)/\(installMacName)")
   guard releaseIsDirectory(built) else { releaseFail("build produced no \(installMacName)") }
+  let builtIdentity = InstallMacLocation(built)
   installVerifySignature(built, scope: "install-macos")
 
   let cardInserted = installCardIsInserted()
@@ -3806,9 +3897,8 @@ private func installMacOS(_ arguments: [String], stamp: Bool = true) {
   {
     releaseFail(failure)
   }
-  installUnregister(built)
-  do { try releaseFileManager.removeItem(at: built) } catch {
-    installNote("install-macos", "could not remove this build product")
+  if !installRetireProduct(built, owner: builtIdentity, unregister: installUnregister) {
+    installNote("install-macos", "build product changed or could not be retired")
   }
   installVerifySignature(installMacTarget, scope: "install-macos")
 

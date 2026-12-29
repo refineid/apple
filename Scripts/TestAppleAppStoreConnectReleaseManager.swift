@@ -779,9 +779,9 @@ private let lifecycleDriver = #"""
       }
     }
     print("synthetic-capture-cleanup-ok")
-  case "install-exchange":
+  case "install-exchange", "exchange-interrupt":
     let fm = releaseFileManager
-    let scratch = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let scratch = releaseRepositoryRoot.appendingPathComponent("exchange-fixture")
     try fm.createDirectory(at: scratch, withIntermediateDirectories: true)
     defer { try? fm.removeItem(at: scratch) }
 
@@ -837,7 +837,30 @@ private let lifecycleDriver = #"""
     let first = InstallMacLocation(target)
     let marker = target.appendingPathComponent("original")
     try Data("original".utf8).write(to: marker)
+    if lifecycleMode == "exchange-interrupt" {
+      releaseWithInstallStamp { _ in
+        let result = installReplaceApp(
+          from: built, at: target, verify: { _ in nil },
+          stop: {
+            FileHandle.standardOutput.write(Data("synthetic-signal-ready\n".utf8))
+            let interrupted: Void? = macReady { _ in installCancellation.pending ? () : nil }
+            return interrupted != nil
+          })
+        releaseFail(result ?? "unexpected publication on interrupt")
+      }
+    }
+
     events = []
+    let plugin = target.appendingPathComponent(
+      "Contents/PlugIns/RefineIDTokenExtension.appex/Contents/MacOS/RefineIDTokenExtension")
+    let external = unrelated.appendingPathComponent("Contents/MacOS/RefineID")
+    let saved = scratch.appendingPathComponent("saved")
+    try fm.moveItem(at: plugin, to: saved)
+    try fm.createSymbolicLink(at: plugin, withDestinationURL: external)
+    guard InstallMacLocation(target) == .unsafe, install(target) != nil, events.isEmpty
+    else { releaseFail("stop attempted on a redirected extension") }
+    try fm.removeItem(at: plugin)
+    try fm.moveItem(at: saved, to: plugin)
     guard install(target, failure: "rejected") == "rejected", events == ["verify"],
       install(target, canQuit: false) != nil, events == ["verify", "verify", "stop"],
       InstallMacLocation(target) == first, try Data(contentsOf: marker) == Data("original".utf8)
@@ -861,6 +884,24 @@ private let lifecycleDriver = #"""
       installCompleteApp(built), try fm.destinationOfSymbolicLink(atPath: link.path) == unrelated.path,
       try !fm.contentsOfDirectory(atPath: scratch.path).contains(where: { $0.hasPrefix(".refineid-install-") })
     else { releaseFail("failed exchange or unexpected cleanup") }
+    let owner = InstallMacLocation(built)
+    let replaced = scratch.appendingPathComponent("first-build.app")
+    let result = installReplaceApp(
+      from: built, at: target, verify: { _ in nil },
+      stop: {
+        do {
+          try fm.moveItem(at: built, to: replaced)
+          try fm.copyItem(at: replaced, to: built)
+          return true
+        } catch { return false }
+      })
+    var retired: [URL] = []
+    guard result == nil, InstallMacLocation(built) != owner,
+      !installRetireProduct(built, owner: owner, unregister: { retired.append($0) }),
+      retired.isEmpty, installCompleteApp(built),
+      installRetireProduct(replaced, owner: owner, unregister: { retired.append($0) }),
+      retired == [replaced], !fm.fileExists(atPath: replaced.path)
+    else { releaseFail("retired another invocation's product") }
     print("synthetic-install-exchange-ok")
   case "install-records":
     let scratch = releaseFileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -951,6 +992,30 @@ private let lifecycleDriver = #"""
       else { releaseFail("unexpected extension readiness") }
     }
     print("synthetic-install-extensions-ok")
+  case "probe-timeout":
+    let probeBudget: TimeInterval = 0.1
+    let late = macReady(by: .now() + probeBudget) { _ in
+      Thread.sleep(forTimeInterval: probeBudget)
+      return "late success"
+    }
+    guard late == nil else { releaseFail("accepted late query") }
+    for source in [
+      "import time; time.sleep(2)",
+      "import os, time; child = os.fork(); time.sleep(2) if not child else None",
+    ] {
+      let start = DispatchTime.now()
+      do {
+        _ = try releaseExecute(
+          "/usr/bin/env", ["python3", "-c", source], currentDirectory: nil, capture: true,
+          deadline: start + probeBudget)
+        releaseFail("accepted stalled query")
+      } catch ReleaseCommandError.timedOut {
+        guard DispatchTime.now() < start + .seconds(1) else {
+          releaseFail("probe held by process or open pipe")
+        }
+      }
+    }
+    print("synthetic-probe-timeout-ok")
   case "safari-configuration":
     let pointKey = "NSExtensionPointIdentifier"
     let handlerKey = "NSExtensionPrincipalClass"
@@ -1032,6 +1097,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("install-records", successExitStatus, "synthetic-install-records-ok", nil),
     ("install-exit", successExitStatus, "synthetic-install-exit-ok", nil),
     ("install-extensions", successExitStatus, "synthetic-install-extensions-ok", nil),
+    ("probe-timeout", successExitStatus, "synthetic-probe-timeout-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),
@@ -1042,6 +1108,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("capture-failure", rejectedExitStatus, "FAIL: command failed:", nil),
     ("stamp-success", successExitStatus, "synthetic-stamp-active", nil),
     ("stamp-failure", rejectedExitStatus, "FAIL: command failed: /usr/bin/false", nil),
+    ("exchange-interrupt", interruptedExitStatus, "synthetic-signal-ready", SIGTERM),
     ("stamp-interrupt", interruptedExitStatus, "synthetic-signal-ready", SIGINT),
     ("stamp-interrupt", interruptedExitStatus, "synthetic-signal-ready", SIGTERM),
     ("stamp-interrupt", interruptedExitStatus, "synthetic-signal-ready", SIGHUP),
@@ -1061,6 +1128,17 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
       let result = run(
         executable, arguments, directory: root, environment: environment,
         signalAfterReady: interrupt)
+      if mode == "exchange-interrupt" {
+        let scratch = root.appendingPathComponent("exchange-fixture")
+        let marker = scratch.appendingPathComponent("RefineID.app/original")
+        let paths = try? FileManager.default.contentsOfDirectory(atPath: scratch.path)
+        guard (try? Data(contentsOf: marker)) == Data("original".utf8),
+          paths?.contains(where: { $0.hasPrefix(".refineid-install-") }) == false
+        else { fail("interrupted install changed the target or leaked staging") }
+        do { try FileManager.default.removeItem(at: scratch) } catch {
+          fail("could not clean up interrupted fixture")
+        }
+      }
       let restored =
         (try? Data(contentsOf: config)) == Data(fixtureConfig.utf8)
         && (try? Data(contentsOf: module)) == Data(fixtureModule.utf8)
