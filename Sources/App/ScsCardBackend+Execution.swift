@@ -51,7 +51,7 @@
       exchange: ScsCardExchange
     ) -> Result<Data, ScsBackendFailure> {
       let purpose = request.purpose
-      guard
+      guard !request.isExpired,
         let serial = try? operations.readChipSerial(),
         let leaf = freshLeaf(operations, purpose: purpose, serial: serial),
         leaf == request.expectedLeaf,
@@ -150,6 +150,9 @@
         signerName: ceremony.signerName,
         sha256Hex: ceremony.request.sha256Hex
       )
+      guard !ceremony.request.isExpired else {
+        return .failure(.credentialRefused("transaction expired"))
+      }
       let entered = ScsPinPrompt.request(context: context, exchange: exchange)
       guard
         exchange.liveBinding != nil,
@@ -172,11 +175,11 @@
       do {
         switch consume entered {
         case .pin1(let pin):
-          guard exchange.beginVerification() else {
+          guard !ceremony.request.isExpired, exchange.beginVerification() else {
             return .failure(.credentialRefused("card selection expired"))
           }
           try operations.verifyPin1(pin.consumeForSingleTransmission())
-          guard exchange.liveBinding != nil else {
+          guard !ceremony.request.isExpired, exchange.liveBinding != nil else {
             return .failure(.credentialRefused("card selection expired"))
           }
           publishHolderNotice(nil, exchange: exchange)
@@ -189,11 +192,11 @@
           )
 
         case .pin2(let pin):
-          guard exchange.beginVerification() else {
+          guard !ceremony.request.isExpired, exchange.beginVerification() else {
             return .failure(.credentialRefused("card selection expired"))
           }
           try operations.verifyPin2(pin.consumeForSingleTransmission())
-          guard exchange.liveBinding != nil else {
+          guard !ceremony.request.isExpired, exchange.liveBinding != nil else {
             return .failure(.credentialRefused("card selection expired"))
           }
           publishHolderNotice(nil, exchange: exchange)

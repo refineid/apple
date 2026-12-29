@@ -7,6 +7,12 @@ import Foundation
 /// One agreed SCS transaction awaiting its `execute` (DVV SCS
 /// specification v1.3 §2.7).
 internal struct ScsAgreedTransaction: Sendable {
+  /// One deadline covers selection, the transaction slot and authorization.
+  internal struct Lifetime: Sendable {
+    internal let createdAt: Date
+    internal let deadline: DispatchTime
+  }
+
   /// Correlates the expiry callback with this agreement only.
   internal let generation = UUID()
 
@@ -30,8 +36,12 @@ internal struct ScsAgreedTransaction: Sendable {
   /// challenge must be bound to.
   internal let serverKey: String
 
-  /// When `begin` completed, bounding how long the slot remains valid.
-  internal let createdAt: Date
+  internal let lifetime: Lifetime
+
+  /// Recheck both the selected reader and the deadline after blocking work.
+  internal func isCurrent(on backend: any ScsSigningBackend) -> Bool {
+    backend.documentBinding == binding && DispatchTime.now() < lifetime.deadline
+  }
 
   /// Keep the exact leaf even on a source that can offer several keys.
   internal func confirmedChain(_ backend: any ScsSigningBackend) -> [Data] {

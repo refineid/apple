@@ -24,7 +24,7 @@ internal enum ScsTransactionBegin {
   internal static func perform(
     segments: [String],
     origin: String,
-    at now: Date,
+    lifetime: ScsAgreedTransaction.Lifetime,
     backend: any ScsSigningBackend
   ) -> Result<Outcome, ScsTransactionError> {
     let header: ScsJoseHeaderDocument
@@ -62,13 +62,13 @@ internal enum ScsTransactionBegin {
       certificateDer: certificate,
       signingInput: signingInput,
       signature: signature,
-      at: now
+      at: lifetime.createdAt
     ) {
       return .failure(refusal)
     }
     return agreed(
       payload: payload, serviceRequest: Data(segments.joined(separator: ".").utf8),
-      origin: origin, at: now, backend: backend)
+      origin: origin, lifetime: lifetime, backend: backend)
   }
 
   /// The key-agreement half, after JWS verification.
@@ -76,7 +76,7 @@ internal enum ScsTransactionBegin {
     payload: ScsBeginDocument,
     serviceRequest: Data,
     origin: String,
-    at now: Date,
+    lifetime: ScsAgreedTransaction.Lifetime,
     backend: any ScsSigningBackend
   ) -> Result<Outcome, ScsTransactionError> {
     let purpose: ScsSignPurpose
@@ -123,7 +123,7 @@ internal enum ScsTransactionBegin {
       fingerprint: SHA256.hash(data: leaf),
       algorithm: key,
       serverKey: payload.serverKey,
-      createdAt: now
+      lifetime: lifetime
     )
     return signed(
       response: response, serviceRequest: serviceRequest, leaf: leaf, backend: backend, state: state
@@ -168,16 +168,16 @@ internal enum ScsTransactionBegin {
     }
     let signingInput = encodedHeader + "." + encodedPayload
     do {
-      guard backend.documentBinding == state.binding else {
+      guard state.isCurrent(on: backend) else {
         return .failure(.forbidden("selected document changed"))
       }
       let signature = try backend.sign(
         ScsSignRequest(
           operation: .beginHandshake(state.purpose, serviceRequest: serviceRequest),
           expectedLeaf: leaf, hash: suite.hash, data: Data(signingInput.utf8),
-          origin: state.origin)
+          origin: state.origin, deadline: state.lifetime.deadline)
       )
-      guard backend.documentBinding == state.binding else {
+      guard state.isCurrent(on: backend) else {
         return .failure(.forbidden("selected document changed"))
       }
       return .success(

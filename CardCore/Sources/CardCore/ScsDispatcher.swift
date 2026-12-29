@@ -234,7 +234,7 @@ public enum ScsDispatcher {
         ScsSignRequest(
           operation: purpose == .authentication
             ? .authenticationChallenge(serverKey: nil) : .document(serverKey: nil),
-          expectedLeaf: leaf, hash: hash, data: raw, origin: origin))
+          expectedLeaf: leaf, hash: hash, data: raw, origin: origin, deadline: .distantFuture))
       guard binding == backend.documentBinding else {
         throw ScsBackendFailure.signingUnavailable("selected document unavailable")
       }

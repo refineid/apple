@@ -40,6 +40,12 @@ public struct ScsSignRequest: Sendable {
   /// The requesting site's reported HTTPS origin, when present.
   public let origin: String?
 
+  /// Monotonic bound across reader access and the holder prompt.
+  internal let deadline: DispatchTime
+
+  /// Backends recheck this before each credential operation.
+  public var isExpired: Bool { DispatchTime.now() >= deadline }
+
   /// The only role this operation may use.
   public var purpose: ScsSignPurpose {
     switch operation {

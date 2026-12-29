@@ -55,7 +55,8 @@
 
     /// Sign only on behalf of the local test site.
     public func sign(_ request: ScsSignRequest) throws -> Data {
-      guard request.origin == origin, request.expectedLeaf == identity(for: request.purpose).leaf
+      guard !request.isExpired, request.origin == origin,
+        request.expectedLeaf == identity(for: request.purpose).leaf
       else {
         throw ScsBackendFailure.policyRefused("unexpected test origin")
       }

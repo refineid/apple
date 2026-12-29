@@ -17,8 +17,9 @@ public final class ScsTransactionManager: Sendable {
   }
 
   private static func isExpired(_ state: ScsAgreedTransaction, at now: Date) -> Bool {
-    now.timeIntervalSince(state.createdAt) >= ScsValues.transactionTimeToLiveSeconds
-      || now < state.createdAt.addingTimeInterval(-ScsValues.notBeforeClockSkewSeconds)
+    DispatchTime.now() >= state.lifetime.deadline
+      || now.timeIntervalSince(state.lifetime.createdAt) >= ScsValues.transactionTimeToLiveSeconds
+      || now < state.lifetime.createdAt.addingTimeInterval(-ScsValues.notBeforeClockSkewSeconds)
   }
 
   private static func compactJwsSegments(
@@ -68,9 +69,10 @@ public final class ScsTransactionManager: Sendable {
       return .failure(.forbidden("another signature request is already active"))
     }
     let expiry = DispatchTime.now() + ScsValues.transactionTimeToLiveSeconds
+    let lifetime = ScsAgreedTransaction.Lifetime(createdAt: now, deadline: expiry)
     let outcome: ScsTransactionBegin.Outcome
     switch ScsTransactionBegin.perform(
-      segments: segments, origin: requestOrigin, at: now, backend: backend)
+      segments: segments, origin: requestOrigin, lifetime: lifetime, backend: backend)
     {
     case .success(let performed):
       outcome = performed
@@ -81,7 +83,8 @@ public final class ScsTransactionManager: Sendable {
     guard backend.documentBinding == outcome.state.binding else {
       return .failure(.forbidden("selected document changed"))
     }
-    guard DispatchTime.now() < expiry, storeAgreed(outcome.state, at: now) else {
+    guard DispatchTime.now() < expiry else { return .failure(.badRequest("transaction expired")) }
+    guard storeAgreed(outcome.state, at: now) else {
       return .failure(.forbidden("another signature request became active"))
     }
     let generation = outcome.state.generation
