@@ -21,7 +21,6 @@
     internal enum WindowMetrics {
       internal static let width: CGFloat = 560
       internal static let height: CGFloat = 640
-      internal static let settleNanoseconds: UInt64 = 150_000_000
     }
 
     internal enum SampleCount {
@@ -37,6 +36,7 @@
     /// A snapshot of one node in the AppKit accessibility tree.
     internal struct AccessibleNode: CustomStringConvertible {
       internal let role: NSAccessibility.Role?
+      internal let isSecure: Bool
       internal let identifier: String
       internal let label: String
       internal let title: String
@@ -52,8 +52,7 @@
 
       internal var description: String {
         let roleName = role?.rawValue ?? "none"
-        return
-          "role=\(roleName) id=\(identifier) label=\(label) title=\(title) value=\(value) enabled=\(isEnabled)"
+        return "role=\(roleName) id=\(identifier) enabled=\(isEnabled)"
       }
     }
 
@@ -107,7 +106,10 @@
 
       hosting.layoutSubtreeIfNeeded()
       window.displayIfNeeded()
-      try? await Task.sleep(nanoseconds: WindowMetrics.settleNanoseconds)
+      // Let hosted views start their tasks and allow the same
+      // focus delay the app uses before taking the accessibility snapshot.
+      await Task.yield()
+      await InitialFieldFocus.settle()
       hosting.layoutSubtreeIfNeeded()
       window.displayIfNeeded()
 
@@ -126,15 +128,22 @@
       guard visited.insert(identity).inserted else { return }
 
       let role = element.accessibilityRole?()
+      let isSecure = element.accessibilitySubrole?() == .secureTextField
       let identifier = element.accessibilityIdentifier?() ?? ""
       let label = element.accessibilityLabel?() ?? ""
       let title = element.accessibilityTitle?() ?? ""
       let valueSelector = #selector(NSAccessibilityProtocol.accessibilityValue)
-      let rawValue: Any? =
-        (element as? any NSAccessibilityProtocol)?.accessibilityValue()
-        ?? (element.responds(to: valueSelector)
-          ? element.perform(valueSelector)?.takeUnretainedValue()
-          : nil)
+      let rawValue: Any?
+      // Text entry values are private even for plain pairing fields.
+      if isSecure || role == .textField || role == .textArea {
+        rawValue = nil
+      } else {
+        rawValue =
+          (element as? any NSAccessibilityProtocol)?.accessibilityValue()
+          ?? (element.responds(to: valueSelector)
+            ? element.perform(valueSelector)?.takeUnretainedValue()
+            : nil)
+      }
       let value = (rawValue as? String) ?? (rawValue.map { String(describing: $0) } ?? "")
       let enabled = element.isAccessibilityEnabled?() ?? true
       let frame = element.accessibilityFrame?() ?? .zero
@@ -143,6 +152,7 @@
         nodes.append(
           AccessibleNode(
             role: role,
+            isSecure: isSecure,
             identifier: identifier,
             label: label,
             title: title,
@@ -161,11 +171,6 @@
         ?? []
       for child in children {
         collectNodes(from: child, into: &nodes, visited: &visited)
-      }
-      if let view = element as? NSView {
-        for subview in Array(view.subviews) {
-          collectNodes(from: subview, into: &nodes, visited: &visited)
-        }
       }
     }
 
