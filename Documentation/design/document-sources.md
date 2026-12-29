@@ -173,6 +173,61 @@ execution. A fresh selection can start a new agreement immediately.
 Neither generation goes on the wire. See DVV SCS 1.3 sections
 2.6 and 2.7 in the [references](../references.md).
 
+### SCS over RAPP
+
+[Core's SCS design](https://github.com/refineid/core/blob/main/Documentation/architecture/scs-over-rapp.md)
+defines the shared contract. Swift implements it independently. The Mac
+has a local SCS backend. RAPP v26.12.29 has no SCS action. A working
+paired TLS login or Web eID extension does not provide SCS.
+
+**Mac requester.** Keep the [opt-in localhost server](network-contract.md)
+and agreement on the Mac. Resolve the role through DocumentRegistry
+before opening a credential prompt. The certificate choice displays the
+reported HTTPS origin. Prefer the eligible local reader for the same
+identity before selection. A paired identity needs a current grant and
+confirmed offer. Only a qualified request can trigger a deferred
+signing-certificate read.
+
+**One exchange.** Model the selection in
+[ScsCardExchange](../../Sources/App/ScsCardExchange.swift) as either the
+existing local `CardRequest.scsBinding` or a phone selection from
+`DocumentRegistry.remoteSelection(for:)`. Bind the exact leaf and role
+to the insertion or to the authenticated pair, session and continuous
+offer. Keep the current [ScsCardBackend](../../Sources/App/ScsCardBackend.swift)
+and its PIN prompt on the local branch. The paired branch sends only
+the typed operation through RappEngine. It never uses the persistent
+CryptoTokenKit identity as a generic signer.
+
+**iPad requester.** The same selection and verification belong behind
+an iPad browser entry point. `FEATURE_SCS` is Mac-only.
+[Safari extension messaging](https://developer.apple.com/documentation/safariservices/messaging-between-the-app-and-javascript-in-a-safari-web-extension)
+alone does not serve a site's loopback fetch. Prove an unmodified site
+can complete preflight, version, direct and transaction requests while
+Safari stays foreground, with correct Origin and cancellation. Account
+for [app suspension](https://developer.apple.com/documentation/uikit/extending-your-app-s-background-execution-time).
+Keep iPad SCS unavailable until that entry point works. No extra scan
+button, always-running app server or LAN listener is part of the design.
+
+**Phone custodian.** iPhone and Android check the selected live key
+and the SCS operation before authorizing card access. Authentication
+uses PIN 1 and qualified signing uses PIN 2. Begin signs the response
+JWT with the selected role. It grants no approval for execute. CMS
+consent concerns the document digest and the card signs the bound DER
+attributes. Keep all credentials on the device reading the card.
+
+**Completion.** Both peers retain the binding for a verified begin
+and consume it on execute. Phone lock pauses credential use until
+unlock, subject to cancellation, expiry and revalidation. A changed
+source, cancellation, timeout, requester lock, withdrawal or disconnect
+ends the operation even if the same identity returns. Match the live
+session and operation ID, discard stale replies, verify the signature
+against the exact input and selected leaf in Swift, and assemble the
+SCS response locally. Never retry on a different reader or clear the
+document queue. Exercise the [shared acceptance cases](https://github.com/refineid/core/blob/main/Documentation/architecture/scs-over-rapp.md#acceptance-checks)
+with virtual readers, then a browser and both phone platforms.
+
+### Certificate eligibility
+
 Some FINEID authentication leaves encode the default Basic Constraints
 value explicitly. As in the signing parser, the compatibility case is a
 sequence containing only the single FALSE boolean. A duplicate extension,
