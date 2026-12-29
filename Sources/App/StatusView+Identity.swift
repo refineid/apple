@@ -9,11 +9,7 @@
   /// The status row of the ready window: where the app talks to the
   /// holder about signing, and otherwise whose identity is offered.
   extension StatusView {
-    private static let identityBoxPaddingHorizontal: CGFloat = 10
-    private static let keyBoxPaddingHorizontal: CGFloat = 12
     private static let identityToKeySpacing: CGFloat = 4
-    private static let boxCornerRadius: CGFloat = 10
-    private static let boxBorderWidth: CGFloat = 1
 
     /// Whether the currently selected card still requires changing its
     /// initial PIN 2 before document signing is possible (EstEID 2025).
@@ -93,18 +89,13 @@
 
     /// Whose identity the card or phone offers, or what to attach.
     internal var identityRow: some View {
-      HStack(spacing: Self.identityToKeySpacing) {
+      HStack(alignment: .top, spacing: Self.identityToKeySpacing) {
         identityBox(for: availability)
 
         statusKey
-          .padding(.horizontal, Self.keyBoxPaddingHorizontal)
-          .frame(minHeight: statusRowHeight)
-          .clipShape(RoundedRectangle(cornerRadius: Self.boxCornerRadius))
-          .overlay(
-            RoundedRectangle(cornerRadius: Self.boxCornerRadius).strokeBorder(
-              Color.secondary, lineWidth: Self.boxBorderWidth
-            )
-            .allowsHitTesting(false))
+          .frame(width: statusRowHeight, height: statusRowHeight)
+          .padding(Self.readySpacing)
+          .overlay { panelOutline }
       }
       // The card stays the one chosen while it is being used.
       .disabled(signingModel.working || signingModel.readingStamp)
@@ -129,13 +120,9 @@
 
     private func statusBox<Content: View>(@ViewBuilder content: () -> Content) -> some View {
       content()
-        .padding(.horizontal, Self.identityBoxPaddingHorizontal)
         .frame(maxWidth: .infinity, minHeight: statusRowHeight, alignment: .leading)
-        .overlay {
-          RoundedRectangle(cornerRadius: Self.boxCornerRadius)
-            .strokeBorder(.secondary, lineWidth: Self.boxBorderWidth)
-            .allowsHitTesting(false)
-        }
+        .padding(Self.readySpacing)
+        .overlay { panelOutline }
     }
 
     /// What signing has to say, or the identity row when it says

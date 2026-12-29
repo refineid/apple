@@ -27,6 +27,8 @@
 
     /// Why an attempt ended without a pairing.
     internal enum Failure: Equatable {
+      /// Every phone tried refused the code.
+      case codeNotAccepted
       /// The platform keeps this app off the local network; the holder
       /// allows it in the settings.
       case localNetworkDenied
@@ -39,6 +41,9 @@
       /// What the user is told now.
       internal var message: String {
         switch self {
+        case .codeNotAccepted:
+          String(localized: "The pairing code was not accepted.")
+
         case .localNetworkDenied:
           LocalNetworkSettings.deniedMessage
 
@@ -53,13 +58,7 @@
       /// Whether the failure is shown with the way to the local-network
       /// settings.
       internal var opensNetworkSettings: Bool {
-        switch self {
-        case .localNetworkDenied, .unreachable:
-          true
-
-        case .reported:
-          false
-        }
+        self == .localNetworkDenied || self == .unreachable
       }
     }
 

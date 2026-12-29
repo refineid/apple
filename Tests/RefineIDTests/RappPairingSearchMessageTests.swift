@@ -21,6 +21,8 @@
     private static let notAccepted = String(localized: "The pairing code was not accepted.")
 
     #if os(macOS)
+      private static let missing = String(localized: "No phone found.")
+
       private static let localNetworkDeniedMessage =
         String(
           localized: """
@@ -36,6 +38,8 @@
             local network.
             """)
     #else
+      private static let missing = String(localized: "No phone in pairing mode was found.")
+
       private static let localNetworkDeniedMessage =
         String(
           localized: """
@@ -73,30 +77,30 @@
 
     @Test
     internal func testOnlyEveryRefusalIsAWrongCode() {
+      #expect(RappPairingModel.failure(for: Reason.notAccepted) == .codeNotAccepted)
       #expect((RappPairingModel.failure(for: Reason.notAccepted)?.message) == (Self.notAccepted))
       let others: [Reason] = [
         .noneInPairingMode, .ceremonyEnded(.transportFailure), .ceremonyEnded(.protocolFailure),
+        .localNetworkDenied, .unreachable, .versionMismatch,
       ]
       for reason in others {
+        #expect(RappPairingModel.failure(for: reason) != .codeNotAccepted, "\(reason)")
         #expect((RappPairingModel.failure(for: reason)?.message) != (Self.notAccepted), "\(reason)")
       }
     }
 
     @Test
     internal func testASearchThatTriedNoPhoneSaysNoneWasFound() {
-      #expect(
-        (RappPairingModel.failure(for: Reason.noneInPairingMode)?.message)
-          == (String(localized: "No phone in pairing mode was found.")))
+      #expect(RappPairingModel.failure(for: Reason.noneInPairingMode)?.message == Self.missing)
     }
 
     @Test
     internal func testAPhoneFoundButUnreachedIsNotCalledMissing() {
-      let missing = String(localized: "No phone in pairing mode was found.")
       #expect((RappPairingModel.failure(for: Reason.unreachable)) == (.unreachable))
-      #expect((RappPairingModel.Failure.unreachable.message) != (missing))
+      #expect(RappPairingModel.Failure.unreachable.message != Self.missing)
       #expect((RappPairingModel.failure(for: Reason.localNetworkDenied)) == (.localNetworkDenied))
       let denied = RappPairingModel.Failure.localNetworkDenied.message
-      #expect((denied) != (missing))
+      #expect(denied != Self.missing)
       #expect((denied) == (Self.localNetworkDeniedMessage))
     }
 
@@ -109,7 +113,7 @@
     internal func testOnlyNetworkFailuresOfferTheSettings() {
       #expect((RappPairingModel.Failure.localNetworkDenied.opensNetworkSettings))
       #expect((RappPairingModel.Failure.unreachable.opensNetworkSettings))
-      #expect(!(RappPairingModel.Failure.reported(Self.notAccepted).opensNetworkSettings))
+      #expect(!RappPairingModel.Failure.codeNotAccepted.opensNetworkSettings)
     }
 
     @Test
@@ -122,6 +126,15 @@
       #expect(
         (RappPairingModel.failure(for: Reason.ceremonyEnded(.attemptTimedOut))?.message)
           == (String(localized: "Pairing ended before it was completed.")))
+    }
+
+    @Test
+    internal func testMacDiscoveryMessageInEveryLanguage() throws {
+      try Self.assertTranslations(
+        of: "No phone found.",
+        finnish: "Puhelinta ei löytynyt.",
+        swedish: "Ingen telefon hittades.",
+        estonian: "Telefoni ei leitud.")
     }
 
     @Test

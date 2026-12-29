@@ -36,10 +36,14 @@
         .localNetworkDenied
 
       case .noneInPairingMode:
-        .reported(String(localized: "No phone in pairing mode was found."))
+        #if os(macOS)
+          .reported(String(localized: "No phone found."))
+        #else
+          .reported(String(localized: "No phone in pairing mode was found."))
+        #endif
 
       case .notAccepted:
-        .reported(String(localized: "The pairing code was not accepted."))
+        .codeNotAccepted
 
       case .unreachable:
         .unreachable

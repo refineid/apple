@@ -9,17 +9,22 @@
   internal struct RemotePairingPromptView: View {
     @StateObject private var model = RappPairingModel()
     @State private var codeEntry = ""
-    @State private var refused = false
+    private let title = String(localized: "Phone pairing code")
 
     internal var body: some View {
-      VStack {
-        promptText
+      VStack(spacing: StatusView.readySpacing) {
+        codeField
+        if let failure {
+          if failure.opensNetworkSettings {
+            LocalNetworkNotice(message: failure.message)
+          } else {
+            Text(failure.message)
+              .foregroundStyle(.red)
+              .multilineTextAlignment(.center)
+          }
+        }
       }
-      .frame(maxWidth: .infinity)
-      .announcesOutcome(failure)
-      .onValueChange(of: failure) { message in
-        refused = message != nil
-      }
+      .announcesOutcome(failure?.message)
       .onReceive(
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
       ) { _ in
@@ -34,31 +39,29 @@
         // suspending it, ends a code being tried: its browse stops with
         // it, and the typed code goes with this view (hierarchy
         // specification §5.2, CC-102).
-        #if REFINEID_REMOTE_CARD
-          if !RemoteUseAvailability.isAvailable {
-            model.interruptSearch()
-          }
-        #endif
+        if !RemoteUseAvailability.isAvailable {
+          model.interruptSearch()
+        }
       }
     }
 
-    @ViewBuilder private var promptText: some View {
+    private var codeField: some View {
       HStack {
         CodeBoxesField(
-          label: String(localized: "Pairing code"),
+          label: title,
           identifier: "pairingCodeField",
-          caption: nil,
+          caption: "\(title):",
           length: RappPairingCode.codeLength,
           groupSize: RappPairingCode.groupSize,
           text: $codeEntry,
-          refused: $refused,
+          refused: .constant(failure == .codeNotAccepted),
           filter: Self.limitedCode,
           onComplete: { code in model.acceptPairingCode(code) },
           onSubmit: { model.acceptPairingCode(codeEntry) }
         )
         .disabled(model.phase == .connecting)
-        .onValueChange(of: codeEntry) { typed in
-          if case .failed = model.phase, !typed.isEmpty {
+        .onValueChange(of: codeEntry) { _ in
+          if case .failed = model.phase {
             model.startCodeEntry()
           }
         }
@@ -68,17 +71,11 @@
             .accessibilityLabel(Text(String(localized: "Connecting to the phone")))
         }
       }
-      if case .failed(let failure) = model.phase, failure.opensNetworkSettings {
-        LocalNetworkNotice(message: failure.message)
-      } else if let failure {
-        Text(failure)
-          .foregroundStyle(.red)
-      }
     }
 
-    private var failure: String? {
+    private var failure: RappPairingModel.Failure? {
       if case .failed(let failure) = model.phase {
-        return failure.message
+        return failure
       }
       return nil
     }

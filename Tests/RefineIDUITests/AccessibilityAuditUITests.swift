@@ -203,7 +203,7 @@
           field.waitForExistence(timeout: UITestApp.appearTimeout),
           "a card is in the reader; the window shows its holder, not a phone code"
         )
-        XCTAssertEqual(field.label, "Pairing code", "the phone code field has no label of its own")
+        XCTAssertEqual(field.label, "Phone pairing code", "the field must match its caption")
         field.click()
         field.typeText("7k x4!")
         XCTAssertEqual(field.value as? String, "7KX4", "the field kept characters no code holds")
