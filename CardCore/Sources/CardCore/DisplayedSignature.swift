@@ -34,61 +34,12 @@ public enum DisplayedSignature {
     public let isJpeg: Bool
   }
 
-  /// The bytes a JPEG opens with, JFIF and Exif alike: the
-  /// start-of-image marker followed by the first segment's own.
-  private static let jpegMarker: [UInt8] = [
-    ImageValues.markerIntroducer,
-    ImageValues.startOfImage,
-    ImageValues.markerIntroducer,
-  ]
-
-  /// The image out of a DG7 template.
+  /// Keep the first complete DG7 image.
   ///
-  /// JPEG is the format that matters: a PDF embeds it verbatim, with
-  /// no decoding and no re-encoding. JPEG 2000 is permitted by the
-  /// specification and is refused here rather than half-supported -
-  /// PDF can carry it, but not every reader draws it, and a signature
-  /// that renders on one machine and not another is worse than none.
-  ///
-  /// The walk is written out rather than handed to `DerReader`
-  /// because the image is tagged `5F 43`, the high-tag-number form:
-  /// a reader that takes one byte as the tag would read `43` as the
-  /// length and parse nonsense confidently.
+  /// The PDF path embeds only JPEG images.
   public static func image(inDataGroup group: Data) throws -> Image {
-    let file = IcaoTlv(group)
-    guard
-      let template = file.outermost,
-      template.tag == FineidValues.displayedSignatureTag
-    else {
-      throw Failure.notADataGroup
-    }
-    let fields = file.records(within: template.content)
-    guard
-      let count = fields.first(where: { record in
-        record.tag == DerValues.tagInteger && !record.hasTwoByteTag
-      }),
-      let instances = file.content(of: count).first,
-      instances > 0
-    else {
-      throw Failure.notADataGroup
-    }
-    guard
-      let image = fields.first(where: { record in
-        record.hasTwoByteTag && record.tag == FineidValues.biometricImageTag
-      })
-    else {
-      throw Failure.noImage
-    }
-    let encoded = file.content(of: image)
-    guard Self.isJpeg(encoded) else {
-      throw Failure.unsupportedImageFormat
-    }
-    return Image(bytes: encoded, isJpeg: true)
-  }
-
-  /// Whether the bytes open as JFIF or Exif JPEG.
-  private static func isJpeg(_ bytes: Data) -> Bool {
-    guard bytes.count > Self.jpegMarker.count else { return false }
-    return Array(bytes.prefix(Self.jpegMarker.count)) == Self.jpegMarker
+    let image = try TravelDocumentImage.displayedSignature(group)
+    guard image.format == .jpeg else { throw Failure.unsupportedImageFormat }
+    return Image(bytes: image.bytes, isJpeg: true)
   }
 }

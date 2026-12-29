@@ -4,104 +4,101 @@
 import Foundation
 
 extension TravelDocumentImage {
+  /// ISO/IEC 19794-5:2005, Image Data Type in the Image Information block.
+  private enum ImageDataType: UInt8 {
+    case jpeg = 0
+    case jpeg2000 = 1
+
+    var format: Format {
+      switch self {
+      case .jpeg:
+        .jpeg
+      case .jpeg2000:
+        .jpeg2000
+      }
+    }
+  }
+
+  /// ISO/IEC 19794-5:2005 sections 5.4-5.7.
+  ///
+  /// Each facial information block includes its length and feature count.
   private static let facialHeader = Data("FAC\u{0}010\u{0}".utf8)
-  private static let lengthSize = MemoryLayout<UInt32>.size
-  private static let recordLength = 8..<12
-  private static let imageCount = 12..<14
-  private static let featureCount = 4..<6
   private static let facialInformationSize = 20
   private static let imageInformationSize = 12
-  private static let featureSize = 8
+  private static let featurePointSize = 8
 
   internal static func extract(from data: Data, group: DataGroupNumber) -> Self? {
-    guard
-      group == .dg2 && data.first == ImageValues.portraitTag
-        || group == .dg7 && data.first == FineidValues.displayedSignatureTag
-    else { return nil }
-    return extract(from: data)
-  }
-
-  internal static func imagePayload(_ data: Data) -> Data? {
-    switch data.first {
-    case ImageValues.portraitTag:
-      guard var envelope = exact(data, tag: Data([ImageValues.portraitTag])),
-        let group = take(&envelope, tag: ImageValues.biometricGroup), envelope.isEmpty,
-        var template = firstRecord(group, tag: ImageValues.biometricTemplate),
-        take(&template, tag: ImageValues.firstHeader) != nil,
-        let record = take(&template, tag: ImageValues.primitiveBlock), template.isEmpty
-      else { return nil }
-      return firstFace(Data(record))
-    case FineidValues.displayedSignatureTag:
-      let tag = Data([BerValues.twoByteTagIntroducer, FineidValues.biometricImageTag])
-      guard let body = exact(data, tag: Data([FineidValues.displayedSignatureTag])) else {
-        return nil
-      }
-      return firstRecord(body, tag: tag)
+    switch group {
+    case .dg2:
+      portrait(data)
+    case .dg7:
+      try? displayedSignature(data)
     default:
-      return data
+      nil
     }
   }
 
-  /// Validate each ISO/IEC 19794-5 facial image block before returning the first one.
-  private static func firstFace(_ record: Data) -> Data? {
-    guard record.count >= imageCount.upperBound, record.starts(with: facialHeader),
-      number(record[recordLength]) == record.count
-    else { return nil }
-    var cursor = imageCount.upperBound
-    var first: Data?
-    for _ in 0..<number(record[imageCount]) {
-      guard cursor + facialInformationSize <= record.count else { return nil }
-      let end = cursor + number(record[cursor..<(cursor + lengthSize)])
-      let features = number(
-        record[(cursor + featureCount.lowerBound)..<(cursor + featureCount.upperBound)])
-      let info = cursor + facialInformationSize + featureSize * features
-      let start = info + imageInformationSize
-      guard start < end, end <= record.count else { return nil }
-      if first == nil {
-        let image = record[start..<end]
-        let kind: UInt8 = image.starts(with: TravelDocumentValues.jpegMagic) ? 0 : 1
-        guard record[info + 1] == kind else { return nil }
-        first = Data(image)
+  internal static func displayedSignature(_ data: Data) throws(DisplayedSignature.Failure) -> Self {
+    guard let body = IcaoTlv.exact(data, tag: .signatureGroup) else {
+      throw .notADataGroup
+    }
+    let bytes: Data
+    do {
+      bytes = try IcaoTlv(body).firstRecord(.displayedSignature)
+    } catch {
+      switch error {
+      case .malformed:
+        throw .notADataGroup
+      case .missingFirstRecord:
+        throw .noImage
       }
-      cursor = end
     }
-    return cursor == record.count ? first : nil
+    guard let image = encoded(bytes) else { throw .unsupportedImageFormat }
+    return image
   }
 
-  /// Every counted template must fit inside the parent with no trailing fields.
-  private static func firstRecord(_ data: Data, tag: Data) -> Data? {
-    var rest = data
-    guard let count = take(&rest, tag: Data([DerValues.tagInteger])),
-      count.count == 1, let total = count.first, total > 0,
-      let first = take(&rest, tag: tag)
+  internal static func portrait(_ data: Data) -> Self? {
+    guard let envelope = IcaoTlv.exact(data, tag: .portraitGroup),
+      let group = IcaoTlv.exact(envelope, tag: .biometricGroup),
+      let template = try? IcaoTlv(group).firstRecord(.biometricTemplate)
     else { return nil }
-    for _ in 1..<total {
-      guard take(&rest, tag: tag) != nil else { return nil }
+    var fields = IcaoTlv(template)
+    guard fields.take(.firstHeader) != nil,
+      let record = fields.take(.primitiveBlock), fields.isEmpty
+    else { return nil }
+    return firstFace(record)
+  }
+
+  /// Lengths are UInt32 and counts UInt16, both in network byte order.
+  private static func firstFace(_ record: Data) -> Self? {
+    let lengthSize = MemoryLayout<UInt32>.size
+    let countSize = MemoryLayout<UInt16>.size
+    guard record.starts(with: facialHeader) else { return nil }
+    let body = record.dropFirst(facialHeader.count)
+    guard body.count >= lengthSize + countSize,
+      number(body.prefix(lengthSize)) == record.count
+    else { return nil }
+
+    let images = number(body.dropFirst(lengthSize).prefix(countSize))
+    var rest = body.dropFirst(lengthSize + countSize)
+    var first: Self?
+    for _ in 0..<images {
+      guard rest.count >= facialInformationSize else { return nil }
+      let length = number(rest.prefix(lengthSize))
+      guard length >= facialInformationSize, length <= rest.count else { return nil }
+      let block = rest.prefix(length)
+      let features = number(block.dropFirst(lengthSize).prefix(countSize))
+      let metadata = block.dropFirst(facialInformationSize + featurePointSize * features)
+      guard metadata.count > imageInformationSize else { return nil }
+      if first == nil {
+        // Image data type follows the face image type in the image information.
+        guard let raw = metadata.dropFirst().first, let type = ImageDataType(rawValue: raw),
+          let image = encoded(metadata.dropFirst(imageInformationSize)), image.format == type.format
+        else { return nil }
+        first = image
+      }
+      rest = rest.dropFirst(length)
     }
     return rest.isEmpty ? first : nil
-  }
-
-  private static func exact(_ data: Data, tag: Data) -> Data? {
-    var rest = data
-    guard let value = take(&rest, tag: tag), rest.isEmpty else { return nil }
-    return value
-  }
-
-  private static func take(_ input: inout Data, tag: Data) -> Data? {
-    guard input.starts(with: tag) else { return nil }
-    var rest = input.dropFirst(tag.count)
-    guard let first = rest.first else { return nil }
-    rest = rest.dropFirst()
-    var length = Int(first)
-    if first & BerValues.longFormFlag != 0 {
-      let count = Int(first & BerValues.longFormCountMask)
-      guard (1...BerValues.longFormMaximumOctets).contains(count), rest.count >= count
-      else { return nil }
-      length = number(rest.prefix(count))
-      rest = rest.dropFirst(count)
-    }
-    guard rest.count >= length else { return nil }
-    input = rest.dropFirst(length)
-    return rest.prefix(length)
   }
 }

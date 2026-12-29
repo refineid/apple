@@ -385,10 +385,12 @@ removal from a continuous reader.
 
 The image reader follows the DG2 biometric template to the first
 ISO/IEC 19794-5 facial image block and the DG7 template to its first
-displayed signature. It checks the encoded image boundary inside each
-record. A later template or another image never becomes part of that
-field. Paired transfer also checks that the image decodes within
-4,096 pixels on each axis and 1,048,576 encoded bytes.
+displayed signature. DG1, DG2 and DG7 share a reader that matches complete
+ICAO Doc 9303-10 tags and limits each field to its parent. The viewer and
+PDF signature reader require the declared record count to match and check
+the first image's framing. A later template or another image never becomes
+part of that field. Only JPEG can be embedded as a PDF signature.
+Paired transfer also checks that the image decodes within 4,096 pixels on each axis and 1,048,576 encoded bytes.
 
 On 28 December 2026 a Finnish passport on an ACR1581 connected to an
 M1 Mac took 2.80 seconds for images and 2.76 seconds for the full read.

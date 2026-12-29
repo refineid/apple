@@ -71,21 +71,10 @@ extension CardOperations {
 
   /// Extracts the ASCII MRZ string from `EF.DG1` (`61 { 5F 1F <mrz> }`).
   public static func extractMachineReadableZone(from dataGroup1: Data) -> String? {
-    let file = IcaoTlv(dataGroup1)
-    guard
-      let template = file.outermost,
-      template.tag == TravelDocumentValues.dataGroup1Tag,
-      !template.hasTwoByteTag
-    else {
-      return nil
-    }
-    for record in file.records(within: template.content)
-    where record.hasTwoByteTag
-      && record.tag == TravelDocumentValues.machineReadableZoneTagSecond
-    {
-      return String(data: file.content(of: record), encoding: .ascii)
-    }
-    return nil
+    guard let body = IcaoTlv.exact(dataGroup1, tag: .dataGroup1),
+      let zone = IcaoTlv.exact(body, tag: .machineReadableZone)
+    else { return nil }
+    return String(data: zone, encoding: .ascii)
   }
 
   /// Decodes the total encoded byte length (tag + length + content) of an

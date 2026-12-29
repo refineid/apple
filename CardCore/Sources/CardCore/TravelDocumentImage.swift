@@ -14,8 +14,9 @@ public struct TravelDocumentImage: Equatable, Sendable {
     case jpeg2000
   }
 
-  private static let jp2HeaderSize = 8
+  private static let jp2HeaderSize = MemoryLayout<UInt32>.size + codeBox.count
   private static let codeBox = Data("jp2c".utf8)
+  /// ITU-T T.81 B.1.1.3 defines a marker as two octets.
   private static let markerSize = 2
 
   /// Detected image format.
@@ -28,8 +29,15 @@ public struct TravelDocumentImage: Equatable, Sendable {
   ///
   /// A later image, thumbnail, or template field is never appended.
   public static func extract(from envelope: Data) -> Self? {
-    guard let encoded = imagePayload(envelope) else { return nil }
-    let payload = Data(encoded)
+    if let image = encoded(envelope) { return image }
+    return portrait(envelope) ?? (try? displayedSignature(envelope))
+  }
+
+  /// Validate only raw image bytes here.
+  ///
+  /// This prevents a second group from being interpreted as an image.
+  internal static func encoded(_ bytes: Data) -> Self? {
+    let payload = Data(bytes)
     if payload.starts(with: TravelDocumentValues.jpegMagic), completeJpeg(payload) {
       return Self(format: .jpeg, bytes: payload)
     }

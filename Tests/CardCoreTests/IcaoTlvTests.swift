@@ -6,30 +6,48 @@ import Testing
 
 @testable import CardCore
 
-/// The BER walker for a travel document's files, against length octets a
-/// malfunctioning or hostile card could return.
 @Suite
 internal struct IcaoTlvTests {
   @Test
-  internal func readsAFourOctetLength() throws {
-    let record = try #require(
-      IcaoTlv(Data([0x61, 0x84, 0x00, 0x00, 0x00, 0x02, 0xAA, 0xBB])).outermost)
-    #expect(record.tag == 0x61)
-    #expect(record.content == 6..<8)
+  internal func readsAFourOctetLength() {
+    let group = WireHex.data("618400000002AABB")
+    #expect(IcaoTlv.exact(group, tag: .dataGroup1) == WireHex.data("AABB"))
   }
 
   @Test
-  internal func refusesMoreLengthOctetsThanALengthCanCarry() {
-    // Eight length octets with a high top byte shift the length into the
-    // sign bit; the walker must answer nothing rather than trap on a
-    // reversed range.
-    let malformed = Data([0x61, 0x88, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
-    #expect(IcaoTlv(malformed).outermost == nil)
+  internal func refusesUnsupportedOrTruncatedLengths() {
+    for hex in [
+      "6180", "6181", "618200", "6184FFFFFFFF",
+      "61850000000001AA", "6188FFFFFFFFFFFFFFFF",
+    ] {
+      #expect(IcaoTlv.exact(WireHex.data(hex), tag: .dataGroup1) == nil)
+    }
   }
 
   @Test
-  internal func refusesFiveLengthOctets() {
-    let malformed = Data([0x61, 0x85, 0x00, 0x00, 0x00, 0x00, 0x01, 0xAA])
-    #expect(IcaoTlv(malformed).outermost == nil)
+  internal func failedReadsDoNotConsumePartialOrWrongClassTags() {
+    var fields = IcaoTlv(WireHex.data("FF7F6101AA5F4301BB").dropFirst())
+    #expect(fields.take(.dataGroup1) == nil)
+    #expect(fields.take(.biometricGroup) == WireHex.data("AA"))
+    #expect(fields.take(.primitiveBlock) == nil)
+    #expect(fields.take(.displayedSignature) == WireHex.data("BB"))
+    #expect(fields.isEmpty)
+    for hex in ["5F", "5F43", "5F4302AA", "7F4301AA", "4301AA"] {
+      var short = IcaoTlv(WireHex.data(hex))
+      #expect(short.take(.displayedSignature) == nil)
+      #expect(!short.isEmpty)
+    }
+  }
+
+  @Test
+  internal func machineReadableZoneMustFillItsOwnGroup() {
+    let group = WireHex.data("61055F1F024142")
+    #expect(CardOperations.extractMachineReadableZone(from: group) == "AB")
+    for hex in [
+      "61045F1F024142", "61057F1F024142", "61055F1F02414200", "61065F1F02414200",
+      "61085F1F01415F1F0142",
+    ] {
+      #expect(CardOperations.extractMachineReadableZone(from: WireHex.data(hex)) == nil)
+    }
   }
 }
