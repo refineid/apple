@@ -219,7 +219,9 @@ and one to three parts of
 [`CFBundleVersion`](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion).
 RefineID limits each field to 18 ASCII characters, including periods, and
 rejects leading zeroes in multi-digit parts. Omitted build parts compare as
-zero. Candidate and preflight accept at most one platform selection and one
+zero for ordering. The archive and every extension must retain the exact
+requested build string. The attachment command matches that string or a
+specific build ID. Candidate and preflight accept at most one platform selection and one
 `--build-number`. Only candidate accepts an upload choice. It defaults to a
 local export.
 
@@ -356,6 +358,12 @@ After explicit approval for the named tester group:
 ```sh
 Scripts/apple-app-store-connect-release-manager.swift distribute macos <group> <build-id>
 ```
+
+Use `beta-groups` to confirm the intended TestFlight audience. Copy its
+`id=<identifier>` selector for a group with an ambiguous name or a name
+that contains control characters. The same selector works for adding and
+removing testers. If that selector is itself another group's literal name,
+the manager refuses it. An unambiguous bare identifier still works.
 
 The command first sets the build's TestFlight **What to Test** in every
 locale from `whatToTest` in `Metadata/appstore.json`, the platform's own
