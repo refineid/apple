@@ -203,7 +203,7 @@ internal enum AsicSigner {
         signedAt: signedAt
       ),
       product.content == plan.signedInfo,
-      let xmlSignature = product.profile.xmlSignature(
+      let xmlSignature = product.profile.rawSignature(
         fromWire: product.signature
       )
     else {

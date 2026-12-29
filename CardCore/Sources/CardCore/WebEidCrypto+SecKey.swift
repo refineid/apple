@@ -45,10 +45,6 @@ extension WebEidCrypto {
     }
   }
 
-  /// Coordinate byte width for ECDSA P-256 and P-384 signatures.
-  private static let ecdsaP256CoordinateOctets = 32
-  private static let ecdsaP384CoordinateOctets = 48
-
   /// Returns the `SecKeyAlgorithm` derived from `parameters` so outer hashing
   /// and signature padding stay locked to ``authParameters(for:)``, or `nil`
   /// if `parameters.cardAlgorithm.hash` disagrees with `parameters.hashFunction`.
@@ -125,31 +121,6 @@ extension WebEidCrypto {
     secKeyAuthenticationAlgorithm(for: authParameters(for: profile))
   }
 
-  /// Converts a `SecKeyCreateSignature` output (X9.62 DER for ECDSA, raw
-  /// PKCS#1 v1.5 or PSS octets for RSA) into the raw signature bytes Web eID expects.
-  public static func rawSignature(
-    fromSecKeySignature signature: Data,
-    profile: CardKeyProfile
-  ) -> Data? {
-    switch profile {
-    case .ecdsaP256:
-      return EcdsaSignature.rawConcatenation(
-        fromDer: signature,
-        coordinateOctets: Self.ecdsaP256CoordinateOctets
-      )
-
-    case .ecdsaP384:
-      return EcdsaSignature.rawConcatenation(
-        fromDer: signature,
-        coordinateOctets: Self.ecdsaP384CoordinateOctets
-      )
-
-    case .rsa2048, .rsa3072:
-      guard signature.count == profile.rawSignatureLength else { return nil }
-      return signature
-    }
-  }
-
   /// Parses `result.certificateDER`, verifies that it is an authentication leaf
   /// certificate, verifies `result.secKeySignature` against the certificate's
   /// own public key, and returns the Web eID v2.x response payload (fail-closed).
@@ -172,10 +143,7 @@ extension WebEidCrypto {
         challengeNonce: result.challengeNonce,
         hashFunction: params.hashFunction
       ),
-      let raw = rawSignature(
-        fromSecKeySignature: result.secKeySignature,
-        profile: profile
-      ),
+      let raw = profile.rawSignature(fromWire: result.secKeySignature),
       verifyRawSignature(
         raw,
         overDigest: digest,

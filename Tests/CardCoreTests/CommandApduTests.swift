@@ -6,6 +6,12 @@ import Testing
 
 @Suite
 internal struct CommandApduTests {
+  /// ISO/IEC 7816-4 short Le zero denotes the full response range.
+  private static let maximumShortResponse = 256
+
+  /// ISO/IEC 7816-4 READ BINARY offset addressing requires the top P1 bit clear.
+  private static let lastBinaryOffset: UInt16 = 0x7FFF
+
   @Test
   internal func selectFineidApplicationMatchesTheWireVector() {
     // FINEID S1 v4.2: SELECT by AID, no FCI. Header 00 A4 04 0C,
@@ -67,8 +73,9 @@ internal struct CommandApduTests {
 
   @Test
   internal func getResponseEncodesTheAnnouncedCount() {
+    let available: UInt8 = 37
     #expect(
-      CommandApdu.getResponse(announcedCount: 37).encoded
+      CommandApdu.getResponse(announcedCount: available).encoded
         == WireHex.data("00C0000025")
     )
     // Zero announces 256 or more; Le 00 requests the maximum.
@@ -81,10 +88,12 @@ internal struct CommandApduTests {
   @Test
   internal func readBinaryEncodesOffsetAndLength() throws {
     let start = try #require(ReadOffset(value: 0))
-    let deep = try #require(ReadOffset(value: 4_660))
-    let sixteen = try #require(ExpectedResponseLength(count: 16))
+    let offsetWithDistinctOctets: UInt16 = 0x1234
+    let blockByteCount = 16
+    let deep = try #require(ReadOffset(value: offsetWithDistinctOctets))
+    let block = try #require(ExpectedResponseLength(count: blockByteCount))
     let maximum = try #require(
-      ExpectedResponseLength(count: ExpectedResponseLength.maximum)
+      ExpectedResponseLength(count: Self.maximumShortResponse)
     )
 
     // Le 00 encodes "up to 256".
@@ -94,15 +103,15 @@ internal struct CommandApduTests {
     )
     // Offset 4660 (hex 1234) splits across P1-P2.
     #expect(
-      CommandApdu.readBinary(offset: deep, expectedLength: sixteen).encoded
+      CommandApdu.readBinary(offset: deep, expectedLength: block).encoded
         == WireHex.data("00B0123410")
     )
   }
 
   @Test
   internal func readOffsetRefusesAboveFifteenBits() {
-    #expect(ReadOffset(value: ReadOffset.maximum) != nil)
-    #expect(ReadOffset(value: ReadOffset.maximum + 1) == nil)
+    #expect(ReadOffset(value: Self.lastBinaryOffset) != nil)
+    #expect(ReadOffset(value: Self.lastBinaryOffset + 1) == nil)
   }
 
   @Test
@@ -110,7 +119,7 @@ internal struct CommandApduTests {
     #expect(ExpectedResponseLength(count: 0) == nil)
     #expect(ExpectedResponseLength(count: 1) != nil)
     #expect(
-      ExpectedResponseLength(count: ExpectedResponseLength.maximum + 1) == nil
+      ExpectedResponseLength(count: Self.maximumShortResponse + 1) == nil
     )
   }
 
@@ -122,10 +131,10 @@ internal struct CommandApduTests {
       "0C2A9E9A0D9701008E08000102030405060700")
     let parsed = try #require(
       CommandApdu.structuredProtectedSignature(protectedMaximum))
-    #expect(parsed.cla == 0x0C)
-    #expect(parsed.ins == 0x2A)
-    #expect(parsed.parameter1 == 0x9E)
-    #expect(parsed.parameter2 == 0x9A)
+    // ISO/IEC 7816-8 PSO:CDS with secure messaging.
+    let protectedSignatureHeader = WireHex.data("0C2A9E9A")
+    let header = [parsed.cla, parsed.ins, parsed.parameter1, parsed.parameter2]
+    #expect(header.elementsEqual(protectedSignatureHeader))
     #expect(parsed.data == WireHex.data("9701008E080001020304050607"))
     #expect(parsed.expectedLength == 0)
 

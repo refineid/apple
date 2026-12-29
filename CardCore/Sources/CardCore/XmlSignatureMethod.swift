@@ -29,14 +29,6 @@ internal enum XmlSignatureMethod: Sendable {
   private static let ecdsaSha384Uri = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha384"
   private static let ecdsaSha512Uri = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha512"
 
-  /// Prime-curve bit widths and fixed coordinate octet widths (RFC 4050 §3.3 / RFC 6931 §2.3.6).
-  private static let p256BitSize = 256
-  private static let p256CoordinateOctets = 32
-  private static let p384BitSize = 384
-  private static let p384CoordinateOctets = 48
-  private static let p521BitSize = 521
-  private static let p521CoordinateOctets = 66
-
   /// The platform algorithm over the whole message.
   private var secKeyAlgorithm: SecKeyAlgorithm {
     switch self {
@@ -127,8 +119,8 @@ internal enum XmlSignatureMethod: Sendable {
     return SecKeyCreateWithData(bits as CFData, attributes as CFDictionary, nil)
   }
 
-  /// Expected fixed coordinate width in octets for an ECDSA `SecKey`, or nil for any other key.
-  private static func ecdsaCoordinateOctets(of key: SecKey) -> Int? {
+  /// Only a supported ECDSA key defines the raw component width.
+  private static func ecdsaCurve(of key: SecKey) -> EcdsaSignature.Curve? {
     guard
       let attributes = SecKeyCopyAttributes(key) as? [CFString: Any],
       let keyType = attributes[kSecAttrKeyType] as? String,
@@ -137,19 +129,7 @@ internal enum XmlSignatureMethod: Sendable {
     else {
       return nil
     }
-    switch bitSize {
-    case Self.p256BitSize:
-      return Self.p256CoordinateOctets
-
-    case Self.p384BitSize:
-      return Self.p384CoordinateOctets
-
-    case Self.p521BitSize:
-      return Self.p521CoordinateOctets
-
-    default:
-      return nil
-    }
+    return EcdsaSignature.Curve(rawValue: bitSize)
   }
 
   /// The public key of `certificate`.
@@ -173,9 +153,9 @@ internal enum XmlSignatureMethod: Sendable {
     let wire: Data
     if isEcdsa {
       guard
-        let coordinateOctets = Self.ecdsaCoordinateOctets(of: key),
+        let curve = Self.ecdsaCurve(of: key),
         let der = EcdsaSignature.derFromRawConcatenation(
-          signature, coordinateOctets: coordinateOctets)
+          signature, curve: curve)
       else {
         return false
       }

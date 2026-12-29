@@ -24,25 +24,11 @@ public enum CardKeyProfile: Equatable, Sendable {
   /// RSA 3072-bit.
   case rsa3072
 
-  /// RSA modulus sizes for the supported RSA profiles.
+  /// FINEID S4-1 v3.1 section 4.2 (S4-1v31.pdf, private RSA keys).
   private static let rsa2048KeySizeInBits = 2_048
+
+  /// FINEID S4-1 v4.2 section 4.3.
   private static let rsa3072KeySizeInBits = 3_072
-
-  /// EC field sizes for the supported ECC profiles.
-  private static let ecdsaP256KeySizeInBits = 256
-  private static let ecdsaP384KeySizeInBits = 384
-
-  /// Raw P-256 signature length: `r || s`, two 32-byte field elements.
-  private static let ecdsaP256SignatureBytes = 64
-
-  /// Raw P-384 signature length: `r || s`, two 48-byte field elements.
-  private static let ecdsaP384SignatureBytes = 96
-
-  /// Raw RSA-2048 signature length: one modulus-wide block.
-  private static let rsa2048SignatureBytes = 256
-
-  /// Raw RSA-3072 signature length: one modulus-wide block.
-  private static let rsa3072SignatureBytes = 384
 
   /// The Security key type constant for this profile.
   public var keyType: String {
@@ -65,49 +51,34 @@ public enum CardKeyProfile: Equatable, Sendable {
       Self.rsa3072KeySizeInBits
 
     case .ecdsaP256:
-      Self.ecdsaP256KeySizeInBits
+      EcdsaSignature.Curve.p256.rawValue
 
     case .ecdsaP384:
-      Self.ecdsaP384KeySizeInBits
+      EcdsaSignature.Curve.p384.rawValue
     }
   }
 
-  /// The exact byte length of the card's raw signature.
+  /// RSA signatures occupy one modulus (RFC 8017 section 8.2.1).
+  ///
+  /// The supported EC profiles use equally wide R and S (RFC 7518 section 3.4).
   public var rawSignatureLength: Int {
     switch self {
-    case .rsa2048:
-      Self.rsa2048SignatureBytes
-
-    case .rsa3072:
-      Self.rsa3072SignatureBytes
+    case .rsa2048, .rsa3072:
+      keySizeInBits / UInt8.bitWidth
 
     case .ecdsaP256:
-      Self.ecdsaP256SignatureBytes
+      EcdsaSignature.Curve.p256.signatureSize
 
     case .ecdsaP384:
-      Self.ecdsaP384SignatureBytes
+      EcdsaSignature.Curve.p384.signatureSize
     }
   }
 
-  /// The expected length sent with PSO:CDS when it fits a short APDU.
+  /// Send the exact PSO:CDS response length if it fits a short APDU.
   ///
-  /// P-384 and RSA-2048 use their exact short-response lengths. RSA-3072
-  /// is 384 bytes, so it requests the short maximum and lets the transport
-  /// join continuation responses inside the same operation.
+  /// A wider signature uses the transport's continuation responses.
   public var expectedSignatureLength: ExpectedResponseLength? {
-    switch self {
-    case .ecdsaP256:
-      ExpectedResponseLength(count: Self.ecdsaP256SignatureBytes)
-
-    case .ecdsaP384:
-      ExpectedResponseLength(count: Self.ecdsaP384SignatureBytes)
-
-    case .rsa2048:
-      ExpectedResponseLength(count: Self.rsa2048SignatureBytes)
-
-    case .rsa3072:
-      nil
-    }
+    ExpectedResponseLength(count: rawSignatureLength)
   }
 
   /// Resolves the profile from a leaf certificate's public key facts.
@@ -127,6 +98,22 @@ public enum CardKeyProfile: Equatable, Sendable {
     }
     return [Self.ecdsaP256, .ecdsaP384, .rsa2048, .rsa3072].first { profile in
       profile.keyType == certificateKeyType && profile.keySizeInBits == keySize
+    }
+  }
+
+  /// The XML and Web eID raw signature for a Security.framework result.
+  ///
+  /// The selected key fixes the expected representation for both consumers.
+  public func rawSignature(fromWire signature: Data) -> Data? {
+    switch self {
+    case .ecdsaP256:
+      EcdsaSignature.rawConcatenation(fromDer: signature, curve: .p256)
+
+    case .ecdsaP384:
+      EcdsaSignature.rawConcatenation(fromDer: signature, curve: .p384)
+
+    case .rsa2048, .rsa3072:
+      signature.count == rawSignatureLength ? signature : nil
     }
   }
 }
