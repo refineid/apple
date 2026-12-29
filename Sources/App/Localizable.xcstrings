@@ -5699,6 +5699,28 @@
         }
       }
     },
+    "No phone found.": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefoni ei leitud."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puhelinta ei löytynyt."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ingen telefon hittades."
+          }
+        }
+      }
+    },
     "No phone in pairing mode was found.": {
       "localizations": {
         "et": {
@@ -7436,6 +7458,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Telefon ansluten"
+          }
+        }
+      }
+    },
+    "Phone pairing code": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefoni sidumiskood"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puhelimen yhdistämiskoodi"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefonens parkopplingskod"
           }
         }
       }

@@ -51,7 +51,6 @@
           Image(systemName: state.symbolName)
             .font(.title2)
             .foregroundStyle(Self.style(state.tone))
-            .replacingSymbol()
         }
         .buttonStyle(.plain)
         .help(Text(state.help))

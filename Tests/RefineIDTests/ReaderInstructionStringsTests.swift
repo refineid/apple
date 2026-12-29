@@ -91,10 +91,20 @@ internal struct ReaderInstructionStringsTests {
 
   @Test
   internal func pairingCodeLabelMatchesInEveryLanguage() throws {
+    let strings = try Self.catalog()
     try Self.expectTranslations(
       for: "Pairing code",
       ["fi": "Yhdistämiskoodi", "sv": "Kopplingskod", "et": "Sidumiskood"],
-      in: try Self.catalog()
+      in: strings
+    )
+    try Self.expectTranslations(
+      for: "Phone pairing code",
+      [
+        "fi": "Puhelimen yhdistämiskoodi",
+        "sv": "Telefonens parkopplingskod",
+        "et": "Telefoni sidumiskood",
+      ],
+      in: strings
     )
   }
 
@@ -200,7 +210,9 @@ internal struct ReaderInstructionStringsTests {
       contentsOf: Self.root.appending(path: "Sources/App/RemotePairingPromptView.swift"),
       encoding: .utf8
     )
-    #expect(prompt.contains(#"label: String(localized: "Pairing code")"#))
+    #expect(prompt.contains(#"String(localized: "Phone pairing code")"#))
+    #expect(prompt.contains(#"caption: "\(title):""#))
+    #expect(prompt.contains("label: title"))
     #expect(prompt.contains("CodeBoxesField("))
     let notes = try String(
       contentsOf: Self.root.appending(path: "Sources/App/StatusView+Notes.swift"),

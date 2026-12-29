@@ -194,6 +194,8 @@
           box(at: index)
         }
       }
+      // Mirror the caption, but keep the code in its printed order.
+      .environment(\.layoutDirection, .leftToRight)
       .accessibilityHidden(true)
     }
 

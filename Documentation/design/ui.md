@@ -70,6 +70,18 @@ A passport has no sign-in, signing or PIN management actions. An identity
 card can serve several purposes, so keep its travel data in the card menu.
 With several eligible documents, let the person choose the one to read.
 
+## Pairing on Mac
+
+The [Mac pairing prompt](../../Sources/App/RemotePairingPromptView.swift)
+can be the first thing a person sees, even with a card reader attached.
+Keep **Puhelimen yhdistämiskoodi:** and the three pairs of boxes on one
+row. The row stays the same height when switching from the reader prompt.
+Mirror the layout in right-to-left languages. Keep the code in phone order.
+
+If no phone is found, show **Puhelinta ei löytynyt.** below the code.
+Keep the code available for another try. Only mark the boxes red and
+shake them when every phone tried refused the code.
+
 ## Pairing on iPad
 
 **Yhdistä puhelin** becomes the field, in the same place. The phone shows
@@ -168,9 +180,8 @@ from Safari to RefineID and back.
 
 ## Open design questions
 
-- The [Mac pairing prompt](../../Sources/App/RemotePairingPromptView.swift)
-  explains how to open remote access on the phone. Can a first-time user
-  find that action on the phone unaided? Test this before cutting the hint.
+- Can a first-time Mac user find **Etäkäyttö** on the phone from the
+  pairing code label alone?
 - The [Web eID status sheet](../../Sources/App/IOSWebEidSheetView.swift)
   repeats the title in the navigation bar and body. Keep one title and
   use the remaining space for the result.

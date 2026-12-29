@@ -3,7 +3,9 @@
 
 #if os(macOS) && REFINEID_REMOTE_CARD
 
+  import AppKit
   import CardCore
+  import SwiftUI
   import Testing
 
   @testable import RefineIDTestHost
@@ -12,6 +14,22 @@
   @MainActor
   @Suite
   internal struct RemotePairingPromptTests {
+    @Test
+    internal func inlinePromptFitsTheReaderRow() throws {
+      let rowHeight = StatusView().statusRowHeight
+      for direction in [LayoutDirection.leftToRight, .rightToLeft] {
+        let prompt = RemotePairingPromptView()
+          .environment(\.layoutDirection, direction)
+          .frame(width: MacVoiceOverJourneysTests.WindowMetrics.width)
+          .background(.background)
+        let image = try #require(ImageRenderer(content: prompt).cgImage)
+        #expect(CGFloat(image.height) <= rowHeight)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        let png = try #require(bitmap.representation(using: .png, properties: [:]))
+        Attachment.record(png, named: "pairing-\(direction).png")
+      }
+    }
+
     @Test
     internal func typedCodeIsCanonicalized() {
       #expect(RemotePairingPromptView.limitedCode("7kx4m9") == "7KX4M9")
