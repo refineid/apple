@@ -72,9 +72,8 @@
       #else
         let channel = underlying
       #endif
-      let prefersEstonian2018 = AnswerToReset.indicatesEstonian2018(
-        bytes: execution.session.answerToReset
-      )
+      let prefersEstonian2018 =
+        AnswerToReset(bytes: execution.session.answerToReset)?.indicatesEstonian2018 == true
       let session = try Self.establishPace(
         channel: channel,
         accessNumber: entered,

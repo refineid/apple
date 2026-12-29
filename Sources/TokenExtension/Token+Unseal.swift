@@ -240,7 +240,7 @@ extension Token {
       guard let candidate = fresh.first else { throw CardDriverAsk.cardAccessNumber }
       let estonian2018Hint =
         prefersEstonian2018
-        || answerToReset.map(AnswerToReset.indicatesEstonian2018(bytes:)) == true
+        || answerToReset.flatMap(AnswerToReset.init(bytes:))?.indicatesEstonian2018 == true
       switch Self.paceAttempt(
         candidate: candidate,
         index: 0,

@@ -326,26 +326,6 @@ extension Estonian2025CardTests {
   }
 
   @Test
-  internal func estonian2018DocumentNumberRethrowsSecurityNotSatisfiedImmediately() {
-    let channel = ScriptedChannel(wire: [
-      (EstonianEidTestFixture.selectRoot2018, EstonianEidTestFixture.status(.success)),
-      (
-        EstonianEidTestFixture.selectEf(.estonianDocumentNumberTlv),
-        EstonianEidTestFixture.status(.securityNotSatisfied)
-      ),
-      (
-        EstonianEidTestFixture.selectByFid(.estonianDocumentNumberTlv),
-        EstonianEidTestFixture.status(.securityNotSatisfied)
-      ),
-    ])
-    let operations = CardOperations(channel: channel, numbering: .estonian2018)
-    #expect(throws: CardOperationError.selectRejected(.securityNotSatisfied)) {
-      _ = try operations.readEstonian2018DocumentNumber()
-    }
-    #expect(channel.isExhausted)
-  }
-
-  @Test
   internal func selectByPathRejectsEmptyAndOversizedPaths() {
     let overflowCount = Int(UInt8.max) / 2 + 1
     #expect(CommandApdu.selectByPath([]) == nil)

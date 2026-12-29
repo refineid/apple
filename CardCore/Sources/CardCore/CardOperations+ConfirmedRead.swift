@@ -79,7 +79,7 @@ extension CardOperations {
     guard
       response.statusWord == .success
         || response.statusWord == .endOfFile
-        || response.statusWord == .wrongParametersP1P2
+        || (response.statusWord == .wrongParametersP1P2 && response.payload.isEmpty)
     else {
       throw CardOperationError.readFailed(.unexpectedStatus(response.statusWord))
     }

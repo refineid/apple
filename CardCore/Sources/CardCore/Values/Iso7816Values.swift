@@ -208,6 +208,9 @@ internal enum Iso7816Values {
   /// SW `0x6A88`: referenced data not found.
   internal static let swReferenceDataNotFound: UInt16 = 0x6A88
 
+  /// ISO/IEC 7816-4 SELECT FILE, Lc inconsistent with P1-P2.
+  internal static let swInconsistentLc: UInt16 = 0x6A87
+
   /// ISO/IEC 7816-4 incorrect P1-P2, including unsupported VERIFY references.
   internal static let swIncorrectParameters: UInt16 = 0x6A86
 

@@ -14,7 +14,6 @@ extension CardOperations {
         .estonian2018Application,
         .estonian2018V2Application,
       ]
-    var lastStatus = StatusWord.fileNotFound
     for aid in candidates {
       let response = try transmit(.selectApplication(aid))
       if response.statusWord == .success {
@@ -22,9 +21,11 @@ extension CardOperations {
         referenceMemo.estonian2018Aid = aid
         return
       }
-      lastStatus = response.statusWord
+      guard response.statusWord == .fileNotFound else {
+        throw CardOperationError.selectRejected(response.statusWord)
+      }
     }
-    throw CardOperationError.selectRejected(lastStatus)
+    throw CardOperationError.selectRejected(.fileNotFound)
   }
 
   /// Reads both the chip-level security serial and the printed card/document
@@ -78,124 +79,28 @@ extension CardOperations {
     return CardIdentitySerials(chipSerial: chipSerial, printedSerial: printed)
   }
 
-  /// Reads the plain-ASCII PD7 document number from `DF.DD / EF.5007` inside
-  /// the EstEID 2025 eID application and leaves the eID application selected.
-  public func readEstonian2025DocumentNumber() throws -> DocumentNumber {
-    try selectCardApplication()
-    var restoredApplication = false
-    defer {
-      if !restoredApplication {
-        try? selectCardApplication()
-      }
-    }
-    try selectPath([.estonianDocumentDataDirectory, .estonianDocumentNumberPlain])
-    let raw = try readEstonian2025DocumentNumberBytes()
-    try selectCardApplication()
-    restoredApplication = true
-    guard let documentNumber = DocumentNumber(asciiBytes: raw) else {
-      throw CardOperationError.tokenInfoMalformed
-    }
-    return documentNumber
-  }
-
-  /// Reads the plain-ASCII `EF.5007` document number, confirming EOF after
-  /// short `9000` chunks so a tenth byte hidden behind a capped read is
-  /// rejected, and falling back to an exact 9-byte read plus 1-byte EOF probe
-  /// when secure messaging refuses over-length `Le` values with empty `6282`.
-  private func readEstonian2025DocumentNumberBytes() throws -> Data {
-    do {
-      let confirmed = try readBinaryConfirmed(expectedLength: DocumentNumber.probeReadCap)
-      guard confirmed.end == .confirmed else {
-        throw CardOperationError.tokenInfoMalformed
-      }
-      return confirmed.bytes
-    } catch CardOperationError.readFailed(.emptyFile) {
-      return try readExactDocumentNumberAndConfirmEof()
-    }
-  }
-
-  private func readExactDocumentNumberAndConfirmEof() throws -> Data {
-    guard
-      let start = ReadOffset(value: .zero),
-      let exactLength = ExpectedResponseLength(count: DocumentNumber.characterCount),
-      let trailingOffset = ReadOffset(value: UInt16(DocumentNumber.characterCount)),
-      let oneByte = ExpectedResponseLength(count: 1)
-    else {
-      throw CardOperationError.tokenInfoMalformed
-    }
-    let exact = try transmit(.readBinary(offset: start, expectedLength: exactLength))
-    guard exact.statusWord == .success || exact.statusWord == .endOfFile else {
-      throw CardOperationError.readFailed(.unexpectedStatus(exact.statusWord))
-    }
-    if exact.payload.isEmpty {
-      throw CardOperationError.readFailed(.emptyFile)
-    }
-    guard exact.payload.count == DocumentNumber.characterCount else {
-      throw CardOperationError.tokenInfoMalformed
-    }
-    let trailing = try transmit(.readBinary(offset: trailingOffset, expectedLength: oneByte))
-    switch trailing.statusWord {
-    case .endOfFile, .wrongParametersP1P2:
-      guard trailing.payload.isEmpty else {
-        throw CardOperationError.tokenInfoMalformed
-      }
-      return exact.payload
-
-    case .success:
-      throw CardOperationError.tokenInfoMalformed
-
-    default:
-      throw CardOperationError.readFailed(.unexpectedStatus(trailing.statusWord))
-    }
-  }
-
-  /// Reads the EstEID 2018 document number from `MF / EF.D003` (DER TLV),
-  /// falling back to plain-ASCII `MF / DF.5000 / EF.5007`.
-  public func readEstonian2018DocumentNumber() throws -> DocumentNumber {
-    do {
-      try selectEstonian2018Root()
-      let tlv = try readSelectedFile(.estonianDocumentNumberTlv)
-      if let parsed = DocumentNumber(tlvBytes: tlv) {
-        return parsed
-      }
-    } catch let error as CardOperationError {
-      if CardOperationError.requiresCanPace(error) {
-        throw error
-      }
-      switch error {
-      case .sessionUnavailable, .exchangeUnanswered:
-        throw error
-
-      default:
-        break
-      }
-    }
-    try selectEstonian2018Root()
-    try selectChildDirectory(.estonianLegacyPersonalDataDirectory)
-    let raw = try readElementaryFile(
-      .estonianDocumentNumberPlain,
-      expectedLength: DocumentNumber.probeReadCap
-    )
-    guard let parsed = DocumentNumber(asciiBytes: raw) else {
-      throw CardOperationError.tokenInfoMalformed
-    }
-    return parsed
-  }
-
   /// Selects the EstEID 2018 root main file (`00 A4 00 0C`), falling back
   /// to explicit `3F00` and IAS-ECC AID selection.
   internal func selectEstonian2018Root() throws {
-    let noData = try transmit(.selectMainFileNoData())
-    if noData.statusWord == .success {
-      return
-    }
-    let byFid = try transmit(
-      .selectFile(.mainFile, selectionP1: Iso7816Values.selectByFileIdP1)
-    )
-    if byFid.statusWord == .success {
-      return
-    }
+    if try selectEstonianFileVariant(.selectMainFileNoData()) { return }
+    let byFid = CommandApdu.selectFile(.mainFile, selectionP1: Iso7816Values.selectByFileIdP1)
+    if try selectEstonianFileVariant(byFid) { return }
     try selectEstonian2018Application()
+  }
+
+  /// Try another SELECT encoding only for a missing file or an
+  /// unsupported command form (ID1 Developer Guide 2025, SELECT FILE).
+  internal func selectEstonianFileVariant(_ command: CommandApdu) throws -> Bool {
+    let response = try transmit(command)
+    switch response.statusWord {
+    case .success:
+      return true
+    case .fileNotFound, .wrongLength, .wrongParametersP1P2,
+      .other(Iso7816Values.swIncorrectParameters), .other(Iso7816Values.swInconsistentLc):
+      return false
+    default:
+      throw CardOperationError.selectRejected(response.statusWord)
+    }
   }
 
   /// Selects a child directory (`00 A4 01 0C 02 <DF>`) under the current DF.

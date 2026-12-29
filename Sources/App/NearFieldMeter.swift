@@ -53,7 +53,7 @@ internal struct NearFieldMeter: Equatable, Sendable {
         if answer.indicatesIdMeOrganization {
           self = .organization
         } else {
-          self = AnswerToReset.indicatesEstonian2018(bytes: bytes) ? .identity : .unknown
+          self = answer.indicatesEstonian2018 ? .identity : .unknown
         }
       }
     }

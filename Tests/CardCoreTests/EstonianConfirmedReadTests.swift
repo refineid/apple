@@ -10,52 +10,24 @@ import Testing
 /// extra byte rejection) and `"QSCD Application"` AID fallback for `EF.3421`.
 @Suite
 internal struct EstonianConfirmedReadTests {
-  /// Synthetic card imposing a fixed read cap smaller than `ReadChunkLength.plain`.
-  private final class CappedReadCard: CardChannel {
-    private static let parameter1Index = 2
-    private static let parameter2Index = 3
-    private static let expectedLengthIndex = 4
-    private static let maximumShortLength = 256
-    private static let statusSuccess = Data([0x90, 0x00])
-
-    private let file: Data
-    private let maxReadLength: Int
-
-    var readChunkLength: ReadChunkLength { .plain }
-
-    init(file: Data, maxReadLength: Int) {
-      self.file = file
-      self.maxReadLength = maxReadLength
-    }
-
-    func transmit(_ payload: Data) -> Data {
-      let bytes = Array(payload)
-      let offset =
-        (Int(bytes[Self.parameter1Index]) << UInt8.bitWidth)
-        | Int(bytes[Self.parameter2Index])
-      let expectedByte = bytes[Self.expectedLengthIndex]
-      let want = expectedByte == 0 ? Self.maximumShortLength : Int(expectedByte)
-      let capped = min(want, maxReadLength)
-      let start = min(offset, file.count)
-      let end = min(offset + capped, file.count)
-      return Data(file[start..<end]) + Self.statusSuccess
-    }
-  }
-
-  @Test
+  @Test("The first byte beyond a short chunk proves the read is incomplete")
   internal func readBinaryConfirmedMarksIncompleteWhenNextOffsetProbeReturnsData() throws {
-    let card = CappedReadCard(file: Data(repeating: 0x58, count: 40), maxReadLength: 32)
-    let operations = CardOperations(channel: card)
-
-    let result = try operations.readBinaryConfirmed()
+    // ISO 7816-4 READ BINARY. Return seven bytes to the first read,
+    // then one byte at offset seven.
+    let channel = ScriptedChannel([
+      ("00B0000080", "414243444546479000"),
+      ("00B0000701", "489000"),
+    ])
+    let result = try CardOperations(channel: channel).readBinaryConfirmed()
     #expect(result.end == .incomplete)
-    #expect(result.bytes.count == 32)
+    #expect(result.bytes == Data("ABCDEFG".utf8))
+    #expect(channel.isExhausted)
   }
 
   @Test
   internal func documentNumberRejectsShortChunkFollowedByExtraByte() {
     let aidHex = "A000000063504B43532D3135"
-    let prefixHex = Data("AB1234567".utf8).map { String(format: "%02X", $0) }.joined()
+    let prefixHex = Data("AB1234567".utf8).hexadecimal
     let channel = ScriptedChannel([
       ("00A4040C0C" + aidHex, "9000"),
       ("00A4080C04DFDD5007", "9000"),
@@ -76,7 +48,7 @@ internal struct EstonianConfirmedReadTests {
     let pkcs15Aid = "A000000063504B43532D3135"
     let qscdAid = "51534344204170706C69636174696F6E"
     let fakeCert = DerEncoder.sequence([DerEncoder.integer(1)])
-    let certHex = fakeCert.map { String(format: "%02X", $0) }.joined()
+    let certHex = fakeCert.hexadecimal
 
     let channel = ScriptedChannel([
       ("00A4040C0C" + pkcs15Aid, "9000"),

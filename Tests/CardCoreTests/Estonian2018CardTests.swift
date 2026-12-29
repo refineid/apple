@@ -87,7 +87,7 @@ internal struct Estonian2018CardTests {
     let success = EstonianEidTestFixture.status(.success)
     let missing = EstonianEidTestFixture.status(.fileNotFound)
     let docBytes = Data(EstonianEidTestFixture.syntheticDocNumber2018.utf8)
-    let tlvPayload = DerEncoder.tlv(EstonianEidValues.documentNumberTagApplication26, docBytes)
+    let tlvPayload = WireHex.data("5A09") + docBytes
     let plainRead = try EstonianEidTestFixture.readBinary(
       offset: .zero, count: ReadChunkLength.plain.count
     )
@@ -98,6 +98,10 @@ internal struct Estonian2018CardTests {
       (EstonianEidTestFixture.selectRoot2018, success),
       (EstonianEidTestFixture.selectEf(.estonianDocumentNumberTlv), success),
       (plainRead, EstonianEidTestFixture.response(tlvPayload, status: .success)),
+      (
+        try EstonianEidTestFixture.readBinary(offset: UInt16(tlvPayload.count), count: 1),
+        EstonianEidTestFixture.status(.wrongParametersP1P2)
+      ),
     ])
     let serials = try CardOperations(
       channel: d003Channel, numbering: .estonian2018
@@ -114,6 +118,10 @@ internal struct Estonian2018CardTests {
       (EstonianEidTestFixture.selectChild(.estonianLegacyPersonalDataDirectory), success),
       (EstonianEidTestFixture.selectEf(.estonianDocumentNumberPlain), success),
       (capRead, EstonianEidTestFixture.response(docBytes, status: .success)),
+      (
+        try EstonianEidTestFixture.readBinary(offset: UInt16(docBytes.count), count: 1),
+        EstonianEidTestFixture.status(.wrongParametersP1P2)
+      ),
     ])
     let fallbackDoc = try CardOperations(
       channel: fallbackChannel, numbering: .estonian2018

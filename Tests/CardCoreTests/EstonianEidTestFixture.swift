@@ -201,10 +201,4 @@ internal enum EstonianEidTestFixture {
     let padCount = max(0, FineidValues.pinStoredLength - raw.count)
     return raw + Data(repeating: padByte, count: padCount)
   }
-
-  internal static func atr(historicalBytes: [UInt8]) -> Data {
-    let directConventionTs = UInt8(ascii: ";")
-    let t0Byte = UInt8(historicalBytes.count) & AnswerToResetValues.historicalCountMask
-    return Data([directConventionTs, t0Byte] + historicalBytes)
-  }
 }
