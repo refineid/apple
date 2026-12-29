@@ -146,6 +146,40 @@ but whether the driver was asked at all:
 
 Asked and failed is ours. Never asked is not.
 
+## iPad Simulator Safari omits a DVV test card
+
+The iPad can show a paired card and sign a document even when Safari
+cannot build the card's TLS client certificate chain. A client
+certificate challenge answered with `credential=false` and no RAPP
+authentication request means the failure happened before phone
+approval. Check the published authentication certificate's issuer and
+validity on the iPad before changing the pairing.
+
+For an organization test card issued by **DVV TEST Certificates - G5R**,
+use a dedicated test simulator. Get the G5R issuer and **DVV TEST Root
+CA - G3 RSA** from [DVV's test CA page](https://dvv.fi/en/test-ca-certificates).
+Verify both DER files against the SHA-256 values on that page before
+installing either. Stop on any mismatch.
+
+```sh
+shasum -a 256 dvv-test-g3-rsa.cer dvv-test-g5r.cer
+```
+
+Set `IPAD_UDID` to the intended booted iPad's identifier from
+`xcrun simctl list devices booted`. Adding a root changes trust for
+every app on that simulator. Install only the matching test root as an
+anchor and add the issuer as an ordinary certificate.
+
+```sh
+xcrun simctl keychain "${IPAD_UDID:?}" add-cert dvv-test-g5r.cer
+xcrun simctl keychain "${IPAD_UDID:?}" add-root-cert dvv-test-g3-rsa.cer
+```
+
+Open a fresh DVV login in Safari. A request reaching the paired phone
+confirms that Safari selected the identity. Cancel there to check the
+handoff without a PIN attempt. Keep test trust confined to test
+devices. The Mac's keychain and the simulator's keychain are separate.
+
 ## Safari can retain a dead client-identity path
 
 **Symptom.** The same live token signs in to one site, while another site
