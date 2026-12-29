@@ -63,32 +63,11 @@ public struct ApplicationIdentifier: Equatable, Sendable {
   /// Parses an even-length hex-digit string of 5-16 bytes; refuses
   /// everything else.
   public init?(hexDigits: String) {
-    let digitsPerByte = 2
-    let characters = Array(hexDigits)
-    guard
-      !characters.isEmpty,
-      characters.count.isMultiple(of: digitsPerByte)
-    else {
-      return nil
-    }
-    var parsed: [UInt8] = []
-    parsed.reserveCapacity(characters.count / digitsPerByte)
-    var index = characters.startIndex
-    while index < characters.endIndex {
-      let pair = String(characters[index...index.advanced(by: 1)])
-      guard let byte = UInt8(pair, radix: Iso7816Values.hexRadix) else {
-        return nil
-      }
-      parsed.append(byte)
-      index = index.advanced(by: digitsPerByte)
-    }
-    guard
-      parsed.count >= Self.minimumByteCount,
-      parsed.count <= Self.maximumByteCount
-    else {
-      return nil
-    }
-    self.bytes = parsed
+    let digits = hexDigits.utf8.count
+    guard digits <= Self.maximumByteCount * Data.hexadecimalDigitsPerByte,
+      let parsed = Data(strictHexadecimal: hexDigits)
+    else { return nil }
+    self.init(data: parsed)
   }
 
   /// Builds an in-module constant; an invalid constant is a programmer

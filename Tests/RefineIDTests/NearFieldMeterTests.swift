@@ -64,6 +64,7 @@ internal struct NearFieldMeterTests {
     let office = String(localized: "Reading organization card")
     for (answer, title) in [
       (CardAnswers.thalesV51Contactless, citizen), (CardAnswers.gemaltoV42, citizen),
+      (CardAnswers.estonianV8Contactless, citizen), (CardAnswers.estonianXContactless, citizen),
       (CardAnswers.cosmoXContactless, office), (CardAnswers.idMeContactless, office),
     ] {
       let drawing = Drawing()
@@ -76,7 +77,9 @@ internal struct NearFieldMeterTests {
 
   @Test("No identity progress before discovery or during passport setup")
   internal func passportBypassesTheIdentityMeter() {
-    for answer in [CardAnswers.passport, CardAnswers.malformedCosmoX, Data()] {
+    for answer in [
+      CardAnswers.passport, CardAnswers.malformedCosmoX, CardAnswers.estonianXAsPrinted, Data(),
+    ] {
       let drawing = Drawing()
       let sheet = NearFieldSheet(.setup, answerToReset: answer) { drawing.draw($0) }
       sheet.found()

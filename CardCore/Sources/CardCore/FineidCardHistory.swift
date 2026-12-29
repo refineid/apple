@@ -26,8 +26,8 @@ internal struct FineidCardHistory {
   }
 
   internal init?(_ answer: AnswerToReset) {
-    typealias Tag = FineidCardTypeValues.Tag
-    guard answer.historicalBytes.first == FineidCardTypeValues.compactTlvCategoryIndicator
+    typealias Tag = CompactHistory.Tag
+    guard answer.historicalBytes.first == CompactHistory.statusInField
     else { return nil }
     var remaining = answer.historicalBytes.dropFirst()
     var parsedIdentity: FineidPreIssuingData?

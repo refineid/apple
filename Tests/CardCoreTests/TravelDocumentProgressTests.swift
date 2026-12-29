@@ -67,10 +67,11 @@ internal struct TravelDocumentProgressTests {
     let channel = ScriptedChannel([
       ("00A4040C0CA000000063504B43532D3135", "9000"),
       ("00A4020C024331", "9000"),
-      ("00B0000080", "AABB9000"),
+      ("00B0000080", "30030401BB9000"),
     ])
     #expect(throws: CardOperationError.travelDocumentMismatch) {
-      try CardOperations(channel: channel).selectTravelDocument(matching: WireHex.data("AABC"))
+      try CardOperations(channel: channel).selectTravelDocument(
+        matching: WireHex.data("30030401BC"))
     }
     #expect(channel.isExhausted)
   }

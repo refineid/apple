@@ -180,49 +180,6 @@ public struct CommandApdu: Equatable, Sendable {
     )
   }
 
-  /// MANAGE SECURITY ENVIRONMENT: SET the Digital Signature Template to
-  /// a signing key and algorithm (FINEID S1 v4.2 §3.6).
-  ///
-  /// The data field is two control-reference data objects: the
-  /// algorithm reference, then the key reference. Pins the card to sign
-  /// with the named key under the given algorithm; PSO:CDS then
-  /// produces the signature. Not credential-bearing - the key's gating
-  /// PIN is verified separately.
-  public static func selectSigningEnvironment(
-    algorithm: SigningAlgorithm,
-    key: CardSigningKey
-  ) -> Self {
-    selectSigningEnvironment(algorithm: algorithm, keyReference: key.reference)
-  }
-
-  /// `selectSigningEnvironment(algorithm:key:)` with an explicit key
-  /// reference byte, for a numbering where the byte is not the key's
-  /// own: a key local to the current DF carries bit 8 over its number
-  /// (IAS-ECC v1.0.1 §4.4), which is how the organization card's
-  /// qualified key is named inside DF.ESIGN.
-  public static func selectSigningEnvironment(
-    algorithm: SigningAlgorithm,
-    keyReference: UInt8
-  ) -> Self {
-    let crdo: [UInt8] = [
-      FineidValues.crdoAlgorithmReferenceTag,
-      FineidValues.crdoValueLength,
-      algorithm.reference,
-      FineidValues.crdoKeyReferenceTag,
-      FineidValues.crdoValueLength,
-      keyReference,
-    ]
-    var bytes: [UInt8] = [
-      Iso7816Values.classInterindustry,
-      Iso7816Values.insManageSecurityEnvironment,
-      Iso7816Values.mseSetP1,
-      Iso7816Values.mseDigitalSignatureTemplateP2,
-      UInt8(crdo.count),
-    ]
-    bytes.append(contentsOf: crdo)
-    return Self(encoded: Data(bytes))
-  }
-
   /// PERFORM SECURITY OPERATION: COMPUTE DIGITAL SIGNATURE over a
   /// host-supplied digest (FINEID S1 v4.2 §3.8).
   ///

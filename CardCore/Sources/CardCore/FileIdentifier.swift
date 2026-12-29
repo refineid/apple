@@ -157,15 +157,15 @@ public struct FileIdentifier: Equatable, Sendable {
     value: EstonianEidValues.fileIdEstonian2018AltSignCertificate
   )
 
+  /// Fixed size of the ISO 7816-4 file identifier on the wire.
+  internal static let byteCount = MemoryLayout<UInt16>.size
+
   /// The identifier as a 16-bit value.
   public let value: UInt16
 
   /// The two wire bytes, big-endian.
   internal var bytes: [UInt8] {
-    [
-      UInt8(value >> Iso7816Values.byteShift),
-      UInt8(value & Iso7816Values.lowByteMask),
-    ]
+    value.transmittedOctets
   }
 
   /// Any two-byte value is a structurally valid identifier; whether the

@@ -6,59 +6,7 @@ import Foundation
 /// Reference histories from DVV Technology note - ATR/ATS bytes v1.0,
 /// FINEID S4-1 v4.2 sections 3.3.1-2, and the Finnish passport observation.
 internal enum FineidCardTypeValues {
-  /// COMPACT-TLV tag numbers from ISO/IEC 7816-4 section 8.
-  internal enum Tag: UInt8 {
-    case country = 0x01
-    case service = 0x03
-    case issuerData = 0x05
-    case preIssuing = 0x06
-    case status = 0x08
-
-    /// A COMPACT-TLV header combines two nibbles (ISO/IEC 7816-4).
-    internal static let lengthMask: UInt8 = 0x0F
-    internal static let tagShift = lengthMask.nonzeroBitCount
-  }
-
-  /// The payload determines both tag and length for every reference object.
-  private enum Field {
-    case country(UInt16)
-    case issuerData(String)
-    case legacyPreIssuing(UInt16)
-    case multiApp(FineidPreIssuingData)
-    case organizationPreIssuing(UInt32)
-    case service(UInt8)
-    case status(UInt16)
-
-    var encoded: [UInt8] {
-      let tag: Tag
-      let payload: [UInt8]
-      switch self {
-      case .country(let code):
-        tag = .country
-        payload = code.transmittedOctets
-      case .issuerData(let marker):
-        tag = .issuerData
-        payload = Array(marker.utf8)
-      case .legacyPreIssuing(let identifier):
-        tag = .preIssuing
-        payload = identifier.transmittedOctets
-      case .multiApp(let identifier):
-        tag = .preIssuing
-        payload = identifier.octets
-      case .organizationPreIssuing(let identifier):
-        tag = .preIssuing
-        payload = identifier.transmittedOctets
-      case .service(let services):
-        tag = .service
-        payload = [services]
-      case .status(let status):
-        tag = .status
-        payload = status.transmittedOctets
-      }
-      precondition(payload.count <= Int(Tag.lengthMask))
-      return [(tag.rawValue << Tag.tagShift) | UInt8(payload.count)] + payload
-    }
-  }
+  private typealias Field = CompactHistory.Field
 
   fileprivate enum Application {
     case citizen(country: UInt16)
@@ -98,10 +46,10 @@ internal enum FineidCardTypeValues {
     internal var historicalBytes: [UInt8] {
       switch source {
       case .issuer(let marker):
-        return [compactTlvCategoryIndicator] + Field.issuerData(marker).encoded
+        return [CompactHistory.statusInField] + Field.issuerData(marker).encoded
       case .legacy(let identifier):
         let preIssuing = Field.legacyPreIssuing(identifier).encoded
-        return [compactTlvCategoryIndicator] + preIssuing + legacyMarker
+        return [CompactHistory.statusInField] + preIssuing + legacyMarker
       case .multiApp(let identity, let application):
         var fields: [Field]
         switch application {
@@ -111,15 +59,12 @@ internal enum FineidCardTypeValues {
           fields = [.service(passportServices), .multiApp(identity)]
         }
         fields.append(.status(Iso7816Values.swSuccess))
-        return [compactTlvCategoryIndicator] + fields.flatMap(\.encoded)
+        return [CompactHistory.statusInField] + fields.flatMap(\.encoded)
       case .organization(let lifeCycle, let status):
         return organizationHistory + [lifeCycle] + (status?.transmittedOctets ?? [])
       }
     }
   }
-
-  /// ISO/IEC 7816-4 historical category carrying status in a data object.
-  internal static let compactTlvCategoryIndicator: UInt8 = 0x80
 
   /// ISO/IEC 14443-4 maximum ATS length including TL.
   internal static let atsMaximumLength = 254
@@ -166,13 +111,12 @@ internal enum FineidCardTypeValues {
     program: initialProgram, chip: thalesV50Chip, application: .passport)
 
   /// DVV Technology note v1.0, Idemia and Oberthur organizational cards.
-  private static let statusAtEnd: UInt8 = 0x00
   private static let organizationPreIssuing: UInt32 = 0x0429_ECC1
   private static let organizationCapabilitiesObject: UInt32 = 0x7394_0180
   private static let cosmoXIndicator: UInt8 = 0x83
   private static let idMeIndicator: UInt8 = 0x82
   private static let organizationHistory =
-    [statusAtEnd] + Field.service(eidServices).encoded
+    [CompactHistory.statusAtEnd] + Field.service(eidServices).encoded
     + Field.organizationPreIssuing(organizationPreIssuing).encoded
     + organizationCapabilitiesObject.transmittedOctets
 
@@ -239,11 +183,4 @@ internal enum FineidCardTypeValues {
     return answer
   }
 
-}
-
-extension FixedWidthInteger {
-  /// Multi-octet reference fields are transmitted most significant octet first.
-  fileprivate var transmittedOctets: [UInt8] {
-    withUnsafeBytes(of: bigEndian) { Array($0) }
-  }
 }

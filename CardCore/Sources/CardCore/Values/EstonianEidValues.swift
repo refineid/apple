@@ -9,6 +9,27 @@
 ///
 /// No raw hex literal may appear outside `Values/` (`.swiftlint.yml` `unexplained_hex`).
 internal enum EstonianEidValues {
+  /// ID1 Developer Guide 2025 sections 5.2 and 5.3.
+  ///
+  /// The length of the issuer data distinguishes the two generations
+  /// in the COMPACT-TLV header.
+  internal enum LegacyCard: String, CaseIterable {
+    case cosmoV8 = "eID"
+    case cosmoX = "eID2"
+
+    /// ISO 3166 numeric country code, packed with the trailing F nibble
+    /// shown in the guide's country field and complete contact answers.
+    private static let estonia: UInt16 = 0x233F
+    private static let lifeCycleStatus: UInt8 = 0x0F
+
+    internal var historicalBytes: [UInt8] {
+      let country = CompactHistory.Field.country(Self.estonia).encoded
+      let issuer = CompactHistory.Field.issuerData(rawValue).encoded
+      let status = [Self.lifeCycleStatus] + Iso7816Values.swSuccess.transmittedOctets
+      return [CompactHistory.statusAtEnd] + country + issuer + status
+    }
+  }
+
   /// EstEID 2018 (Cosmo v8.1 / v8.2) IAS-ECC root application AID.
   internal static let legacyRootAidHexDigits = "A000000077010800070000FE00000100"
 
@@ -97,38 +118,24 @@ internal enum EstonianEidValues {
   /// EstEID 2018 qualified-signature private-key reference in ADF2 (ID1 Developer Guide 2025 section 9.5.1).
   internal static let qualifiedKeyReference2018: UInt8 = 0x9F
 
-  /// EstEID 2018 MSE:SET AT cryptographic mechanism reference for ECDSA authentication (`FF 20 08 00`).
-  internal static let authMechanismReference2018: [UInt8] = [0xFF, 0x20, 0x08, 0x00]
+  /// ID1 Developer Guide 2025 sections 9.6 and 9.5.1.
+  ///
+  /// These complete four-octet mechanism identifiers have separate AT and DST meanings.
+  internal static let authenticationMechanism2018: UInt32 = 0xFF20_0800
+  internal static let signatureMechanism2018: UInt32 = 0xFF15_0800
 
-  /// EstEID 2018 MSE:SET DST cryptographic mechanism reference for ECDSA signature (`FF 15 08 00`).
-  internal static let signatureMechanismReference2018: [UInt8] = [0xFF, 0x15, 0x08, 0x00]
-
-  /// Fixed P-384 digest length expected by EstEID 2018 INTERNAL AUTHENTICATE and PSO:CDS (`0x30` = 48 bytes).
-  internal static let p384DigestLength = 48
-
-  /// DER tag of EF.D003 on Cosmo v8.1 / v8.2: universal OCTET STRING.
-  internal static let documentNumberTagOctetString: UInt8 = 0x04
+  /// INTERNAL AUTHENTICATE and PSO:CDS expect a SHA-384-sized field
+  /// for EstEID 2018 even when the host used another permitted hash.
+  internal static let p384DigestLength = SigningHash.sha384.digestByteCount
 
   /// DER tag of EF.D003 on Cosmo X: `[APPLICATION 26]` primitive (ID1 Developer Guide 2025 section 6.1).
   internal static let documentNumberTagApplication26: UInt8 = 0x5A
-
-  /// Highest single-byte short-form DER length (ITU-T X.690 section 8.1.3).
-  internal static let shortFormDerLengthMax: UInt8 = 0x7F
 
   /// Characters in the Estonian printed document number `XX9999999`.
   internal static let documentNumberCharacterCount = 9
 
   /// Leading uppercase ASCII letters in `XX9999999`.
   internal static let documentNumberLetterPrefixCount = 2
-
-  /// Read cap for plain-ASCII EF.5007: one byte past a valid number so oversized files are rejected.
-  internal static let documentNumberProbeCap = 10
-
-  /// Historical-bytes marker for EstEID 2018 Cosmo v8 (`23 3F 53 65 49 44`, country Estonia + "SeID").
-  internal static let legacyCosmoV8Marker: [UInt8] = [0x23, 0x3F, 0x53, 0x65, 0x49, 0x44]
-
-  /// Historical-bytes marker for EstEID 2018 Cosmo X (`23 3F 54 65 49 44 32`, country Estonia + "TeID2").
-  internal static let legacyCosmoXMarker: [UInt8] = [0x23, 0x3F, 0x54, 0x65, 0x49, 0x44, 0x32]
 
   /// The VERIFY P2 reference for a role on EstEID 2025.
   internal static func reference2025(for role: CredentialRole) -> UInt8 {

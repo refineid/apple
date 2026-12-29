@@ -28,6 +28,14 @@ public struct AnswerToReset: Equatable, Sendable {
     FineidCardTypeValues.idMeHistories.contains(historicalBytes)
   }
 
+  /// A complete EstEID 2018 history hints that the IAS-ECC root should
+  /// be selected before PACE.
+  ///
+  /// Model recognition alone establishes no trust.
+  public var indicatesEstonian2018: Bool {
+    EstonianEidValues.LegacyCard.allCases.contains { $0.historicalBytes == historicalBytes }
+  }
+
   /// Checks the convention, interface groups, historical count and TCK
   /// before any historical bytes can be used to select a card model.
   public init?(bytes: Data) {
@@ -88,16 +96,5 @@ public struct AnswerToReset: Equatable, Sendable {
       reader.next() == Format.contactlessLastProtocol
     else { return false }
     return reader.next() != nil
-  }
-
-  /// Whether `bytes` carries an EstEID 2018 (Cosmo v8 or Cosmo X)
-  /// historical-bytes marker (ID1 Developer Guide 2025 sections 5.2-5.3).
-  ///
-  /// Routing hint only for selecting the IAS-ECC root AID before PACE on
-  /// NFC; never a trust or identity assertion.
-  public static func indicatesEstonian2018(bytes: Data) -> Bool {
-    let searchSpace = Self(bytes: bytes).map { Data($0.historicalBytes) } ?? bytes
-    return searchSpace.contains(EstonianEidValues.legacyCosmoV8Marker)
-      || searchSpace.contains(EstonianEidValues.legacyCosmoXMarker)
   }
 }

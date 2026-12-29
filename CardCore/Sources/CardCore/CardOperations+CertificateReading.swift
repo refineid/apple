@@ -51,7 +51,7 @@ extension CardOperations {
         return try readSelectedFile(location.file, mode: .certificate)
       } catch CardOperationError.selectRejected(let status) {
         lastRejection = status
-      } catch CardOperationError.readFailed(let failure) {
+      } catch CardOperationError.readFailed(let failure) where failure.permitsCertificateFallback {
         lastReadFailure = failure
       }
     }

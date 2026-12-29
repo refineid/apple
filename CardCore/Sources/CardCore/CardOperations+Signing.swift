@@ -107,8 +107,8 @@ extension CardOperations {
         mayTransmit: mayTransmit
       )
     }
-    if referenceMemo.resolved == .estonian2025, !referenceMemo.attemptedDirectoryDiscovery {
-      discoverEstonian2025Directory()
+    if referenceMemo.resolved == .estonian2025, !referenceMemo.completedDirectoryDiscovery {
+      try discoverEstonian2025Directory()
     }
     let selected = try transmit(
       .selectSigningEnvironment(
@@ -157,7 +157,7 @@ extension CardOperations {
     case .authentication:
       try selectEstonian2018Root()
       try selectChildDirectory(.estonianAwpDirectory)
-      let selected = try transmit(.selectEstonian2018AuthenticationEnvironment())
+      let selected = try transmit(.selectEstonian2018Environment(key: .authentication))
       guard selected.statusWord == .success else {
         throw CardOperationError.signRejected(selected.statusWord)
       }
@@ -169,7 +169,7 @@ extension CardOperations {
       return signed.payload
 
     case .qualifiedSignature:
-      let selected = try transmit(.selectEstonian2018SigningEnvironment())
+      let selected = try transmit(.selectEstonian2018Environment(key: .qualifiedSignature))
       guard selected.statusWord == .success else {
         throw CardOperationError.signRejected(selected.statusWord)
       }
@@ -235,7 +235,7 @@ extension CardOperations {
     if referenceMemo.resolved == .estonian2018 {
       try selectEstonian2018Root()
       try selectChildDirectory(.estonianAwpDirectory)
-      let selected = try transmit(.selectEstonian2018AuthenticationEnvironment())
+      let selected = try transmit(.selectEstonian2018Environment(key: .authentication))
       steps.append((command: "MSE:SET AT", statusWord: selected.statusWord.encoded))
       guard selected.statusWord == .success else { return (nil, steps) }
       let signed = try transmitSignature(

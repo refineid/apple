@@ -14,7 +14,6 @@ internal struct EstonianDocumentNumberTests {
   private static let estonianAllowance = EstonianEidValues.pinRetryLimit
   private static let belowFloorAttempts = EstonianEidValues.pinRetryLimit - 1
   private static let lastTryAttempts: UInt8 = 1
-  private static let longFormSingleByteLength: UInt8 = DerValues.longFormMask | 1
 
   @Test
   internal func documentNumberParsesValidAsciiAndTlvForms() throws {
@@ -22,19 +21,12 @@ internal struct EstonianDocumentNumberTests {
     let ascii = try #require(DocumentNumber(asciiBytes: docBytes))
     #expect(ascii.value == EstonianEidTestFixture.syntheticDocNumber2025)
 
-    let octetTlv = try #require(
-      DocumentNumber(
-        tlvBytes: DerEncoder.tlv(EstonianEidValues.documentNumberTagOctetString, docBytes)
-      )
-    )
-    #expect(octetTlv.value == EstonianEidTestFixture.syntheticDocNumber2025)
-
-    let app26Tlv = try #require(
-      DocumentNumber(
-        tlvBytes: DerEncoder.tlv(EstonianEidValues.documentNumberTagApplication26, docBytes)
-      )
-    )
-    #expect(app26Tlv.value == EstonianEidTestFixture.syntheticDocNumber2025)
+    // ID1 Developer Guide section 6.1, both EF.D003 encodings.
+    for header in [WireHex.data("0409"), WireHex.data("5A09")] {
+      let prefix = Data("reader".utf8)
+      let slice = (prefix + header + docBytes).dropFirst(prefix.count)
+      #expect(DocumentNumber(tlvBytes: slice) == ascii)
+    }
 
     let printed = PrintedSerial(documentNumber: ascii)
     #expect(printed.value == EstonianEidTestFixture.syntheticDocNumber2025)
@@ -44,24 +36,25 @@ internal struct EstonianDocumentNumberTests {
   @Test
   internal func documentNumberRejectsMalformedInputs() {
     let docBytes = Data(EstonianEidTestFixture.syntheticDocNumber2025.utf8)
-    let wrongTag = DerValues.tagNull
-    let longFormTlv =
-      Data([
-        EstonianEidValues.documentNumberTagOctetString,
-        Self.longFormSingleByteLength,
-        UInt8(docBytes.count),
-      ]) + docBytes
-    let trailingByteTlv =
-      DerEncoder.tlv(EstonianEidValues.documentNumberTagOctetString, docBytes)
-      + Data([FineidValues.pinPadByte])
-
+    for header in [
+      WireHex.data("0509"), WireHex.data("048109"), WireHex.data("5A80"),
+      WireHex.data("0408"), WireHex.data("5A0A"), WireHex.data("7A09"),
+    ] {
+      #expect(DocumentNumber(tlvBytes: header + docBytes) == nil)
+    }
+    let complete = WireHex.data("5A09") + docBytes
+    for end in complete.indices {
+      #expect(DocumentNumber(tlvBytes: complete.prefix(end)) == nil)
+    }
+    #expect(DocumentNumber(tlvBytes: complete + Data([0])) == nil)
+    #expect(DocumentNumber(tlvBytes: complete + complete) == nil)
+    #expect(
+      DocumentNumber(tlvBytes: WireHex.data("04000407") + docBytes.dropFirst().dropFirst()) == nil)
+    #expect(DocumentNumber(tlvBytes: WireHex.data("0409") + Data("Aa0000001".utf8)) == nil)
     #expect(DocumentNumber(asciiBytes: Data("aa0000001".utf8)) == nil)
     #expect(DocumentNumber(asciiBytes: Data("AA000001".utf8)) == nil)
     #expect(DocumentNumber(asciiBytes: Data("A10000001".utf8)) == nil)
     #expect(DocumentNumber(asciiBytes: Data("AA00000010".utf8)) == nil)
-    #expect(DocumentNumber(tlvBytes: DerEncoder.tlv(wrongTag, docBytes)) == nil)
-    #expect(DocumentNumber(tlvBytes: longFormTlv) == nil)
-    #expect(DocumentNumber(tlvBytes: trailingByteTlv) == nil)
   }
 
   @Test
@@ -209,19 +202,38 @@ internal struct EstonianDocumentNumberTests {
     )
   }
 
-  @Test
-  internal func answerToResetDetectsEstonian2018MarkersOnly() {
-    let syntheticV8 = EstonianEidTestFixture.atr(
-      historicalBytes: EstonianEidValues.legacyCosmoV8Marker
-    )
-    let syntheticCosmoX = EstonianEidTestFixture.atr(
-      historicalBytes: EstonianEidValues.legacyCosmoXMarker
-    )
-    let syntheticOther = EstonianEidTestFixture.atr(historicalBytes: Array("FINEID".utf8))
+  @Test("The complete EstEID 2018 history matches on both interfaces")
+  internal func legacyCardHistories() throws {
+    let prefix = Data("reader".utf8)
+    for (contact, nfc) in [
+      (CardAnswers.estonianV8, CardAnswers.estonianV8Contactless),
+      (CardAnswers.estonianX, CardAnswers.estonianXContactless),
+    ] {
+      let answer = try #require(AnswerToReset(bytes: contact))
+      let sliced = (prefix + nfc).dropFirst(prefix.count)
+      #expect(AnswerToReset(bytes: sliced) == answer)
+      #expect(answer.indicatesEstonian2018)
+      #expect(AnswerToReset(bytes: nfc.dropLast()) == nil)
+      #expect(AnswerToReset(bytes: nfc + prefix) == nil)
+    }
+    #expect(AnswerToReset(bytes: CardAnswers.estonianXAsPrinted) == nil)
+    // Correct count but a damaged TCK.
+    #expect(AnswerToReset(bytes: WireHex.data("3B8C80010012233F54654944320F9000A0")) == nil)
+  }
 
-    #expect(AnswerToReset.indicatesEstonian2018(bytes: syntheticV8))
-    #expect(AnswerToReset.indicatesEstonian2018(bytes: syntheticCosmoX))
-    #expect(!AnswerToReset.indicatesEstonian2018(bytes: syntheticOther))
+  @Test("A country and issuer substring alone cannot select an Estonian application")
+  internal func unrelatedHistories() throws {
+    for frame in [
+      CardAnswers.cosmoX, CardAnswers.thalesV51, CardAnswers.idMeContactless,
+      // Valid T=0 framing, but incomplete, extended or inconsistent history.
+      WireHex.data("3B06233F53654944"),
+      WireHex.data("3B0C0012233F536549440F900000"),
+      WireHex.data("3B0B0011233F536549440F9000"),
+      WireHex.data("3B0C0012233F54654944320F6A82"),
+    ] {
+      let answer = try #require(AnswerToReset(bytes: frame))
+      #expect(!answer.indicatesEstonian2018)
+    }
   }
 
   @Test

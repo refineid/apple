@@ -33,4 +33,16 @@ internal enum CardAnswers {
     "3B8F80018031B865B08505102412246082900022")
   internal static let cosmoXContactless = WireHex.data("3B8D80010031B8640429ECC1739401808304")
   internal static let passport = WireHex.data("3B8C80018031D865B08505001182900032")
+
+  /// RIA ID1 Developer Guide 2025 sections 5.2 and 5.3.
+  internal static let estonianV8 = WireHex.data("3BDB960080B1FE451F830012233F536549440F9000F1")
+  internal static let estonianX = WireHex.data("3BDC960080B1FE451F830012233F54654944320F9000C3")
+  internal static let estonianV8Contactless = WireHex.data("3B8B80010012233F536549440F9000A0")
+  internal static let estonianXAsPrinted = WireHex.data("3B8B80010012233F54654944320F9000A0")
+
+  /// Synthetic PC/SC framing of the Cosmo X contact history, with its own
+  /// historical count and TCK.
+  ///
+  /// The printed frame repeats both from Cosmo v8.
+  internal static let estonianXContactless = WireHex.data("3B8C80010012233F54654944320F900092")
 }

@@ -16,7 +16,7 @@ public struct DocumentNumber: Equatable, Hashable, Sendable {
   public static let characterCount = EstonianEidValues.documentNumberCharacterCount
 
   /// Read cap for plain-ASCII `EF.5007`: one byte past a valid number.
-  internal static let probeReadCap = EstonianEidValues.documentNumberProbeCap
+  internal static let probeReadCap = characterCount + 1
 
   /// Uppercase ASCII letters.
   private static let asciiUppercase = UInt8(ascii: "A")...UInt8(ascii: "Z")
@@ -27,21 +27,23 @@ public struct DocumentNumber: Equatable, Hashable, Sendable {
   /// Length of the leading two-byte TLV header (tag + short-form length).
   private static let tlvHeaderLength = 2
 
+  /// Both EF.D003 encodings hold exactly one short-form object.
+  internal static let tlvByteCount = tlvHeaderLength + characterCount
+
   /// The validated printed document number.
   public let value: String
 
   /// Validates raw ASCII bytes from `EF.5007` against `XX9999999`.
   public init?(asciiBytes: Data) {
-    let bytes = Array(asciiBytes)
     guard
-      bytes.count == Self.characterCount,
-      bytes.prefix(EstonianEidValues.documentNumberLetterPrefixCount).allSatisfy({ byte in
+      asciiBytes.count == Self.characterCount,
+      asciiBytes.prefix(EstonianEidValues.documentNumberLetterPrefixCount).allSatisfy({ byte in
         Self.asciiUppercase.contains(byte)
       }),
-      bytes.dropFirst(EstonianEidValues.documentNumberLetterPrefixCount).allSatisfy({ byte in
+      asciiBytes.dropFirst(EstonianEidValues.documentNumberLetterPrefixCount).allSatisfy({ byte in
         Self.asciiDigits.contains(byte)
       }),
-      let text = String(bytes: bytes, encoding: .ascii)
+      let text = String(bytes: asciiBytes, encoding: .ascii)
     else {
       return nil
     }
@@ -51,21 +53,12 @@ public struct DocumentNumber: Equatable, Hashable, Sendable {
   /// Validates one DER TLV from `EF.D003` (tag `04` or `5A`, short-form length)
   /// and checks its payload against `XX9999999`.
   public init?(tlvBytes: Data) {
-    let bytes = Array(tlvBytes)
-    guard bytes.count >= Self.tlvHeaderLength else { return nil }
-    let tag = bytes[0]
-    let lengthByte = bytes[1]
-    guard
-      tag == EstonianEidValues.documentNumberTagOctetString
-        || tag == EstonianEidValues.documentNumberTagApplication26,
-      lengthByte <= EstonianEidValues.shortFormDerLengthMax
-    else {
-      return nil
-    }
-    let declaredLength = Int(lengthByte)
-    guard bytes.count == Self.tlvHeaderLength + declaredLength else {
-      return nil
-    }
-    self.init(asciiBytes: Data(bytes.dropFirst(Self.tlvHeaderLength)))
+    guard tlvBytes.count == Self.tlvByteCount,
+      let records = try? DerTlvRecord.canonicalSequence(in: tlvBytes),
+      let record = records.first, records.count == 1,
+      record.tag == DerValues.tagOctetString
+        || record.tag == EstonianEidValues.documentNumberTagApplication26
+    else { return nil }
+    self.init(asciiBytes: record.value)
   }
 }

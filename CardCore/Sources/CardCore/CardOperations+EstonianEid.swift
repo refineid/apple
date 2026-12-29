@@ -6,6 +6,18 @@ import Foundation
 /// Estonian eID (EstEID 2025 and EstEID 2018 / 2018 v2) selection,
 /// certificate discovery, and document-number reads split from `CardOperations.swift`.
 extension CardOperations {
+  /// An absent file or an unsupported SELECT form permits a different
+  /// encoding (ID1 Developer Guide 2025, SELECT FILE).
+  private static func permitsEstonianAlternative(_ status: StatusWord) -> Bool {
+    switch status {
+    case .fileNotFound, .wrongLength, .wrongParametersP1P2,
+      .other(Iso7816Values.swIncorrectParameters), .other(Iso7816Values.swInconsistentLc):
+      true
+    default:
+      false
+    }
+  }
+
   /// Selects the EstEID 2018 IAS-ECC root application (Cosmo v8 or Cosmo X)
   /// and records `.estonian2018` in the session memo.
   public func selectEstonian2018Application() throws {
@@ -14,7 +26,6 @@ extension CardOperations {
         .estonian2018Application,
         .estonian2018V2Application,
       ]
-    var lastStatus = StatusWord.fileNotFound
     for aid in candidates {
       let response = try transmit(.selectApplication(aid))
       if response.statusWord == .success {
@@ -22,9 +33,11 @@ extension CardOperations {
         referenceMemo.estonian2018Aid = aid
         return
       }
-      lastStatus = response.statusWord
+      guard response.statusWord == .fileNotFound else {
+        throw CardOperationError.selectRejected(response.statusWord)
+      }
     }
-    throw CardOperationError.selectRejected(lastStatus)
+    throw CardOperationError.selectRejected(.fileNotFound)
   }
 
   /// Reads both the chip-level security serial and the printed card/document
@@ -78,124 +91,40 @@ extension CardOperations {
     return CardIdentitySerials(chipSerial: chipSerial, printedSerial: printed)
   }
 
-  /// Reads the plain-ASCII PD7 document number from `DF.DD / EF.5007` inside
-  /// the EstEID 2025 eID application and leaves the eID application selected.
-  public func readEstonian2025DocumentNumber() throws -> DocumentNumber {
-    try selectCardApplication()
-    var restoredApplication = false
-    defer {
-      if !restoredApplication {
-        try? selectCardApplication()
-      }
-    }
-    try selectPath([.estonianDocumentDataDirectory, .estonianDocumentNumberPlain])
-    let raw = try readEstonian2025DocumentNumberBytes()
-    try selectCardApplication()
-    restoredApplication = true
-    guard let documentNumber = DocumentNumber(asciiBytes: raw) else {
-      throw CardOperationError.tokenInfoMalformed
-    }
-    return documentNumber
-  }
-
-  /// Reads the plain-ASCII `EF.5007` document number, confirming EOF after
-  /// short `9000` chunks so a tenth byte hidden behind a capped read is
-  /// rejected, and falling back to an exact 9-byte read plus 1-byte EOF probe
-  /// when secure messaging refuses over-length `Le` values with empty `6282`.
-  private func readEstonian2025DocumentNumberBytes() throws -> Data {
-    do {
-      let confirmed = try readBinaryConfirmed(expectedLength: DocumentNumber.probeReadCap)
-      guard confirmed.end == .confirmed else {
-        throw CardOperationError.tokenInfoMalformed
-      }
-      return confirmed.bytes
-    } catch CardOperationError.readFailed(.emptyFile) {
-      return try readExactDocumentNumberAndConfirmEof()
-    }
-  }
-
-  private func readExactDocumentNumberAndConfirmEof() throws -> Data {
-    guard
-      let start = ReadOffset(value: .zero),
-      let exactLength = ExpectedResponseLength(count: DocumentNumber.characterCount),
-      let trailingOffset = ReadOffset(value: UInt16(DocumentNumber.characterCount)),
-      let oneByte = ExpectedResponseLength(count: 1)
-    else {
-      throw CardOperationError.tokenInfoMalformed
-    }
-    let exact = try transmit(.readBinary(offset: start, expectedLength: exactLength))
-    guard exact.statusWord == .success || exact.statusWord == .endOfFile else {
-      throw CardOperationError.readFailed(.unexpectedStatus(exact.statusWord))
-    }
-    if exact.payload.isEmpty {
-      throw CardOperationError.readFailed(.emptyFile)
-    }
-    guard exact.payload.count == DocumentNumber.characterCount else {
-      throw CardOperationError.tokenInfoMalformed
-    }
-    let trailing = try transmit(.readBinary(offset: trailingOffset, expectedLength: oneByte))
-    switch trailing.statusWord {
-    case .endOfFile, .wrongParametersP1P2:
-      guard trailing.payload.isEmpty else {
-        throw CardOperationError.tokenInfoMalformed
-      }
-      return exact.payload
-
-    case .success:
-      throw CardOperationError.tokenInfoMalformed
-
-    default:
-      throw CardOperationError.readFailed(.unexpectedStatus(trailing.statusWord))
-    }
-  }
-
-  /// Reads the EstEID 2018 document number from `MF / EF.D003` (DER TLV),
-  /// falling back to plain-ASCII `MF / DF.5000 / EF.5007`.
-  public func readEstonian2018DocumentNumber() throws -> DocumentNumber {
-    do {
-      try selectEstonian2018Root()
-      let tlv = try readSelectedFile(.estonianDocumentNumberTlv)
-      if let parsed = DocumentNumber(tlvBytes: tlv) {
-        return parsed
-      }
-    } catch let error as CardOperationError {
-      if CardOperationError.requiresCanPace(error) {
-        throw error
-      }
-      switch error {
-      case .sessionUnavailable, .exchangeUnanswered:
-        throw error
-
-      default:
-        break
-      }
-    }
-    try selectEstonian2018Root()
-    try selectChildDirectory(.estonianLegacyPersonalDataDirectory)
-    let raw = try readElementaryFile(
-      .estonianDocumentNumberPlain,
-      expectedLength: DocumentNumber.probeReadCap
-    )
-    guard let parsed = DocumentNumber(asciiBytes: raw) else {
-      throw CardOperationError.tokenInfoMalformed
-    }
-    return parsed
-  }
-
   /// Selects the EstEID 2018 root main file (`00 A4 00 0C`), falling back
   /// to explicit `3F00` and IAS-ECC AID selection.
   internal func selectEstonian2018Root() throws {
-    let noData = try transmit(.selectMainFileNoData())
-    if noData.statusWord == .success {
-      return
-    }
-    let byFid = try transmit(
-      .selectFile(.mainFile, selectionP1: Iso7816Values.selectByFileIdP1)
-    )
-    if byFid.statusWord == .success {
-      return
-    }
+    if try selectEstonianFileVariant(.selectMainFileNoData()) { return }
+    let byFid = CommandApdu.selectFile(.mainFile, selectionP1: Iso7816Values.selectByFileIdP1)
+    if try selectEstonianFileVariant(byFid) { return }
     try selectEstonian2018Application()
+  }
+
+  private func selectEstonianFileVariant(_ command: CommandApdu) throws -> Bool {
+    let response = try transmit(command)
+    if response.statusWord == .success { return true }
+    guard Self.permitsEstonianAlternative(response.statusWord) else {
+      throw CardOperationError.selectRejected(response.statusWord)
+    }
+    return false
+  }
+
+  internal func selectEstonianElementaryFile(_ file: FileIdentifier) throws {
+    let first = try transmit(.selectElementaryFile(file)).statusWord
+    if first == .success { return }
+    guard Self.permitsEstonianAlternative(first) else {
+      throw CardOperationError.selectRejected(first)
+    }
+    let alternative = try transmit(
+      .selectFile(file, selectionP1: Iso7816Values.selectByFileIdP1)
+    ).statusWord
+    if alternative == .success { return }
+    // A missing file stays missing if the alternate encoding is not
+    // supported. A refusal to access the file is always authoritative.
+    if first == .fileNotFound, Self.permitsEstonianAlternative(alternative) {
+      throw CardOperationError.selectRejected(.fileNotFound)
+    }
+    throw CardOperationError.selectRejected(alternative)
   }
 
   /// Selects a child directory (`00 A4 01 0C 02 <DF>`) under the current DF.
@@ -208,36 +137,53 @@ extension CardOperations {
     }
   }
 
-  /// Discovers EstEID 2025 certificate paths, key references, and EF.AOD from
-  /// `EF.OD` (`5031`), memoizing the result for this session once `EF.OD` reads.
-  internal func discoverEstonian2025Directory() {
-    guard !referenceMemo.attemptedDirectoryDiscovery else { return }
-    guard
-      let odfData = try? readElementaryFile(.objectDirectory, expectedLength: nil)
-    else {
+  /// Discover EstEID 2025 certificate paths, key references and EF.AOD.
+  ///
+  /// Missing EF.OD permits the profile defaults. A directory explicitly
+  /// named by EF.OD must be read successfully before recording any part
+  /// of this observation.
+  internal func discoverEstonian2025Directory() throws {
+    guard !referenceMemo.completedDirectoryDiscovery else { return }
+    let odf: Data
+    do {
+      odf = try readElementaryFile(.objectDirectory, expectedLength: nil)
+    } catch CardOperationError.selectRejected(.fileNotFound) {
       return
     }
-    referenceMemo.attemptedDirectoryDiscovery = true
-    let locations = Pkcs15Directory.locations(fromObjectDirectory: odfData)
-    referenceMemo.discoveredAodFile = locations.authObjects
-    let certificates: [Pkcs15Directory.Certificate]
-    if let certFile = locations.certificates,
-      let certData = try? readElementaryFile(certFile, expectedLength: nil)
-    {
-      certificates = Pkcs15Directory.certificates(fromDirectory: certData)
-    } else {
-      certificates = []
-    }
-    let keys: [Pkcs15Directory.PrivateKey]
-    if let keyFile = locations.privateKeys,
-      let keyData = try? readElementaryFile(keyFile, expectedLength: nil)
-    {
-      keys = Pkcs15Directory.privateKeys(fromDirectory: keyData)
-    } else {
-      keys = []
-    }
+    let locations = Pkcs15Directory.locations(fromObjectDirectory: odf)
+    let certificates: [Pkcs15Directory.Certificate] =
+      try locations.certificates.map { file in
+        let data = try readElementaryFile(file, expectedLength: nil)
+        return Pkcs15Directory.certificates(fromDirectory: data)
+      } ?? []
+    let keys: [Pkcs15Directory.PrivateKey] =
+      try locations.privateKeys.map { file in
+        let data = try readElementaryFile(file, expectedLength: nil)
+        return Pkcs15Directory.privateKeys(fromDirectory: data)
+      } ?? []
     let paired = Pkcs15Inventory.pair(certificates: certificates, keys: keys)
+    referenceMemo.discoveredAodFile = locations.authObjects
     recordDiscoveredEntries(paired, keys: keys)
+    referenceMemo.completedDirectoryDiscovery = true
+  }
+
+  /// Keep an EstEID 2025 read in the PKCS#15 application.
+  ///
+  /// Restore the application once before returning the result. If the
+  /// operation failed, preserve that error even if restoration fails.
+  internal func withEstonian2025Application<Result>(
+    _ read: () throws -> Result
+  ) throws -> Result {
+    try selectPkcs15Application()
+    let result: Result
+    do {
+      result = try read()
+    } catch {
+      try? selectPkcs15Application()
+      throw error
+    }
+    try selectPkcs15Application()
+    return result
   }
 
   /// Reads an EstEID 2025 certificate via its discovered PKCS#15 path, falling
@@ -245,71 +191,61 @@ extension CardOperations {
   /// qualified signatures, selecting `"QSCD Application"` by AID + `EF.3421`),
   /// and restores the eID application directory before returning.
   internal func readEstonian2025Certificate(_ slot: CertificateSlot) throws -> Data {
-    try selectCardApplication()
-    var restoredApplication = false
-    defer {
-      if !restoredApplication {
-        try? selectCardApplication()
+    try withEstonian2025Application {
+      try discoverEstonian2025Directory()
+      let defaultPath: [FileIdentifier] =
+        slot == .authentication
+        ? [.estonianAwpDirectory, .estonian2025AuthCertificate]
+        : [.estonianQscdDirectory, .estonian2025SignatureCertificate]
+      let path = referenceMemo.discoveredCertificatePaths[slot] ?? defaultPath
+      do {
+        return try readSingleDerObject(atPath: path)
+      } catch CardOperationError.selectRejected(let status)
+        where slot == .qualifiedSignature && Self.permitsEstonianAlternative(status)
+      {
+        return try readQscdCertificate()
+      } catch CardOperationError.readFailed(.emptyFile) where slot == .qualifiedSignature {
+        return try readQscdCertificate()
       }
     }
-    discoverEstonian2025Directory()
-    let defaultPath: [FileIdentifier] =
-      slot == .authentication
-      ? [.estonianAwpDirectory, .estonian2025AuthCertificate]
-      : [.estonianQscdDirectory, .estonian2025SignatureCertificate]
-    let path = referenceMemo.discoveredCertificatePaths[slot] ?? defaultPath
-    let certificate: Data
-    do {
-      certificate = try readSingleDerObject(atPath: path)
-    } catch  where slot == .qualifiedSignature {
-      let selectedQscd = try transmit(.selectApplication(.estonianQscdApplication))
-      guard selectedQscd.statusWord == .success else {
-        throw error
-      }
-      certificate = try readSelectedFile(.estonian2025SignatureCertificate)
+  }
+
+  private func readQscdCertificate() throws -> Data {
+    let selected = try transmit(.selectApplication(.estonianQscdApplication))
+    guard selected.statusWord == .success else {
+      throw CardOperationError.selectRejected(selected.statusWord)
     }
-    try selectCardApplication()
-    restoredApplication = true
-    return certificate
+    return try readSingleDerObject(atPath: [.estonian2025SignatureCertificate])
   }
 
   /// Reads an EstEID 2018 certificate from `MF / ADF1 / 3401(3402)` or
   /// `MF / ADF2 / 341F(341E)`.
   internal func readEstonian2018Certificate(_ slot: CertificateSlot) throws -> Data {
-    let candidates: [(directory: FileIdentifier, file: FileIdentifier)]
+    let directory: FileIdentifier
+    let files: [FileIdentifier]
     switch slot {
     case .authentication:
-      candidates = [
-        (.estonianAwpDirectory, .estonian2018AuthCertificate),
-        (.estonianAwpDirectory, .estonian2018SecondAuthCertificate),
-      ]
-
+      directory = .estonianAwpDirectory
+      files = [.estonian2018AuthCertificate, .estonian2018SecondAuthCertificate]
     case .qualifiedSignature:
-      candidates = [
-        (.estonianQscdDirectory, .estonian2018SignatureCertificate),
-        (.estonianQscdDirectory, .estonian2018SecondSignatureCertificate),
-      ]
-
+      directory = .estonianQscdDirectory
+      files = [.estonian2018SignatureCertificate, .estonian2018SecondSignatureCertificate]
     case .issuing, .root, .secondAuthentication, .secondQualifiedSignature:
       throw CardOperationError.selectRejected(.fileNotFound)
     }
-    var lastStatus = StatusWord.fileNotFound
-    var lastReadFailure: BinaryReadFailure?
-    for candidate in candidates {
+    var missing: CardOperationError = .selectRejected(.fileNotFound)
+    for file in files {
+      try selectEstonian2018Root()
+      try selectChildDirectory(directory)
       do {
-        try selectEstonian2018Root()
-        try selectChildDirectory(candidate.directory)
-        return try readSelectedFile(candidate.file)
-      } catch CardOperationError.selectRejected(let status) {
-        lastStatus = status
-      } catch CardOperationError.readFailed(let failure) {
-        lastReadFailure = failure
+        return try readSingleDerObject(atPath: [file])
+      } catch CardOperationError.selectRejected(.fileNotFound) {
+        missing = .selectRejected(.fileNotFound)
+      } catch CardOperationError.readFailed(.emptyFile) {
+        missing = .readFailed(.emptyFile)
       }
     }
-    if let lastReadFailure {
-      throw CardOperationError.readFailed(lastReadFailure)
-    }
-    throw CardOperationError.selectRejected(lastStatus)
+    throw missing
   }
 
   /// Selects `path` inside the currently active eID application, trying
@@ -321,26 +257,15 @@ extension CardOperations {
     else {
       throw CardOperationError.selectRejected(.fileNotFound)
     }
-    if path.count == 1 {
-      try selectFirstThatSucceeds([
-        .selectElementaryFile(file),
-        .selectFile(file, selectionP1: Iso7816Values.selectByFileIdP1),
-      ])
+    if path.count > 1, let byPath = CommandApdu.selectByPath(path),
+      try selectEstonianFileVariant(byPath)
+    {
       return
-    }
-    if let byPathCommand = CommandApdu.selectByPath(path) {
-      let byPath = try transmit(byPathCommand)
-      if byPath.statusWord == .success {
-        return
-      }
     }
     for directory in path.dropLast() {
       try selectChildDirectory(directory)
     }
-    try selectFirstThatSucceeds([
-      .selectElementaryFile(file),
-      .selectFile(file, selectionP1: Iso7816Values.selectByFileIdP1),
-    ])
+    try selectEstonianElementaryFile(file)
   }
 
   private func recordDiscoveredEntries(

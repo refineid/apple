@@ -37,7 +37,7 @@ extension CardOperations {
     if references == .estonian2018 {
       try selectEstonian2018Root()
     } else if references == .estonian2025 {
-      discoverEstonian2025Directory()
+      try discoverEstonian2025Directory()
     }
     guard mayTransmit() else { throw CancellationError() }
     let command = CredentialBearingCommand.verifyPin1(
@@ -90,7 +90,7 @@ extension CardOperations {
     if references == .estonian2018 {
       try enterPin2Directory(references)
     } else if references == .estonian2025 {
-      discoverEstonian2025Directory()
+      try discoverEstonian2025Directory()
     }
     guard mayTransmit() else { throw CancellationError() }
     let command = CredentialBearingCommand.verifyPin2(

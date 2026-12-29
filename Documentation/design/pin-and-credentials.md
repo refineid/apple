@@ -179,6 +179,15 @@ holder types the same digits again.
   `CardAccessNumber`. The entry is masked. A saved number never fills an
   editor. Do not pass credentials through arguments, environment variables,
   logs, screenshots or RAPP. Hardware setup tests require local entry.
+- **EstEID 2018 routing.** Only a valid ATR containing the complete
+  country, issuer and status history hints that the IAS-ECC application
+  should be selected before PACE. The card must still answer the SELECT.
+  The ID1 Developer Guide 2025 sections 5.2 and 5.3 give separate histories
+  for Cosmo v8 and Cosmo X. The printed contactless Cosmo X frame has an
+  inconsistent count and checksum. It cannot authorize a routing hint.
+  Sections 6.1 and 9.1.1 describe EF.D003 and the alternative personal
+  data file. Use the latter only when EF.D003 is absent. A refusal,
+  malformed number or incomplete read ends the operation.
 - **Proof.** `PersonalCardAccessNumber.Session` opens CAN PACE. Only the
   same secure channel can supply the full chip identity and evidence of
   a personal card. A fallback to citizen numbering is insufficient. The

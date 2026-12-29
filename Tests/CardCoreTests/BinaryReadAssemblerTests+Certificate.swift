@@ -48,6 +48,21 @@ extension BinaryReadAssemblerTests {
   }
 
   @Test
+  internal func emptyCertificateAfterLengthRetry() throws {
+    let empty = try #require(ResponseApdu(raw: WireHex.data("6282")))
+    for size in [ReadChunkLength.plain, .secureMessaged] {
+      var read = BinaryReadAssembler(mode: .certificate, chunkLength: size)
+      read.accept(empty)
+      guard case .transmit = read.nextStep else {
+        Issue.record("Expected one retry at the same offset")
+        continue
+      }
+      read.accept(empty)
+      #expect(read.nextStep == .failed(.emptyFile))
+    }
+  }
+
+  @Test
   internal func protectedCertificateRequiresValidHeaderAndAccess() throws {
     var read = BinaryReadAssembler(mode: .certificate, chunkLength: .secureMessaged)
     var denied = read
