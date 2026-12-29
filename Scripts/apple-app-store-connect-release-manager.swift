@@ -2501,9 +2501,18 @@ private enum StoreCaptureTarget {
   }
 }
 
-/// Whether a copy that shows a window is the frontmost application. Only
+/// AppKit updates running-application state when the main run loop turns.
 ///
-/// a key window draws its controls live, so an inactive frame is never kept.
+/// If the loop has no input sources it can return immediately. Still
+/// respect the sampling interval on that thread or on a worker.
+private func macSettle(for interval: TimeInterval) {
+  let until = ProcessInfo.processInfo.systemUptime + interval
+  if Thread.isMainThread { RunLoop.current.run(until: Date(timeIntervalSinceNow: interval)) }
+  let remaining = until - ProcessInfo.processInfo.systemUptime
+  if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
+}
+
+/// Only a key window draws its controls live, so discard inactive frames.
 private func storeIsFrontmost(_ pid: pid_t) -> Bool {
   NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
 }
@@ -2528,8 +2537,9 @@ private func storeSettledCapture(
   defer { try? releaseFileManager.removeItem(at: scratch) }
   var history = StoreCaptureHistory()
   for attempt in 0..<storeSettleAttempts {
+    guard !installCancellation.pending else { return "capture interrupted" }
     activate()
-    Thread.sleep(forTimeInterval: storeSettleInterval)
+    macSettle(for: storeSettleInterval)
     guard pid.map(storeIsFrontmost) ?? true else {
       history = StoreCaptureHistory()
       continue
@@ -2537,6 +2547,7 @@ private func storeSettledCapture(
     let file = scratch.appendingPathComponent("\(attempt).png")
     guard capture(file) else { return "could not capture \(destination.lastPathComponent)" }
     let frame = autoreleasepool { (try? Data(contentsOf: file)).flatMap(StoreFrame.init) }
+    guard !installCancellation.pending else { return "capture interrupted" }
     if history.record(frame), let frame { return target.publish(frame, to: destination) }
   }
   return "\(destination.lastPathComponent) never showed still content"
@@ -2547,14 +2558,15 @@ private func storeSettledCapture(
 /// Bound polling by monotonic elapsed time, including the cost of the probe.
 private func macReady<Value>(
   by deadline: DispatchTime = .now() + macReadinessBudget,
+  active: () -> Bool = { true },
   probe: (DispatchTime) -> Value?
 ) -> Value? {
-  while DispatchTime.now() < deadline {
+  while active(), DispatchTime.now() < deadline {
     if let value = probe(deadline) {
       return DispatchTime.now() < deadline ? value : nil
     }
     if DispatchTime.now() >= deadline { break }
-    Thread.sleep(forTimeInterval: macReadinessInterval)
+    macSettle(for: macReadinessInterval)
   }
   return nil
 }
@@ -2648,17 +2660,66 @@ private func storeStatusWindow(of pid: pid_t) -> (id: CGWindowID, width: Double)
   return nil
 }
 
+/// Own the launch from the moment of spawn, including before AppKit is ready.
+///
+/// A delayed application registration must not outlive the readiness
+/// deadline. Keeping the child handle lets cleanup stop that specific
+/// instance even if no NSRunningApplication ever appears.
+private final class StoreMacChild {
+  let process = Process()
+  private let finished = DispatchSemaphore(value: 0)
+
+  init?(executable: String, arguments: [String]) {
+    process.executableURL = URL(fileURLWithPath: executable)
+    process.arguments = arguments
+    let allowed = ["HOME", "USER", "LOGNAME", "TMPDIR", "PATH", "LANG"]
+    process.environment = ProcessInfo.processInfo.environment.filter { allowed.contains($0.key) }
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    process.terminationHandler = { [finished] _ in finished.signal() }
+    do { try process.run() } catch { return nil }
+  }
+
+  func stop() -> Bool {
+    guard process.isRunning else { return true }
+    let pid = process.processIdentifier
+    if NSRunningApplication(processIdentifier: pid)?.terminate() != true && process.isRunning {
+      process.terminate()
+    }
+    if finished.wait(timeout: .now() + macQuitGraceSeconds) == .success { return true }
+    guard process.isRunning else { return true }
+    kill(pid, SIGKILL)
+    return finished.wait(timeout: .now() + macQuitGraceSeconds) == .success
+  }
+}
+
 /// Launch once and keep the returned instance through capture and cleanup.
 ///
 /// A refused launch confers no ownership. If another copy starts during
 /// capture, leave its registrations alone as well.
 private func storeWithMacLaunch<Instance>(
-  idle: () -> Bool, launch: () async -> Instance?,
+  idle: () -> Bool, launch: () -> Instance?,
   capture: (Instance) -> String?, stop: (Instance) -> Bool, unregister: () -> Bool
-) async -> String? {
+) -> String? {
+  let signals = [SIGINT, SIGTERM, SIGHUP].map { number in
+    let previous = signal(number, SIG_IGN)
+    let watch = DispatchSource.makeSignalSource(signal: number, queue: .global())
+    watch.setEventHandler { installCancellation.request() }
+    watch.resume()
+    return (number, previous, watch)
+  }
+  defer {
+    for (number, previous, watch) in signals {
+      watch.cancel()
+      signal(number, previous)
+    }
+  }
   guard idle() else { return "could not confirm the capture app is stopped" }
-  guard let instance = await launch() else { return "could not launch the capture app" }
-  let failure = capture(instance)
+  guard !installCancellation.pending, let instance = launch() else {
+    return "could not launch the capture app"
+  }
+  let failure = installCancellation.pending ? "capture interrupted" : capture(instance)
   guard stop(instance) else {
     return (failure.map { $0 + ". " } ?? "") + "Could not stop the capture app."
   }
@@ -2668,7 +2729,7 @@ private func storeWithMacLaunch<Instance>(
   guard unregister() else {
     return (failure.map { $0 + ". " } ?? "") + "Could not verify capture app unregistration."
   }
-  return failure
+  return failure ?? (installCancellation.pending ? "capture interrupted" : nil)
 }
 
 /// Reopen only the launched instance if it has no window to activate.
@@ -2690,7 +2751,7 @@ private func storePresent(_ running: NSRunningApplication) -> Bool {
   return true
 }
 
-private func storeCaptureMacWindow(app: URL, arguments: [String], to destination: URL) async
+private func storeCaptureMacWindow(app: URL, arguments: [String], to destination: URL)
   -> String?
 {
   guard arguments.contains(storeVirtualCardArgument) else {
@@ -2698,35 +2759,39 @@ private func storeCaptureMacWindow(app: URL, arguments: [String], to destination
   }
   let path = MacProcess.appPath(app)
   let owner = InstallMacLocation(app)
-  return await storeWithMacLaunch(
+  guard case .application = owner else { return "invalid capture app" }
+  return storeWithMacLaunch(
     idle: { MacProcess.list()?.contains(where: { $0.executable == path }) == false },
-    launch: { () async -> NSRunningApplication? in
-      let configuration = NSWorkspace.OpenConfiguration()
-      configuration.createsNewApplicationInstance = true
-      configuration.arguments = arguments
-      return try? await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
-    },
-    capture: { running in
-      let pid = running.processIdentifier
-      guard MacProcess(launch: running, in: app) != nil, storePresent(running),
-        let window = macReady(probe: { _ in storeStatusWindow(of: pid) })
+    launch: { StoreMacChild(executable: path, arguments: arguments) },
+    capture: { child in
+      let pid = child.process.processIdentifier
+      func active() -> Bool { child.process.isRunning && !installCancellation.pending }
+      guard
+        let running = macReady(
+          active: active,
+          probe: { _ -> NSRunningApplication? in
+            guard let instance = NSRunningApplication(processIdentifier: pid),
+              instance.isFinishedLaunching, MacProcess(launch: instance, in: app) != nil
+            else { return nil }
+            return instance
+          }),
+        active(), storePresent(running),
+        let window = macReady(active: active, probe: { _ in storeStatusWindow(of: pid) })
       else { return "the launched copy showed no window" }
       return storeSettledCapture(
         to: destination, for: .desktop(windowWidth: window.width), frontmost: pid,
         activate: { _ = running.activate() },
         capture: { file in
-          guard NSRunningApplication(processIdentifier: pid) == running else { return false }
+          guard active(), NSRunningApplication(processIdentifier: pid) == running else {
+            return false
+          }
           let photo = try? releaseExecute(
             "/usr/sbin/screencapture", ["-x", "-l\(window.id)", file.path],
             currentDirectory: nil, capture: true, deadline: .now() + macReadinessBudget)
           return photo?.status == 0
         })
     },
-    stop: { running in
-      guard let process = MacProcess(launch: running, in: app) else { return running.isTerminated }
-      return process.stop(request: { running.terminate() })
-        || process.stop(request: { running.forceTerminate() })
-    },
+    stop: { $0.stop() },
     unregister: {
       guard case .application = owner, InstallMacLocation(app) == owner else { return false }
       installUnregister(app)
@@ -2737,9 +2802,8 @@ private func storeCaptureMacWindow(app: URL, arguments: [String], to destination
 /// Builds the Mac app and captures every Mac screen in every locale.
 ///
 /// The build is a second copy beside the installed one. Its token
-/// extensions are unregistered once the captures are done, so the system
-/// keeps choosing the installed copy's driver.
-private func storeCaptureMac(_ locales: [StoreLocale]) async {
+/// extensions are unregistered after each launch so the installed driver stays selected.
+private func storeCaptureMac(_ locales: [StoreLocale]) {
   guard CGPreflightScreenCaptureAccess() else {
     releaseFail(
       "this terminal may not record the screen. Allow it under System Settings > "
@@ -2766,7 +2830,7 @@ private func storeCaptureMac(_ locales: [StoreLocale]) async {
   for locale in locales {
     for screen in StorePlatform.macos.screens {
       let destination = storeAsset(screen, locale)
-      if let failure = await storeCaptureMacWindow(
+      if let failure = storeCaptureMacWindow(
         app: app,
         arguments: storeLaunchArguments(screen, locale) + storeMacAppearanceArguments,
         to: destination)
@@ -3058,7 +3122,7 @@ private func storeVerify(_ platforms: [StorePlatform], _ locales: [StoreLocale])
 /// `capture-screenshots`: launches the app in a demonstration state for
 /// every chosen platform, screen and locale, captures the raw screens into
 /// build/store-screenshots/output/assets, composes the store images and checks them.
-private func releaseCaptureScreenshots(_ arguments: [String]) async {
+private func releaseCaptureScreenshots(_ arguments: [String]) {
   var selectedPlatform: String?
   var selectedLocale: String?
   var remaining = arguments[...]
@@ -3089,7 +3153,7 @@ private func releaseCaptureScreenshots(_ arguments: [String]) async {
 
   installHideFromSpotlight(storeBuildRoot)
   if platforms.contains(.macos) {
-    await storeCaptureMac(locales)
+    storeCaptureMac(locales)
   }
   storeCaptureSimulators(platforms.filter { $0 != .macos }, locales)
   installNote(storeScope, "composing")
@@ -6171,7 +6235,7 @@ case ("preflight", _):
 case ("inspect-archive", .one(let path)):
   inspectReleaseArchive(URL(fileURLWithPath: path))
 case ("capture-screenshots", _):
-  await releaseCaptureScreenshots(rest)
+  releaseCaptureScreenshots(rest)
 case ("get", .one(let path)):
   printJSON(api("GET", path))
 case ("api", .pair(let method, let path)):

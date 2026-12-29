@@ -1086,17 +1086,38 @@ private let lifecycleDriver = #"""
       }
     }
     print("synthetic-probe-timeout-ok")
+  case "interrupt-capture":
+    var didStop = false
+    var didClean = false
+    let result = storeWithMacLaunch(
+      idle: { true },
+      launch: { "owned" },
+      capture: { _ in
+        FileHandle.standardOutput.write(Data("synthetic-signal-ready\n".utf8))
+        let received: Void? = macReady { _ in installCancellation.pending ? () : nil }
+        guard received != nil else { releaseFail("capture signal was missed") }
+        return nil
+      },
+      stop: { _ in didStop = true; return true },
+      unregister: { didClean = true; return true })
+    guard didStop && didClean && result == "capture interrupted" else {
+      releaseFail("capture abandoned during interruption")
+    }
+    print("synthetic-interrupt-capture-ok")
   case "owned-capture":
+    guard let child = StoreMacChild(executable: "/bin/sleep", arguments: ["30"]),
+      child.process.isRunning, child.stop(), !child.process.isRunning
+    else { releaseFail("could not stop owned process before AppKit registration") }
     for phase in ["occupied", "failed", "early exit", "competing", "successful", "stuck", "cleanup"] {
       var operations: [String] = []
       let owned = "capture"
-      let failure = await storeWithMacLaunch(
+      let failure = storeWithMacLaunch(
         idle: {
           let initial = operations.isEmpty
           operations.append("inspect")
           return initial ? phase != "occupied" : phase != "competing"
         },
-        launch: { () async -> String? in
+        launch: { () -> String? in
           operations.append("launch")
           return phase == "failed" ? nil : owned
         },
@@ -1261,6 +1282,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("install-exit", successExitStatus, "synthetic-install-exit-ok", nil),
     ("install-extensions", successExitStatus, "synthetic-install-extensions-ok", nil),
     ("probe-timeout", successExitStatus, "synthetic-probe-timeout-ok", nil),
+    ("interrupt-capture", successExitStatus, "synthetic-interrupt-capture-ok", SIGINT),
     ("owned-capture", successExitStatus, "synthetic-owned-capture-ok", nil),
     ("registry-reconciliation", successExitStatus, "synthetic-registry-reconciliation-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
