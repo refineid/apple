@@ -45,6 +45,28 @@
     }
 
     @Test
+    internal func eitherTravelChangeReachesEverySessionOnce() throws {
+      let card = RappCardPresence.present(try #require(Self.addedCard))
+      let open = [Self.mac, Self.laptop]
+      var reports = CardStatusReports<String>()
+      let both = RappCardStatus(
+        card: card, reader: .absent, signing: .available, travel: true, cardTravel: true)
+      let scanner = RappCardStatus(
+        card: card, reader: .absent, signing: .available, travel: true)
+      let bound = RappCardStatus(
+        card: card, reader: .absent, signing: .available, cardTravel: true)
+      for status in [scanner, both, bound, both, scanner] {
+        #expect(reports.sessions(toTell: status, among: open) == open)
+        #expect(reports.sessions(toTell: status, among: open).isEmpty)
+      }
+      let registration = both.interruptingOffers(after: both, routeChanged: false)
+      #expect(registration.travel && !registration.cardTravel)
+      #expect(registration.signing == .unavailable)
+      let reader = both.interruptingOffers(after: both, routeChanged: true)
+      #expect(!reader.travel && !reader.cardTravel)
+    }
+
+    @Test
     internal func aReaderDetachedWithItsCardIsOneWord() {
       let open = [Self.mac, Self.laptop]
       var reports = CardStatusReports<String>()

@@ -867,7 +867,8 @@ travel-chunk-body = {
 }
 
 card-status-body = {
-  "travel": bool,        ; scanner available independently of card presence (§9.4)
+  "travel": bool,        ; standalone scan (§9.4), independent of the reported card
+  "card_travel": bool,   ; read bound to the reported card (§9.4), false when absent
   "card_present": bool,
   "signing": "available" / "on_demand" / "unavailable" / "pin2_change_required",
   "reader_attached": bool,                   ; a contact card reader is connected to the Custodian (§8.4 item 1)
@@ -889,7 +890,7 @@ card-status-body = {
 9. **`operation.request`**: Sent by the Requester to start a credential action under a registered profile (§8, §9).
 10. **`operation.result`**: Sent by the Custodian with the outcome of the operation: its status and the response, or the error (§8).
 11. **`operation.progress`**: Sent by the Custodian while an operation is pending, for every change of its state: queued behind another session's operation, waiting for the holder to unlock the Custodian's device, a PIN or travel consent prompt on screen, waiting for the card, card found (§8.2), and chip byte counts (§9.4). A Requester shows each event to its user: feedback is never withheld in the name of security.
-12. **`card.status`**: Sent by the Custodian once right after `session.ready` and again whenever the card it holds changes (present or absent, and which card, by the fingerprint of its authentication certificate), signing or travel scanner availability changes or a card reader is attached to it or detached (§8.4).
+12. **`card.status`**: Sent by the Custodian once right after `session.ready` and again whenever the card it holds changes (present or absent, and which card, by the fingerprint of its authentication certificate), signing or either travel capability changes or a card reader is attached to it or detached (§8.4).
 13. **`error`**: Sent on a protocol condition that is not an operation outcome, such as a second request while one operation of the session is live; schema and codes in §10.3.
 14. **`travel.chunk`** carries one authenticated fragment of an approved image. The Requester releases nothing before validated completion (§9.4).
 
@@ -943,9 +944,9 @@ No dial runs on a timer outside the redial window, and none while the Custodian 
 A Requester that offers the Custodian's credentials to local consumers (a browser's certificate chooser, a CryptoTokenKit or Public-Key Cryptography Standards (PKCS)#11 token) makes a claim on the Custodian's behalf: that the card can answer when asked. The claim rests on the Custodian's own word on an authenticated session, never on discovery, and follows it eventually: a card that is gone leaves every Requester within the grace of item 3.
 
 1. **`card.status`**:
-   On every session the Custodian sends `card.status` once right after `session.ready`, and again whenever the card it holds changes, signing or travel scanner availability changes or a card reader is attached to it or detached. `card_present` is true while the Custodian holds a card: a card in its reader, from insertion until removal, or an NFC card the holder has added to the Custodian, from adding until the holder removes it there. An operation that ends without the card answering (no card within the card wait, the card lost before a command was transmitted, the field lost) ends with `"card_error"` and leaves presence unchanged; the next operation asks the holder to present the card again. A card busy with another session's operation is present: the queue of §8.2 item 2 holds the waiting operation, and `card.status` does not change. `reader_attached` is true while a contact card reader is connected to the Custodian: a reader built into it, or one attached to its Universal Serial Bus (USB) or Lightning port. It is false otherwise, including on a Custodian that reads cards only over NFC. Attaching or detaching a reader leaves `card_present` as it is, except that detaching a reader removes the card in it; an NFC card the holder has added stays present.
+   On every session the Custodian sends `card.status` once right after `session.ready`, and again whenever the card it holds changes, signing or either travel capability changes or a card reader is attached to it or detached. `card_present` is true while the Custodian holds a card: a card in its reader, from insertion until removal, or an NFC card the holder has added to the Custodian, from adding until the holder removes it there. An operation that ends without the card answering (no card within the card wait, the card lost before a command was transmitted, the field lost) ends with `"card_error"` and leaves presence unchanged; the next operation asks the holder to present the card again. A card busy with another session's operation is present: the queue of §8.2 item 2 holds the waiting operation, and `card.status` does not change. `reader_attached` is true while a contact card reader is connected to the Custodian: a reader built into it, or one attached to its Universal Serial Bus (USB) or Lightning port. It is false otherwise, including on a Custodian that reads cards only over NFC. Attaching or detaching a reader leaves `card_present` as it is, except that detaching a reader removes the card in it; an NFC card the holder has added stays present.
    This report describes identity availability. Only the uninterrupted physical presence defined in §11 item 2 permits PIN 1 reuse. A saved NFC identity may remain visible after the card leaves the field, but its PIN 1 must be destroyed immediately.
-   The mandatory Boolean `travel` reports scanner availability under §9.4. Set it to false unless the Custodian can serve this action. A standalone scan makes no claim of authentication card presence and has no identity grace period.
+   Report both travel capabilities under §9.4. A true `card_travel` with an absent card is a protocol violation. A standalone scan makes no claim of authentication card presence and has no identity grace period.
 
    The mandatory field `signing` reports qualified document signing capability. Reject missing or unregistered values. An absent card MUST report `unavailable`. For a present card report `pin2_change_required` only with evidence of a mandatory first-use change, `available` only with evidence of a usable signing credential, and `unavailable` for known restrictions or insufficient evidence. Never send PINs or counters.
 
@@ -1076,13 +1077,27 @@ The profiles a pairing can grant (§4.3), and the actions of each:
 
 ### 9.4 Consented travel read under `"fi.refineid.card-status"`
 
-A Custodian sends the mandatory `travel` Boolean in its initial encrypted
-`card.status` and every update, including on changes of scanner availability.
-True means it can serve this action now, even before a tap and with
-`card_present: false`. No discovery advertisement, login identity or signing
-selection follows from this flag. A Requester offers a scan only on a live
-session granting this profile with the flag true. Peers use exactly this wire
-version (§10.1). Never infer support from a certificate or a cached offer.
+Every encrypted `card.status` includes two independent, mandatory Booleans.
+Send a new report when either changes. Require the card-status grant and
+the latest live report for the entire read.
+
+| Request | Required evidence |
+| --- | --- |
+| Standalone, no fingerprint | `travel` is true. The phone can scan a separate document, even before a tap or without a login card. |
+| Bound to an identity | `card_travel` is true and the reported authentication fingerprint matches the selection. |
+
+Derive `card_travel` from the selected document in the Custodian's registry
+and a reader that can perform the read now. For a registered NFC identity,
+use the profile bound to that registration. Unknown capability, no card or
+an organizational card means false, even on an NFC phone. A reader able to
+serve only the selected card may report `card_travel` alone. Do not send
+the document kind, chip serial or access credential.
+
+Neither flag implies the other. Neither creates a discovery advertisement,
+login identity or signing selection. Never infer support from a certificate,
+a cached offer or the presence of NFC. A Requester must not fall back from
+a bound read to a standalone scan. Losing only the unrelated capability
+does not invalidate the selection. Peers use exactly this wire version (§10.1).
 
 `read_travel_document` uses empty context and these maps.
 
@@ -1152,10 +1167,21 @@ optional data as a personal number. Never send raw machine-readable zone
 2. **Consent.** Before each scan the unlocked, foreground Custodian
    displays the paired device and exactly the requested fields. Send
    `consent_shown` once when this disclosure is visible. Require explicit
-   approval unless the following narrow exception applies. Decline with
-   `rejected/user_cancelled`. A CAN, PIN, pairing or background refresh
-   never authorizes disclosure. Keep access secrets, the NFC session,
-   keys and card commands local. Never read images for presence or login.
+   approval unless the following narrow exception applies.
+
+   When the holder must enter a CAN, they approve the displayed
+   request by completing its CAN field. Start the read on the last digit.
+   Do not ask for a second confirmation. Open an empty field for that
+   request only. Dismissal, replacement or loss of foreground activity
+   clears the entry and cancels that request. Decline with
+   `rejected/user_cancelled`.
+
+   When no entry is needed, including when the Custodian already holds
+   a usable CAN locally, a single sharing action approves the request.
+   A stored CAN, a CAN entered for another task, a PIN, pairing or a
+   background refresh grants no permission. Keep access secrets, the NFC
+   session, keys and card commands local. Never read images for presence
+   or login.
 
    For all text details alone (4092), the Custodian may explicitly include
    the portrait and handwritten signature **on demand** in the same
@@ -1166,9 +1192,10 @@ optional data as a personal number. Never send raw machine-readable zone
    completes the send of the verified successful `operation.result`
    on the same live session, with approval and continuity still valid.
    Queueing the frame is insufficient. No peer acknowledgement is needed.
-   As a narrow exception to §8.1 item 3, keep only the session permission
-   and the minimum binding needed to match the document. Discard completed
-   operation state, including the result, as usual.
+   As a narrow exception to §8.1 item 3, keep the session permission,
+   the minimum binding needed to match the document and, optionally,
+   the verified images described below. Discard completed operation
+   state, including the result and all wire frames.
 
    A later request for one image plus issuing country, document type
    and document number (1793 or 1794) may then proceed without another
@@ -1180,7 +1207,27 @@ optional data as a personal number. Never send raw machine-readable zone
    The original selection, progress, validation and transfer rules apply
    separately to each request. No permission or credential travels.
 
-   Discard this permission on removal, field loss, uncertain continuity,
+   **Repeated image.** For a continuously monitored USB insertion, the
+   Custodian may keep one verified portrait and one verified handwritten
+   signature in RAM under this permission. Read each only on demand.
+   Keep its original encoded bytes and verified final byte count only
+   after successful delivery of that approved image as defined above.
+   A local view, an unmonitored reader or a separate NFC tap cannot
+   populate this cache.
+
+   For an identical covered request (1793 or 1794), recheck the live
+   grant, insertion, document and certificate binding. Use the verified
+   issuing country, document type and document number from that binding.
+   The original read on this uninterrupted insertion satisfies the live
+   check in item 1 and the parsing and hash checks in item 3.
+   The Custodian may then use that image without another chip read or
+   approval tap. Report its original completed count once (item 3).
+   Send a new response for this operation under the usual delivery checks.
+   Without a cached image, perform the approved read as usual.
+
+   A different session cannot use this permission. Erase both images
+   whenever permission ends, including on a new travel decision for
+   any peer. Discard this permission on removal, field loss, uncertain continuity,
    replacement, lock, backgrounding, withdrawal, cancellation, failure
    or session end. Require continuity through the last send of each
    automatically approved read. Revoke outstanding uses immediately,
@@ -1195,7 +1242,9 @@ optional data as a personal number. Never send raw machine-readable zone
    with `event: "travel_read"` and both counts. Total is fixed in 1..16777216.
    Accepted increases strictly within 0..total. Coalesce updates, showing
    floor(100 × accepted / total). A final equal pair is mandatory before
-   any chunk or success. This reports chip reading only. Before transfer,
+   any chunk or success. This reports chip reading only. On reuse under
+   item 2 send only the final equal pair from that verified read. Never
+   estimate progress or count bytes sent over the network. Before transfer,
    the Custodian parses the document, checks its consistency and matches DG1
    and every disclosed group's bytes against EF.SOD hashes (ICAO Doc 9303
    Parts 10 and 11). The label reports only this local check. It conveys
@@ -1225,11 +1274,18 @@ optional data as a personal number. Never send raw machine-readable zone
    invalidates a live request, the Custodian stops the prompt or read,
    discards pending material, sends the new `card.status` first and
    immediately follows it with `operation.result` for the same operation,
-   `rejected/unsupported_parameter` if the scanner is unavailable and
-   otherwise `rejected/card_error`. The Requester applies that report
+   `rejected/unsupported_parameter` if the selected capability is withdrawn.
+   For a bound read, a missing or changed card takes precedence and requires
+   `rejected/card_error` even if both capabilities are withdrawn. The Requester applies that report
    immediately, without identity grace, discards buffered data and waits
-   only for that rejection within the original deadline. Requester
-   cancellation or timeout closes the session. Discard all pending material on any failure,
+   for the rejection within the original deadline. After any progress
+   event, admission is certain and the rejection must be the next operation
+   message. Only before the first progress event can further reports
+   cross the outbound request. Apply each such report and
+   require the rejection for the latest report. If the selection becomes
+   available again before rejection, close the session without resuming
+   the read. No report extends the deadline. Requester cancellation or
+   timeout closes the session. Discard all pending material on any failure,
    cancellation, withdrawal or disconnect. Ignore late completions and never
    resume on a redial. Release the validated answer only to the requesting
    foreground workflow. A successful tap may end. Clear on dismissal,

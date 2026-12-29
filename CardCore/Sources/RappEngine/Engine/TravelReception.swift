@@ -23,8 +23,15 @@ internal struct TravelReception {
     }
   }
 
+  private enum Consent {
+    case requested
+    case shown
+    case waiting
+  }
+
   internal let request: RappTravelRequest
-  private var consent = false
+  private var consent = Consent.requested
+  internal var admitted: Bool { consent != .requested }
   private var progress: RappTravelProgress?
   private var portrait = Part()
   private var signature = Part()
@@ -39,14 +46,26 @@ internal struct TravelReception {
   }
 
   internal mutating func observe(_ event: ProgressEvent) throws {
-    if event == .consentShown {
-      guard !consent else { throw EngineError.authenticatedProtocolViolation(.invalidResult) }
-      consent = true
+    switch event {
+    case .consentShown:
+      guard consent != .shown else {
+        throw EngineError.authenticatedProtocolViolation(.invalidResult)
+      }
+      consent = .shown
+    case .queued, .waitingForUnlock:
+      guard consent != .shown else {
+        throw EngineError.authenticatedProtocolViolation(.invalidResult)
+      }
+      consent = .waiting
+    case .waitingForCard, .cardWaitEnded:
+      guard consent == .shown, progress == nil else {
+        throw EngineError.authenticatedProtocolViolation(.invalidResult)
+      }
     }
   }
 
   internal mutating func advance(_ next: RappTravelProgress) throws {
-    guard consent, next.follows(progress) else {
+    guard consent == .shown, next.follows(progress) else {
       throw EngineError.authenticatedProtocolViolation(.invalidResult)
     }
     progress = next

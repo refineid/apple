@@ -174,7 +174,7 @@ extension RappOperationBridge {
         RappRefusalLog.refused(envelope.messageType, because: error)
         return violationClose()
       }
-      if envelope.messageType != .cardStatus, case .requester(let engine) = side,
+      if case .requester(let engine) = side,
         engine.travelExpired(now: nowMs, maximum: maximumLifetimeMilliseconds)
       {
         return closingAction()

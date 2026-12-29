@@ -202,7 +202,9 @@
       var sent = false
       for await event in peers.client.events {
         if case .cardStatus(let status) = event {
-          #expect(status.travel && status.card == .absent && status.signing == .unavailable)
+          #expect(
+            status.travel && !status.cardTravel && status.card == .absent
+              && status.signing == .unavailable)
           try await peers.client.beginTravel(request)
           sent = true
           break
