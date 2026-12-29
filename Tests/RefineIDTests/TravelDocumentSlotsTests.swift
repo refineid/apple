@@ -10,16 +10,6 @@ import Testing
 @Suite
 @MainActor
 internal struct TravelDocumentSlotsTests {
-  internal static let organizationATR = Data([
-    0x3B, 0xDD, 0x96, 0x00, 0x80, 0x31, 0xFE, 0x45, 0x00, 0x31, 0xB8, 0x64,
-    0x04, 0x29, 0xEC, 0xC1, 0x73, 0x94, 0x01, 0x80, 0x82, 0x48,
-  ])
-
-  internal static let passportATR = Data([
-    0x3B, 0x8C, 0x80, 0x01, 0x80, 0x31, 0xD8, 0x65, 0xB0, 0x85, 0x05, 0x00,
-    0x11, 0x82, 0x90, 0x00, 0x32,
-  ])
-
   @Test
   internal func localReadsRequestOneImageAfterDetails() {
     let identity = Data("synthetic signed inventory".utf8)
@@ -73,7 +63,7 @@ internal struct TravelDocumentSlotsTests {
   @Test("passport tab comes from a responsive reader observation")
   internal func projectsPassportSlot() throws {
     let observed = ReaderSlotObservation(
-      name: "Reader", state: .validCard, answerToReset: Self.passportATR)
+      name: "Reader", state: .validCard, answerToReset: CardAnswers.passport)
     let tab = try #require(
       TravelTab.from(
         insertion: LocalInsertion(observation: observed), printedSerial: nil, documentNumber: nil))
@@ -83,7 +73,7 @@ internal struct TravelDocumentSlotsTests {
     #expect(tab.supportsCanTravelDocument)
 
     let probing = ReaderSlotObservation(
-      name: observed.name, state: .probing, answerToReset: Self.passportATR)
+      name: observed.name, state: .probing, answerToReset: CardAnswers.passport)
     #expect(
       TravelTab.from(
         insertion: LocalInsertion(observation: probing), printedSerial: nil, documentNumber: nil)
@@ -96,12 +86,12 @@ internal struct TravelDocumentSlotsTests {
     #expect(!registry.hasReaderTravelDocument)
     let passport = LocalInsertion(
       observation: ReaderSlotObservation(
-        name: "Reader", state: .validCard, answerToReset: Self.passportATR))
+        name: "Reader", state: .validCard, answerToReset: CardAnswers.passport))
     registry.replace([passport])
     #expect(registry.hasReaderTravelDocument)
     let unknown = LocalInsertion(
       observation: ReaderSlotObservation(
-        name: "Reader", state: .validCard, answerToReset: Data([0x3B, 0x00])))
+        name: "Reader", state: .validCard, answerToReset: WireHex.data("3B00")))
     registry.replace([unknown])
     #expect(!registry.hasReaderTravelDocument)
     registry.replace([passport, unknown])
@@ -142,7 +132,7 @@ internal struct TravelDocumentSlotsTests {
       }
       #expect(route() == .unavailable)
       let observed = ReaderSlotObservation(
-        name: "Pad", state: .validCard, answerToReset: Self.passportATR)
+        name: "Pad", state: .validCard, answerToReset: CardAnswers.passport)
       let first = LocalInsertion(observation: observed)
       registry.replace([first])
       let tab = try #require(
@@ -168,13 +158,10 @@ internal struct TravelDocumentSlotsTests {
       let citizen = LocalInsertion(
         observation: ReaderSlotObservation(
           name: "Contact", state: .validCard,
-          answerToReset: Data([
-            0x3B, 0x7F, 0x96, 0x00, 0x00, 0x80, 0x31, 0xB8, 0x65, 0xB0,
-            0x85, 0x05, 0x00, 0x11, 0x12, 0x24, 0x60, 0x82, 0x90, 0x00,
-          ])))
+          answerToReset: CardAnswers.thalesV50))
       let passport = LocalInsertion(
         observation: ReaderSlotObservation(
-          name: "Pad", state: .validCard, answerToReset: Self.passportATR))
+          name: "Pad", state: .validCard, answerToReset: CardAnswers.passport))
       registry.replace([citizen])
       func options() -> [DocumentID] {
         ReaderTravelRoute(registry: registry, offersNearField: false).menuDocuments.map(

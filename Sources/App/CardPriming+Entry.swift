@@ -53,11 +53,11 @@
       ///
       /// An unknown ATR still needs application discovery on the original eID path.
       internal func target(answerToReset: Data) -> SetupTarget {
-        guard let atr = AnswerToReset(bytes: answerToReset),
-          let model = FineidCardModel.classify(answerToReset: atr)
-        else {
+        guard !answerToReset.isEmpty else { return .identity }
+        guard let atr = AnswerToReset(bytes: answerToReset) else { return .incompatible }
+        guard let model = FineidCardModel.classify(answerToReset: atr) else {
           if kind == .personal,
-            FineidCardModel.refusesCanTravelDocument(answerToReset: answerToReset)
+            FineidCardModel.travelAccess(answerToReset: answerToReset) == .blocked
           {
             return .incompatible
           }

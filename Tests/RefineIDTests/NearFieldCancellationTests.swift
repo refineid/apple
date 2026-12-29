@@ -93,7 +93,8 @@ internal struct NearFieldCancellationTests {
     let delivered = OSAllocatedUnfairLock(initialState: [Int]())
     let number = try #require(CardAccessNumber(digits: "123456"))
     let request = TravelDocumentReader.Request(
-      access: number, selection: [], expectedCertificate: nil, expectedSecurityObject: nil
+      access: number, storedAccess: nil, selection: [], expectedCertificate: nil,
+      expectedSecurityObject: nil
     ) { event in
       delivered.withLock { $0.append(event.percentage) }
     }
@@ -119,7 +120,8 @@ internal struct NearFieldCancellationTests {
 
     await Task {
       let interrupted = TravelDocumentReader.Request(
-        access: number, selection: [], expectedCertificate: nil, expectedSecurityObject: nil
+        access: number, storedAccess: nil, selection: [], expectedCertificate: nil,
+        expectedSecurityObject: nil
       ) { _ in
         withUnsafeCurrentTask { $0?.cancel() }
       }

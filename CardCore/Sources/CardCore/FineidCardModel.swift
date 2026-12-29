@@ -3,142 +3,102 @@
 
 import Foundation
 
-/// In-scope FINEID card models classified from typed ATR/ATS data, mirroring
-/// `refineid_atr::FineidCardModel`.
+/// Card capability profiles.
+///
+/// OS generations select operations while exact
+/// reference histories select the more specific names shown to the user.
 public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
-  /// Finnish biometric passport (ICAO Doc 9303 eMRTD, Thales MultiApp v5.0
-  /// chip without `EF.DIR`).
   case finnishPassport
-
-  /// Gemalto MultiApp v4.2 -- Citizen eID, FINEID S4-1 v3.1.
-  case gemaltoMultiAppV42
-
-  /// Idemia Cosmo X -- Social welfare and organizational, FINEID S1 v5.0.
+  case gemaltoMultiAppV4
   case idemiaCosmoX
+  case thalesMultiAppV5
 
-  /// Thales MultiApp v5.0 -- Citizen eID, FINEID S4-1 v4.0.
-  case thalesMultiAppV50
+  private typealias Values = FineidCardTypeValues
 
-  /// Human-readable DVV card name.
+  /// Eligibility is always scoped to one reader observation.
+  public enum TravelAccess: Equatable, Sendable {
+    case blocked
+    case invalidFrame
+    case manual
+    case recognized(FineidCardModel, AnswerToReset)
+  }
+
+  /// The most specific name the capability profile alone establishes.
   public var displayName: String {
     switch self {
     case .finnishPassport:
-      "Finnish Passport (ICAO 9303)"
-
-    case .gemaltoMultiAppV42:
-      "Gemalto MultiApp v4.2 (FINEID S4-1 v3.1)"
-
+      Values.passport.name
+    case .gemaltoMultiAppV4:
+      Values.Generation.gemaltoV4.name
     case .idemiaCosmoX:
-      "Idemia Cosmo X (FINEID S1 v5.0)"
-
-    case .thalesMultiAppV50:
-      "Thales MultiApp v5.0 (FINEID S4-1 v4.0)"
+      Values.cosmoX.name
+    case .thalesMultiAppV5:
+      Values.Generation.thalesV5.name
     }
   }
 
-  /// Known valid contact-interface ATRs for this model.
+  /// Known historical bytes on the contact interface.
   public var contactAtrs: [AnswerToReset] {
-    let raw: [[UInt8]]
     switch self {
     case .finnishPassport:
-      raw = []
-
-    case .gemaltoMultiAppV42:
-      raw = FineidCardTypeValues.gemaltoMultiAppV42ContactAtrs
-
+      []
     case .idemiaCosmoX:
-      raw = FineidCardTypeValues.idemiaCosmoXContactAtrs
-
-    case .thalesMultiAppV50:
-      raw = FineidCardTypeValues.thalesMultiAppV5ContactAtrs
+      [AnswerToReset(reference: Values.cosmoX)]
+    case .gemaltoMultiAppV4, .thalesMultiAppV5:
+      multiAppReferences.map(AnswerToReset.init(reference:))
     }
-    return raw.compactMap { AnswerToReset(bytes: Data($0)) }
   }
 
-  /// Known valid contactless-interface PC/SC ATRs for this model.
+  /// Known historical bytes observed through contactless PC/SC.
   public var contactlessAtrs: [AnswerToReset] {
-    let raw: [[UInt8]]
-    switch self {
-    case .finnishPassport:
-      raw = FineidCardTypeValues.finnishPassportContactlessAtrs
-
-    case .gemaltoMultiAppV42, .idemiaCosmoX, .thalesMultiAppV50:
-      raw = []
-    }
-    return raw.compactMap { AnswerToReset(bytes: Data($0)) }
+    self == .finnishPassport ? [AnswerToReset(reference: Values.passport)] : []
   }
 
-  /// Known valid contactless-interface ISO/IEC 14443-4 ATSs for this model.
+  /// Contactless ISO/IEC 14443-4 answers from the same reference histories.
   public var contactlessAtss: [AnswerToSelect] {
-    let raw: [[UInt8]]
+    multiAppReferences.map(Values.multiAppAts)
+  }
+
+  private var multiAppReferences: [Values.Reference] {
     switch self {
+    case .gemaltoMultiAppV4:
+      [Values.gemaltoV42]
+    case .thalesMultiAppV5:
+      [Values.thalesV50, Values.thalesV51]
     case .finnishPassport, .idemiaCosmoX:
-      raw = []
-
-    case .gemaltoMultiAppV42:
-      raw = FineidCardTypeValues.gemaltoMultiAppV42ContactlessAtss
-
-    case .thalesMultiAppV50:
-      raw = FineidCardTypeValues.thalesMultiAppV5ContactlessAtss
+      []
     }
-    return raw.compactMap { AnswerToSelect(bytes: Data($0)) }
   }
 
-  /// Field-driven classification from ``FineidPreIssuingData`` (FINEID S4-1
-  /// section 3.3.1), distinguishing eMRTD-only Finnish passports by the
-  /// ISO/IEC 7816-4 card service data `EF.DIR` bit, with exact historical-bytes
-  /// fallback for models without FINEID pre-issuing data (``idemiaCosmoX``).
-  public static func classify(answerToReset: AnswerToReset) -> Self? {
-    if let preIssuing = FineidPreIssuingData.from(answerToReset: answerToReset),
-      let fromPreIssuing = Self.from(preIssuing: preIssuing)
-    {
-      if fromPreIssuing == .thalesMultiAppV50,
-        let serviceData = FineidPreIssuingData.cardServiceData(from: answerToReset),
-        serviceData & FineidCardTypeValues.cardServiceDataEfDirBit == 0
-      {
-        return .finnishPassport
-      }
-      return fromPreIssuing
-    }
-    if Self.idemiaCosmoX.contactAtrs.contains(answerToReset) {
-      return .idemiaCosmoX
-    }
-    return nil
-  }
-
-  /// Identifies a MultiApp model from its typed ``FineidPreIssuingData`` fields.
-  public static func from(preIssuing: FineidPreIssuingData) -> Self? {
-    guard
-      preIssuing.familyName == FineidCardTypeValues.preIssuingFamilyMarker,
-      preIssuing.productName == FineidCardTypeValues.preIssuingProductMarker
-    else {
-      return nil
-    }
-    switch preIssuing.osVersion {
-    case FineidCardTypeValues.fifthGeneration:
-      return .thalesMultiAppV50
-
-    case FineidCardTypeValues.gemaltoV42OsVersion:
-      return .gemaltoMultiAppV42
-
-    default:
+  /// Classify the FINEID pre-issuing object and card services together.
+  public static func classify(answerToReset answer: AnswerToReset) -> Self? {
+    if answer.historicalBytes == Values.cosmoX.historicalBytes { return .idemiaCosmoX }
+    guard let history = FineidCardHistory(answer),
+      let generation = history.generation
+    else { return nil }
+    switch generation {
+    case .thalesV5:
+      return history.services == Values.passportServices ? .finnishPassport : .thalesMultiAppV5
+    case .gemaltoV4:
+      return .gemaltoMultiAppV4
+    case .gemaltoV3:
       return nil
     }
   }
 
-  /// Whether `answerToReset` identifies a card (such as an Idemia Cosmo X
-  /// organizational card or a legacy non-eMRTD card) that must never receive a
-  /// CAN-PACE attempt.
-  public static func refusesCanTravelDocument(answerToReset: Data) -> Bool {
-    if let parsed = AnswerToReset(bytes: answerToReset),
-      let model = Self.classify(answerToReset: parsed)
-    {
-      return !DocumentKind(model: model).capabilities.supportsCanTravelDocument
+  /// Missing or unknown cards never authorize a stored credential.
+  ///
+  /// A malformed reported frame or a known non-travel card also rules out a manual attempt.
+  public static func travelAccess(answerToReset bytes: Data) -> TravelAccess {
+    if bytes.isEmpty { return .manual }
+    guard let answer = AnswerToReset(bytes: bytes) else { return .invalidFrame }
+    if let model = classify(answerToReset: answer) {
+      return DocumentKind(model: model).capabilities.supportsCanTravelDocument
+        ? .recognized(model, answer) : .blocked
     }
-    if let identified = CardTypeIdentification.identify(answerToReset: answerToReset) {
-      let allowedPrefixes = ["Finnish Passport", "Gemalto", "Thales"]
-      return !allowedPrefixes.contains { identified.name.hasPrefix($0) }
+    let refused = Values.withoutTravelDocument.contains { reference in
+      reference.historicalBytes == answer.historicalBytes
     }
-    return false
+    return refused ? .blocked : .manual
   }
 }

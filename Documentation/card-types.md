@@ -1,24 +1,21 @@
 # FINEID card types, by answer to reset
 
-What DVV publishes about the cards it issues, and what our own card
-actually answered. Source: *Technology note - ATR/ATS bytes* v1.0, DVV
-ICT Unit / Pirinen Jari, 12.8.2024, read on 2026-07-27.
-
-The point of keeping it here is the gap at the bottom: the note is two
-years old and does not describe every card in circulation, so a lookup
-built on it has to say "I do not know this one" rather than pick the
-nearest row.
+The tables combine DVV's *Technology note - ATR/ATS bytes* v1.0,
+12 August 2024, with [FINEID S4-1 v4.2 sections 3.3.1 and 3.3.2](https://dvv.fi/documents/16079645/17324992/S4-1v42.pdf/fa2ea46c-4161-9b93-628e-5328a9cd043f#page=10)
+and reader observations. An exact historical match names a variant.
+When only the generation is known, the label stops at that generation.
 
 ## Citizen eID cards
 
 | Card | In production | Contact ATR |
 |---|---|---|
+| Thales MultiApp v5.1 (FINEID S4-1 v4.2) | Listed in the 2025 profile | `3B 7F 96 00 00 80 31 B8 65 B0 85 05 10 24 12 24 60 82 90 00` |
 | Thales MultiApp v5.0 (FINEID S4-1 v4.0) | 2023-03-13 -> | `3B 7F 96 00 00 80 31 B8 65 B0 85 05 00 11 12 24 60 82 90 00` |
 | Gemalto MultiApp v4.2 (FINEID S4-1 v3.1) | 2021-01-11 - 2023-03-12 | `3B 7F 96 00 00 80 31 B8 65 B0 85 04 02 1B 12 00 F6 82 90 00` |
 | Gemalto MultiApp v3.0 (FINEID S4-1 v3.0) | 2017-01-01 - 2021-01-10 | `3B 7F 96 00 00 80 31 B8 65 B0 85 03 00 EF 12 00 F6 82 90 00` |
 | Setec SetCOS 5.1.X | legacy | `3B 7B 00 00 00 80 62 00 51 56 46 69 6E 45 49 44` |
 
-The three MultiApp cards publish a contactless ATS of
+The MultiApp cards publish a contactless ATS of
 `14 78 77 95 02` followed by the same historical bytes as their contact
 ATR. Setec has no contactless interface.
 
@@ -31,9 +28,20 @@ ATR. Setec has no contactless interface.
 | Oberthur Cosmo v7 IAS-ECC | ~2010 - 2019-12-16 | `3B DF 96 00 80 31 FE 45 00 31 B8 64 04 29 EC C1 73 94 01 80 82 90 00 00` |
 | Segenmark FINEID | legacy | `3B 7B 18 00 00 80 62 01 54 56 46 69 6E 45 49 44` |
 
-Contactless: Cosmo X answers `3B 89 80 01 00 31 B8 64 04 29 EC C1 73 94
-01 80 83`, ID.me answers `3B 89 80 01 80 57 43 49 54 49 5A 32 31 91`,
-and the other two have no contactless interface.
+Two printed examples need care when reading this table.
+
+- The contact Oberthur row above ends in `00` as published. ISO/IEC
+  7816-3 section 8.2.5 gives `DA` for TCK over that body. The printed
+  frame fails validation. A synthetic frame with that check byte
+  exercises the historical match in tests.
+- The note lists `3B 89 80 01 00 31 B8 64 04 29 EC C1 73 94 01 80 83`
+  as contactless Cosmo X data. Its first byte cannot be the ATS length
+  and the declared ATR historical count disagrees with the frame.
+
+The [FINEID S1 v4.0 organizational profile, sections 1 and 2.1](https://dvv.fi/documents/16079645/17324992/S1v40.pdf/371dd739-0962-c6a5-04d9-288ad5183cae#page=4)
+gives the ID.me contactless ATR `3B 89 80 01 80 57 43 49 54 49 5A 32 31 91`.
+Its complete history encodes the issuer data `CITIZ21`. Both documented
+interfaces identify an organizational card and rule out travel CAN entry.
 
 A Cosmo X organization card read here on 2026-08-07 confirmed the row:
 the PC/SC-synthesized contactless answer was
@@ -48,7 +56,7 @@ signature leaf under DF.ESIGN (5016) rather than flat under the
 application. The certificate slots list both homes and the card's
 SELECT answer decides, so no table lookup gates the read.
 
-## The card measured here does not appear above
+## The v5.1 observation
 
 Read on 2026-07-27 from an ACS ACR1581U, both interfaces of the same
 card:
@@ -58,41 +66,46 @@ card:
 
 Against the note's Thales MultiApp v5.0 row, two bytes differ:
 
-    documented    80 31 B8 65 B0 85 05 00 11 12 24 60
+    v5.0          80 31 B8 65 B0 85 05 00 11 12 24 60
     measured      80 31 B8 65 B0 85 05 10 24 12 24 60
                                        ^^ ^^
 
-It is a v5 card: the generation byte is `05`, and the tail `12 24 60` is
-the one the v5 row carries, where both Gemalto rows end `12 00 F6`. Only
-the version and mask bytes differ, so this reads as a later revision of
-the same platform than the one the note describes -- which is what the
-note's date makes likely. Naming it "v5.0" on that evidence would be a
-guess dressed as a fact.
+The 2025 profile identifies the second row as MAV5.1. The program
+version and chip ID are `10 24`. Both platforms report OS version `05`
+and share the `FineidCardModel.thalesMultiAppV5` capability profile.
 
-## What this means for matching
+## Matching and travel access
 
-Match on the historical bytes, not on the whole answer to reset. The
-same card answers differently on each interface and through each reader:
-a contact ATR frames them one way, a card's own ATS another, and a PC/SC
-reader synthesizes a third (`3B 8F 80 01 ...` above). The historical
-bytes are the part that identifies the card in all three.
+The ISO/IEC 7816-3 parser checks TS, each announced interface group,
+the historical count and the check byte when required. An `80` in an
+interface group has no bearing on the start of the historical bytes.
+A [PC/SC Part 3](https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.01.09.pdf#page=26)
+prefix is a transport hint only.
 
-Extract them by parsing the answer to reset as ISO 7816-3 defines it,
-not by searching for the `80` category byte. The Idemia and Oberthur
-rows above carry a `80` inside their interface bytes, and a search would
-find that one first -- as one did while this table was being written.
+The card name comes from the validated history. A stored credential
+requires a recognized travel-capable model in the selected slot. The
+parser walks the complete COMPACT-TLV history before combining service
+data with the pre-issuing fields. Missing or conflicting fields cannot
+authorize an automatic attempt. A known non-travel card or a malformed
+reported ATR blocks even a manual attempt. With no ATR or an unknown
+model, manual entry remains available. Automatic reads retain the selected
+slot, insertion ID and original history. The reader checks the live history
+again inside the session after any reset and before sending a command.
+Selection changes cancel pending automatic work. An image read that uses
+a remembered credential keeps the authorization of the details read.
+Retiring the insertion revokes that authorization even when its replacement
+has the same history.
 
-Then: an exact match names the card; anything else falls back to the
-generation byte for a family, says the variant is unrecognized, and
-shows the answer to reset so the card can be added here. Only DVV can
-turn the card measured above into an exact row.
+Setup uses application discovery for an absent ATR or a well-formed
+unknown model. A malformed reported frame cannot select a setup credential.
+A live framing error is a reader failure, distinct from a positive
+identification of a card without travel data.
 
-## Field observations mirrored from `refineid/core`
+## Other field observations
 
-- **Thales MultiApp v5.0 revision 2.0:** Both the documented rev 1.0 ATR
-  (`... 05 00 11 12 24 60 ...`) and the field-measured rev 2.0 ATR
-  (`... 05 10 24 12 24 60 ...`) classify via typed `FineidPreIssuingData`
-  fields (`FineidCardModel.thalesMultiAppV50`).
+- **Finnish passport** — The 2026-12-19 contactless observation
+  `3B 8C 80 01 80 31 D8 65 B0 85 05 00 11 82 90 00 32` has
+  a v5 identifier and no EF.DIR. On iOS passports require manual entry.
 - **EstEID 2025:** On contactless NFC, `DF.DD / EF.5007` is read inside
   CAN-PACE secure messaging after selecting the PKCS#15 application, using
   confirmed-EOF binary reads. Qualified signature certificates live under

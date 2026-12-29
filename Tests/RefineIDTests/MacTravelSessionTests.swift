@@ -106,7 +106,7 @@
     internal func sharingRequiresTheSamePassportInsertion() throws {
       let registry = DocumentRegistry()
       let observed = ReaderSlotObservation(
-        name: "Reader", state: .validCard, answerToReset: TravelDocumentSlotsTests.passportATR)
+        name: "Reader", state: .validCard, answerToReset: CardAnswers.passport)
       func selected() -> MacTravelServer.Passport? {
         MacTravelServer.Passport.selected(observed.name, in: registry)
       }

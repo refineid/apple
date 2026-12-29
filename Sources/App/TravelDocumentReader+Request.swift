@@ -9,11 +9,13 @@ extension TravelDocumentReader {
   private struct ReadChannel: CardChannel {
     let source: any CardChannel
     let cancelled: OSAllocatedUnfairLock<Bool>
+    let storedAccess: StoredAccess?
 
     var readChunkLength: ReadChunkLength { source.readChunkLength }
 
     func transmit(_ payload: Data) throws -> Data {
-      guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
+      guard !cancelled.withLock({ $0 }), storedAccess?.isCurrent != false
+      else { throw CancellationError() }
       return try source.transmit(payload)
     }
   }
@@ -26,17 +28,45 @@ extension TravelDocumentReader {
 
   internal struct Request: Sendable {
     internal let access: CardAccessNumber
+    internal let storedAccess: StoredAccess?
     internal let selection: TravelDocumentSelection
     internal let expectedCertificate: Data?
     internal let expectedSecurityObject: Data?
     internal let progress: @Sendable (TravelDocumentProgress) -> Void
     internal let cancelled = OSAllocatedUnfairLock(initialState: false)
 
+    /// Check on the worker queue before the desktop reader can be reset.
+    internal func prepareReader<Card>(_ prepare: () -> Card?) throws(ReadError) -> Card {
+      guard !cancelled.withLock({ $0 }) else { throw .communicationInterrupted }
+      guard storedAccess?.isCurrent != false, let card = prepare() else { throw .noCardPresent }
+      return card
+    }
+
+    /// Check again inside the session, after any reader reset and before
+    /// the first card operation.
+    ///
+    /// Stored access cannot fall back to manual.
+    internal func checkAccess(answerToReset bytes: Data?) throws(ReadError) {
+      if let storedAccess {
+        try storedAccess.check(answerToReset: bytes)
+      } else if let bytes {
+        switch FineidCardModel.travelAccess(answerToReset: bytes) {
+        case .invalidFrame:
+          throw .communicationInterrupted
+        case .blocked:
+          throw .notTravelDocument
+        case .manual, .recognized:
+          break
+        }
+      }
+    }
+
     internal func read(
-      _ source: any CardChannel, message: ((String) -> Void)?
+      _ source: any CardChannel, answerToReset: Data?, message: ((String) -> Void)?
     ) throws -> Capture {
+      try checkAccess(answerToReset: answerToReset)
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
-      let channel = ReadChannel(source: source, cancelled: cancelled)
+      let channel = ReadChannel(source: source, cancelled: cancelled, storedAccess: storedAccess)
       try? CardOperations(channel: channel).selectMainFile()
       let secure = try CardOperations.openTravelDocumentChannel(
         over: channel, password: PacePassword(cardAccessNumber: access))
@@ -66,6 +96,7 @@ extension TravelDocumentReader {
     internal func accept(
       _ capture: Capture, source: ReadSource, binding: DocumentID?
     ) throws(ReadError) -> ReadResult {
+      if let storedAccess, !storedAccess.matches(source) { throw .noCardPresent }
       if case .readerSlot(_, let identifier) = source, binding != identifier {
         throw .noCardPresent
       }
@@ -76,7 +107,7 @@ extension TravelDocumentReader {
       guard !Task.isCancelled, !cancelled.withLock({ $0 }) else {
         throw .communicationInterrupted
       }
-      return ReadResult(document: capture.document, source: source)
+      return ReadResult(document: capture.document, source: source, storedAccess: storedAccess)
     }
   }
 }

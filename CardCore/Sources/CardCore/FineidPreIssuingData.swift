@@ -15,7 +15,7 @@ public struct FineidPreIssuingData: Equatable, Hashable, Sendable {
   /// Byte 2: product name marker (`85h`).
   public let productName: UInt8
 
-  /// Byte 3: OS version (`05h` = MultiApp v5.0 Thales, `04h` = v4.2 Gemalto).
+  /// Byte 3: OS version (`05h` = MultiApp v5 Thales, `04h` = v4.2 Gemalto).
   public let osVersion: UInt8
 
   /// Byte 4: program version.
@@ -23,6 +23,19 @@ public struct FineidPreIssuingData: Equatable, Hashable, Sendable {
 
   /// Byte 5: chip identifier (varies by chip revision).
   public let chipIdentifier: UInt8
+
+  /// Wire order from FINEID S4-1 section 3.3.1.
+  internal var octets: [UInt8] {
+    [familyName, productName, osVersion, programVersion, chipIdentifier]
+  }
+
+  /// Only the FINEID family and product use the MultiApp generation table.
+  internal var generation: FineidCardTypeValues.Generation? {
+    guard familyName == FineidCardTypeValues.preIssuingFamilyMarker,
+      productName == FineidCardTypeValues.preIssuingProductMarker
+    else { return nil }
+    return FineidCardTypeValues.Generation(rawValue: osVersion)
+  }
 
   /// Creates pre-issuing data from its five validated field bytes.
   public init(
@@ -39,69 +52,25 @@ public struct FineidPreIssuingData: Equatable, Hashable, Sendable {
     self.chipIdentifier = chipIdentifier
   }
 
-  /// Extracts FINEID pre-issuing data from COMPACT-TLV historical bytes.
-  ///
-  /// Looks for category indicator `80h`, tag `6`, length `5` in
-  /// `answerToReset` and returns nil when absent or malformed.
-  public static func from(answerToReset: AnswerToReset) -> Self? {
-    let historical = answerToReset.historicalBytes
-    guard historical.first == FineidCardTypeValues.compactTlvCategoryIndicator else {
-      return nil
-    }
-    var index = 1
-    while index < historical.count {
-      let header = historical[index]
-      let tag = header >> FineidCardTypeValues.compactTlvTagShift
-      let length = Int(header & FineidCardTypeValues.compactTlvLengthMask)
-      let valueStart = index + 1
-      let valueEnd = valueStart + length
-      guard valueEnd <= historical.count else { return nil }
-      if tag == FineidCardTypeValues.compactTlvPreIssuingTag {
-        guard length == FineidCardTypeValues.preIssuingLength else { return nil }
-        var iterator = historical[valueStart..<valueEnd].makeIterator()
-        guard
-          let family = iterator.next(),
-          let product = iterator.next(),
-          let operatingSystem = iterator.next(),
-          let program = iterator.next(),
-          let chip = iterator.next()
-        else {
-          return nil
-        }
-        return Self(
-          familyName: family,
-          productName: product,
-          osVersion: operatingSystem,
-          programVersion: program,
-          chipIdentifier: chip
-        )
-      }
-      index = valueEnd
-    }
-    return nil
+  /// Parse the five fields in order, rejecting objects with different widths.
+  internal init?(fields: ArraySlice<UInt8>) {
+    var iterator = fields.makeIterator()
+    guard let family = iterator.next(), let product = iterator.next(),
+      let version = iterator.next(), let program = iterator.next(),
+      let chip = iterator.next(), iterator.next() == nil
+    else { return nil }
+    self.init(
+      familyName: family, productName: product, osVersion: version,
+      programVersion: program, chipIdentifier: chip)
   }
 
-  /// Extracts the ISO/IEC 7816-4 card service data byte (compact-TLV tag `3`,
-  /// length `1`) from `answerToReset`, or nil when absent.
+  /// FINEID pre-issuing fields, if present in a well-formed history.
+  public static func from(answerToReset: AnswerToReset) -> Self? {
+    FineidCardHistory(answerToReset)?.identity
+  }
+
+  /// The card service data byte in the same COMPACT-TLV history.
   public static func cardServiceData(from answerToReset: AnswerToReset) -> UInt8? {
-    let historical = answerToReset.historicalBytes
-    guard historical.first == FineidCardTypeValues.compactTlvCategoryIndicator else {
-      return nil
-    }
-    var index = 1
-    while index < historical.count {
-      let header = historical[index]
-      let tag = header >> FineidCardTypeValues.compactTlvTagShift
-      let length = Int(header & FineidCardTypeValues.compactTlvLengthMask)
-      let valueStart = index + 1
-      let valueEnd = valueStart + length
-      guard valueEnd <= historical.count else { return nil }
-      if tag == FineidCardTypeValues.compactTlvCardServiceDataTag {
-        guard length == FineidCardTypeValues.cardServiceDataLength else { return nil }
-        return historical[valueStart]
-      }
-      index = valueEnd
-    }
-    return nil
+    FineidCardHistory(answerToReset)?.services
   }
 }

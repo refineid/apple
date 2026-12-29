@@ -56,11 +56,7 @@
     @Test
     internal func onlyTheSubmittingReaderCanEndTheRetap() {
       let registry = DocumentRegistry()
-      let pair = ["First", "Second"].map { name in
-        LocalInsertion(
-          observation: ReaderSlotObservation(
-            name: name, state: .validCard, answerToReset: Data([0x3B, 0x80, 0x80, 0x01, 0x01])))
-      }
+      let pair = ["First", "Second"].map { DocumentRegistryTests.antenna($0) }
       let first = ScopedDriverAsk(slotName: "First", ask: .cardAccessNumber)
       let second = ScopedDriverAsk(slotName: "Second", ask: .cardAccessNumber)
       registry.replace(pair)

@@ -46,11 +46,11 @@ public enum DocumentKind: CaseIterable, Hashable, Sendable {
     switch model {
     case .finnishPassport:
       self = .finnishPassport
-    case .gemaltoMultiAppV42:
+    case .gemaltoMultiAppV4:
       self = .finnishCitizenV31
     case .idemiaCosmoX:
       self = .finnishOrganizationV50
-    case .thalesMultiAppV50:
+    case .thalesMultiAppV5:
       self = .finnishCitizenV40
     case nil:
       self = .unrecognized

@@ -7,7 +7,7 @@ import Foundation
 public struct CardTypeIdentification: Equatable, Sendable {
   /// How confidently the card was named.
   public enum Confidence: Equatable, Sendable {
-    /// The historical bytes match a card DVV documents.
+    /// The historical bytes match an exact reference in the card table.
     case documented
 
     /// Only the platform generation matched, so the exact card is not
@@ -36,13 +36,8 @@ public struct CardTypeIdentification: Equatable, Sendable {
     }) {
       return Self(name: exact.name, confidence: .documented)
     }
-    guard
-      let family = FineidCardTypeValues.families.first(where: { candidate in
-        historical.starts(with: candidate.historicalPrefix)
-      })
-    else {
-      return nil
-    }
-    return Self(name: family.name, confidence: .generationOnly)
+    guard let generation = FineidCardHistory(parsed)?.generation
+    else { return nil }
+    return Self(name: generation.name, confidence: .generationOnly)
   }
 }

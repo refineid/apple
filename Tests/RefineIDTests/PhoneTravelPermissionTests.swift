@@ -69,15 +69,15 @@
           registry.replace([LocalInsertion(observation: observation)])
           return registry.sessionRoute
         }
-        let passport = insert(TravelDocumentSlotsTests.passportATR)
+        let passport = insert(CardAnswers.passport)
         #expect(registry.phoneSelection(on: passport)?.travel?.slotName == "Reader")
-        let organization = insert(TravelDocumentSlotsTests.organizationATR)
+        let organization = insert(CardAnswers.idMe)
         #expect(organization.usesReader)
         #expect(registry.phoneSelection(on: passport) == nil)
         #expect(
           registry.phoneSelection(on: organization, hasAntenna: true, selected: { nil })?.travel
             == nil)
-        _ = insert(TravelDocumentSlotsTests.passportATR)
+        _ = insert(CardAnswers.passport)
         #expect(registry.phoneSelection(on: passport) == nil)
       }
     #endif

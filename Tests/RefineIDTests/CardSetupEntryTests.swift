@@ -45,17 +45,23 @@
       let digits = Self.digits(count: CardAccessNumber.digitCount)
       let personal = try #require(CardPriming.SetupEntry(digits: digits, kind: .personal))
       let organization = try #require(CardPriming.SetupEntry(digits: digits, kind: .organization))
-      let passport = TravelDocumentSlotsTests.passportATR
-      let office = TravelDocumentSlotsTests.organizationATR
-      let atr = try #require(FineidCardModel.thalesMultiAppV50.contactAtrs.first)
-      let history = atr.historicalBytes
-      let citizen = Data([0x3B, UInt8(history.count)] + history)
+      let passport = CardAnswers.passport
+      let office = CardAnswers.idMe
+      let citizen = CardAnswers.thalesV50
       #expect(personal.target(answerToReset: passport) == .passport)
       #expect(organization.target(answerToReset: passport) == .incompatible)
       #expect(personal.target(answerToReset: office) == .incompatible)
       #expect(organization.target(answerToReset: office) == .identity)
       #expect(personal.target(answerToReset: citizen) == .identity)
-      #expect(personal.target(answerToReset: Data([0])) == .identity)
+      let unknown = WireHex.data("3B00")
+      for entry in [personal, organization] {
+        #expect(entry.target(answerToReset: Data()) == .identity)
+        #expect(entry.target(answerToReset: unknown) == .identity)
+        #expect(entry.target(answerToReset: Data([0])) == .incompatible)
+        #expect(entry.target(answerToReset: CardAnswers.oberthurAsPrinted) == .incompatible)
+        #expect(entry.target(answerToReset: passport.dropLast()) == .incompatible)
+      }
+      #expect(personal.target(answerToReset: CardAnswers.idMeContactless) == .incompatible)
     }
 
     #if os(iOS)
@@ -102,7 +108,8 @@
           dg11Bytes: nil, dg12Bytes: nil, sodBytes: Data([1]), sodIntegrity: nil,
           dataGroups: [.dg1, .dg2, .dg7], dg14Bytes: nil, dg15Bytes: nil,
           chipAuthentication: nil, activeAuthentication: nil)
-        let result = TravelDocumentReader.ReadResult(document: data, source: .nearField)
+        let result = TravelDocumentReader.ReadResult(
+          document: data, source: .nearField, storedAccess: nil)
         let model = TravelDocumentModel()
         let lifetime = model.lifetime
         #expect(model.presentPassport(result, access: number, lifetime: lifetime))
