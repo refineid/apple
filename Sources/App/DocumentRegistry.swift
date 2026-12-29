@@ -23,6 +23,7 @@ internal final class DocumentRegistry {
   internal let isCurrent: (LocalDocumentReader, LocalInsertion) -> Bool
   private let activationChanged: ([String: LocalInsertion]) -> Void
 
+  @ObservationIgnored private var attachments: [DocumentID: ReaderAttachment] = [:]
   internal let routeMonitor = CardSessionRoute.Monitor()
   internal private(set) var sessionRoute = CardSessionRoute.unavailable
   internal private(set) var soleReader: SoleReader?
@@ -54,25 +55,6 @@ internal final class DocumentRegistry {
   internal private(set) var publications: [String: PublishedCardSlot] = [:]
   internal var names: [DocumentID: String] = [:]
 
-  /// Travel reading depends on a local document, independently of eID activation.
-  internal var hasReaderTravelDocument: Bool {
-    insertions.values.contains { insertion in
-      documents[insertion.documentID]?.kind.capabilities.supportsCanTravelDocument == true
-    }
-  }
-
-  internal var singlePassport: LocalInsertion? {
-    let passports = insertions.values.filter { documents[$0.documentID]?.kind == .finnishPassport }
-    return passports.count == 1 ? passports.first : nil
-  }
-
-  internal var publishedIDs: Set<String> { Set(publications.values.map(\.tokenID)) }
-  internal var publishedSlots: Set<String> { Set(publications.keys) }
-
-  internal var bindings: [String: DocumentID] {
-    insertions.mapValues(\.documentID)
-  }
-
   internal init(
     isCurrent: @escaping (LocalDocumentReader, LocalInsertion) -> Bool,
     activationChanged: @escaping ([String: LocalInsertion]) -> Void
@@ -96,6 +78,18 @@ internal final class DocumentRegistry {
       }
     }
     replace(reader.observe(observations, slots: slots), inventory: inventory)
+  }
+
+  /// A worker may retain this attachment during a reader reset.
+  ///
+  /// Once withdrawn it stays withdrawn even if the same slot becomes live again.
+  internal func attachment(for insertion: LocalInsertion) -> ReaderAttachment? {
+    guard insertions[insertion.slotName] == insertion, isCurrent(reader, insertion)
+    else { return nil }
+    if let current = attachments[insertion.documentID] { return current }
+    let attachment = ReaderAttachment(insertion)
+    attachments[insertion.documentID] = attachment
+    return attachment
   }
 
   /// Retire the old association before accepting events for a replacement.
@@ -124,6 +118,7 @@ internal final class DocumentRegistry {
     vacantSlots.formUnion(insertions.keys)
     vacantSlots.subtract(next.keys)
     for (name, previous) in insertions where next[name] != previous {
+      attachments.removeValue(forKey: previous.documentID)?.retire()
       publications[name] = nil
       names[previous.documentID] = nil
     }

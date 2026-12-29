@@ -67,7 +67,7 @@ internal struct AnswerToResetTests {
       let corrupt = body + Data([checkByte])
       #expect(AnswerToReset.indicatesContactlessInterface(bytes: corrupt))
       #expect(AnswerToReset(bytes: corrupt) == nil)
-      #expect(FineidCardModel.travelAccess(answerToReset: corrupt) == .blocked)
+      #expect(FineidCardModel.travelAccess(answerToReset: corrupt) == .invalidFrame)
     }
   }
 }

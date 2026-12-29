@@ -10,24 +10,25 @@ extension TravelDocumentReader {
   /// The insertion ID distinguishes replacements with identical historical
   /// bytes. The history check catches stale observations after a reset.
   internal struct StoredAccess: Equatable, Sendable {
-    private let slotName: String
-    private let document: DocumentID
+    private let attachment: ReaderAttachment
     private let answer: AnswerToReset
 
-    fileprivate init(insertion: LocalInsertion, answer: AnswerToReset) {
-      slotName = insertion.slotName
-      document = insertion.documentID
+    internal var isCurrent: Bool { attachment.isCurrent }
+
+    fileprivate init(attachment: ReaderAttachment, answer: AnswerToReset) {
+      self.attachment = attachment
       self.answer = answer
     }
 
     internal func matches(_ source: ReadSource) -> Bool {
       guard case .readerSlot(let slot, let identifier) = source else { return false }
-      return slot == slotName && identifier == document
+      return isCurrent && slot == attachment.slotName && identifier == attachment.document
     }
 
-    internal func matches(answerToReset: Data?) -> Bool {
-      guard let answerToReset else { return false }
-      return AnswerToReset(bytes: answerToReset) == answer
+    internal func check(answerToReset bytes: Data?) throws(ReadError) {
+      guard isCurrent, let bytes, !bytes.isEmpty else { throw .noCardPresent }
+      guard let live = AnswerToReset(bytes: bytes) else { throw .communicationInterrupted }
+      guard live == answer else { throw .noCardPresent }
     }
   }
 
@@ -35,15 +36,32 @@ extension TravelDocumentReader {
   internal enum AutoReadPolicy: Equatable, Sendable {
     case allowStoredCan(StoredAccess)
     case blockedNotTravelDocument
+    case readerFailure
     case requireManualCan
 
-    internal static func evaluate(_ insertion: LocalInsertion) -> Self {
+    internal var failureMessage: String? {
+      switch self {
+      case .blockedNotTravelDocument:
+        ReadError.notTravelDocument.errorDescription
+      case .readerFailure:
+        ReadError.communicationInterrupted.errorDescription
+      case .allowStoredCan, .requireManualCan:
+        nil
+      }
+    }
+
+    @MainActor
+    fileprivate static func evaluate(_ insertion: LocalInsertion, in registry: DocumentRegistry)
+      -> Self
+    {
       let observation = insertion.observation
       guard observation.state == .validCard, let bytes = observation.answerToReset
       else { return .requireManualCan }
       switch FineidCardModel.travelAccess(answerToReset: bytes) {
       case .blocked:
         return .blockedNotTravelDocument
+      case .invalidFrame:
+        return .readerFailure
       case .manual:
         return .requireManualCan
       #if os(iOS)
@@ -52,7 +70,8 @@ extension TravelDocumentReader {
           return .requireManualCan
       #endif
       case .recognized(_, let answer):
-        return .allowStoredCan(StoredAccess(insertion: insertion, answer: answer))
+        guard let attachment = registry.attachment(for: insertion) else { return .requireManualCan }
+        return .allowStoredCan(StoredAccess(attachment: attachment, answer: answer))
       }
     }
   }
@@ -64,6 +83,6 @@ extension TravelDocumentReader {
     guard let slotName, let insertion = registry.insertions[slotName] else {
       return .requireManualCan
     }
-    return AutoReadPolicy.evaluate(insertion)
+    return AutoReadPolicy.evaluate(insertion, in: registry)
   }
 }

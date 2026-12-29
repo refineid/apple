@@ -20,7 +20,12 @@ internal final class TravelDocumentModel: ObservableObject {
   @Published internal private(set) var slots: [TravelTab] = []
 
   /// Currently selected reader slot name when desktop slots are present.
-  @Published internal var selectedSlotName: String?
+  @Published internal var selectedSlotName: String? {
+    willSet {
+      guard newValue != selectedSlotName else { return }
+      cancelStoredRead()
+    }
+  }
 
   /// Volatile state lasts for one insertion, even when the slot is reused.
   @Published private var statesByDocument: [DocumentID: SlotState] = [:]
@@ -31,6 +36,7 @@ internal final class TravelDocumentModel: ObservableObject {
 
   /// A named identity requires its own live certificate, even after PACE succeeds.
   internal let expectedCertificate: Data?
+  internal let registry: DocumentRegistry
 
   internal var percentage: Int? { activeState.percentage }
 
@@ -49,7 +55,14 @@ internal final class TravelDocumentModel: ObservableObject {
   internal var document: TravelDocumentData? { activeState.document }
 
   /// Localized error message from the last failed read for the active card.
-  internal var failureMessage: String? { activeState.failureMessage }
+  internal var failureMessage: String? {
+    if slots.isEmpty, registry.insertions.count == 1, let slot = registry.insertions.keys.first {
+      return TravelDocumentReader.attachedCardAutoReadPolicy(
+        slotName: slot, registry: registry
+      ).failureMessage
+    }
+    return activeState.failureMessage
+  }
 
   /// Prevents re-running automatic stored-CAN reads on the same card insertion
   /// when our own post-read `SlotCardReset` toggles `isReaderCardReady`.
@@ -68,55 +81,67 @@ internal final class TravelDocumentModel: ObservableObject {
     private var cancelSetupRead: (() -> Void)?
   #endif
 
+  private var pendingLookup: UUID?
   private var activeState: SlotState { state(for: activeSlotName) }
 
-  internal init() {
-    expectedCertificate = nil
+  internal convenience init() {
+    self.init(expectedCertificate: nil, registry: .shared)
   }
 
-  internal init(expectedCertificate: Data) {
+  internal convenience init(expectedCertificate: Data) {
+    self.init(expectedCertificate: expectedCertificate, registry: .shared)
+  }
+
+  internal init(expectedCertificate: Data?, registry: DocumentRegistry) {
     self.expectedCertificate = expectedCertificate
+    self.registry = registry
   }
 
-  /// Automatically reads the active card using any CAN already known to
-  /// ``CardCredentialStore``, falling back silently to manual CAN entry when
-  /// no stored CAN matches.
+  /// Keep an automatic attempt bound to the selected insertion across keychain lookup.
   internal func readWithStoredCanIfAvailable() async {
-    let targetSlot = activeSlotName
+    await readWithStoredCanIfAvailable {
+      await Task.detached(priority: .userInitiated) {
+        CardCredentialStore.cardAccessNumberCandidates().map(\.number)
+      }.value
+    }
+  }
+
+  internal func readWithStoredCanIfAvailable(
+    lookup: () async -> [CardAccessNumber]
+  ) async {
+    let target = activeSlotName
     let session = lifetime
-    let documentID = binding(targetSlot)
-    let current = state(for: targetSlot)
-    guard current.document == nil, !current.isReading, !current.hasAttemptedAutoRead else { return }
+    let documentID = binding(target)
+    let current = state(for: target)
+    guard !Task.isCancelled, pendingLookup == nil, current.document == nil,
+      !current.isReading, !current.hasAttemptedAutoRead,
+      isCurrent(documentID, slotName: target)
+    else { return }
+
     let policy = TravelDocumentReader.attachedCardAutoReadPolicy(
-      slotName: targetSlot, registry: .shared)
-    guard session == lifetime, isCurrent(documentID, slotName: targetSlot) else { return }
-    let permission: TravelDocumentReader.StoredAccess
-    switch policy {
-    case .blockedNotTravelDocument:
-      updateState(for: targetSlot) { state in
+      slotName: target, registry: registry)
+    guard case .allowStoredCan(let permission) = policy else {
+      updateState(for: target) { state in
         state.hasAttemptedAutoRead = true
-        state.failureMessage = TravelDocumentReader.ReadError.notTravelDocument.errorDescription
+        state.failureMessage = policy.failureMessage
       }
       return
-
-    case .requireManualCan:
-      updateState(for: targetSlot) { $0.hasAttemptedAutoRead = true }
-      return
-
-    case .allowStoredCan(let granted):
-      permission = granted
-      updateState(for: targetSlot) { $0.hasAttemptedAutoRead = true }
     }
-    let candidates = await Task.detached(priority: .userInitiated) {
-      CardCredentialStore.cardAccessNumberCandidates().map(\.number)
-    }.value
-    guard !Task.isCancelled, session == lifetime, targetSlot == activeSlotName,
-      isCurrent(documentID, slotName: targetSlot), !candidates.isEmpty,
-      !state(for: targetSlot).isReading, state(for: targetSlot).document == nil
+
+    let lookupID = UUID()
+    pendingLookup = lookupID
+    let candidates = await lookup()
+    guard pendingLookup == lookupID else { return }
+    pendingLookup = nil
+    guard !Task.isCancelled, session == lifetime, target == activeSlotName,
+      permission.isCurrent, isCurrent(documentID, slotName: target), !isReading, document == nil
     else { return }
+    guard !candidates.isEmpty else {
+      updateState(for: target) { $0.hasAttemptedAutoRead = true }
+      return
+    }
     let task = beginRead(
-      candidates, slot: targetSlot, read: Read(payload: .storedDetails(permission)))
-    updateState(for: targetSlot) { $0.readingTask = task }
+      candidates, slot: target, read: Read(payload: .storedDetails(permission)))
     await withTaskCancellationHandler {
       await task.value
     } onCancel: {
@@ -124,33 +149,17 @@ internal final class TravelDocumentModel: ObservableObject {
     }
   }
 
-  /// Starts reading the active travel document over its targeted card reader
-  /// or iOS NFC antenna.
-  internal func read(for target: AccessTarget) {
-    guard accessTarget == target, let can = CardAccessNumber(digits: cardAccessNumber) else {
-      return
+  private func cancelStoredRead() {
+    pendingLookup = nil
+    let previous = activeState
+    guard previous.read?.payload.storedAccess != nil else { return }
+    previous.readingTask?.cancel()
+    if !previous.hasAttemptedAutoRead {
+      updateState(for: activeSlotName) { state in
+        state.read = nil
+        state.readingTask = nil
+      }
     }
-    read(access: can)
-  }
-
-  /// Use the explicit reader selection even if other documents are attached.
-  internal func read(access can: CardAccessNumber) {
-    guard !isReading, document == nil else { return }
-    let targetSlot = activeSlotName
-    let task = beginRead(
-      [can], slot: targetSlot, read: Read(payload: .details))
-    updateState(for: targetSlot) { $0.readingTask = task }
-  }
-
-  internal func load(_ item: TravelDocumentMedia.Item) {
-    let state = activeState
-    guard !state.isReading, state.media.pending.contains(item),
-      let access = state.access, let sod = state.document?.sodBytes
-    else { return }
-    let slot = activeSlotName
-    let read = Read(payload: .image(item, securityObject: sod))
-    let task = beginRead([access], slot: slot, read: read)
-    updateState(for: slot) { $0.readingTask = task }
   }
 
   #if os(iOS) && REFINEID_LOCAL_CARD
@@ -174,36 +183,9 @@ internal final class TravelDocumentModel: ObservableObject {
     }
   #endif
 
-  #if os(iOS)
-    /// Keep a local setup read only for the lifetime of the travel view.
-    internal func presentPassport(
-      _ result: TravelDocumentReader.ReadResult, access: CardAccessNumber, lifetime: UUID
-    ) -> Bool {
-      guard case .nearField = result.source, self.lifetime == lifetime,
-        expectedCertificate == nil, !isReading, document == nil, slots.isEmpty,
-        DocumentRegistry.shared.bindings.isEmpty
-      else { return false }
-      recordSuccess(result, access: access, fallbackSlot: nil)
-      return true
-    }
-  #endif
-
-  /// Displays a travel document already read from the status window.
-  internal func present(_ result: TravelDocumentReader.ReadResult, access: CardAccessNumber) -> Bool
-  {
-    guard case .readerSlot(let name, let binding) = result.source,
-      DocumentRegistry.shared.bindings[name] == binding
-    else { return false }
-    refreshSlots(preferredSlotName: name)
-    selectedSlotName = name
-    recordSuccess(result, access: access, fallbackSlot: name)
-    return true
-  }
-
   /// Refreshes the list of attached card slots, pruning volatile state for
   /// departed slots and preserving already-read documents for remaining ones.
   internal func refreshSlots(preferredSlotName: String?) {
-    let registry = DocumentRegistry.shared
     let attached = TravelTab.ordered(
       registry.insertions.values.compactMap { insertion in
         TravelTab.from(
@@ -247,6 +229,7 @@ internal final class TravelDocumentModel: ObservableObject {
   /// every slot from memory.
   internal func clearAll() {
     lifetime = UUID()
+    pendingLookup = nil
     #if os(iOS) && REFINEID_LOCAL_CARD
       cancelSetupRead?()
     #endif
@@ -265,7 +248,7 @@ internal final class TravelDocumentModel: ObservableObject {
     let capturedDocument = result.document
     updateState(for: slotName) { state in
       state.document = capturedDocument
-      state.access = access
+      state.access = DocumentAccess(number: access, storedAccess: result.storedAccess)
       state.media = TravelDocumentMedia(document: capturedDocument)
       state.cardAccessNumber = ""
       state.failureMessage = nil
@@ -292,7 +275,7 @@ internal final class TravelDocumentModel: ObservableObject {
   internal func isCurrent(_ document: DocumentID?, slotName: String?) -> Bool {
     guard let slotName else { return slots.isEmpty && document == nil }
     guard let document else { return false }
-    return binding(slotName) == document && DocumentRegistry.shared.bindings[slotName] == document
+    return binding(slotName) == document && registry.bindings[slotName] == document
   }
 
   internal func state(for slotName: String?) -> SlotState {

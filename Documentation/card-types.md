@@ -91,6 +91,15 @@ reported ATR blocks even a manual attempt. With no ATR or an unknown
 model, manual entry remains available. Automatic reads retain the selected
 slot, insertion ID and original history. The reader checks the live history
 again inside the session after any reset and before sending a command.
+Selection changes cancel pending automatic work. An image read that uses
+a remembered credential keeps the authorization of the details read.
+Retiring the insertion revokes that authorization even when its replacement
+has the same history.
+
+Setup uses application discovery for an absent ATR or a well-formed
+unknown model. A malformed reported frame cannot select a setup credential.
+A live framing error is a reader failure, distinct from a positive
+identification of a card without travel data.
 
 ## Other field observations
 

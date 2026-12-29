@@ -28,7 +28,12 @@ internal struct TravelTab: Equatable, Sendable {
   internal static func accepts(_ observation: ReaderSlotObservation) -> Bool {
     guard observation.state == .validCard else { return false }
     guard let atr = observation.answerToReset else { return true }
-    return FineidCardModel.travelAccess(answerToReset: atr) != .blocked
+    switch FineidCardModel.travelAccess(answerToReset: atr) {
+    case .blocked, .invalidFrame:
+      return false
+    case .manual, .recognized:
+      return true
+    }
   }
 
   /// Builds a tab for a slot that accepts a travel read.

@@ -85,16 +85,15 @@ internal struct TravelDocumentAccessTests {
 
   @Test("automatic travel reads require an eligible live insertion")
   internal func automaticReadPolicy() {
-    typealias Policy = TravelDocumentReader.AutoReadPolicy
     let unknown = WireHex.data("3B00")
-    #expect(Policy.evaluate(insertion(Data())) == .requireManualCan)
-    #expect(Policy.evaluate(insertion(unknown)) == .requireManualCan)
-    #expect(Policy.evaluate(insertion(CardAnswers.idMe)) == .blockedNotTravelDocument)
-    #expect(Policy.evaluate(insertion(CardAnswers.idMeContactless)) == .blockedNotTravelDocument)
+    #expect(policy(insertion(Data())) == .requireManualCan)
+    #expect(policy(insertion(unknown)) == .requireManualCan)
+    #expect(policy(insertion(CardAnswers.idMe)) == .blockedNotTravelDocument)
+    #expect(policy(insertion(CardAnswers.idMeContactless)) == .blockedNotTravelDocument)
     for state in [ReaderSlotObservation.State.empty, .missing, .muteCard, .probing] {
-      #expect(Policy.evaluate(insertion(CardAnswers.thalesV51, state: state)) == .requireManualCan)
+      #expect(policy(insertion(CardAnswers.thalesV51, state: state)) == .requireManualCan)
     }
-    let passport = Policy.evaluate(insertion(CardAnswers.passport))
+    let passport = policy(insertion(CardAnswers.passport))
     #if os(iOS)
       #expect(passport == .requireManualCan)
     #else
@@ -104,7 +103,7 @@ internal struct TravelDocumentAccessTests {
       }
     #endif
     let missingCheckByte = CardAnswers.passport.dropLast()
-    #expect(Policy.evaluate(insertion(missingCheckByte)) == .blockedNotTravelDocument)
+    #expect(policy(insertion(missingCheckByte)) == .readerFailure)
   }
 
   @Test
@@ -132,7 +131,11 @@ internal struct TravelDocumentAccessTests {
 
   @Test
   internal func changedHistoryStopsBeforeTheFirstCardCommand() throws {
-    let selected = TravelDocumentReader.AutoReadPolicy.evaluate(insertion(CardAnswers.thalesV51))
+    let registry = DocumentRegistry()
+    let original = insertion(CardAnswers.thalesV51)
+    registry.replace([original])
+    let selected = TravelDocumentReader.attachedCardAutoReadPolicy(
+      slotName: original.slotName, registry: registry)
     guard case .allowStoredCan(let permission) = selected else {
       Issue.record("Eligible reader was refused")
       return
@@ -148,13 +151,96 @@ internal struct TravelDocumentAccessTests {
     let unknown = WireHex.data("3B00")
     let changes: [Data?] = [
       nil, Data(), unknown, CardAnswers.idMe, CardAnswers.thalesV50,
-      CardAnswers.passport, CardAnswers.thalesV51.dropLast(),
+      CardAnswers.passport,
     ]
     for answer in changes {
       #expect(throws: TravelDocumentReader.ReadError.noCardPresent) {
         try request.read(NoCommands(), answerToReset: answer, message: nil)
       }
     }
+
+    #expect(throws: TravelDocumentReader.ReadError.communicationInterrupted) {
+      try request.read(NoCommands(), answerToReset: CardAnswers.thalesV51.dropLast(), message: nil)
+    }
+
+    // The slot and model survive, but the registry has retired this insertion.
+    let replacement = insertion(CardAnswers.thalesV51)
+    registry.replace([replacement])
+    #expect(throws: TravelDocumentReader.ReadError.noCardPresent) {
+      try request.prepareReader {
+        Issue.record("Preparing a retired insertion")
+        return NoCommands()
+      }
+    }
+    #expect(throws: TravelDocumentReader.ReadError.noCardPresent) {
+      try request.read(NoCommands(), answerToReset: CardAnswers.thalesV51, message: nil)
+    }
+    registry.replace([original])
+    #expect(!permission.isCurrent)
+  }
+
+  @Test
+  internal func cancelledLookupDoesNotConsumeTheRead() async {
+    let registry = DocumentRegistry()
+    let first = insertion(CardAnswers.thalesV50)
+    let second = insertion(CardAnswers.thalesV51, name: "Other")
+    registry.replace([first, second])
+    let model = TravelDocumentModel(expectedCertificate: nil, registry: registry)
+    model.refreshSlots(preferredSlotName: first.slotName)
+    var calls = 0
+    await model.readWithStoredCanIfAvailable {
+      calls += 1
+      await model.readWithStoredCanIfAvailable {
+        Issue.record("A second lookup began for the same selection")
+        return []
+      }
+      model.selectedSlotName = second.slotName
+      model.selectedSlotName = first.slotName
+      return []
+    }
+    #expect(calls == 1)
+    #expect(!model.hasAttemptedAutoRead)
+    await model.readWithStoredCanIfAvailable { [] }
+    #expect(model.hasAttemptedAutoRead)
+    await model.readWithStoredCanIfAvailable {
+      Issue.record("An empty lookup repeated for one insertion")
+      return []
+    }
+  }
+
+  @Test
+  internal func selectionChangeCancelsPreparedAutomaticWork() async throws {
+    let registry = DocumentRegistry()
+    let first = insertion(CardAnswers.thalesV50)
+    let next = insertion(CardAnswers.thalesV51, name: "Other")
+    registry.replace([first, next])
+    let model = TravelDocumentModel(expectedCertificate: nil, registry: registry)
+    model.refreshSlots(preferredSlotName: first.slotName)
+    let selected = TravelDocumentReader.attachedCardAutoReadPolicy(
+      slotName: first.slotName, registry: registry)
+    guard case .allowStoredCan(let permission) = selected else {
+      Issue.record("Expected an eligible insertion")
+      return
+    }
+    let synthetic = String(repeating: "1", count: CardAccessNumber.digitCount)
+    let number = try #require(CardAccessNumber(digits: synthetic))
+    let pending = model.beginRead(
+      [number], slot: first.slotName, read: .init(payload: .storedDetails(permission)))
+    model.selectedSlotName = next.slotName
+    model.selectedSlotName = first.slotName
+    #expect(pending.isCancelled)
+    #expect(!model.isReading)
+    #expect(!model.hasAttemptedAutoRead)
+    await model.readWithStoredCanIfAvailable { [] }
+    #expect(model.hasAttemptedAutoRead)
+    await pending.value
+  }
+
+  private func policy(_ insertion: LocalInsertion) -> TravelDocumentReader.AutoReadPolicy {
+    let registry = DocumentRegistry()
+    registry.replace([insertion])
+    return TravelDocumentReader.attachedCardAutoReadPolicy(
+      slotName: insertion.slotName, registry: registry)
   }
 
   private func insertion(

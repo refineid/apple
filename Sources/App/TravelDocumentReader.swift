@@ -15,20 +15,26 @@ internal enum TravelDocumentReader {
   /// An image added to a local presentation requires the original signed inventory.
   internal enum Payload: Sendable {
     case details
-    case image(TravelDocumentMedia.Item, securityObject: Data)
+    case image(TravelDocumentMedia.Item, securityObject: Data, storedAccess: StoredAccess? = nil)
     case requested(TravelDocumentSelection)
     case storedDetails(StoredAccess)
 
     internal var storedAccess: StoredAccess? {
-      guard case .storedDetails(let permission) = self else { return nil }
-      return permission
+      switch self {
+      case .storedDetails(let permission):
+        permission
+      case .image(_, _, let permission):
+        permission
+      case .details, .requested:
+        nil
+      }
     }
 
     internal var selection: TravelDocumentSelection {
       switch self {
       case .details, .storedDetails:
         []
-      case .image(let item, _):
+      case .image(let item, _, _):
         item.selection
       case .requested(let fields):
         fields
@@ -36,7 +42,7 @@ internal enum TravelDocumentReader {
     }
 
     internal var expectedSecurityObject: Data? {
-      guard case .image(_, let sod) = self else { return nil }
+      guard case .image(_, let sod, _) = self else { return nil }
       return sod
     }
   }
@@ -59,6 +65,9 @@ internal enum TravelDocumentReader {
 
     /// The source of this captured result.
     internal let source: ReadSource
+
+    /// A later media request inherits the authorization of this read.
+    internal let storedAccess: StoredAccess?
   }
 
   @TaskLocal internal static var detected: (@Sendable () async throws -> Void)?
@@ -147,16 +156,17 @@ internal enum TravelDocumentReader {
     let outcome: Result<Capture, ReadError> = await withCheckedContinuation {
       continuation in
       DispatchQueue.global(qos: .userInitiated).async {
-        guard let sessionCard = preparedCard(wrappedCard.card, slotName: slotName) else {
-          continuation.resume(returning: .failure(.noCardPresent))
-          return
-        }
-        defer {
-          #if os(macOS)
-            if sessionCard.isValid { _ = SlotCardReset.resetCard(slotNamed: slotName) }
-          #endif
-        }
         do {
+          let sessionCard = try request.prepareReader {
+            preparedCard(wrappedCard.card, slotName: slotName)
+          }
+          defer {
+            #if os(macOS)
+              if sessionCard.isValid, request.storedAccess?.isCurrent != false {
+                _ = SlotCardReset.resetCard(slotNamed: slotName)
+              }
+            #endif
+          }
           let document = try SmartCardChannel(sessionCard).withSession { channel in
             guard wrappedCard.card.isValid, sessionCard.isValid else {
               throw ReadError.noCardPresent

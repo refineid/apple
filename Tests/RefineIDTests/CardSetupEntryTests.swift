@@ -53,7 +53,15 @@
       #expect(personal.target(answerToReset: office) == .incompatible)
       #expect(organization.target(answerToReset: office) == .identity)
       #expect(personal.target(answerToReset: citizen) == .identity)
-      #expect(personal.target(answerToReset: Data([0])) == .identity)
+      let unknown = WireHex.data("3B00")
+      for entry in [personal, organization] {
+        #expect(entry.target(answerToReset: Data()) == .identity)
+        #expect(entry.target(answerToReset: unknown) == .identity)
+        #expect(entry.target(answerToReset: Data([0])) == .incompatible)
+        #expect(entry.target(answerToReset: CardAnswers.oberthurAsPrinted) == .incompatible)
+        #expect(entry.target(answerToReset: passport.dropLast()) == .incompatible)
+      }
+      #expect(personal.target(answerToReset: CardAnswers.idMeContactless) == .incompatible)
     }
 
     #if os(iOS)
@@ -100,7 +108,8 @@
           dg11Bytes: nil, dg12Bytes: nil, sodBytes: Data([1]), sodIntegrity: nil,
           dataGroups: [.dg1, .dg2, .dg7], dg14Bytes: nil, dg15Bytes: nil,
           chipAuthentication: nil, activeAuthentication: nil)
-        let result = TravelDocumentReader.ReadResult(document: data, source: .nearField)
+        let result = TravelDocumentReader.ReadResult(
+          document: data, source: .nearField, storedAccess: nil)
         let model = TravelDocumentModel()
         let lifetime = model.lifetime
         #expect(model.presentPassport(result, access: number, lifetime: lifetime))

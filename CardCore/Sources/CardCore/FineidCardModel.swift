@@ -18,6 +18,7 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
   /// Eligibility is always scoped to one reader observation.
   public enum TravelAccess: Equatable, Sendable {
     case blocked
+    case invalidFrame
     case manual
     case recognized(FineidCardModel, AnswerToReset)
   }
@@ -90,7 +91,7 @@ public enum FineidCardModel: Equatable, Hashable, Sendable, CaseIterable {
   /// A malformed reported frame or a known non-travel card also rules out a manual attempt.
   public static func travelAccess(answerToReset bytes: Data) -> TravelAccess {
     if bytes.isEmpty { return .manual }
-    guard let answer = AnswerToReset(bytes: bytes) else { return .blocked }
+    guard let answer = AnswerToReset(bytes: bytes) else { return .invalidFrame }
     if let model = classify(answerToReset: answer) {
       return DocumentKind(model: model).capabilities.supportsCanTravelDocument
         ? .recognized(model, answer) : .blocked
