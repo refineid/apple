@@ -4,8 +4,10 @@
 /// The expected response length (Le) of a short APDU: 1-256 bytes,
 /// where 256 encodes as the byte `00` on the wire.
 public struct ExpectedResponseLength: Equatable, Sendable {
-  /// The largest short-form response.
-  public static let maximum: Int = 256
+  /// One byte represents each short Le from one to the full range.
+  ///
+  /// ISO/IEC 7816-4:2020 section 5.2 maps the zero encoding to the maximum.
+  public static let maximum = Int(UInt8.max) + 1
 
   /// The validated byte count.
   public let count: Int

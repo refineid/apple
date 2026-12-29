@@ -1,6 +1,8 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CryptoKit
+
 /// The hash function of a FINEID signing algorithm reference.
 ///
 /// Carried as the high nibble of the MSE:SET algorithm-reference byte
@@ -21,38 +23,26 @@ public enum SigningHash: Equatable, Sendable {
   /// SHA-512 (high nibble 6).
   case sha512
 
-  /// SHA-1 digest width.
-  private static let sha1ByteCount = 20
-
-  /// SHA-224 digest width.
+  /// SHA-224 output in octets (FIPS 180-4, section 6.3).
   private static let sha224ByteCount = 28
-
-  /// SHA-256 digest width.
-  private static let sha256ByteCount = 32
-
-  /// SHA-384 digest width.
-  private static let sha384ByteCount = 48
-
-  /// SHA-512 digest width.
-  private static let sha512ByteCount = 64
 
   /// Exact digest size this hash contributes to PSO:HASH.
   public var digestByteCount: Int {
     switch self {
     case .sha1:
-      Self.sha1ByteCount
+      Insecure.SHA1.byteCount
 
     case .sha224:
       Self.sha224ByteCount
 
     case .sha256:
-      Self.sha256ByteCount
+      SHA256.byteCount
 
     case .sha384:
-      Self.sha384ByteCount
+      SHA384.byteCount
 
     case .sha512:
-      Self.sha512ByteCount
+      SHA512.byteCount
     }
   }
 

@@ -11,29 +11,8 @@ import Testing
 /// Direct tests for the pure resolver behind the live CryptoTokenKit shim.
 @Suite
 internal struct CardSignRequestResolverTests {
-  /// A recognizable synthetic SHA-256 digest.
-  private static let digest = Data((0..<32).map(UInt8.init))
-
-  /// A message whose digest is computed by message-form algorithms.
+  private static let digest = RsaEncodingFixture.digest
   private static let message = Data("RSA-2048 token request".utf8)
-
-  /// Fixed EMSA-PKCS1-v1_5 SHA-256 DigestInfo prefix.
-  private static let digestInfoPrefix: [UInt8] = [
-    0x30, 0x31, 0x30, 0x0D, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
-    0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20,
-  ]
-
-  /// Builds one complete modulus-wide PKCS#1/SHA-256 encoded message.
-  private static func rawBlock(for profile: CardKeyProfile) -> Data {
-    let trailerCount = Self.digestInfoPrefix.count + Self.digest.count
-    let paddingCount = profile.rawSignatureLength - trailerCount - 3
-    var bytes: [UInt8] = [0, 1]
-    bytes.append(contentsOf: repeatElement(0xFF, count: paddingCount))
-    bytes.append(0)
-    bytes.append(contentsOf: Self.digestInfoPrefix)
-    bytes.append(contentsOf: Self.digest)
-    return Data(bytes)
-  }
 
   /// RSA publishes every native shape the card can make: PSS and
   /// PKCS#1 over SHA-256, and PKCS#1 over the two longer digests.
@@ -75,8 +54,8 @@ internal struct CardSignRequestResolverTests {
         == SigningAlgorithm(hash: .sha256, scheme: .rsaPkcs1)
     )
     #expect(request.digest == Self.digest)
-    #expect(request.expectedSignatureLength?.count == 256)
-    #expect(request.rawSignatureLength == 256)
+    #expect(request.expectedSignatureLength?.count == SignatureFixture.rsa2048.signatureBytes)
+    #expect(request.rawSignatureLength == SignatureFixture.rsa2048.signatureBytes)
   }
 
   /// PKCS#1 message form hashes its input exactly once.
@@ -139,7 +118,7 @@ internal struct CardSignRequestResolverTests {
     let request = try #require(
       CardSignRequestResolver.resolve(
         algorithm: .rsaSignatureRaw,
-        input: Self.rawBlock(for: .rsa2048),
+        input: RsaEncodingFixture.block(.rsa2048),
         profile: .rsa2048
       )
     )
@@ -149,13 +128,13 @@ internal struct CardSignRequestResolverTests {
         == SigningAlgorithm(hash: .sha256, scheme: .rsaPkcs1)
     )
     #expect(request.digest == Self.digest)
-    #expect(request.expectedSignatureLength?.count == 256)
+    #expect(request.expectedSignatureLength?.count == SignatureFixture.rsa2048.signatureBytes)
   }
 
   /// A raw request cannot cross modulus widths or arrive truncated.
   @Test
   internal func rsa2048RawPkcs1RefusesWrongWidths() {
-    var truncated = Self.rawBlock(for: .rsa2048)
+    var truncated = RsaEncodingFixture.block(.rsa2048)
     truncated.removeLast()
 
     #expect(
@@ -168,7 +147,7 @@ internal struct CardSignRequestResolverTests {
     #expect(
       CardSignRequestResolver.resolve(
         algorithm: .rsaSignatureRaw,
-        input: Self.rawBlock(for: .rsa3072),
+        input: RsaEncodingFixture.block(.rsa3072),
         profile: .rsa2048
       ) == nil
     )
@@ -180,14 +159,14 @@ internal struct CardSignRequestResolverTests {
     #expect(
       CardSignRequestResolver.resolve(
         algorithm: .rsaSignatureDigestPKCS1v15SHA256,
-        input: Data(repeating: 0xA5, count: 31),
+        input: Self.digest.dropLast(),
         profile: .rsa2048
       ) == nil
     )
     #expect(
       CardSignRequestResolver.resolve(
         algorithm: .rsaSignatureDigestPSSSHA256,
-        input: Data(repeating: 0xA5, count: 33),
+        input: Self.digest + Data("x".utf8),
         profile: .rsa2048
       ) == nil
     )
@@ -199,13 +178,14 @@ internal struct CardSignRequestResolverTests {
   internal func webEidSignedPayloadMatchesResolvedCardDigestAcrossAllProfiles() throws {
     let origin = try #require(WebEidOrigin("https://tara.ria.ee"))
     let nonce = "1234567890abcdef1234567890abcdef1234567890abcdef"
-    let cases: [(CardKeyProfile, SecKeyAlgorithm)] = [
-      (.ecdsaP256, .ecdsaSignatureDigestX962SHA256),
-      (.ecdsaP384, .ecdsaSignatureDigestX962SHA384),
+    let cases: [(SignatureFixture, SecKeyAlgorithm)] = [
+      (.p256, .ecdsaSignatureDigestX962SHA256),
+      (.p384, .ecdsaSignatureDigestX962SHA384),
       (.rsa2048, .rsaSignatureDigestPKCS1v15SHA256),
       (.rsa3072, .rsaSignatureDigestPKCS1v15SHA256),
     ]
-    for (profile, digestAlgorithm) in cases {
+    for (fixture, digestAlgorithm) in cases {
+      let profile = fixture.profile
       let params = WebEidCrypto.authParameters(for: profile)
       let payload = try #require(
         WebEidCrypto.authenticationSignedPayload(
@@ -231,7 +211,7 @@ internal struct CardSignRequestResolverTests {
       for resolved in [fromMessage, fromDigest] {
         #expect(resolved.digest == expectedDigest)
         #expect(resolved.algorithm == params.cardAlgorithm)
-        #expect(resolved.rawSignatureLength == profile.rawSignatureLength)
+        #expect(resolved.rawSignatureLength == fixture.signatureBytes)
       }
       let lease = WebEidFreshPinLease(
         leaseID: UUID(),
@@ -257,7 +237,7 @@ internal struct CardSignRequestResolverTests {
     #expect(
       CardSignRequestResolver.resolve(
         algorithm: .ecdsaSignatureDigestX962SHA256,
-        input: Data(repeating: 0xA5, count: 31),
+        input: Self.digest.dropLast(),
         profile: .ecdsaP256
       ) == nil
     )
