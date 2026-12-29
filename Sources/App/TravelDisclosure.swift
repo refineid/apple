@@ -82,7 +82,7 @@
 
     internal static let shared = TravelDisclosure()
     #if os(iOS)
-      internal let phone = PhoneTravelPermission()
+      internal let phone = PhoneTravelPermission(model: .shared)
     #endif
     @Published internal private(set) var percentage: Int?
     @Published internal private(set) var prompt: Prompt?

@@ -85,7 +85,13 @@ internal struct NearFieldProgressTests {
   @Test
   internal func travelCompletionWaitsForDocumentChecks() {
     #expect(NearFieldMeter.travelOpening.hasPrefix("0 %\n"))
-    let status = NearFieldMeter.detected
+    let status = NearFieldMeter.travelStatus(answerToReset: CardAnswers.passport)
+    #expect(status == String(localized: "Reading passport"))
+    #expect(!NearFieldMeter.travelOpening.contains(status))
+    for answer in [CardAnswers.thalesV51Contactless, nil] {
+      let other = NearFieldMeter.travelStatus(answerToReset: answer)
+      #expect(other == String(localized: "Hold still."))
+    }
     #expect(NearFieldMeter.travel(status, received: 0) == status + "\n\n0 %")
     #expect(NearFieldMeter.travel(status, received: 63) == status + "\n\n63 %")
     #expect(NearFieldMeter.travel(status, received: 100) == status + "\n\n99 %")

@@ -16,7 +16,7 @@ internal enum TravelDocumentReader {
   internal enum Payload: Sendable {
     case details
     case image(TravelDocumentMedia.Item, securityObject: Data, storedAccess: StoredAccess? = nil)
-    case requested(TravelDocumentSelection)
+    case requested(TravelDocumentSelection, securityObject: Data?)
     case storedDetails(StoredAccess)
 
     internal var storedAccess: StoredAccess? {
@@ -36,14 +36,20 @@ internal enum TravelDocumentReader {
         []
       case .image(let item, _, _):
         item.selection
-      case .requested(let fields):
+      case .requested(let fields, _):
         fields
       }
     }
 
     internal var expectedSecurityObject: Data? {
-      guard case .image(_, let sod, _) = self else { return nil }
-      return sod
+      switch self {
+      case .image(_, let sod, _):
+        sod
+      case .requested(_, let sod):
+        sod
+      case .details, .storedDetails:
+        nil
+      }
     }
   }
 
@@ -226,12 +232,14 @@ internal enum TravelDocumentReader {
       try request.checkAccess(answerToReset: session.answerToReset)
 
       do {
+        try Task.checkCancellation()
+        let status = NearFieldMeter.travelStatus(answerToReset: session.answerToReset)
+        session.update(message: NearFieldMeter.travel(status, received: 0))
         try await detected?()
         try Task.checkCancellation()
       } catch {
         throw .communicationInterrupted
       }
-      session.update(message: NearFieldMeter.travel(NearFieldMeter.detected, received: 0))
       let outcome: Result<Capture, ReadError> = await withCheckedContinuation {
         continuation in
         DispatchQueue.global(qos: .userInitiated).async {

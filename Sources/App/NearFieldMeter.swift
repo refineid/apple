@@ -56,7 +56,7 @@ internal struct NearFieldMeter: Equatable, Sendable {
   }
 
   internal static var travelOpening: String {
-    count(0) + lineBreak + String(localized: "Hold your passport or ID card against the phone.")
+    count(0) + lineBreak + String(localized: "Hold the top of your iPhone against the document.")
   }
 
   internal static var travelComplete: String {
@@ -114,6 +114,17 @@ internal struct NearFieldMeter: Equatable, Sendable {
 
   internal static func count(_ percentage: Int) -> String {
     "\(percentage) %"
+  }
+
+  /// Use the answer already supplied by the slot, without another chip command.
+  internal static func travelStatus(answerToReset: Data?) -> String {
+    if let answerToReset,
+      case .recognized(.finnishPassport, _) = FineidCardModel.travelAccess(
+        answerToReset: answerToReset)
+    {
+      return String(localized: "Reading passport")
+    }
+    return String(localized: "Hold still.")
   }
 
   /// Travel files have a fixed byte total once all headers have arrived.

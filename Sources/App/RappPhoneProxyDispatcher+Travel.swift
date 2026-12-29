@@ -33,12 +33,13 @@
     @MainActor
     private static func ask(
       _ attempt: PhoneTravelPermission.Attempt,
-      saved: CardAccessNumber?,
+      registered: CardAccessNumber?,
       device: String,
       coordinator: RappConnectionCoordinator
     ) async -> CardAccessNumber? {
       let disclosure = TravelDisclosure.shared
       guard current(attempt.source), disclosure.phone.awaitingDecision(attempt) else { return nil }
+      let saved = disclosure.phone.passportAccess(for: attempt) ?? registered
       let sharing: TravelDisclosure.Sharing
       if attempt.image != nil {
         sharing = .approvedImage
@@ -94,7 +95,7 @@
       do {
         guard !sessionEnded,
           let access = await Self.ask(
-            attempt, saved: saved, device: requesterName, coordinator: coordinator),
+            attempt, registered: saved, device: requesterName, coordinator: coordinator),
           !sessionEnded, await Self.permitted(attempt)
         else {
           await refuseTravel(attempt, coordinator: coordinator)

@@ -111,22 +111,28 @@ internal struct ReaderInstructionStringsTests {
   @Test
   internal func nearFieldHoldInstructionMatchesInEveryLanguage() throws {
     let strings = try Self.catalog()
-    try Self.expectTranslations(
-      for: "Hold the card flat against the top of your iPhone's back.",
-      [
+    let expected: [String: [String: String]] = [
+      "Hold the card flat against the top of your iPhone's back.": [
         "fi": "Pidä korttia iPhonen takaosan yläreunaa vasten.",
         "sv": "Håll kortet plant högst upp på baksidan av din iPhone.",
         "et": "Hoia kaarti iPhone’i tagakülje ülaosa vastas.",
       ],
-      in: strings)
-    try Self.expectTranslations(
-      for: "Card detected. Hold still.",
-      [
+      "Card detected. Hold still.": [
         "fi": "Kortti löytyi. Pidä paikallaan.",
         "sv": "Kortet hittades. Håll stilla.",
         "et": "Kaart leitud. Hoia paigal.",
       ],
-      in: strings)
+      "Hold the top of your iPhone against the document.": [
+        "fi": "Aseta iPhonen yläreuna asiakirjaa vasten.",
+        "sv": "Håll iPhones överkant mot dokumentet.",
+        "et": "Aseta iPhone’i ülaosa vastu dokumenti.",
+      ],
+      "Hold still.": ["fi": "Pidä paikallaan.", "sv": "Håll stilla.", "et": "Hoia paigal."],
+      "Reading passport": ["fi": "Luetaan passia", "sv": "Läser pass", "et": "Passi lugemine"],
+    ]
+    for (key, translations) in expected {
+      try Self.expectTranslations(for: key, translations, in: strings)
+    }
   }
 
   @Test

@@ -172,12 +172,27 @@ On an iPhone with NFC, a fresh install offers "Sign document",
 "Verify document", and "Log in to website" in that order.
 The **…** menu opens Travel Document both here and after setup.
 
+For a travel read, the system sheet starts at 0% and points to the top
+edge of the iPhone. The first valid contact triggers a tap and click.
+The sheet says “Reading passport” for a recognised Finnish passport
+and “Hold still.” otherwise. It uses the slot’s existing answer to reset
+before waiting for the paired computer. The percentage reaches 100%
+only after the document checks pass.
+
 When the phone recognises a Finnish passport during personal card setup,
 it reads travel details in the same NFC session with the entered CAN.
 The setup state machine returns home and opens Travel Document. Images
 load only on request. Closing the view or leaving the app clears the
 result and CAN. A passport never creates a login or signing identity.
 An organization PIN cannot enter this path.
+
+While verified passport details are open, a standalone RAPP request on
+the same iPhone antenna can reuse the CAN. The holder sees the requester
+and fields and taps Share. Each read checks the chip’s EF.SOD against
+the open passport before fetching images. Closing or replacing that
+document revokes pending access. The CAN stays on the phone.
+With no active document, the phone uses the same secure CAN entry as
+setup. Completing the six digits authorises the displayed request.
 Signing and logging in read the card over NFC. Verification needs no card. Sign opens Files for one or more
 documents and then shows the selection for review and explicit signing.
 Verify opens Files for one signed document and starts verification on

@@ -71,6 +71,7 @@ extension TravelDocumentReader {
       let secure = try CardOperations.openTravelDocumentChannel(
         over: channel, password: PacePassword(cardAccessNumber: access))
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
+      let status = NearFieldMeter.travelStatus(answerToReset: answerToReset)
       var lastPercentage: Int?
       var finalProgress: TravelDocumentProgress?
       let document = try CardOperations.readTravelDocument(
@@ -83,7 +84,7 @@ extension TravelDocumentReader {
         if event.accepted == event.total {
           finalProgress = event
         } else {
-          message?(NearFieldMeter.travel(NearFieldMeter.detected, received: event.percentage))
+          message?(NearFieldMeter.travel(status, received: event.percentage))
           progress(event)
         }
       }

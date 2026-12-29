@@ -183,6 +183,8 @@
       XCTAssertTrue(travel.waitForExistence(timeout: UITestApp.appearTimeout))
       travel.tap()
       XCTAssertTrue(can.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(app.buttons["cardAccessNumberReveal"].exists)
+      XCTAssertFalse(app.buttons["primeStartButton"].exists)
     }
 
     internal func testCancelVerificationReturnsToSetup() throws {
