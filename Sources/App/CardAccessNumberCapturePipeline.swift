@@ -42,7 +42,10 @@
       qos: .userInitiated)
     private let output = AVCaptureVideoDataOutput()
     private var camera: AVCaptureDevice?
-    private var isConfigured = false
+    private let recognitionQueue = DispatchQueue(
+      label: "fi.refineid.card-access-number-recognition",
+      qos: .userInitiated)
+    private var recognizer: CardAccessNumberQRRecognizer?
 
     /// Points the connection at portrait before the first frame arrives.
     ///
@@ -56,11 +59,8 @@
 
     /// Configures the one capture session used by preview, QR, and torch.
     @MainActor
-    internal func configure(
-      recognizer: CardAccessNumberQRRecognizer,
-      recognitionQueue: DispatchQueue
-    ) -> Bool {
-      guard !isConfigured else { return camera != nil }
+    internal func configure() -> Bool {
+      guard camera == nil else { return true }
       guard
         let selectedCamera = Self.preferredBackCamera,
         let input = try? AVCaptureDeviceInput(device: selectedCamera)
@@ -83,9 +83,6 @@
         session.addInput(input)
 
         output.alwaysDiscardsLateVideoFrames = true
-        output.setSampleBufferDelegate(
-          recognizer,
-          queue: recognitionQueue)
         session.addOutput(output)
 
         if let connection = output.connection(with: .video) {
@@ -97,7 +94,6 @@
       // focus and determines the minimum rectangle for this camera.
       configureCloseFocus(on: selectedCamera)
       camera = selectedCamera
-      isConfigured = true
       return true
     }
 
@@ -187,17 +183,25 @@
         camera.maxAvailableVideoZoomFactor)
     }
 
-    /// Starts the configured camera without blocking the main thread.
-    internal func start() {
-      queue.async { [self] in
-        guard isConfigured, !session.isRunning else { return }
-        session.startRunning()
+    /// Each appearance has a fresh one-shot recognizer.
+    ///
+    /// Install and remove it on the session queue so a pending stop
+    /// cannot detach its successor.
+    internal func start(
+      for appearance: CardScanLifecycle.Appearance,
+      onRecognize: @escaping @MainActor @Sendable (String) -> Void
+    ) {
+      appearance.enqueue(on: queue) { [self] in
+        let delegate = CardAccessNumberQRRecognizer(onRecognize: onRecognize)
+        recognizer = delegate
+        output.setSampleBufferDelegate(delegate, queue: recognitionQueue)
+        if !session.isRunning { session.startRunning() }
       }
     }
 
     /// Applies torch state on the same queue that owns the session.
-    internal func setTorchEnabled(_ enabled: Bool) {
-      queue.async { [self] in
+    internal func setTorchEnabled(_ enabled: Bool, for appearance: CardScanLifecycle.Appearance) {
+      appearance.enqueue(on: queue) { [self] in
         guard let camera, camera.hasTorch else { return }
         do {
           try camera.lockForConfiguration()
@@ -216,9 +220,9 @@
     }
 
     /// Refocuses at a tap converted by the preview layer to device coordinates.
-    internal func focus(at devicePoint: CGPoint) {
+    internal func focus(at devicePoint: CGPoint, for appearance: CardScanLifecycle.Appearance) {
       guard let target = CardScanFocus(tap: devicePoint) else { return }
-      queue.async { [self] in
+      appearance.enqueue(on: queue) { [self] in
         guard let camera else { return }
         do {
           try camera.lockForConfiguration()
@@ -245,6 +249,7 @@
           session.stopRunning()
         }
         output.setSampleBufferDelegate(nil, queue: nil)
+        recognizer = nil
       }
     }
   }

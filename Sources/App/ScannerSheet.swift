@@ -18,6 +18,7 @@
         CardAccessNumberScanner(
           torchEnabled: $torchEnabled
         ) { digits in
+          guard isScanning else { return }
           torchEnabled = false
           complete(digits)
           isScanning = false
