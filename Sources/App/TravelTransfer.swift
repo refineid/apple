@@ -50,6 +50,25 @@
       return candidate.bytes
     }
 
+    /// Reuse only fields verified together in the open local passport read.
+    ///
+    /// A later separately loaded image cannot borrow that read's final count.
+    @MainActor
+    internal static func openPassport(
+      _ request: RappTravelRequest,
+      approval: PhoneTravelPermission.Attempt,
+      permission: PhoneTravelPermission
+    ) -> (capture: Capture, progress: RappTravelProgress)? {
+      guard !Task.isCancelled, request.certificate == nil, approval.source.certificate == nil,
+        request.fields == approval.fields, let read = permission.openRead(for: approval),
+        let progress = RappTravelProgress(
+          accepted: read.terminal.accepted, total: read.terminal.total),
+        let securityObject = read.document.sodBytes,
+        let result = try? project(read.document, for: request)
+      else { return nil }
+      return (Capture(result: result, securityObject: securityObject), progress)
+    }
+
     #if os(iOS)
       internal func acquire(
         _ request: RappTravelRequest,
@@ -60,7 +79,16 @@
       ) async throws -> Capture {
         let token = WebEidCancellation()
         if case .nearField = source {
+          if let ready = await Self.openPassport(
+            request, approval: approval, permission: TravelDisclosure.shared.phone)
+          {
+            try Task.checkCancellation()
+            try await coordinator.reportTravel(ready.progress, operationID: operation)
+            return ready.capture
+          }
           try await coordinator.reportProgress(operationID: operation, event: .waitingForCard)
+        } else {
+          await TravelDisclosure.shared.report(0, for: approval)
         }
         return try await withTaskCancellationHandler {
           try await WebEidCancellation.$acquisition.withValue(token) {
@@ -124,7 +152,10 @@
         forwarding.cancel()
       }
       let payload =
-        approval?.payload ?? .requested(selection, passport: approval?.passport)
+        approval?.payload
+        ?? .requested(
+          selection, passport: approval?.passport,
+          storedAccess: approval?.source.registration?.reader)
       let read = try await TravelDocumentReader.read(
         accessNumber: access, source: source, payload: payload,
         expectedCertificate: request.certificate == nil ? nil : leaf,

@@ -499,14 +499,6 @@
         "attributes"
       ],
       "count": 1
-    },
-    {
-      "file": "Tests/CardCoreTests/CardSignRequestResolverTests.swift",
-      "command": "disable:next",
-      "rules": [
-        "attributes"
-      ],
-      "count": 1
     }
   ],
   "swift_format_ignore": [

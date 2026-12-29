@@ -3,29 +3,66 @@
 
 import SwiftUI
 
-/// Local and paired results omit the format while approval lists every requested field.
+/// Local and paired results share one layout while approval lists every requested field.
 internal struct TravelDocumentDetails: View {
   internal let values: [TravelDocumentFields.Field: String]
 
-  private var combinedCountry: String? {
-    guard let country = values[.nationality], country == values[.issuingCountry] else { return nil }
-    return country
-  }
+  #if os(iOS)
+    @Environment(\.locale)
+    private var locale
+    @Environment(\.dynamicTypeSize)
+    private var typeSize
 
-  internal var body: some View {
-    if TravelDocumentFields.displayOrder.contains(where: { values[$0] != nil }) {
-      Section {
-        ForEach(TravelDocumentFields.displayOrder, id: \.self) { field in
-          if field == .nationality, let combinedCountry {
-            LabeledContent(
-              String(localized: "Nationality & Issuing Country"), value: combinedCountry)
-          } else if let value = values[field], field != .issuingCountry || combinedCountry == nil {
-            LabeledContent(Self.label(field), value: Self.display(value, as: field))
+    internal var body: some View {
+      let rows = TravelDocumentPresentation(values: values).rows(locale: locale)
+      if !rows.isEmpty {
+        Section {
+          ForEach(rows, id: \.field) { row in
+            let layout =
+              typeSize.isAccessibilitySize
+              ? AnyLayout(VStackLayout(alignment: .leading))
+              : AnyLayout(HStackLayout())
+            layout {
+              Text(verbatim: row.label)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+              Text(verbatim: row.value)
+                .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+                .frame(
+                  maxWidth: .infinity,
+                  alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("travelDetail" + String(describing: row.field))
           }
         }
       }
     }
-  }
+  #else
+
+    private var combinedCountry: String? {
+      guard let country = values[.nationality], country == values[.issuingCountry] else {
+        return nil
+      }
+      return country
+    }
+
+    internal var body: some View {
+      if TravelDocumentFields.displayOrder.contains(where: { values[$0] != nil }) {
+        Section {
+          ForEach(TravelDocumentFields.displayOrder, id: \.self) { field in
+            if field == .nationality, let combinedCountry {
+              LabeledContent(
+                String(localized: "Nationality & Issuing Country"), value: combinedCountry)
+            } else if let value = values[field], field != .issuingCountry || combinedCountry == nil
+            {
+              LabeledContent(Self.label(field), value: Self.display(value, as: field))
+            }
+          }
+        }
+      }
+    }
+  #endif
 
   nonisolated internal static func label(_ field: TravelDocumentFields.Field) -> String {
     switch field {

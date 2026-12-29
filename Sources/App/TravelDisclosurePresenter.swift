@@ -31,7 +31,7 @@
         }
         .onChange(of: phase) { _, state in
           #if os(iOS)
-            if state != .active { disclosure.phone.interruptReader() }
+            if state != .active { disclosure.interruptReader() }
           #endif
           if state == .background { disclosure.endPresentation() }
           if state != .active, let prompt = disclosure.prompt {
@@ -39,6 +39,19 @@
           }
         }
         #if os(iOS)
+          .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let progress = disclosure.readerProgress {
+              HStack {
+                TravelDocumentMeter(percentage: progress.percentage)
+                Button("Cancel", role: .cancel) {
+                  disclosure.cancel(session: progress.session, operation: progress.operation)
+                }
+              }
+              .padding()
+              .frame(maxWidth: .infinity)
+              .background(.bar)
+            }
+          }
           .onReceive(
             NotificationCenter.default.publisher(
               for: UIApplication.protectedDataWillBecomeUnavailableNotification)

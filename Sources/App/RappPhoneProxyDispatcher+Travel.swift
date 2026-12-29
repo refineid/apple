@@ -9,20 +9,56 @@
 
   extension RappPhoneProxyDispatcher {
     @MainActor
-    private static func confirmedStream(_ session: UUID) -> Bool {
-      guard let peer = PhonePersistentTokenRelay.shared.sessions[session] else { return false }
-      if case .stream = peer.transport { return true }
-      return false
+    private static func registration(
+      on route: CardSessionRoute, matching expected: RappCertificateFingerprint?
+    ) -> PhoneTravelPermission.Registration? {
+      let registry = DocumentRegistry.shared
+      guard let expected, route.isCurrent, let saved = registry.savedPersonalRegistration,
+        let generation = saved.generation, saved.numbering == .citizen,
+        RappCertificateFingerprint(certificate: saved.certificate) == expected
+      else { return nil }
+      if case .reader(let choice) = route {
+        guard let slot = registry.bindings.first(where: { $0.value == choice.document }),
+          case .allowStoredCan(let reader) = TravelDocumentReader.attachedCardAutoReadPolicy(
+            slotName: slot.key, registry: registry)
+        else { return nil }
+        return .init(generation: generation, reader: reader)
+      }
+      return .init(generation: generation, reader: nil)
+    }
+
+    @MainActor
+    private static func target(
+      session: UUID,
+      pairing: Data,
+      route: CardSessionRoute,
+      certificate: RappCertificateFingerprint?
+    ) -> PhoneTravelPermission.Source? {
+      let relay = PhonePersistentTokenRelay.shared
+      guard !Task.isCancelled, let peer = relay.sessions[session],
+        peer.isEstablished, !peer.hasEnded, peer.pairID == pairing,
+        relay.sessionListening.withdrawal == nil,
+        relay.offersTravel(on: route, matching: certificate)
+      else { return nil }
+      let stream: Bool
+      if case .stream = peer.transport {
+        stream = true
+      } else {
+        stream = false
+      }
+      let binding = registration(on: route, matching: certificate)
+      guard certificate == nil || route.usesReader || binding != nil else { return nil }
+      let source = PhoneTravelPermission.Source(
+        session: session, pairing: pairing, route: route, certificate: certificate,
+        confirmedStream: stream, registration: binding)
+      return TravelDisclosure.shared.phone.select(source)
     }
 
     @MainActor
     private static func current(_ source: PhoneTravelPermission.Source) -> Bool {
-      let relay = PhonePersistentTokenRelay.shared
-      guard !Task.isCancelled, relay.offersTravel(on: source.route, matching: source.certificate),
-        let live = relay.sessions[source.session], live.isEstablished, !live.hasEnded,
-        live.pairID == source.pairing, relay.sessionListening.withdrawal == nil
-      else { return false }
-      return true
+      target(
+        session: source.session, pairing: source.pairing, route: source.route,
+        certificate: source.certificate) == source
     }
 
     @MainActor
@@ -34,39 +70,37 @@
     private static func registeredAccess(_ source: PhoneTravelPermission.Source)
       -> CardAccessNumber?
     {
-      guard let expected = source.certificate,
-        let selected = DocumentRegistry.shared.antennaRegistration(on: source.route),
-        selected.registration.numbering == .citizen,
-        RappCertificateFingerprint(certificate: selected.registration.certificate) == expected
+      guard let binding = source.registration,
+        registration(on: source.route, matching: source.certificate) == binding,
+        let number = CardCredentialStore.cardAccessNumber(),
+        registration(on: source.route, matching: source.certificate) == binding
       else { return nil }
-      return TravelIdentity.accessNumber(for: selected)
+      return number
     }
 
     @MainActor
-    private static func ask(
+    private static func authorize(
       _ attempt: PhoneTravelPermission.Attempt,
       device: String,
       coordinator: RappConnectionCoordinator
-    ) async -> TravelDisclosure.Decision? {
+    ) async throws -> TravelDisclosure.Decision? {
       let disclosure = TravelDisclosure.shared
       guard current(attempt.source), disclosure.phone.awaitingDecision(attempt) else { return nil }
-      let saved = attempt.passport != nil || registeredAccess(attempt.source) != nil
-      let sharing: TravelDisclosure.Sharing
-      if attempt.image != nil {
-        sharing = .approvedImage
-      } else if attempt.includesImages {
-        sharing = .withImages(hasAccess: saved)
-      } else {
-        sharing = .oneRead(hasAccess: saved)
+      let decision = try await disclosure.phone.decide(
+        attempt, savedAccess: registeredAccess(attempt.source) != nil,
+        automatic: {
+          try await coordinator.reportProgress(operationID: attempt.operation, event: .consentShown)
+        },
+        enter: {
+          let prompt = TravelDisclosure.Prompt(
+            session: attempt.source.session, operation: attempt.operation, device: device,
+            fields: attempt.fields, hasAccess: false)
+          return await disclosure.ask(prompt, coordinator: coordinator)
+        })
+      guard let decision, current(attempt.source), disclosure.phone.approve(attempt) else {
+        return nil
       }
-      let prompt = TravelDisclosure.Prompt(
-        session: attempt.source.session, operation: attempt.operation, device: device,
-        fields: attempt.fields, sharing: sharing)
-      guard
-        let value = await disclosure.ask(prompt, coordinator: coordinator),
-        current(attempt.source), disclosure.phone.approve(attempt)
-      else { return nil }
-      return value
+      return decision
     }
 
     @MainActor
@@ -103,10 +137,11 @@
       operationID: RappOperationIdentifier,
       coordinator: RappConnectionCoordinator
     ) async {
-      let target = PhoneTravelPermission.Source(
-        session: session, pairing: pairID, route: RappCardRoute.current,
-        certificate: request.certificate, confirmedStream: await Self.confirmedStream(session))
-      guard !sessionEnded, await Self.current(target) else {
+      guard !sessionEnded,
+        let target = await Self.target(
+          session: session, pairing: pairID, route: RappCardRoute.current,
+          certificate: request.certificate)
+      else {
         // A rejected request must also retire any previous disclosure on this connection.
         await TravelDisclosure.shared.phone.cancel(session: session, operation: nil)
         try? await coordinator.requestInvalidOrUnsupported(operationID: operationID)
@@ -117,7 +152,7 @@
         target, operation: operationID, fields: request.fields)
       do {
         guard !sessionEnded,
-          let decision = await Self.ask(
+          let decision = try await Self.authorize(
             attempt, device: requesterName, coordinator: coordinator),
           !sessionEnded, await Self.permitted(attempt)
         else {
@@ -169,7 +204,7 @@
             read.result, operationID: operationID,
             onDelivery: {
               guard Self.permitted(attempt) else { return }
-              TravelDisclosure.shared.delivered(
+              TravelDisclosure.shared.phone.delivered(
                 attempt, evidence: .init(access: access, securityObject: read.securityObject))
             },
             isCurrent: { Self.permitted(attempt) })

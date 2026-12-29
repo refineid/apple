@@ -16,16 +16,17 @@ internal enum TravelDocumentReader {
   internal enum Payload: Sendable {
     case details
     case image(TravelDocumentMedia.Item, securityObject: Data, storedAccess: StoredAccess? = nil)
-    case requested(TravelDocumentSelection, passport: TravelDocumentModel.Passport?)
+    case requested(
+      TravelDocumentSelection, passport: TravelDocumentModel.Passport?, storedAccess: StoredAccess?)
     case storedDetails(StoredAccess)
 
     internal var storedAccess: StoredAccess? {
       switch self {
       case .storedDetails(let permission):
         permission
-      case .image(_, _, let permission):
+      case .image(_, _, let permission), .requested(_, _, let permission):
         permission
-      case .details, .requested:
+      case .details:
         nil
       }
     }
@@ -36,13 +37,13 @@ internal enum TravelDocumentReader {
         []
       case .image(let item, _, _):
         item.selection
-      case .requested(let fields, _):
+      case .requested(let fields, _, _):
         fields
       }
     }
 
     internal var antenna: DocumentRegistry.Antenna? {
-      guard case .requested(_, let passport?) = self else { return nil }
+      guard case .requested(_, let passport?, _) = self else { return nil }
       return passport.antenna
     }
 
@@ -50,7 +51,7 @@ internal enum TravelDocumentReader {
       switch self {
       case .image(_, let sod, _):
         sod
-      case .requested(_, let passport):
+      case .requested(_, let passport, _):
         passport?.securityObject
       case .details, .storedDetails:
         nil
@@ -79,6 +80,9 @@ internal enum TravelDocumentReader {
 
     /// A later media request inherits the authorization of this read.
     internal let storedAccess: StoredAccess?
+
+    /// The accepted count of this read only, excluding later image reads.
+    internal var terminal: TravelDocumentProgress?
   }
 
   @TaskLocal internal static var detected: (@Sendable () async throws -> Void)?
@@ -103,7 +107,7 @@ internal enum TravelDocumentReader {
     do {
       let result = try await withTaskCancellationHandler {
         #if REFINEID_LOCAL_CARD && os(iOS)
-          if case .requested(_, let passport?) = payload {
+          if case .requested(_, let passport?, _) = payload {
             guard case .nearField = source else { throw ReadError.noCardPresent }
             return try await TravelDocumentModel.shared.duringBoundRead(
               lifetime: passport.lifetime, request: request

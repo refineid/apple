@@ -13,13 +13,26 @@ import UniformTypeIdentifiers
 internal struct TravelDocumentImageExport: FileDocument {
   /// Content types accepted by `.fileExporter`.
   internal static var readableContentTypes: [UTType] {
-    [.jpeg, Self.jpeg2000Type, .data]
+    #if os(iOS)
+      [.jpeg, Self.jpeg2000Type, Self.codestreamType, .data]
+    #else
+      [.jpeg, Self.jpeg2000Type, .data]
+    #endif
   }
 
   /// UTType representing ISO/IEC 15444 JPEG 2000 images.
   private static var jpeg2000Type: UTType {
     UTType("public.jpeg-2000") ?? .data
   }
+
+  #if os(iOS)
+    private static var codestreamType: UTType {
+      UTType(filenameExtension: "j2k", conformingTo: .image) ?? jpeg2000Type
+    }
+
+    /// Only the boxed JP2 signature starts with a zero length byte (ITU-T T.800).
+    private var isCodestream: Bool { format == .jpeg2000 && bytes.first != 0 }
+  #endif
 
   /// Raw encoded image bytes from the chip.
   internal let bytes: Data
@@ -29,7 +42,10 @@ internal struct TravelDocumentImageExport: FileDocument {
 
   /// Content type matching ``format``.
   internal var contentType: UTType {
-    switch format {
+    #if os(iOS)
+      if isCodestream { return Self.codestreamType }
+    #endif
+    return switch format {
     case .jpeg:
       .jpeg
 
@@ -40,7 +56,10 @@ internal struct TravelDocumentImageExport: FileDocument {
 
   /// File extension matching ``format``.
   internal var fileExtension: String {
-    switch format {
+    #if os(iOS)
+      if isCodestream { return "j2k" }
+    #endif
+    return switch format {
     case .jpeg:
       "jpg"
 

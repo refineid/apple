@@ -7694,6 +7694,34 @@
         }
       }
     },
+    "Read Organization Card": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read Organization Card"
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loe organisatsioonikaarti"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lue organisaatiokortti"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läs organisationskort"
+          }
+        }
+      }
+    },
     "Reader": {
       "extractionState": "stale",
       "localizations": {
@@ -13744,24 +13772,24 @@
         }
       }
     },
-    "Share photo and signature on request during this session while the card stays in the reader.": {
+    "Card number": {
       "localizations": {
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jaga soovi korral selle seansi ajal fotot ja allkirja, kuni kaart on lugejas."
+            "value": "Kaardi number"
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jaa kuva ja allekirjoitus pyydettäessä tämän yhteyden aikana, kun kortti on lukijassa."
+            "value": "Korttinumero"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dela foto och namnteckning på begäran under denna session så länge kortet är kvar i läsaren."
+            "value": "Kortnummer"
           }
         }
       }

@@ -22,20 +22,9 @@
           requestedFields
           ScrollView { requestedFields }
         }
-        if case .withImages = prompt.sharing {
-          Text(
-            "Share photo and signature on request during this session while the card stays in the reader."
-          )
-          .multilineTextAlignment(.center)
-          .padding(.top)
-        }
         response
         #if os(macOS)
           Button("Cancel", role: .cancel, action: cancel)
-        #else
-          if prompt.automatic {
-            Button("Cancel", role: .cancel, action: cancel)
-          }
         #endif
       }
       .padding()
@@ -55,26 +44,26 @@
     }
 
     @ViewBuilder private var response: some View {
-      if prompt.automatic {
-        TravelDocumentMeter(percentage: disclosure.percentage)
-      } else if prompt.hasAccess {
-        Button("Share") {
-          guard phase == .active else { return }
-          disclosure.resolve(prompt.identifier, allow: true, entered: nil)
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(!disclosure.ready)
-      } else if disclosure.ready, phase == .active {
-        #if os(iOS)
+      #if os(iOS)
+        if disclosure.ready, phase == .active {
           SetupAuthenticationView.travelEntry(identifier: "travelDisclosureCAN") { access in
             guard phase == .active else { return }
             disclosure.resolve(prompt.identifier, allow: true, entered: access)
           }
-        #else
+        }
+      #else
+        if prompt.hasAccess {
+          Button("Share") {
+            guard phase == .active else { return }
+            disclosure.resolve(prompt.identifier, allow: true, entered: nil)
+          }
+          .buttonStyle(.borderedProminent)
+          .disabled(!disclosure.ready)
+        } else if disclosure.ready, phase == .active {
           Text(verbatim: "CAN").accessibilityHidden(true)
           accessField
-        #endif
-      }
+        }
+      #endif
     }
 
     private var requestedFields: some View {

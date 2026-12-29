@@ -17,24 +17,12 @@ internal struct TravelDocumentImages: View {
     static let stackSpacing: CGFloat = 8
   }
 
-  /// Which image the user chose to export via `.fileExporter`.
-  private enum ExportTarget {
-    case portrait
-    case signature
-
-    var localizedPrefix: String {
-      switch self {
-      case .portrait:
-        String(localized: "travelDocument.export.portrait", defaultValue: "portrait")
-
-      case .signature:
-        String(localized: "travelDocument.export.signature", defaultValue: "signature")
-      }
-    }
-  }
-
   internal let media: TravelDocumentMedia
-  internal let mrz: TravelDocumentMrz?
+  #if os(iOS)
+    internal let details: TravelDocumentPresentation
+  #else
+    internal let mrz: TravelDocumentMrz?
+  #endif
   internal let loading: Bool
   internal let load: (TravelDocumentMedia.Item) -> Void
 
@@ -49,7 +37,21 @@ internal struct TravelDocumentImages: View {
         HStack(alignment: .top, spacing: Layout.imageSpacing) { items }
           .frame(maxWidth: .infinity, alignment: .leading)
       #else
-        items
+        VStack(spacing: Layout.stackSpacing) {
+          items
+          let heading = details.heading
+          if !heading.isEmpty {
+            Text(verbatim: heading)
+              .font(.title2)
+              .multilineTextAlignment(.center)
+              .accessibilityAddTraits(.isHeader)
+              .accessibilityIdentifier("travelIdentityName")
+          }
+        }
+        .frame(maxWidth: .infinity)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .privacySensitive()
       #endif
       if let exportNotice {
         Text(exportNotice)
@@ -69,6 +71,7 @@ internal struct TravelDocumentImages: View {
         exportNotice = nil
       }
       exportDocument = nil
+      exportFilename = ""
     }
   }
 
@@ -78,20 +81,16 @@ internal struct TravelDocumentImages: View {
         .buttonStyle(.borderless)
         .disabled(loading)
         .accessibilityIdentifier("loadTravelDocumentPortrait")
-    } else if let portrait = media.loaded[.portrait],
-      let face = TravelDocumentImageRenderer.decode(portrait)
-    {
-      imageCard(portrait, pixels: face, target: .portrait)
+    } else if let portrait = media.loaded[.portrait] {
+      picture(portrait, item: .portrait)
     }
     if media.pending.contains(.signature) {
       Button("Load signature") { load(.signature) }
         .buttonStyle(.borderless)
         .disabled(loading)
         .accessibilityIdentifier("loadTravelDocumentSignature")
-    } else if let signature = media.loaded[.signature],
-      let mark = TravelDocumentImageRenderer.decode(signature)
-    {
-      imageCard(signature, pixels: mark, target: .signature)
+    } else if let signature = media.loaded[.signature] {
+      picture(signature, item: .signature)
     }
     if media.pending.isEmpty, media.loaded.isEmpty {
       Text("No images available.")
@@ -99,54 +98,72 @@ internal struct TravelDocumentImages: View {
     }
   }
 
-  private func imageCard(
-    _ image: TravelDocumentImage, pixels: CGImage, target: ExportTarget
+  @ViewBuilder
+  private func picture(
+    _ image: TravelDocumentImage, item: TravelDocumentMedia.Item
   ) -> some View {
-    let face = target == .portrait
-    let label = face ? String(localized: "Portrait") : String(localized: "Signature")
-    let identifier = face ? "TravelDocumentPortrait" : "TravelDocumentSignature"
-    let copyButton = Button("Copy", systemImage: "doc.on.doc") {
-      TravelDocumentImageRenderer.copy(pixels)
-    }
-    .accessibilityIdentifier("copy" + identifier)
-    return VStack(alignment: .leading, spacing: Layout.stackSpacing) {
-      Menu {
-        copyButton
-      } label: {
-        Image(decorative: pixels, scale: 1)
-          .resizable()
-          .scaledToFit()
-          .frame(
-            maxWidth: face ? Layout.portraitMaxWidth : Layout.signatureMaxWidth,
-            maxHeight: face ? Layout.portraitMaxHeight : Layout.signatureMaxHeight
-          )
-          .padding(face ? 0 : Layout.imagePadding)
-          .background(face ? Color.clear : Color.white)
-          .clipShape(RoundedRectangle(cornerRadius: Layout.imageCornerRadius))
+    #if os(iOS)
+      TravelDocumentPicture(image: image, item: item) { startExport(image, target: item) }
+    #else
+      if let pixels = TravelDocumentImageRenderer.decode(image) {
+        imageCard(image, pixels: pixels, target: item)
       }
-      #if os(macOS)
-        .menuStyle(.borderlessButton)
-      #endif
-      .menuIndicator(.hidden)
-      .accessibilityLabel(Text(label))
-      .accessibilityIdentifier("show" + identifier)
-      .contextMenu { copyButton }
-      Button(face ? String(localized: "Save Portrait…") : String(localized: "Save Signature…")) {
-        startExport(image, target: target)
-      }
-      .buttonStyle(.borderless)
-      .accessibilityIdentifier("save" + identifier)
-    }
+    #endif
   }
 
-  private func startExport(_ image: TravelDocumentImage, target: ExportTarget) {
+  #if os(macOS)
+    private func imageCard(
+      _ image: TravelDocumentImage, pixels: CGImage, target: TravelDocumentMedia.Item
+    ) -> some View {
+      let face = target == .portrait
+      let label = face ? String(localized: "Portrait") : String(localized: "Signature")
+      let identifier = face ? "TravelDocumentPortrait" : "TravelDocumentSignature"
+      let copyButton = Button("Copy", systemImage: "doc.on.doc") {
+        TravelDocumentImageRenderer.copy(pixels)
+      }
+      .accessibilityIdentifier("copy" + identifier)
+      return VStack(alignment: .leading, spacing: Layout.stackSpacing) {
+        Menu {
+          copyButton
+        } label: {
+          Image(decorative: pixels, scale: 1)
+            .resizable()
+            .scaledToFit()
+            .frame(
+              maxWidth: face ? Layout.portraitMaxWidth : Layout.signatureMaxWidth,
+              maxHeight: face ? Layout.portraitMaxHeight : Layout.signatureMaxHeight
+            )
+            .padding(face ? 0 : Layout.imagePadding)
+            .background(face ? Color.clear : Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: Layout.imageCornerRadius))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .accessibilityLabel(Text(label))
+        .accessibilityIdentifier("show" + identifier)
+        .contextMenu { copyButton }
+        Button(face ? String(localized: "Save Portrait…") : String(localized: "Save Signature…")) {
+          startExport(image, target: target)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("save" + identifier)
+      }
+    }
+  #endif
+
+  private func startExport(_ image: TravelDocumentImage, target: TravelDocumentMedia.Item) {
     let wrapper = TravelDocumentImageExport(image: image)
     exportDocument = wrapper
-    exportFilename = TravelDocumentImageExport.defaultFilename(
-      prefix: target.localizedPrefix,
-      mrz: mrz,
-      fileExtension: wrapper.fileExtension
-    )
+    #if os(iOS)
+      exportFilename = details.filename(for: target, fileExtension: wrapper.fileExtension)
+    #else
+      let prefix =
+        target == .portrait
+        ? String(localized: "travelDocument.export.portrait", defaultValue: "portrait")
+        : String(localized: "travelDocument.export.signature", defaultValue: "signature")
+      exportFilename = TravelDocumentImageExport.defaultFilename(
+        prefix: prefix, mrz: mrz, fileExtension: wrapper.fileExtension)
+    #endif
     isExporting = true
   }
 }

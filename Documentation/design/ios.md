@@ -88,10 +88,19 @@ before requesting image bytes. The app also checks the data group hashes
 and matches DG1's machine-readable text before displaying an image.
 See [file progress](nfc-reads.md#travel-document-progress).
 
-Tap or hold a decoded portrait or signature to copy just its pixels.
-The device-local pasteboard expires the copy after two minutes. On
-Mac, the app clears it only if the pasteboard is unchanged and the app
-is still running. Save exports the selected original encoded image.
+The [details view](../../Sources/App/TravelDocumentDetails.swift) centers
+the portrait, handwritten signature and holder's name. Given names come
+first. Uppercase name words use title case on screen. The rows show birth
+date, personal number when present, nationality and issuer, the card or
+passport number and expiry date. Matching country codes share a row.
+Finnish omits a shared FIN row and uses day.month.year dates.
+
+The preview fades light paper connected to the portrait margins. The
+signature uses the current text color over a line. Tap or hold either
+image for **Copy** and **Save**. Both use the original encoded image from
+the selected group, without preview effects. The device-local pasteboard
+expires after two minutes. Save suggests the original surname and given
+names followed by ` - Portrait` or ` - Signature` and the image extension.
 
 ## iPad reader travel data
 
@@ -116,44 +125,42 @@ card can offer an NFC read from its name. An occupied reader takes
 priority. A Finnish passport in the reader offers a standalone scan.
 A supported citizen card with a known authentication leaf offers a read
 bound to that card. An organization card in the reader offers neither.
-The phone checks the selected source again before asking for consent
-or a CAN and before releasing any data.
+The phone checks the selected source before approval, before reading
+and before releasing any data.
 
 With no local card, open **Travel Document** (**Matkustustiedot**) in the
 toolbar when the paired device offers a standalone scan. Opening the sheet
 requests the parsed text once. Reopening it makes a new request. The
-[details view](../../Sources/App/TravelDocumentDetails.swift) shows
-the surname followed by all given names, date of birth, sex, personal
-number when available, nationality, issuing country, document number and
-expiry date. Document type is used for matching only. Opening a paired
-identity binds the request to its authentication certificate fingerprint.
+result uses the same layout and image menus as a local read. Opening a
+paired identity binds the request to its authentication certificate
+fingerprint.
 
 The iPad and Mac show **Load signature** only when the paired reader
 reports DG7 in the EF.SOD inventory it used to check the text. Reading
 the text alone leaves both images on the document. **Load photo** and
 **Load signature** each start a separate RAPP request.
-The device holding the document shows the requester and the exact fields
-each time. An image request asks for that image, document
-number, issuing country and document type. All three identifiers must
+An image request asks for that image, document number, issuing country
+and document type. All three identifiers must
 match the initial details before the iPad adds the image. A missing
 signature leaves the other results intact. The raw machine-readable zone
 and the CAN stay on the device reading the document.
 
-The phone shows the requesting device and the requested fields. When a
-CAN is needed, completing the six boxes approves this request and starts
-the read. Swipe down to decline. Each new request starts with empty
-boxes. If a local CAN is already available, tap **Share** once instead.
+An authenticated paired computer with the card-status grant can
+request travel fields while the phone is unlocked and active. If the
+phone has local access to that document, the request proceeds
+automatically. When a tap is needed, the system NFC sheet appears.
+If the CAN is missing, the phone shows the requesting device, selected
+fields and empty CAN boxes. The last digit starts the read. Swipe down
+to decline.
 
-When an iPhone uses a USB reader and a network connection, approval
-for all ten text fields also covers photo and signature on demand.
-After verified text delivery, an image request from that same session and
-pairing can proceed while the original reader insertion and certificate
-binding remain valid. The phone shows the request and progress.
-It checks the original EF.SOD again before releasing the image.
-Changing the request scope, losing the reader or session, locking the
-phone, leaving the foreground, cancellation or failure ends permission.
-The built-in NFC antenna ends its session after each read. Bluetooth
-only confirms queueing the data. Both paths require fresh approval.
+A USB reader shows progress and a cancel action during the read.
+After the network stream confirms delivery of all ten text fields,
+an image request can reuse access on the same connection, pairing,
+insertion and certificate binding. The phone checks the original
+EF.SOD again before releasing the image. Losing the reader or session,
+locking the phone, leaving the foreground, cancellation or failure
+ends this access. Bluetooth only confirms queueing, so it cannot
+establish this reader binding.
 
 [ICAO Doc 9303 Part 5, note j](https://www.icao.int/sites/default/files/publications/DocSeries/9303_p5_cons_en.pdf#page=25)
 places a continued TD1 document number and its check digit in the first
@@ -190,13 +197,15 @@ load only on request. Closing the view or leaving the app clears the
 result and CAN. A passport never creates a login or signing identity.
 An organization PIN cannot enter this path.
 
-While verified passport details are open, a standalone RAPP request on
-the same iPhone antenna can reuse the CAN. The holder sees the requester
-and fields and taps Share. Each read checks the chip’s EF.SOD against
-the open passport before fetching images. Closing or replacing that
+While verified passport details are open, the phone can answer a
+standalone RAPP request on that same antenna from the original read.
+It returns only the selected fields. A missing image needs a new tap
+with the local CAN. The phone checks the chip's EF.SOD against the
+open passport before fetching the image. Closing or replacing the
 document revokes pending access. The CAN stays on the phone.
 With no active document, the phone uses the same secure CAN entry as
 setup. Completing the six digits authorises the displayed request.
+
 Signing and logging in read the card over NFC. Verification needs no card. Sign opens Files for one or more
 documents and then shows the selection for review and explicit signing.
 Verify opens Files for one signed document and starts verification on

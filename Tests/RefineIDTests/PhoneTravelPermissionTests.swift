@@ -12,17 +12,17 @@
   @Suite
   @MainActor
   internal struct PhoneTravelPermissionTests {
-    private typealias Source = PhoneTravelPermission.Source
-    private typealias Attempt = PhoneTravelPermission.Attempt
+    internal typealias Source = PhoneTravelPermission.Source
+    internal typealias Attempt = PhoneTravelPermission.Attempt
 
-    private let model: TravelDocumentModel
-    private let permission: PhoneTravelPermission
+    internal let model: TravelDocumentModel
+    internal let permission: PhoneTravelPermission
 
-    private let session = UUID()
-    private let pairing = Data([1])
-    private let fingerprint = RappCertificateFingerprint(certificate: Data([2]))
-    private let signature = RemoteTravelResult.fields(for: .signature)
-    private let portrait = RemoteTravelResult.fields(for: .portrait)
+    internal let session = UUID()
+    internal let pairing = Data([1])
+    internal let fingerprint = RappCertificateFingerprint(certificate: Data([2]))
+    internal let signature = RemoteTravelResult.fields(for: .signature)
+    internal let portrait = RemoteTravelResult.fields(for: .portrait)
 
     internal init() {
       model = TravelDocumentModel(expectedCertificate: nil, registry: DocumentRegistry())
@@ -87,7 +87,7 @@
     }
 
     @Test
-    internal func aDifferentPeerSessionBindingOrInsertionRequiresFreshConsent() throws {
+    internal func aDifferentPeerSessionBindingOrInsertionDropsReaderAccess() throws {
       let target = try source()
       let others = [
         Source(
@@ -164,7 +164,7 @@
     }
 
     @Test
-    internal func interruptionDuringDeliveryCannotRestoreConsent() throws {
+    internal func interruptionDuringDeliveryCannotRestoreReaderAccess() throws {
       let target = try source()
       for mask in [RappTravelRequest.Fields.details, portrait] {
         try approveDetails(target)
@@ -189,7 +189,7 @@
       #expect(try begin(target, signature).image == nil)
     }
 
-    private func source() throws -> Source {
+    internal func source() throws -> Source {
       let registry = DocumentRegistry()
       registry.replace([DocumentRegistryTests.antenna("USB")])
       let reader = try #require(registry.soleReader)
@@ -198,11 +198,8 @@
         confirmedStream: true)
     }
 
-    private func begin(_ target: Source, _ fields: RappTravelRequest.Fields) throws -> Attempt {
-      var identifier = UUID().uuid
-      let bytes = withUnsafeBytes(of: &identifier) { Data($0) }
-      let operation = try #require(RappOperationIdentifier(bytes))
-      return permission.begin(target, operation: operation, fields: fields)
+    internal func begin(_ target: Source, _ fields: RappTravelRequest.Fields) throws -> Attempt {
+      permission.begin(permission.select(target), operation: try operation(), fields: fields)
     }
 
     private func evidence() throws -> PhoneTravelPermission.Evidence {
@@ -211,7 +208,7 @@
       return .init(access: access, securityObject: Data([1, 2, 3]))
     }
 
-    private func approveDetails(_ target: Source) throws {
+    internal func approveDetails(_ target: Source) throws {
       let initial = try begin(target, .details)
       #expect(initial.includesImages)
       #expect(permission.approve(initial))
@@ -226,9 +223,9 @@
         session: session, pairing: pairing, route: model.registry.sessionRoute, certificate: nil,
         confirmedStream: true)
       #expect(try begin(target, .details).passport == nil)
-      try primePassport(matched: false)
+      try primePassport(matched: false, terminal: nil)
       #expect(try begin(target, .details).passport == nil)
-      try primePassport(matched: true)
+      try primePassport(matched: true, terminal: nil)
       let bound = Source(
         session: session, pairing: pairing, route: target.route,
         certificate: fingerprint, confirmedStream: true)
@@ -247,20 +244,20 @@
       #expect(permission.passportAccess(for: next) != nil)
       model.clearAll()
       #expect(!permission.permits(next))
-      try primePassport(matched: true)
+      try primePassport(matched: true, terminal: nil)
       #expect(!permission.permits(next))
       let dismissed = try begin(target, .details)
       #expect(dismissed.passport != nil)
       model.clearAll()
       #expect(!permission.approve(dismissed) && permission.passportAccess(for: dismissed) == nil)
-      try primePassport(matched: true)
+      try primePassport(matched: true, terminal: nil)
       model.registry.routeMonitor.interrupt()
       model.registry.routeMonitor.beginScan()
       model.registry.replace([])
       #expect(model.openPassport(on: model.registry.sessionRoute) == nil)
     }
 
-    private func primePassport(matched: Bool) throws {
+    internal func primePassport(matched: Bool, terminal: TravelDocumentProgress?) throws {
       let proof = try evidence()
       let raw =
         "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<"
@@ -275,7 +272,7 @@
         dataGroups: [.dg1], dg14Bytes: nil, dg15Bytes: nil,
         chipAuthentication: nil, activeAuthentication: nil)
       model.recordSuccess(
-        .init(document: passport, source: .nearField, storedAccess: nil),
+        .init(document: passport, source: .nearField, storedAccess: nil, terminal: terminal),
         access: proof.access, fallbackSlot: nil,
         antenna: DocumentRegistry.Antenna(in: model.registry))
     }

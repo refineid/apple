@@ -34,9 +34,7 @@
               .accessibilityIdentifier("remoteTravelName")
           }
           if let result = reads.result {
-            TravelDocumentImages(media: result.media, mrz: nil, loading: attempt != nil) { item in
-              if active { reads.request(item) }
-            }
+            images(result, loading: attempt != nil)
           }
           if attempt != nil {
             TravelDocumentMeter(percentage: reads.percentage)
@@ -64,6 +62,21 @@
         if next == .background || (previous == .active && next != .active) { close() }
       }
       .onDisappear { reads.clear() }
+    }
+
+    private func images(_ result: RemoteTravelResult, loading: Bool) -> some View {
+      #if os(iOS)
+        TravelDocumentImages(
+          media: result.media, details: TravelDocumentPresentation(values: result.details),
+          loading: loading
+        ) { item in
+          if active { reads.request(item) }
+        }
+      #else
+        TravelDocumentImages(media: result.media, mrz: nil, loading: loading) { item in
+          if active { reads.request(item) }
+        }
+      #endif
     }
 
     private func read(_ operation: UUID) async {
