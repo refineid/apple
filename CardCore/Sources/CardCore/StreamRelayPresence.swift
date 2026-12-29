@@ -117,7 +117,8 @@ import Foundation
         }
         if let classify {
           guard case .bonjour(let record) = result.metadata,
-            case .holder(let holder)? = classify(record.dictionary, serviceName)
+            let decoded = StreamRendezvousName.Record(record.data),
+            case .holder(let holder)? = classify(decoded.attributes, serviceName)
           else { continue }
           return (holder, serviceName)
         }
@@ -136,7 +137,8 @@ import Foundation
         guard case .service(let serviceName, _, _, _) = result.endpoint,
           serviceName == currentInstance,
           case .bonjour(let record) = result.metadata,
-          case .withdrawn(let holder)? = classify(record.dictionary, serviceName)
+          let decoded = StreamRendezvousName.Record(record.data),
+          case .withdrawn(let holder)? = classify(decoded.attributes, serviceName)
         else { continue }
         return holder
       }

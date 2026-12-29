@@ -205,6 +205,12 @@
       await openNext()
     }
 
+    /// An incompatible announcement can explain an otherwise empty search.
+    public func foundVersionMismatch() {
+      guard !isEnded, !discoveryEnded else { return }
+      sawVersionMismatch = true
+    }
+
     /// Discovery stopped looking.
     ///
     /// Endpoints already found are still tried, and a connection still

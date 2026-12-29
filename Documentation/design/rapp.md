@@ -97,9 +97,11 @@ encoding test (`StateConformanceTests`, `RappConformanceCorpusTests`,
 
 ## Vault storage, revocation, and IPC
 
-- **Pair record format:** `[26, 12, 12]`
-  (`CardCore/Sources/RappEngine/Storage/PairRecordFormat.swift`). Per RAPP
-  v26.12.29 §4.6 item 2, revoking a pairing with no open session destroys the
+- **Saved pairings** carry the current RAPP stamp in `format_version`,
+  `[26, 12, 29]` from `RappNoise.wireVersion`. A different or missing stamp
+  invalidates the pairing before its keys are used. Pair devices again after
+  a RAPP stamp change. Per RAPP v26.12.29 §4.6 item 2, revoking a pairing
+  with no open session destroys the
   pair record and its static private key immediately—no tombstone or
   revocation backlog is kept. When a session is open, best-effort
   `pairing_revoked` closes it before destroying the record.
@@ -210,10 +212,13 @@ encoding test (`StateConformanceTests`, `RappConformanceCorpusTests`,
 Per RAPP v26.12.29 §8.4 and hierarchy spec §4, card insertion/removal never
 changes mDNS advertisements or BLE broadcast payloads:
 
-- **Ephemeral discovery:** Random `refineid-<8 hex>` Bonjour instance name
-  per start, `v=1`, `mode=session`, and 15-minute rotating `hints=` keyed
-  from static X25519 agreement. No device name, holder name, SATU, or card
-  attribute is published.
+- **Ephemeral discovery** uses a random `refineid-<8 hex>` Bonjour instance
+  name per start. Pairing, session and withdrawal TXT records all require
+  the exact same `YY.MM.DD` stamp from `RappNoise.wireVersion` (`v=26.12.29`).
+  An incompatible pairing announcement can trigger the update hint only
+  when no compatible phone was tried. Session `hints=` rotate every 15
+  minutes and are keyed from static X25519 agreement. No device name,
+  holder name, SATU, or card attribute is published.
 - **In-band `card.status`:** `HolderCardServing` →
   `PhonePersistentTokenRelay.reportCardStatus` sends `card.status`
   (`card_present`, `reader_attached`, `signing`, 32-byte auth cert SHA-256

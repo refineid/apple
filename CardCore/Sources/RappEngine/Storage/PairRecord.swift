@@ -79,7 +79,7 @@ internal struct PairRecord: Equatable {
       case .map(var map) = decoded
     else { throw PairRecordError.invalidInput }
     guard map.keys.allSatisfy(expectedKeys.contains) else { throw PairRecordError.invalidInput }
-    guard map.removeValue(forKey: "format_version") == PairRecordFormat.current.value else {
+    guard map.removeValue(forKey: "format_version") == wireVersionValue else {
       throw PairRecordError.invalidInput
     }
     let decodedPairIdentifier = try takeBytes(&map, "pair_id")
@@ -128,7 +128,7 @@ internal struct PairRecord: Equatable {
 
   internal func encoded() throws -> Data {
     let value = WireValue.map([
-      "format_version": PairRecordFormat.current.value,
+      "format_version": wireVersionValue,
       "pair_id": .bytes(pairIdentifier),
       "role": .text(role.rawValue),
       "local_static_private": .bytes(localStaticPrivate),

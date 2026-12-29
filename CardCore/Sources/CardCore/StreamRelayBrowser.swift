@@ -11,7 +11,6 @@ import Foundation
   public final class StreamRelayBrowser: @unchecked Sendable {
     private let onFound: @Sendable (NWEndpoint) -> Void
     private let name: String?
-    private let attributes: [String: String]
     private let recordMatches: (@Sendable ([String: String]) -> Bool)?
     /// Whether every matching service is reported, or only the first.
     private let reportsEach: Bool
@@ -29,37 +28,22 @@ import Foundation
       onFound: @escaping @Sendable (NWEndpoint) -> Void
     ) {
       self.name = name
-      self.attributes = [:]
       self.recordMatches = nil
       self.reportsEach = false
       self.onFound = onFound
     }
 
-    /// Reports every published service whose discovery attributes carry
-    /// every given key and value, each once, as it is found.
-    @preconcurrency
-    public init(
-      reportingEachWithAttributes attributes: [String: String],
-      onFound: @escaping @Sendable (NWEndpoint) -> Void
-    ) {
-      self.name = nil
-      self.attributes = attributes
-      self.recordMatches = nil
-      self.reportsEach = true
-      self.onFound = onFound
-    }
-
-    /// Reports the first published service whose discovery attributes
-    /// satisfy `recordMatches`.
+    /// Reports the first service matching the TXT filter, or every match
+    /// once when gathering candidates for a pairing search.
     @preconcurrency
     public init(
       matchingRecord recordMatches: @escaping @Sendable ([String: String]) -> Bool,
+      reportsEach: Bool = false,
       onFound: @escaping @Sendable (NWEndpoint) -> Void
     ) {
       self.name = nil
-      self.attributes = [:]
       self.recordMatches = recordMatches
-      self.reportsEach = false
+      self.reportsEach = reportsEach
       self.onFound = onFound
     }
 
@@ -68,7 +52,7 @@ import Foundation
       let parameters = NWParameters.tcp
       parameters.includePeerToPeer = true
       let descriptor: NWBrowser.Descriptor =
-        attributes.isEmpty && recordMatches == nil
+        recordMatches == nil
         ? .bonjour(type: StreamRelayListener.serviceType, domain: nil)
         : .bonjourWithTXTRecord(type: StreamRelayListener.serviceType, domain: nil)
       let made = NWBrowser(for: descriptor, using: parameters)
@@ -97,12 +81,11 @@ import Foundation
         guard case .service(let serviceName, _, _, _) = result.endpoint else { return false }
         return serviceName == name
       }
-      guard !attributes.isEmpty || recordMatches != nil else { return true }
-      guard case .bonjour(let record) = result.metadata else { return false }
-      if let recordMatches {
-        return recordMatches(record.dictionary)
-      }
-      return attributes.allSatisfy { key, value in record[key] == value }
+      guard let recordMatches else { return true }
+      guard case .bonjour(let record) = result.metadata,
+        let decoded = StreamRendezvousName.Record(record.data)
+      else { return false }
+      return recordMatches(decoded.attributes)
     }
 
     /// Stops browsing.

@@ -5,6 +5,7 @@
 
   import CardCore
   import Foundation
+  import RappEngine
 
   /// How a requester finds the custodians in pairing mode and opens pairing
   /// connections to them (RAPP v26.12.29 §4.2, "Trying Each Custodian in
@@ -18,6 +19,12 @@
   /// another one could end the search; the gathered ones are handed on with
   /// the stream first (hierarchy specification §3), and later ones at once.
   internal enum PairingCandidateLink {
+    /// Only endpoints are candidates for the pairing code.
+    internal enum Discovery: Sendable {
+      case endpoint(PairingEndpoint)
+      case versionMismatch
+    }
+
     /// How long discovery gathers custodians before the first is tried.
     internal static let gatherMilliseconds = 3_000
 
@@ -25,15 +32,26 @@
     /// called; never the Bluetooth advertiser `sessionPeer`, which carries
     /// this requester's session.
     internal static func discover(skipping sessionPeer: UUID?) -> (
-      found: AsyncStream<PairingEndpoint>, stop: @Sendable () -> Void
+      found: AsyncStream<Discovery>, stop: @Sendable () -> Void
     ) {
-      let (found, sink) = AsyncStream.makeStream(of: PairingEndpoint.self)
-      let gathering = PairingEndpointGathering { endpoint in sink.yield(endpoint) }
+      let (found, sink) = AsyncStream.makeStream(of: Discovery.self)
+      let gathering = PairingEndpointGathering { endpoint in sink.yield(.endpoint(endpoint)) }
       let browser = StreamRelayBrowser(
-        reportingEachWithAttributes: StreamRendezvousName.pairingAttributes
-      ) { service in
-        gathering.found(.stream(service))
-      }
+        matchingRecord: { record in
+          switch StreamRendezvousName.pairingRecord(record) {
+          case .compatible:
+            return true
+          case .versionMismatch:
+            sink.yield(.versionMismatch)
+            return false
+          case nil:
+            return false
+          }
+        },
+        reportsEach: true,
+        onFound: { service in
+          gathering.found(.stream(service))
+        })
       let scanner = RappBleAppearanceWatcher { peripheral in
         guard peripheral != sessionPeer else { return }
         gathering.found(.bluetooth(peripheral))

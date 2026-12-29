@@ -179,6 +179,7 @@ import Testing
       let search = try Self.search(
         testID: testID, code: Self.typedCode, dial: { dialler.dial($0) })
 
+      await search.foundVersionMismatch()
       await search.found("busy")
       await search.endDiscovery()
       let events = await Self.outcome(of: search)
@@ -204,6 +205,19 @@ import Testing
       #expect(Self.pairID(events) != nil, "\(events)")
       #expect(dialler.dialled.map(\.endpoint) == ["right", "right"])
       _ = await right.close()
+    }
+
+    @Test("An incompatible announcement suggests an update without dialling")
+    internal func incompatibleAnnouncement() async throws {
+      let testID = UUID().uuidString
+      defer { Self.clean(testID, sides: []) }
+      let dialler = Dialler([:])
+      let search = try Self.search(
+        testID: testID, code: Self.typedCode, dial: { dialler.dial($0) })
+      await search.foundVersionMismatch()
+      await search.endDiscovery()
+      #expect(await Self.outcome(of: search) == [.closed(.versionMismatch)])
+      #expect(dialler.dialled.isEmpty)
     }
 
     @Test("Only well-formed incompatible versions suggest an update")
