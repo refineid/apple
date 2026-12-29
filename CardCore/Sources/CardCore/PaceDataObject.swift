@@ -88,8 +88,8 @@ internal enum PaceDataObject {
   ) throws -> Data {
     guard
       let identifier = DerTlvRecord.encoded(
-        tag: PaceValues.objectIdentifierTag,
-        value: Data(suite.protocolOidBody)
+        tag: DerValues.tagObjectIdentifier,
+        value: suite.mechanism.identifier.content
       ),
       let publicKey = DerTlvRecord.encoded(
         tag: PaceValues.publicKeyTemplatePointTag,

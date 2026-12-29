@@ -7,7 +7,7 @@
   import CryptoTokenKit
   import Foundation
 
-  /// Runs one PACE handshake over an attached reader and times every step.
+  /// Times one PACE handshake over an attached reader.
   ///
   /// This exists because the phone cannot answer the question it raises. A
   /// system NFC session is bounded, so a handshake that runs long is cut
@@ -22,148 +22,57 @@
   /// does not disclose the counter's reset rule; see
   /// `Documentation/bugs/2026-08-09-thales-can-pace-delay.md`.
   internal enum DebugPaceCheck {
-    /// Carries a slot out of the manager's callback.
-    ///
-    /// `@unchecked Sendable` is sound because the semaphore below is the
-    /// synchronisation: the write happens before the wait returns, and
-    /// nothing else touches it.
-    private final class SlotHolder: @unchecked Sendable {
-      var slot: TKSmartCardSlot?
-    }
-
-    /// How many trace lines to print after the run.
-    private static let tracedLines: Int = 12
-
-    /// Names every slot, then runs the handshake on the first slot
-    /// holding a card.
+    /// Avoid taking the first card from an unordered inventory.
     internal static func perform() -> DebugModeReport {
-      var lines = ["=== pace check ==="]
       guard let manager = TKSmartCardSlotManager.default else {
-        return DebugModeReport(lines: lines + ["no slot manager"], succeeded: false)
+        return DebugModeReport(lines: ["No slot manager"], succeeded: false)
       }
-      let names = manager.slotNames
-      lines.append("slots (\(names.count)):")
-      // Named with what each one holds. A dual-interface reader
-      // publishes its contact, contactless and SAM interfaces under one
-      // name differing only by a trailing index, and the index does not
-      // say which is which -- the answer to reset does. A contact FINEID
-      // card opens `3B 7F`; a card on the antenna is reached through
-      // T=CL, whose synthesized answer opens `3B 8x 80 01`.
-      for name in names {
-        let slot = Self.slot(named: name, in: manager)
-        lines.append("  " + name)
-        lines.append("      state=" + Self.description(of: slot?.state))
-        lines.append("      atr=" + Self.hex(slot?.atr?.bytes))
-      }
-      guard let accessNumber = CardCredentialStore.cardAccessNumber() else {
+      guard
+        let observation = DebugPaceCard.attached(
+          names: manager.slotNames,
+          marked: { PrimeStore.isRegistrationFieldMarked },
+          capture: { name -> TKSmartCard? in
+            guard let slot = manager.slotNamed(name), slot.state == .validCard else { return nil }
+            return slot.makeSmartCard()
+          },
+          liveAnswer: Self.liveAnswer)
+      else {
         return DebugModeReport(
-          lines: lines + ["no card access number stored; set up the card first"],
-          succeeded: false)
+          lines: ["PACE requires one available contactless citizen card"], succeeded: false)
       }
-      guard let (name, card) = Self.firstCard(in: manager, named: names) else {
-        return DebugModeReport(
-          lines: lines + ["no slot reported a card"], succeeded: false)
-      }
-      lines.append("using slot: " + name)
-      return Self.run(on: card, accessNumber: accessNumber, lines: lines)
+      return Self.run(on: observation.handle, candidate: observation.card)
     }
 
-    /// What a slot state is called, for the listing above.
-    private static func description(of state: TKSmartCardSlot.State?) -> String {
-      switch state {
-      case .empty:
-        "empty"
-
-      case .missing:
-        "missing"
-
-      case .muteCard:
-        "mute card"
-
-      case .probing:
-        "probing"
-
-      case .validCard:
-        "valid card"
-
-      case nil:
-        "no slot"
-
-      @unknown default:
-        "unknown"
-      }
+    private static func liveAnswer(_ card: TKSmartCard) -> Data? {
+      guard card.isValid, card.slot.state == .validCard else { return nil }
+      return card.slot.atr?.bytes
     }
 
-    /// Bytes as spaced hex, or a dash.
-    ///
-    /// An answer to reset is public: it names the card's interface and
-    /// carries no holder data.
-    private static func hex(_ bytes: Data?) -> String {
-      guard let bytes, !bytes.isEmpty else { return "-" }
-      return bytes.map { String(format: "%02X", $0) }.joined(separator: " ")
-    }
-
-    /// The first slot that has a card in it, with that card.
-    private static func firstCard(
-      in manager: TKSmartCardSlotManager,
-      named names: [String]
-    ) -> (String, TKSmartCard)? {
-      for name in names {
-        let slot = Self.slot(named: name, in: manager)
-        guard let slot, slot.state == .validCard, let card = slot.makeSmartCard() else {
-          continue
-        }
-        return (name, card)
-      }
-      return nil
-    }
-
-    /// Fetches one slot synchronously; the manager answers on a callback.
-    private static func slot(
-      named name: String,
-      in manager: TKSmartCardSlotManager
-    ) -> TKSmartCardSlot? {
-      let holder = SlotHolder()
-      let semaphore = DispatchSemaphore(value: 0)
-      manager.getSlot(withName: name) { found in
-        holder.slot = found
-        semaphore.signal()
-      }
-      semaphore.wait()
-      return holder.slot
-    }
-
-    /// Opens a session, selects main file, runs PACE, and reports.
-    private static func run(
-      on card: TKSmartCard,
-      accessNumber: CardAccessNumber,
-      lines: [String]
-    ) -> DebugModeReport {
-      var lines = lines
-      let started = ContinuousClock.now
+    private static func run(on card: TKSmartCard, candidate: DebugPaceCard) -> DebugModeReport {
       do {
-        try SmartCardChannel(card).withSession { channel in
-          lines.append("session: open")
-          // The same order the signature uses: main file first,
-          // because the card refuses MSE:Set AT anywhere else.
-          try? CardOperations(channel: channel).selectMainFile()
-          _ = try PaceEstablishment(channel: channel).establish(
-            with: PacePassword(cardAccessNumber: accessNumber))
+        return try SmartCardChannel(card).withSession { channel in
+          guard
+            candidate.canReadAttachedCard(
+              marked: PrimeStore.isRegistrationFieldMarked, liveAnswer: Self.liveAnswer(card))
+          else { return DebugModeReport(lines: ["Reader unavailable"], succeeded: false) }
+          let file = try CardOperations(channel: channel).readCardAccessFile()
+          guard let suite = try CardAccess(file: file).genericMappingSuite else {
+            return DebugModeReport(lines: ["No supported PACE suite"], succeeded: false)
+          }
+          guard
+            let accessNumber = candidate.selectedNumber(
+              in: .attachedReader,
+              currentAnswer: { Self.liveAnswer(card) },
+              selected: PrimeStore.selectedContactless(lookupID:))
+          else {
+            return DebugModeReport(
+              lines: ["PACE skipped. No eligible personal registration."], succeeded: false)
+          }
+          return DebugPaceCard.measure(channel: channel, suite: suite, number: accessNumber)
         }
       } catch {
-        lines.append(
-          "pace FAILED after "
-            + TraceTiming.milliseconds(started.duration(to: ContinuousClock.now))
-            + " ms: \(error)")
-        lines.append(contentsOf: ExtensionTrace.read().suffix(Self.tracedLines))
-        return DebugModeReport(lines: lines, succeeded: false)
+        return DebugModeReport(lines: ["PACE check failed"], succeeded: false)
       }
-      lines.append(
-        "pace OK in "
-          + TraceTiming.milliseconds(started.duration(to: ContinuousClock.now)) + " ms")
-      lines.append(contentsOf: ExtensionTrace.read().suffix(Self.tracedLines))
-      return DebugModeReport(lines: lines, succeeded: true)
     }
   }
-
 #endif

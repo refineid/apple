@@ -5,8 +5,8 @@
 /// `id-PACE-ECDH-IM-AES-CBC-CMAC-256`, `PACEInfo` version 2, over a
 /// standardized domain parameter from ``PaceDomain``.
 ///
-/// Exists only through ``CardAccess/parse(_:)``, so a value is proof that
-/// the card listed the suite.
+/// CardAccess.parse(_:) and CardAccess.init(file:) report the suites
+/// in a supplied file. No unprotected advertisement authenticates a card.
 public struct PaceInfo: Equatable, Sendable {
   /// The mapping the suite names.
   public let mapping: PaceMapping
@@ -14,16 +14,14 @@ public struct PaceInfo: Equatable, Sendable {
   /// The domain parameter the suite names.
   public let domain: PaceDomain
 
-  /// The protocol object-identifier body MSE:Set AT and the authentication
-  /// token carry (BSI TR-03110-3 sections A.2.4 and B.14.1).
-  internal var protocolOidBody: [UInt8] {
-    switch mapping {
-    case .generic:
-      PaceValues.protocolOidBody
+  /// Human-readable name of the suite selected from this card.
+  public var summary: String {
+    mechanism.name + " (" + domain.parameter.name + ")"
+  }
 
-    case .integrated:
-      PaceValues.integratedMappingOidBody
-    }
+  /// The mechanism used in both MSE:Set AT and the authentication token.
+  internal var mechanism: CardAccessValues.Mechanism {
+    CardAccessValues.Mechanism(mapping)
   }
 
   internal init(mapping: PaceMapping, domain: PaceDomain) {

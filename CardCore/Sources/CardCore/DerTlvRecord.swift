@@ -49,6 +49,36 @@ public struct DerTlvRecord: Equatable, Sendable {
     return records
   }
 
+  /// Require the shortest length encoding at this level (X.690 section 10.1).
+  ///
+  /// The general card TLV reader also serves BER objects. DER files
+  /// request this check at every level whose grammar they interpret.
+  internal static func canonicalSequence(in data: Data) throws -> [Self] {
+    try framedSequence(in: data).map { frame in
+      guard frame.hasMinimalLength else { throw Malformed() }
+      return frame.record
+    }
+  }
+
+  /// A readable boundary allows a diagnostic to skip one nonminimal
+  /// encoding.
+  ///
+  /// An ambiguous boundary still rejects the entire frame.
+  internal static func framedSequence(in data: Data) throws -> [(
+    record: Self, hasMinimalLength: Bool
+  )] {
+    let bytes = Array(data)
+    var records: [(Self, Bool)] = []
+    var index = 0
+    while index < bytes.count {
+      let (record, end) = try record(in: bytes, at: index)
+      let shortest = DerEncoder.tlv(record.tag, record.value)
+      records.append((record, shortest.count == end - index))
+      index = end
+    }
+    return records
+  }
+
   /// Parses the one record that starts at `start`, answering it and the
   /// index just past it; throws when it is malformed or overruns `bytes`.
   internal static func record(

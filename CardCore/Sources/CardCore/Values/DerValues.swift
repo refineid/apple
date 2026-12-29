@@ -156,22 +156,13 @@ public enum DerValues {
   /// Sign bit of a content octet, deciding INTEGER zero-padding.
   internal static let signBitMask: UInt8 = 0x80
 
-  /// Arcs an OID must have before the first two can share an octet.
-  internal static let oidMinimumArcs: Int = 2
-
-  /// OID arcs consumed by that shared first octet.
-  internal static let oidSharedArcs: Int = 2
-
-  /// OID first-arc multiplier: the first two arcs share one octet as
-  /// `first * 40 + second` (X.690 §8.19.4).
+  /// X.690 section 8.19.4 combines the first arcs as 40 * first + second.
   internal static let oidFirstArcMultiplier: UInt = 40
 
-  /// Base-128 continuation bit of an OID arc octet.
+  /// X.690 section 8.19.2 sets the high bit on each nonterminal octet.
   internal static let oidContinuationBit: UInt8 = 0x80
 
-  /// Value bits per OID arc octet.
-  internal static let oidArcBits: UInt = 7
-
-  /// Mask selecting one OID arc septet.
-  internal static let oidArcMask: UInt = 0x7F
+  /// Every other bit carries the value of the subidentifier.
+  internal static let oidArcBits = UInt8.bitWidth - 1
+  internal static let oidArcMask = UInt(~oidContinuationBit)
 }

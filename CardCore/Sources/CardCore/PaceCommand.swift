@@ -16,9 +16,6 @@ import Foundation
 /// Provenance: the command builders inside the RefineID iOS browser donor
 /// `Sources/RefineIDBrowserKit/Card/Pace.swift`.
 internal enum PaceCommand {
-  /// The largest data field a short-form command APDU can carry.
-  private static let maximumDataLength: Int = 255
-
   /// `Le = 00`, the short-form maximum every GENERAL AUTHENTICATE asks for.
   private static let maximumExpectedLength = ExpectedResponseLength(
     count: ExpectedResponseLength.maximum
@@ -34,7 +31,7 @@ internal enum PaceCommand {
     guard
       let mechanism = DerTlvRecord.encoded(
         tag: PaceValues.cryptographicMechanismReferenceTag,
-        value: Data(suite.protocolOidBody)
+        value: suite.mechanism.identifier.content
       ),
       let password = DerTlvRecord.encoded(
         tag: PaceValues.passwordReferenceTag,
@@ -42,7 +39,7 @@ internal enum PaceCommand {
       ),
       let domain = DerTlvRecord.encoded(
         tag: PaceValues.domainParameterReferenceTag,
-        value: Data([suite.domain.parameterID])
+        value: Data([suite.domain.parameter.rawValue])
       )
     else {
       return nil
@@ -84,9 +81,10 @@ internal enum PaceCommand {
     data: Data,
     expectedLength: ExpectedResponseLength?
   ) -> Data? {
-    guard !data.isEmpty, data.count <= Self.maximumDataLength else { return nil }
+    // Short Lc is one nonzero octet (ISO/IEC 7816-4).
+    guard !data.isEmpty, let length = UInt8(exactly: data.count) else { return nil }
     var command = header
-    command.append(UInt8(data.count))
+    command.append(length)
     command.append(data)
     if let expectedLength {
       command.append(expectedLength.encodedByte)

@@ -22,22 +22,22 @@ public enum PaceDomain: Equatable, Sendable, CaseIterable {
 
   /// The standardized domain parameter identifier, as `PACEInfo` lists it
   /// and MSE:Set AT names it (BSI TR-03110-3 section B.14.1).
-  internal var parameterID: UInt8 {
+  internal var parameter: StandardizedDomainParameter {
     switch self {
     case .nistP256:
-      PaceValues.domainParameterReferenceNistP256
+      .nistP256
 
     case .nistP384:
-      PaceValues.domainParameterReferenceNistP384
+      .nistP384
 
     case .brainpoolP384r1:
-      PaceValues.domainParameterReferenceBrainpoolP384r1
+      .brainpoolP384r1
     }
   }
 
   /// The domain an identifier names, or nil for one this build does not run.
-  internal init?(parameterID: UInt8) {
-    guard let domain = Self.allCases.first(where: { $0.parameterID == parameterID }) else {
+  internal init?(parameter: StandardizedDomainParameter) {
+    guard let domain = Self.allCases.first(where: { $0.parameter == parameter }) else {
       return nil
     }
     self = domain

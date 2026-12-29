@@ -7,9 +7,8 @@ import Foundation
 ///
 /// Everything here is definite-length with minimal length octets
 /// (X.690 §10.1), which is what DER is; there is no BER reader or
-/// writer to confuse it with. Object identifiers are encoded from
-/// dotted notation arithmetically, so the encoded forms exist in
-/// exactly one place - this one.
+/// writer to confuse it with. Object identifiers use the same validated
+/// arcs as the card readers.
 public enum DerEncoder {
   /// One tag-length-value: the tag, minimal length octets, content.
   public static func tlv(_ tag: UInt8, _ content: Data) -> Data {
@@ -73,23 +72,10 @@ public enum DerEncoder {
     tlv(DerValues.tagNull, Data())
   }
 
-  /// OBJECT IDENTIFIER from dotted notation (X.690 §8.19).
-  ///
-  /// The dotted strings live beside their names in `SignOids`;
-  /// an unparseable string is a programming error and answers an
-  /// empty encoding, which no consumer accepts silently.
+  /// Encode every dotted component or return an empty result for invalid input.
   public static func objectIdentifier(_ dotted: String) -> Data {
-    let arcs = dotted.split(separator: ".").compactMap { part in UInt(part) }
-    guard arcs.count >= DerValues.oidMinimumArcs else {
-      return Data()
-    }
-    var content = arcEncoding(
-      arcs[0] * DerValues.oidFirstArcMultiplier + arcs[1]
-    )
-    for arc in arcs.dropFirst(DerValues.oidSharedArcs) {
-      content.append(arcEncoding(arc))
-    }
-    return tlv(DerValues.tagObjectIdentifier, content)
+    guard let identifier = DerObjectIdentifier(dotted: dotted) else { return Data() }
+    return tlv(DerValues.tagObjectIdentifier, identifier.content)
   }
 
   /// Retags an encoding in place.
@@ -115,19 +101,5 @@ public enum DerEncoder {
       remaining >>= UInt8.bitWidth
     }
     return Data([DerValues.longFormMask | UInt8(magnitude.count)] + magnitude)
-  }
-
-  /// One arc in base 128, high bit marking continuation.
-  private static func arcEncoding(_ arc: UInt) -> Data {
-    var septets: [UInt8] = [UInt8(arc & DerValues.oidArcMask)]
-    var remaining = arc >> DerValues.oidArcBits
-    while remaining > 0 {
-      septets.insert(
-        DerValues.oidContinuationBit | UInt8(remaining & DerValues.oidArcMask),
-        at: 0
-      )
-      remaining >>= DerValues.oidArcBits
-    }
-    return Data(septets)
   }
 }
