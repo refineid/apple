@@ -77,10 +77,7 @@ internal struct FieldElement51: Equatable, Sendable {
   }
 
   private init(constant: StaticBigInt) {
-    self.init { offset in
-      let (word, bit) = (offset * UInt8.bitWidth).quotientAndRemainder(dividingBy: UInt.bitWidth)
-      return UInt8(truncatingIfNeeded: constant[word] >> bit)
-    }
+    self.init { constant.littleEndianByte(at: $0) }
   }
 
   /// RFC 9496 section 4.3.4 MAP uses the low 255 bits of one exact-width input.

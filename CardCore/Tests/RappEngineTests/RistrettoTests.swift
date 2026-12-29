@@ -11,6 +11,10 @@ internal struct RistrettoTests {
   /// Canonical generator from RFC 9496 section 4.
   private static let generator = "e2f2ae0a6abc4e71a884a961c500515f58e30b6aa582dd8db6a65945e08d2d76"
 
+  /// Negative field element from RFC 9496 Appendix A.2.
+  private static let negativeRepresentative =
+    "ed57ffd8c914fb201471d1c3d245ce3c746fcbe63a3679d51b6a516ebebe0e20"
+
   /// RFC 9496 section 4.1, D in little-endian form.
   private static let edwardsD = "a3785913ca4deb75abd841414d0a700098e879777940c78c73fe6f2bee6c0352"
 
@@ -72,6 +76,7 @@ internal struct RistrettoTests {
     #expect(try RistrettoPoint.decompress(Data(hex: Self.fieldPrime)) == nil)
     #expect(try RistrettoPoint.decompress(Data(hex: Self.highBit)) == nil)
     #expect(try RistrettoPoint.decompress(Data(hex: Self.one)) == nil)
+    #expect(try RistrettoPoint.decompress(Data(hex: Self.negativeRepresentative)) == nil)
   }
 
   @Test

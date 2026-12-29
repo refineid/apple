@@ -67,16 +67,6 @@ internal func cpaceTagsMatch(_ expected: Data, _ received: Data) -> Bool {
   return difference == 0
 }
 
-/// A non-zero scalar by 64-byte wide reduction (§6.1.1 Option B).
-internal func cpaceSampleScalar(_ randomBytes: Data) throws -> Data {
-  guard randomBytes.count == RappCpaceConstants.wideScalarSize else {
-    throw RappCpaceError.invalidScalar
-  }
-  let scalar = cpaceReduceWideScalar(randomBytes)
-  guard scalar.contains(where: { $0 != 0 }) else { throw RappCpaceError.invalidScalar }
-  return scalar
-}
-
 /// A decoded peer element: canonical, and not the identity.
 internal func cpacePeerPoint(_ bytes: Data) throws -> RistrettoPoint {
   guard let point = RistrettoPoint.decompress(bytes), point != RistrettoPoint.identity
@@ -85,8 +75,8 @@ internal func cpacePeerPoint(_ bytes: Data) throws -> RistrettoPoint {
 }
 
 /// The shared element K, refused when it is the identity.
-internal func cpaceSharedPoint(_ peer: RistrettoPoint, scalar: Data) throws -> Data {
-  let shared = peer.scalarMul(scalar)
+internal func cpaceSharedPoint(_ peer: RistrettoPoint, scalar: CpaceScalar) throws -> Data {
+  let shared = scalar.multiplied(by: peer)
   guard shared != RistrettoPoint.identity else { throw RappCpaceError.identitySharedPoint }
   return shared.compress()
 }

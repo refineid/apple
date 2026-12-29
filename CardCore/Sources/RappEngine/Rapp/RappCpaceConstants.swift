@@ -9,7 +9,6 @@ internal enum RappCpaceConstants {
   /// RFC 9496 section 4.3.2 encodes a point as a single field element.
   internal static let pointSize = FieldElement51.encodedByteCount
   internal static let offerIdSize = 32
-  internal static let sha512InputBlockSize = 128
   internal static let dsi = Data("CPaceRistretto255".utf8)
   internal static let iskDsi = Data("CPaceRistretto255_ISK".utf8)
 

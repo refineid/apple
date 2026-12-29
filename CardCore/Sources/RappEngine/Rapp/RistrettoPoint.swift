@@ -136,7 +136,7 @@ internal struct RistrettoPoint: Equatable, Sendable {
     return elligator(first) + elligator(last)
   }
 
-  private func double() -> Self {
+  internal func double() -> Self {
     let termA = coordX.square()
     let termB = coordY.square()
     let termC = coordZ.square().doubled()
@@ -152,20 +152,6 @@ internal struct RistrettoPoint: Equatable, Sendable {
       coordZ: termF * termG,
       coordT: termE * termH
     )
-  }
-
-  /// Scalar multiplication by a 32-byte little-endian scalar.
-  internal func scalarMul(_ scalarBytes: Data) -> Self {
-    var result = Self.identity
-    for byteVal in scalarBytes.reversed() {
-      for bitIndex in (0..<UInt8.bitWidth).reversed() {
-        result = result.double()
-        if ((byteVal >> bitIndex) & 1) == 1 {
-          result += self
-        }
-      }
-    }
-    return result
   }
 
   /// Compress to canonical 32-byte Ristretto encoding (RFC 9496 Section 4.3.2).

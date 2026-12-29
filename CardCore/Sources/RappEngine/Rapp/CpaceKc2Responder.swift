@@ -20,8 +20,8 @@ internal struct CpaceKc2Responder {
     }
     let peer = try cpacePeerPoint(stepOne)
     let generator = try cpaceKc2Generator(code: code, context: context, sid: offerIdentifier)
-    let scalar = try cpaceSampleScalar(randomBytes)
-    let partyBPublic = generator.scalarMul(scalar).compress()
+    let scalar = try CpaceScalar(randomBytes: randomBytes)
+    let partyBPublic = scalar.multiplied(by: generator).compress()
     let keys = cpaceKc2Keys(
       sid: offerIdentifier, context: context,
       sharedPoint: try cpaceSharedPoint(peer, scalar: scalar),
