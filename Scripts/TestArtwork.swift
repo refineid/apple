@@ -6,6 +6,8 @@
 
 import AppKit
 import Foundation
+import ImageIO
+import PDFKit
 
 struct TestFailure: Error, CustomStringConvertible {
   let description: String
@@ -23,6 +25,7 @@ struct Workspace {
   func run(_ script: String, _ arguments: [String], succeeds: Bool = true) throws {
     let source = Self.scripts.appendingPathComponent(script)
     let command = Process()
+    command.currentDirectoryURL = root
     command.executableURL = source
     command.arguments = arguments
     command.environment = ProcessInfo.processInfo.environment.filter {
@@ -446,11 +449,95 @@ enum IconCases {
   }
 }
 
+enum StampCases {
+  static let generator = "render-stamp-samples.py"
+  static let sidePixels = 1200
+  static let density = 600
+  static let pagePoints = 144
+  static let english = "CHECK DOCUMENT ELECTRONIC SIGNATURE"
+  static let finnish = "TARKASTA ASIAKIRJAN S\u{00C4}HK\u{00D6}INEN ALLEKIRJOITUS"
+  static let swedish = "KONTROLLERA DOKUMENTETS ELEKTRONISKA SIGNATUR"
+  static let estonian = "KONTROLLI DOKUMENDI ELEKTROONILIST ALLKIRJA"
+  static let copy = [
+    "en": (center: english, top: finnish, bottom: swedish),
+    "fi": (center: finnish, top: swedish, bottom: english),
+    "sv": (center: swedish, top: finnish, bottom: english),
+    "et": (center: estonian, top: english, bottom: finnish),
+  ]
+
+  // PDFKit reading order varies with the rotation of the border glyphs.
+  // Read the uncompressed text-showing operators in their drawing order.
+  static func labels(_ pdf: URL) throws -> [String] {
+    let source = try String(contentsOf: pdf, encoding: .utf8)
+    let suffix = ") Tj"
+    return source.split(separator: "\n").compactMap { line in
+      guard line.hasPrefix("("), line.hasSuffix(suffix) else { return nil }
+      return String(line.dropFirst().dropLast(suffix.count))
+        .replacingOccurrences(of: "\\304", with: "\u{00C4}")
+        .replacingOccurrences(of: "\\326", with: "\u{00D6}")
+    }
+  }
+
+  static func run(in work: Workspace) throws {
+    let output = work.root.appendingPathComponent("proofs")
+    let scratch = work.root.appendingPathComponent("build/stamp-samples")
+    try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+    let stale = scratch.appendingPathComponent("signature-stamp-retired-tilted.png")
+    let previous = Data("untouched".utf8)
+    try previous.write(to: stale)
+    let options = [output.path]
+    for invalid in [["nan"], ["16"], ["10", Workspace.marker]] {
+      try work.run(generator, options + invalid, succeeds: false)
+    }
+    guard !FileManager.default.fileExists(atPath: output.path) else {
+      throw TestFailure("Invalid stamp input touched the destination")
+    }
+    try work.run(generator, options + ["10"])
+    let files = try FileManager.default.contentsOfDirectory(atPath: output.path)
+    let expected = copy.keys.map { "signature-stamp-\($0)-tilted.png" }
+    guard Set(files) == Set(expected), try Data(contentsOf: stale) == previous else {
+      throw TestFailure("Unexpected stamp file set")
+    }
+    try work.run(generator, ["--include-pdf"] + options + ["10"])
+    for (language, text) in copy {
+      let name = "signature-stamp-\(language)-tilted"
+      let png = output.appendingPathComponent(name + ".png")
+      let pdf = output.appendingPathComponent(name + ".pdf")
+      let lines = text.center.components(separatedBy: " ")
+      let border = (text.top + text.bottom).map(String.init)
+      guard try labels(pdf) == border + lines,
+        let document = PDFDocument(url: pdf), document.pageCount == 1,
+        let page = document.page(at: 0),
+        page.bounds(for: .mediaBox) == CGRect(x: 0, y: 0, width: pagePoints, height: pagePoints),
+        page.string?.contains(lines.joined(separator: "\n")) == true,
+        let image = CGImageSourceCreateWithURL(png as CFURL, nil),
+        let pixels = CGImageSourceCreateImageAtIndex(image, 0, nil),
+        pixels.width == sidePixels, pixels.height == sidePixels,
+        let metadata = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
+        let horizontal = metadata[kCGImagePropertyDPIWidth] as? Double,
+        let vertical = metadata[kCGImagePropertyDPIHeight] as? Double,
+        horizontal.rounded() == Double(density), vertical.rounded() == Double(density)
+      else { throw TestFailure("Unexpected stamp proof for \(language)") }
+    }
+    let first = output.appendingPathComponent("signature-stamp-en-tilted.png")
+    let last = output.appendingPathComponent("signature-stamp-et-tilted.png")
+    try previous.write(to: first)
+    try FileManager.default.removeItem(at: last)
+    try FileManager.default.createDirectory(at: last, withIntermediateDirectories: false)
+    try work.run(generator, options + ["5"], succeeds: false)
+    guard try Data(contentsOf: first) == previous else {
+      throw TestFailure("A blocked destination replaced a previous stamp")
+    }
+    print("Stamp sample checks passed")
+  }
+}
+
 do {
   let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
   defer { try? FileManager.default.removeItem(at: root) }
   let workspace = Workspace(root: root)
+  try StampCases.run(in: workspace)
   try IconCases.run(in: workspace)
   try StoreCases.run(in: workspace)
 } catch {
