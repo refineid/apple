@@ -49,10 +49,10 @@ internal enum TravelDocumentImageRenderer {
     return CGImageDestinationFinalize(destination) ? output as Data : nil
   }
 
-  @MainActor
-  internal static func copy(_ image: CGImage) {
-    guard let bytes = png(image) else { return }
-    #if os(macOS)
+  #if os(macOS)
+    @MainActor
+    internal static func copy(_ image: CGImage) {
+      guard let bytes = png(image) else { return }
       let board = NSPasteboard.general
       board.prepareForNewContents(with: .currentHostOnly)
       guard board.setData(bytes, forType: .png) else { return }
@@ -61,10 +61,25 @@ internal enum TravelDocumentImageRenderer {
         try? await Task.sleep(for: .seconds(copyLifetime))
         if board.changeCount == generation { board.clearContents() }
       }
-    #else
+    }
+  #else
+    @concurrent
+    internal static func preview(
+      _ image: TravelDocumentImage, for item: TravelDocumentMedia.Item
+    ) async -> CGImage? {
+      guard !Task.isCancelled, let pixels = decode(image) else {
+        return nil
+      }
+      return item == .portrait ? TravelPortraitPreview.render(pixels) : pixels
+    }
+
+    /// Keep the preview's transparency and ink treatment off the pasteboard.
+    @MainActor
+    internal static func copy(_ image: TravelDocumentImage) {
+      let original = TravelDocumentImageExport(image: image)
       UIPasteboard.general.setItems(
-        [[UTType.png.identifier: bytes]],
+        [[original.contentType.identifier: original.bytes]],
         options: [.localOnly: true, .expirationDate: Date(timeIntervalSinceNow: copyLifetime)])
-    #endif
-  }
+    }
+  #endif
 }

@@ -132,7 +132,7 @@
           start(submitted)
         } label: {
           Label(
-            String(localized: "Read Identity Card"),
+            String(localized: "Read Organization Card"),
             systemImage: "person.badge.key.fill"
           )
           .font(.body.weight(.semibold))

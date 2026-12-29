@@ -58,20 +58,25 @@
       XCTAssertFalse(app.buttons["saveTravelDocumentSignature"].exists)
       photo.tap()
       XCTAssertTrue(portrait.waitForExistence(timeout: Self.appearTimeout))
-      XCTAssertTrue(app.buttons["saveTravelDocumentPortrait"].exists)
+      XCTAssertFalse(app.buttons["saveTravelDocumentPortrait"].exists)
       XCTAssertTrue(signature.exists)
       XCTAssertFalse(app.buttons["saveTravelDocumentSignature"].exists)
       signature.tap()
-      XCTAssertTrue(
-        app.buttons["saveTravelDocumentSignature"].waitForExistence(timeout: Self.appearTimeout))
+      let mark = app.descendants(matching: .any)["showTravelDocumentSignature"].firstMatch
+      XCTAssertTrue(mark.waitForExistence(timeout: Self.appearTimeout))
       XCTAssertFalse(photo.exists)
       XCTAssertFalse(signature.exists)
       XCTAssertTrue(title.exists)
       XCTAssertTrue(portrait.exists)
+      XCTAssertEqual(portrait.frame.midX, mark.frame.midX, accuracy: 1)
+      XCTAssertLessThan(portrait.frame.midY, mark.frame.midY)
+      XCTAssertLessThan(mark.frame.midY, title.frame.midY)
       portrait.tap()
       XCTAssertTrue(
         app.buttons["copyTravelDocumentPortrait"].waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertTrue(app.buttons["saveTravelDocumentPortrait"].exists)
       XCTAssertFalse(app.buttons["copyTravelDocumentSignature"].exists)
+      XCTAssertFalse(app.buttons["saveTravelDocumentSignature"].exists)
     }
 
     internal func testIdentityWithoutTravelApplication() {

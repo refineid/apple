@@ -6,15 +6,22 @@
   import Foundation
   import RappEngine
 
-  /// Only a monitored reader can extend a live disclosure decision to images.
+  /// Local access is bound to the paired request and the selected document.
   @MainActor
   internal final class PhoneTravelPermission {
+    internal struct Registration: Equatable, Sendable {
+      internal let generation: UUID
+      internal let reader: TravelDocumentReader.StoredAccess?
+    }
+
     internal struct Source: Equatable, Sendable {
       internal let session: UUID
       internal let pairing: Data
       internal let route: CardSessionRoute
       internal let certificate: RappCertificateFingerprint?
       internal let confirmedStream: Bool
+      internal var registration: Registration?
+      internal var passport: TravelDocumentModel.Passport?
     }
 
     internal struct Evidence: Sendable, CustomReflectable {
@@ -30,7 +37,7 @@
       internal let operation: RappOperationIdentifier
       internal let fields: RappTravelRequest.Fields
       internal let prior: Evidence?
-      internal let passport: TravelDocumentModel.Passport?
+      internal var passport: TravelDocumentModel.Passport? { source.passport }
 
       internal var includesImages: Bool {
         source.confirmedStream && source.route.usesReader && fields == .details
@@ -43,7 +50,8 @@
 
       internal var payload: TravelDocumentReader.Payload? {
         guard let prior, let image else { return nil }
-        return .image(image, securityObject: prior.securityObject)
+        return .image(
+          image, securityObject: prior.securityObject, storedAccess: source.registration?.reader)
       }
 
       fileprivate static func image(for fields: RappTravelRequest.Fields) -> TravelDocumentMedia
@@ -65,9 +73,11 @@
       self.model = model
     }
 
-    private func passport(for source: Source) -> TravelDocumentModel.Passport? {
-      guard source.certificate == nil else { return nil }
-      return model.openPassport(on: source.route)
+    /// Capture the open passport (or its absence) before closing the NFC session can suspend.
+    internal func select(_ source: Source) -> Source {
+      var selected = source
+      selected.passport = source.certificate == nil ? model.openPassport(on: source.route) : nil
+      return selected
     }
 
     internal func passportAccess(for attempt: Attempt) -> CardAccessNumber? {
@@ -75,8 +85,18 @@
       return model.state(for: nil).access?.number
     }
 
+    /// Only the original checked read supplies an immediate result and its byte count.
+    internal func openRead(for attempt: Attempt) -> TravelDocumentReader.Capture? {
+      guard let passport = attempt.passport, permits(attempt) else { return nil }
+      let state = model.state(for: nil)
+      guard let document = state.document, document.sodBytes == passport.securityObject,
+        let terminal = state.terminal, terminal.accepted == terminal.total
+      else { return nil }
+      return .init(document: document, terminal: terminal)
+    }
+
     private func current(_ attempt: Attempt) -> Bool {
-      pending?.token == attempt.token && attempt.passport == passport(for: attempt.source)
+      pending?.token == attempt.token && attempt.source == select(attempt.source)
     }
 
     /// An identity change alone cannot interrupt a standalone scan on the same antenna.
@@ -92,8 +112,7 @@
       let matches = grant?.source == source && Attempt.image(for: fields) != nil
       let next = Attempt(
         source: source, operation: operation, fields: fields,
-        prior: matches ? grant?.evidence : nil, passport: passport(for: source)
-      )
+        prior: matches ? grant?.evidence : nil)
       grant = nil
       pending = next
       approved = false
@@ -102,6 +121,29 @@
 
     internal func awaitingDecision(_ attempt: Attempt) -> Bool {
       current(attempt) && !approved
+    }
+
+    /// A live local source advances the same wire phase as a visible CAN entry.
+    ///
+    /// After suspension the caller must still check the pairing and offer.
+    internal func decide(
+      _ attempt: Attempt,
+      savedAccess: Bool,
+      automatic: @MainActor () async throws -> Void,
+      enter: @MainActor () async -> TravelDisclosure.Decision?
+    ) async throws -> TravelDisclosure.Decision? {
+      guard !Task.isCancelled, awaitingDecision(attempt) else { return nil }
+      let decision: TravelDisclosure.Decision?
+      if attempt.passport != nil || attempt.prior != nil
+        || (attempt.source.registration != nil && savedAccess)
+      {
+        try await automatic()
+        decision = .useLocalAccess
+      } else {
+        decision = await enter()
+      }
+      guard !Task.isCancelled, awaitingDecision(attempt) else { return nil }
+      return decision
     }
 
     internal func approve(_ attempt: Attempt) -> Bool {
@@ -132,9 +174,12 @@
       }
     }
 
-    internal func interruptReader() {
+    @discardableResult
+    internal func interruptReader() -> Attempt? {
       grant = nil
-      if pending?.source.route.usesReader == true { pending = nil }
+      guard let attempt = pending, attempt.source.route.usesReader else { return nil }
+      pending = nil
+      return attempt
     }
 
     internal func reset() {

@@ -16,7 +16,8 @@
       @State private var samples = TravelDocumentMedia(pending: [.portrait, .signature])
 
       var body: some View {
-        TravelDocumentImages(media: samples, mrz: nil, loading: false) { item in
+        let details = TravelDocumentPresentation(values: [.surname: DemoMode.shared.holderName])
+        TravelDocumentImages(media: samples, details: details, loading: false) { item in
           let symbol = item == .portrait ? "person.crop.rectangle" : "signature"
           samples.receive(TravelIdentityView.sample(symbol), for: item)
         }
@@ -65,9 +66,11 @@
       NavigationStack {
         Form {
           if phase == .active, identity.isCurrent {
-            Text(verbatim: identity.name)
-              .font(.headline)
-              .accessibilityIdentifier("travelIdentityName")
+            if showsIdentityName {
+              Text(verbatim: identity.name)
+                .font(.headline)
+                .accessibilityIdentifier("travelIdentityName")
+            }
             content
             if model.document == nil, let failure = model.failureMessage {
               CredentialOutcomeText(message: failure, tone: .failure)
@@ -98,6 +101,13 @@
         if current != .active { close() }
       }
       .onDisappear { model.clearAll() }
+    }
+
+    private var showsIdentityName: Bool {
+      if case .demonstration(_, let nearField) = identity.source {
+        return nearField && !showSample
+      }
+      return model.document == nil
     }
 
     @ViewBuilder private var content: some View {

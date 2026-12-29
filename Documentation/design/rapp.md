@@ -271,6 +271,29 @@ offer on the current session. The iPad toolbar and Mac menu select
 authentication fingerprint. `RappHeldRequesterSession` tracks their
 lifetimes separately. Neither receives the identity grace period.
 
+For an authenticated request with the card-status grant, an unlocked
+foreground iPhone or iPad proceeds automatically when the selected
+document is already accessible. A paired computer can obtain the
+requested details and images without a separate confirmation.
+`consent_shown` marks this decision once before card progress. If local
+access is missing, the event marks the appearance of an empty CAN
+field with the paired device and exact selection. The last digit starts
+the read. Dismissal cancels it. Only the device reading the card handles
+the CAN.
+
+| Source | Access and continuity checks |
+|---|---|
+| Registered citizen card | Match the current authentication fingerprint, selected registration generation and route before using its saved CAN. On an attached reader also require the same eligible insertion and ATR. Check the live leaf on the travel channel. |
+| Open standalone passport | Use only the requested fields verified together in the open NFC read. Send that read's final count once. Missing fields or a missing count require a tap and a match to the open EF.SOD. Dismissal ends the selection. |
+| Continuous reader | After a stream confirms delivery of all text fields, the same pairing, connection, insertion and certificate binding can use local access for the corresponding image requests. Recheck EF.SOD before release. A queued Bluetooth write cannot establish continuity. |
+
+The phone checks the live offer, pairing and selected source again
+before approval, at execution and through final delivery. Standalone
+scans never use a registered card's CAN. Lock, backgrounding,
+withdrawal, cancellation or disconnection revokes outstanding use.
+The active reader shows progress and supports cancellation. An NFC
+tap uses the system sheet. A complete open-passport reply needs neither.
+
 After checking DG1, `TravelTransfer` uses that read's EF.SOD inventory
 to report signature availability with the full text details. Local and
 paired views offer **Load signature** only if the inventory lists DG7.

@@ -199,7 +199,18 @@
       XCTAssertTrue(
         app.buttons["loadTravelDocumentPortrait"].waitForExistence(timeout: UITestApp.appearTimeout)
       )
-      XCTAssertTrue(app.buttons["loadTravelDocumentSignature"].exists)
+      let signature = app.buttons["loadTravelDocumentSignature"]
+      XCTAssertTrue(signature.exists)
+      signature.tap()
+      let mark = app.descendants(matching: .any)["showTravelDocumentSignature"].firstMatch
+      XCTAssertTrue(mark.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(app.buttons["loadTravelDocumentPortrait"].exists)
+      mark.tap()
+      XCTAssertTrue(
+        app.buttons["copyTravelDocumentSignature"].waitForExistence(
+          timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(app.buttons["saveTravelDocumentSignature"].exists)
+      XCTAssertFalse(app.buttons["saveTravelDocumentPortrait"].exists)
     }
 
     internal func testCancelVerificationReturnsToSetup() throws {

@@ -113,7 +113,9 @@ extension TravelDocumentReader {
       guard !Task.isCancelled, isActive else {
         throw .communicationInterrupted
       }
-      return ReadResult(document: capture.document, source: source, storedAccess: storedAccess)
+      return ReadResult(
+        document: capture.document, source: source, storedAccess: storedAccess,
+        terminal: capture.terminal)
     }
   }
 }

@@ -5,7 +5,7 @@ import CardCore
 import Foundation
 
 extension TravelDocumentModel {
-  /// A primed passport supplies local access, never a sharing decision.
+  /// Identifies a verified passport open on one uninterrupted antenna selection.
   internal struct Passport: Equatable, Sendable {
     internal let lifetime: UUID
     internal let securityObject: Data
@@ -49,6 +49,7 @@ extension TravelDocumentModel {
     internal var percentage: Int?
     internal var readingTask: Task<Void, Never>?
     internal var document: TravelDocumentData?
+    internal var terminal: TravelDocumentProgress?
     internal var failureMessage: String?
     internal var hasAttemptedAutoRead = false
   }

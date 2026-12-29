@@ -1,8 +1,8 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-// swiftlint:disable:next attributes
-@_spi(TokenExtension) import CardCore
+@_spi(TokenExtension)  // Exercise the same resolver interface as the token extension.
+import CardCore
 import CryptoKit
 import Foundation
 import Security

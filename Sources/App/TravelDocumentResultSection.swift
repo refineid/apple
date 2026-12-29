@@ -4,26 +4,33 @@
 import CardCore
 import SwiftUI
 
-/// Displays the portrait, signature, and personal details of a read ICAO
-/// Doc 9303 travel document, with explicit Save Portrait and Save Signature
-/// export actions.
+/// Displays the portrait, signature and personal details of a travel document.
 internal struct TravelDocumentResultSection: View {
   internal let document: TravelDocumentData
   @ObservedObject internal var model: TravelDocumentModel
 
   internal var body: some View {
-    TravelDocumentImages(
-      media: model.media, mrz: document.parsedMrz, loading: model.isReading, load: model.load
-    )
-    .id(model.activeSlotName)
+    let values = document.parsedMrz.map { TravelDocumentFields.project($0) } ?? [:]
+    #if os(iOS)
+      TravelDocumentImages(
+        media: model.media, details: TravelDocumentPresentation(values: values),
+        loading: model.isReading, load: model.load
+      )
+      .id(model.activeSlotName)
+    #else
+      TravelDocumentImages(
+        media: model.media, mrz: document.parsedMrz, loading: model.isReading, load: model.load
+      )
+      .id(model.activeSlotName)
+    #endif
     if model.isReading {
       TravelDocumentMeter(percentage: model.percentage)
     } else if let failure = model.failureMessage {
       CredentialOutcomeText(message: failure, tone: .failure)
         .accessibilityIdentifier("travelDocumentFailure")
     }
-    if let mrz = document.parsedMrz {
-      TravelDocumentDetails(values: TravelDocumentFields.project(mrz))
+    if !values.isEmpty {
+      TravelDocumentDetails(values: values)
     }
   }
 }

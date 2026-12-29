@@ -256,6 +256,7 @@ internal final class TravelDocumentModel: ObservableObject {
     let capturedDocument = result.document
     updateState(for: slotName) { state in
       state.document = capturedDocument
+      state.terminal = result.terminal
       state.antenna = antenna
       state.access = DocumentAccess(number: access, storedAccess: result.storedAccess)
       state.media = TravelDocumentMedia(document: capturedDocument)

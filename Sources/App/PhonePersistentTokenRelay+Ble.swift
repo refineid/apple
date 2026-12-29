@@ -129,7 +129,7 @@
         center.addObserver(
           forName: UIApplication.willResignActiveNotification, object: nil, queue: .main
         ) { _ in
-          MainActor.assumeIsolated { TravelDisclosure.shared.phone.interruptReader() }
+          MainActor.assumeIsolated { TravelDisclosure.shared.interruptReader() }
         },
         center.addObserver(
           forName: UIApplication.protectedDataWillBecomeUnavailableNotification,

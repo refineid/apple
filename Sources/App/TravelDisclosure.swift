@@ -6,7 +6,7 @@
   import RappEngine
   import SwiftUI
 
-  /// Only the holder can release a read to the paired requester.
+  /// Owns the local CAN entry and the lifetime of an approved travel read.
   @MainActor
   internal final class TravelDisclosure: ObservableObject {
     /// Approval of local access carries no credential.
@@ -15,33 +15,13 @@
       case useLocalAccess
     }
 
-    internal enum Sharing: Sendable {
-      case approvedImage
-      case oneRead(hasAccess: Bool)
-      case withImages(hasAccess: Bool)
-    }
-
     internal final class Prompt: Identifiable, Sendable {
       internal let identifier = UUID()
       internal let session: UUID
       internal let operation: RappOperationIdentifier
       internal let device: String
       internal let fields: RappTravelRequest.Fields
-      internal let sharing: Sharing
-
-      internal var hasAccess: Bool {
-        switch sharing {
-        case .approvedImage:
-          true
-        case .oneRead(let access), .withImages(let access):
-          access
-        }
-      }
-
-      internal var automatic: Bool {
-        if case .approvedImage = sharing { return true }
-        return false
-      }
+      internal let hasAccess: Bool
 
       internal var labels: [String] {
         var items: [String] = []
@@ -53,30 +33,18 @@
         return items
       }
 
-      internal convenience init(
+      internal init(
         session: UUID,
         operation: RappOperationIdentifier,
         device: String,
         fields: RappTravelRequest.Fields,
         hasAccess: Bool
       ) {
-        self.init(
-          session: session, operation: operation, device: device, fields: fields,
-          sharing: .oneRead(hasAccess: hasAccess))
-      }
-
-      internal init(
-        session: UUID,
-        operation: RappOperationIdentifier,
-        device: String,
-        fields: RappTravelRequest.Fields,
-        sharing: Sharing
-      ) {
         self.session = session
         self.operation = operation
         self.device = device
         self.fields = fields
-        self.sharing = sharing
+        self.hasAccess = hasAccess
       }
     }
 
@@ -86,11 +54,20 @@
       let task: Task<Void, any Error>
     }
 
+    #if os(iOS)
+      internal struct ReaderProgress {
+        internal let session: UUID
+        internal let operation: RappOperationIdentifier
+        internal let percentage: Int
+      }
+
+    #endif
+
     internal static let shared = TravelDisclosure()
     #if os(iOS)
       internal let phone = PhoneTravelPermission(model: .shared)
+      @Published internal private(set) var readerProgress: ReaderProgress?
     #endif
-    @Published internal private(set) var percentage: Int?
     @Published internal private(set) var prompt: Prompt?
     private var decision: CheckedContinuation<Decision?, Never>?
     private var reporter: RappConnectionCoordinator?
@@ -105,7 +82,12 @@
       guard transfer == nil, !Task.isCancelled else { throw CancellationError() }
       let task = Task { try await body() }
       transfer = Transfer(session: session, operation: operation, task: task)
-      defer { transfer = nil }
+      defer {
+        transfer = nil
+        #if os(iOS)
+          readerProgress = nil
+        #endif
+      }
       try await withTaskCancellationHandler {
         try await task.value
       } onCancel: {
@@ -115,6 +97,7 @@
 
     internal func endPresentation() {
       #if os(iOS)
+        readerProgress = nil
         phone.reset()
       #endif
       if let prompt { resolve(prompt.identifier, allow: false, entered: nil) }
@@ -132,11 +115,6 @@
         try await reporter.reportProgress(operationID: request.operation, event: .consentShown)
         guard prompt === request else { return }
         ready = true
-        if request.automatic {
-          let answer = decision
-          decision = nil
-          answer?.resume(returning: .useLocalAccess)
-        }
       } catch {
         resolve(request.identifier, allow: false, entered: nil)
       }
@@ -158,25 +136,17 @@
     }
 
     #if os(iOS)
-      /// Close the live image disclosure in the same actor turn that renews permission.
-      internal func delivered(
-        _ attempt: PhoneTravelPermission.Attempt, evidence: PhoneTravelPermission.Evidence
-      ) {
-        guard phone.permits(attempt) else { return }
-        if attempt.image != nil {
-          guard prompt?.session == attempt.source.session, prompt?.operation == attempt.operation,
-            prompt?.automatic == true
-          else { return }
-          percentage = nil
-          ready = false
-          prompt = nil
-        }
-        phone.delivered(attempt, evidence: evidence)
+      internal func interruptReader() {
+        guard let attempt = phone.interruptReader() else { return }
+        cancel(session: attempt.source.session, operation: attempt.operation)
       }
 
       internal func report(_ value: Int, for attempt: PhoneTravelPermission.Attempt) {
-        guard phone.permits(attempt), prompt?.automatic == true else { return }
-        percentage = value
+        guard attempt.source.route.usesReader, phone.permits(attempt),
+          transfer?.session == attempt.source.session, transfer?.operation == attempt.operation
+        else { return }
+        readerProgress = ReaderProgress(
+          session: attempt.source.session, operation: attempt.operation, percentage: value)
       }
     #endif
 
@@ -188,6 +158,9 @@
         operation == nil || transfer.operation == operation
       {
         transfer.task.cancel()
+        #if os(iOS)
+          readerProgress = nil
+        #endif
       }
       guard let prompt, prompt.session == session,
         operation == nil || prompt.operation == operation
@@ -197,7 +170,7 @@
 
     internal func resolve(_ identifier: UUID, allow: Bool, entered: CardAccessNumber?) {
       guard let request = prompt, request.identifier == identifier,
-        !allow || (ready && !request.automatic)
+        !allow || ready
       else { return }
       if !allow {
         #if os(iOS)
@@ -207,7 +180,6 @@
           stopReading()
         }
       }
-      percentage = nil
       let answer = decision
       let access: Decision? = request.hasAccess ? .useLocalAccess : entered.map(Decision.entered)
       ready = false
