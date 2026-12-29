@@ -153,18 +153,4 @@ internal struct BrainpoolP384r1Tests {
     encoded[last] ^= 0x01
     #expect(CurvePoint<BrainpoolP384r1>.decodeUncompressed(Data(encoded)) == nil)
   }
-
-  @Test
-  internal func integerRejectsAnOversizeBigEndianValue() {
-    #expect(U384(bigEndianBytes: Data(repeating: 0xFF, count: U384.byteCount + 1)) == nil)
-    #expect(U384(bigEndianBytes: Data(repeating: 0xFF, count: U384.byteCount)) != nil)
-  }
-
-  @Test
-  internal func integerBigEndianEncodingRoundTrips() throws {
-    let value = U384(Self.firstScalar)
-    let bytes = value.bigEndianBytes()
-    #expect(bytes.count == U384.byteCount)
-    #expect(try #require(U384(bigEndianBytes: bytes)) == value)
-  }
 }

@@ -5,7 +5,7 @@ import Foundation
 
 extension U384 {
   /// The bits of one octet, most significant first.
-  private static let octetBitIndices = stride(from: Self.bitsPerByte - 1, through: 0, by: -1)
+  private static let octetBitIndices = (0..<UInt8.bitWidth).reversed()
 
   /// The big-endian integer `bytes` encodes, of any length, reduced modulo
   /// `modulus`.
