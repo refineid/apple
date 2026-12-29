@@ -64,13 +64,13 @@ extension ScsLocalhostCertificate {
     let permitted = DerEncoder.tlv(
       DerValues.tagContext0Constructed,
       DerEncoder.sequence([
-        DerEncoder.tlv(DerValues.tagContext2Primitive, Data("localhost".utf8))
+        DerEncoder.tlv(DerValues.tagContext2Primitive, Data(ScsValues.localhost.utf8))
       ])
         + DerEncoder.sequence([
-          DerEncoder.tlv(DerValues.tagContext7Primitive, Data(ScsValues.loopbackNameConstraint))
+          DerEncoder.tlv(DerValues.tagContext7Primitive, ScsValues.loopbackNameConstraint)
         ])
         + DerEncoder.sequence([
-          DerEncoder.tlv(DerValues.tagContext7Primitive, Data(ScsValues.ipv6LoopbackNameConstraint))
+          DerEncoder.tlv(DerValues.tagContext7Primitive, ScsValues.ipv6LoopbackNameConstraint)
         ])
     )
     let nameConstraints = extensionRecord(
@@ -123,8 +123,8 @@ extension ScsLocalhostCertificate {
       oid: SignOids.subjectAltName,
       critical: false,
       value: DerEncoder.sequence([
-        DerEncoder.tlv(DerValues.tagContext2Primitive, Data("localhost".utf8)),
-        DerEncoder.tlv(DerValues.tagContext7Primitive, Data(ScsValues.loopbackAddress)),
+        DerEncoder.tlv(DerValues.tagContext2Primitive, Data(ScsValues.localhost.utf8)),
+        DerEncoder.tlv(DerValues.tagContext7Primitive, ScsValues.loopbackAddress),
       ])
     )
     return DerEncoder.sequence([

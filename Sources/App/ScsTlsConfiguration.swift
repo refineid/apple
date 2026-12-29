@@ -28,7 +28,7 @@
       let parameters = NWParameters(tls: tls)
       parameters.allowLocalEndpointReuse = false
       parameters.requiredLocalEndpoint = NWEndpoint.hostPort(
-        host: NWEndpoint.Host("127.0.0.1"), port: port)
+        host: .ipv4(.loopback), port: port)
       return parameters
     }
   }

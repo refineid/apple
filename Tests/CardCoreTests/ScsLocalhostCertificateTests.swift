@@ -42,6 +42,26 @@ internal struct ScsLocalhostCertificateTests {
     #expect(rootCn as String? == ScsLocalhostCertificate.rootCommonName)
   }
 
+  @Test("The root constrains whole loopback addresses and the leaf names the SCS endpoint")
+  internal func exactLoopbackExtensions() throws {
+    let server = P256.Signing.PrivateKey()
+    let chain = try #require(
+      ScsLocalhostCertificate.issueChain(
+        serverPublicKeyX963: server.publicKey.x963Representation,
+        at: Date()))
+    // RFC 5280 sections 4.2.1.10 and 4.2.1.6. Check the entire DER
+    // extensions including OIDs, criticality and enclosing lengths.
+    let constraints = WireHex.data(
+      "304B0603551D1E0101FF0441303FA03D"
+        + "300B82096C6F63616C686F7374"
+        + "300A87087F000001FFFFFFFF"
+        + "3022872000000000000000000000000000000001"
+        + "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF")
+    let names = WireHex.data("301A0603551D110413301182096C6F63616C686F737487047F000001")
+    #expect(chain.rootDer.contains(constraints))
+    #expect(chain.leafDer.contains(names))
+  }
+
   @Test
   internal func chainValidatesForLoopbackSslOnly() throws {
     let serverKey = P256.Signing.PrivateKey()

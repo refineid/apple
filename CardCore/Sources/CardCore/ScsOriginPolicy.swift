@@ -84,10 +84,9 @@ public enum ScsOriginPolicy {
     }
     let normalized = host.lowercased()
     let portSuffix = ":\(ScsValues.port)"
-    return normalized == "127.0.0.1"
-      || normalized == "127.0.0.1" + portSuffix
-      || normalized == "localhost"
-      || normalized == "localhost" + portSuffix
+    return [ScsValues.loopbackHost, ScsValues.localhost].contains { name in
+      normalized == name || normalized == name + portSuffix
+    }
   }
 
   private static func isValidAuthority(_ authority: String) -> Bool {
