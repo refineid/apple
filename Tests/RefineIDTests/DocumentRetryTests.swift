@@ -158,12 +158,10 @@
       let registry = DocumentRegistry()
       let health = CredentialRetryHealth()
       let selection = CardSelection(registry: registry, health: health)
-      let history = try #require(FineidCardModel.gemaltoMultiAppV42.contactAtrs.first)
-        .historicalBytes
       let card = LocalInsertion(
         observation: ReaderSlotObservation(
           name: "Reader", state: .validCard,
-          answerToReset: Data([0x3B, UInt8(history.count)] + history)))
+          answerToReset: CardAnswers.gemaltoV42))
       let token = PublishedCardSlot(tokenID: "identity", slotName: card.slotName)
       registry.replace([card])
       registry.publish([token])

@@ -1,146 +1,141 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
+import CardCore
 import Foundation
 import Testing
 
-@testable import CardCore
-
-/// DVV Technology note - ATR/ATS bytes v1.0, with observations from
-/// Documentation/card-types.md and synthetic variants labeled below.
 @Suite
 internal struct CardTypeIdentificationTests {
-  /// Documented, contact interface: Thales MultiApp v5.0 rev 1.0.
-  private static let thalesContact = WireHex.data("3B7F9600008031B865B085050011122460829000")
+  /// Synthetic program and chip combination outside the published v5 profiles.
+  private static let undocumentedV5 = WireHex.data("3B7F9600008031B865B085059998122460829000")
 
-  /// Documented, contact interface: Gemalto MultiApp v4.2.
-  private static let gemaltoContact = WireHex.data("3B7F9600008031B865B08504021B1200F6829000")
-
-  /// Documented, contact interface: Idemia ID.me, whose header carries
-  /// an `80` byte of its own.
-  private static let idemiaContact = WireHex.data("3BDD96008031FE450031B8640429ECC1739401808248")
-
-  /// Field-observed Thales MultiApp v5.0 rev 2.0 contact ATR.
-  private static let thalesRev2Contact = WireHex.data("3B7F9600008031B865B085051024122460829000")
-
-  /// Field-observed Thales MultiApp v5.0 rev 2.0 contactless synthesized ATR.
-  private static let thalesRev2Contactless = WireHex.data(
-    "3B8F80018031B865B08505102412246082900022")
-
-  /// Undocumented MultiApp v5 revision for generation-only fallback testing.
-  private static let undocumentedV5Contact = WireHex.data(
-    "3B7F9600008031B865B085059999122460829000")
-
-  /// Finnish biometric passport contactless PC/SC ATR (Thales MultiApp v5.0
-  /// eMRTD chip with card service data `D8` = no `EF.DIR`).
-  private static let finnishPassportContactless = WireHex.data("3B8C80018031D865B08505001182900032")
-
-  @Test
-  internal func documentedCardsAreNamedExactly() throws {
-    let thales = try #require(
-      CardTypeIdentification.identify(answerToReset: Self.thalesContact))
-    #expect(thales.name == "Thales MultiApp v5.0 (FINEID S4-1 v4.0)")
-    #expect(thales.confidence == .documented)
-
-    let thalesRev2 = try #require(
-      CardTypeIdentification.identify(answerToReset: Self.thalesRev2Contact))
-    #expect(thalesRev2.name == "Thales MultiApp v5.0 (FINEID S4-1 v4.0)")
-    #expect(thalesRev2.confidence == .documented)
-
-    let gemalto = try #require(
-      CardTypeIdentification.identify(answerToReset: Self.gemaltoContact))
-    #expect(gemalto.name == "Gemalto MultiApp v4.2 (FINEID S4-1 v3.1)")
-    #expect(gemalto.confidence == .documented)
-  }
-
-  @Test
-  internal func aHeaderContainingTheCategoryByteIsStillParsed() throws {
-    let identified = try #require(
-      CardTypeIdentification.identify(answerToReset: Self.idemiaContact))
-    #expect(identified.name == "Idemia ID.me IDeal Citiz 2.17-i (FINEID S1 v4.0)")
-    #expect(identified.confidence == .documented)
+  @Test(arguments: [
+    (CardAnswers.thalesV50, "Thales MultiApp v5.0 (FINEID S4-1 v4.0)"),
+    (CardAnswers.thalesV51, "Thales MultiApp v5.1 (FINEID S4-1 v4.2)"),
+    (CardAnswers.gemaltoV42, "Gemalto MultiApp v4.2 (FINEID S4-1 v3.1)"),
+    (CardAnswers.gemaltoV30, "Gemalto MultiApp v3.0 (FINEID S4-1 v3.0)"),
+    (CardAnswers.passport, "Finnish Passport (ICAO 9303)"),
+    (CardAnswers.cosmoX, "Idemia Cosmo X (FINEID S1 v5.0)"),
+    (CardAnswers.idMe, "Idemia ID.me IDeal Citiz 2.17-i (FINEID S1 v4.0)"),
+    (CardAnswers.oberthur, "Oberthur Cosmo v7 IAS-ECC"),
+    (CardAnswers.setec, "Setec SetCOS 5.1.X"),
+    (CardAnswers.segenmark, "Segenmark FINEID"),
+  ])
+  internal func documentedCardsAreNamedExactly(answer: Data, expectedName: String) throws {
+    let identity = try #require(CardTypeIdentification.identify(answerToReset: answer))
+    #expect(identity.name == expectedName)
+    #expect(identity.confidence == .documented)
   }
 
   @Test
   internal func anUndocumentedVariantIsNamedByGenerationOnly() throws {
     let identified = try #require(
-      CardTypeIdentification.identify(answerToReset: Self.undocumentedV5Contact))
+      CardTypeIdentification.identify(answerToReset: Self.undocumentedV5))
     #expect(identified.name == "Thales MultiApp v5")
     #expect(identified.confidence == .generationOnly)
   }
 
   @Test
   internal func bothInterfacesOfOneCardAgree() throws {
-    let contact = try #require(
-      CardTypeIdentification.identify(answerToReset: Self.thalesRev2Contact))
-    let contactless = try #require(
-      CardTypeIdentification.identify(answerToReset: Self.thalesRev2Contactless))
-    #expect(contact == contactless)
+    for (contact, contactless) in [
+      (CardAnswers.thalesV51, CardAnswers.thalesV51Contactless),
+      (CardAnswers.cosmoX, CardAnswers.cosmoXContactless),
+    ] {
+      let identity = try #require(CardTypeIdentification.identify(answerToReset: contact))
+      #expect(CardTypeIdentification.identify(answerToReset: contactless) == identity)
+      #expect(
+        FineidCardModel.travelAccess(answerToReset: contactless)
+          == FineidCardModel.travelAccess(answerToReset: contact))
+    }
   }
 
   @Test
   internal func preIssuingDataClassifiesModelsFieldByField() throws {
-    let atr = try #require(AnswerToReset(bytes: Self.undocumentedV5Contact))
-    let preIssuing = try #require(FineidPreIssuingData.from(answerToReset: atr))
-    #expect(preIssuing.familyName == 0xB0)
-    #expect(preIssuing.productName == 0x85)
-    #expect(preIssuing.osVersion == 0x05)
-    #expect(preIssuing.programVersion == 0x99)
-    #expect(preIssuing.chipIdentifier == 0x99)
-    #expect(FineidCardModel.classify(answerToReset: atr) == .thalesMultiAppV50)
-
-    let gemaltoAtr = try #require(AnswerToReset(bytes: Self.gemaltoContact))
-    #expect(FineidCardModel.classify(answerToReset: gemaltoAtr) == .gemaltoMultiAppV42)
-
-    let passportAtr = try #require(AnswerToReset(bytes: Self.finnishPassportContactless))
-    #expect(FineidCardModel.classify(answerToReset: passportAtr) == .finnishPassport)
-    #expect(FineidCardModel.finnishPassport.contactlessAtrs == [passportAtr])
-    let identifiedPassport = try #require(
-      CardTypeIdentification.identify(answerToReset: Self.finnishPassportContactless)
-    )
-    #expect(identifiedPassport.name == "Finnish Passport (ICAO 9303)")
-    #expect(identifiedPassport.confidence == .documented)
+    let atr = try #require(AnswerToReset(bytes: Self.undocumentedV5))
+    let parsed = try #require(FineidPreIssuingData.from(answerToReset: atr))
+    // FINEID S4-1 section 3.3.1 with distinct synthetic program and chip IDs.
+    let family: UInt8 = 0xB0
+    let product: UInt8 = 0x85
+    let version: UInt8 = 0x05
+    let program: UInt8 = 0x99
+    let chip: UInt8 = 0x98
+    #expect(parsed.familyName == family)
+    #expect(parsed.productName == product)
+    #expect(parsed.osVersion == version)
+    #expect(parsed.programVersion == program)
+    #expect(parsed.chipIdentifier == chip)
+    #expect(FineidCardModel.classify(answerToReset: atr) == .thalesMultiAppV5)
   }
 
   @Test
-  internal func organizationalCardsRefuseCanTravelDocumentWithoutCardIo() {
-    let cosmoXContact = WireHex.data("3BDD96008031FE450031B8640429ECC1739401808349")
-    let cosmoXContactless = WireHex.data("3B8D80010031B8640429ECC1739401808304")
-    #expect(!DocumentKind(model: .idemiaCosmoX).capabilities.supportsCanTravelDocument)
-    #expect(DocumentKind(model: .thalesMultiAppV50).capabilities.supportsCanTravelDocument)
-    #expect(DocumentKind(model: .gemaltoMultiAppV42).capabilities.supportsCanTravelDocument)
-    #expect(DocumentKind(model: .finnishPassport).capabilities.supportsCanTravelDocument)
+  internal func travelAccessDependsOnTheCardProfile() {
+    for blocked in [
+      CardAnswers.cosmoX, CardAnswers.cosmoXContactless, CardAnswers.idMe,
+      CardAnswers.oberthur, CardAnswers.setec, CardAnswers.segenmark,
+    ] {
+      #expect(FineidCardModel.travelAccess(answerToReset: blocked) == .blocked)
+    }
+    #expect(FineidCardModel.travelAccess(answerToReset: CardAnswers.gemaltoV30) == .manual)
+    for (answer, model) in [
+      (CardAnswers.thalesV50, FineidCardModel.thalesMultiAppV5),
+      (CardAnswers.thalesV51, .thalesMultiAppV5),
+      (CardAnswers.gemaltoV42, .gemaltoMultiAppV4),
+      (CardAnswers.passport, .finnishPassport),
+    ] {
+      #expect(FineidCardModel.travelAccess(answerToReset: answer) == .recognized(model))
+    }
+  }
 
-    #expect(FineidCardModel.refusesCanTravelDocument(answerToReset: cosmoXContact))
-    #expect(FineidCardModel.refusesCanTravelDocument(answerToReset: cosmoXContactless))
-    #expect(FineidCardModel.refusesCanTravelDocument(answerToReset: Self.idemiaContact))
-    #expect(!FineidCardModel.refusesCanTravelDocument(answerToReset: Self.thalesContact))
-    #expect(!FineidCardModel.refusesCanTravelDocument(answerToReset: Self.gemaltoContact))
+  @Test
+  internal func ambiguousOrIncompleteObjectsCannotAuthorizeStoredAccess() throws {
+    let repeatedIdentity = WireHex.data("3B0F8031B865B08505001165B085050011")
+    let repeatedServices = WireHex.data("3B0B8031B865B08505001131D8")
+    let missingServices = WireHex.data("3B078065B085050011")
+    let truncatedObject = WireHex.data("3B0A8031B865B08505001182")
+    let partialVersion = WireHex.data("3B078031B865B08505")
+    for frame in [
+      repeatedIdentity, repeatedServices, missingServices, truncatedObject, partialVersion,
+    ] {
+      let answer = try #require(AnswerToReset(bytes: frame))
+      #expect(FineidCardModel.classify(answerToReset: answer) == nil)
+      #expect(CardTypeIdentification.identify(answerToReset: frame) == nil)
+      #expect(FineidCardModel.travelAccess(answerToReset: frame) == .manual)
+    }
+  }
+
+  @Test
+  internal func referenceHistoriesAndAtsFramesMatchIndependentFixtures() throws {
+    let thales = FineidCardModel.thalesMultiAppV5
+    let gemalto = FineidCardModel.gemaltoMultiAppV4
+    let cosmo = FineidCardModel.idemiaCosmoX
+    let passport = FineidCardModel.finnishPassport
+    let first = try #require(AnswerToReset(bytes: CardAnswers.thalesV50))
+    let second = try #require(AnswerToReset(bytes: CardAnswers.thalesV51))
+    let citizen = try #require(AnswerToReset(bytes: CardAnswers.gemaltoV42))
+    let organization = try #require(AnswerToReset(bytes: CardAnswers.cosmoX))
+    let travel = try #require(AnswerToReset(bytes: CardAnswers.passport))
+    #expect(thales.contactAtrs == [first, second])
+    #expect(gemalto.contactAtrs == [citizen])
+    #expect(cosmo.contactAtrs == [organization])
+    #expect(passport.contactlessAtrs == [travel])
     #expect(
-      !FineidCardModel.refusesCanTravelDocument(answerToReset: Self.finnishPassportContactless))
-  }
-
-  @Test
-  internal func typedAtrAndAtsTablesValidateAndRejectMalformedAts() {
-    #expect(FineidCardModel.thalesMultiAppV50.contactAtrs.count == 2)
-    #expect(FineidCardModel.gemaltoMultiAppV42.contactAtrs.count == 1)
-    #expect(FineidCardModel.idemiaCosmoX.contactAtrs.count == 1)
-    #expect(FineidCardModel.thalesMultiAppV50.contactlessAtss.count == 1)
-    #expect(FineidCardModel.gemaltoMultiAppV42.contactlessAtss.count == 1)
-    #expect(FineidCardModel.idemiaCosmoX.contactlessAtss.isEmpty)
-
+      thales.contactlessAtss.map(\.bytes) == [CardAnswers.thalesV50Ats, CardAnswers.thalesV51Ats])
+    #expect(gemalto.contactlessAtss.map(\.bytes) == [CardAnswers.gemaltoV42Ats])
+    #expect(cosmo.contactlessAtss.isEmpty)
     #expect(AnswerToSelect(bytes: Data()) == nil)
-    // DVV note's 17-byte Idemia contactless sequence has leading 0x3B (59 != 17).
-    let malformedNoteBytes = WireHex.data("3B8980010031B8640429ECC17394018083")
-    #expect(AnswerToSelect(bytes: malformedNoteBytes) == nil)
+    #expect(AnswerToSelect(bytes: CardAnswers.malformedCosmoX) == nil)
+    #expect(AnswerToReset(bytes: CardAnswers.malformedCosmoX) == nil)
+    #expect(AnswerToReset(bytes: CardAnswers.oberthurAsPrinted) == nil)
+    #expect(CardAnswers.oberthurAsPrinted.dropLast() == CardAnswers.oberthur.dropLast())
   }
 
   @Test
   internal func nonsenseIsNotNamed() {
-    #expect(CardTypeIdentification.identify(answerToReset: Data()) == nil)
-    #expect(CardTypeIdentification.identify(answerToReset: WireHex.data("3B")) == nil)
-    #expect(
-      CardTypeIdentification.identify(
-        answerToReset: WireHex.data("3B02AABB")) == nil)
+    let directConvention = WireHex.data("3B")
+    let unknown = WireHex.data("3B02AABB")
+    for answer in [Data(), directConvention, unknown] {
+      #expect(CardTypeIdentification.identify(answerToReset: answer) == nil)
+    }
   }
 }

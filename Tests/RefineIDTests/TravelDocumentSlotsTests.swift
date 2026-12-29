@@ -10,9 +10,6 @@ import Testing
 @Suite
 @MainActor
 internal struct TravelDocumentSlotsTests {
-  /// Finnish passport PC/SC observation on 2026-12-19.
-  internal static let passportATR = WireHex.data("3B8C80018031D865B08505001182900032")
-
   @Test
   internal func localReadsRequestOneImageAfterDetails() {
     let identity = Data("synthetic signed inventory".utf8)
@@ -66,7 +63,7 @@ internal struct TravelDocumentSlotsTests {
   @Test("passport tab comes from a responsive reader observation")
   internal func projectsPassportSlot() throws {
     let observed = ReaderSlotObservation(
-      name: "Reader", state: .validCard, answerToReset: Self.passportATR)
+      name: "Reader", state: .validCard, answerToReset: CardAnswers.passport)
     let tab = try #require(
       TravelTab.from(
         insertion: LocalInsertion(observation: observed), printedSerial: nil, documentNumber: nil))
@@ -76,7 +73,7 @@ internal struct TravelDocumentSlotsTests {
     #expect(tab.supportsCanTravelDocument)
 
     let probing = ReaderSlotObservation(
-      name: observed.name, state: .probing, answerToReset: Self.passportATR)
+      name: observed.name, state: .probing, answerToReset: CardAnswers.passport)
     #expect(
       TravelTab.from(
         insertion: LocalInsertion(observation: probing), printedSerial: nil, documentNumber: nil)
@@ -89,7 +86,7 @@ internal struct TravelDocumentSlotsTests {
     #expect(!registry.hasReaderTravelDocument)
     let passport = LocalInsertion(
       observation: ReaderSlotObservation(
-        name: "Reader", state: .validCard, answerToReset: Self.passportATR))
+        name: "Reader", state: .validCard, answerToReset: CardAnswers.passport))
     registry.replace([passport])
     #expect(registry.hasReaderTravelDocument)
     let unknown = LocalInsertion(
@@ -128,7 +125,7 @@ internal struct TravelDocumentSlotsTests {
       }
       #expect(route() == .unavailable)
       let observed = ReaderSlotObservation(
-        name: "Pad", state: .validCard, answerToReset: Self.passportATR)
+        name: "Pad", state: .validCard, answerToReset: CardAnswers.passport)
       let first = LocalInsertion(observation: observed)
       registry.replace([first])
       let tab = try #require(
@@ -151,15 +148,13 @@ internal struct TravelDocumentSlotsTests {
     @Test("a travel-capable identity card keeps its menu, including alongside a passport")
     internal func identityCardPresentation() {
       let registry = DocumentRegistry()
-      // DVV Technology note - ATR/ATS bytes v1.0, Thales MultiApp v5.0.
-      let citizenATR = WireHex.data("3B7F9600008031B865B085050011122460829000")
       let citizen = LocalInsertion(
         observation: ReaderSlotObservation(
           name: "Contact", state: .validCard,
-          answerToReset: citizenATR))
+          answerToReset: CardAnswers.thalesV50))
       let passport = LocalInsertion(
         observation: ReaderSlotObservation(
-          name: "Pad", state: .validCard, answerToReset: Self.passportATR))
+          name: "Pad", state: .validCard, answerToReset: CardAnswers.passport))
       registry.replace([citizen])
       func options() -> [DocumentID] {
         ReaderTravelRoute(registry: registry, offersNearField: false).menuDocuments.map(
@@ -172,24 +167,6 @@ internal struct TravelDocumentSlotsTests {
       #expect(ReaderTravelRoute(registry: registry, offersNearField: false) == .unavailable)
     }
   #endif
-
-  @Test("automatic travel reads require an eligible ATR")
-  internal func automaticReadPolicy() {
-    typealias Policy = TravelDocumentReader.AutoReadPolicy
-    // DVV Technology note - ATR/ATS bytes v1.0, Idemia ID.me.
-    let organizationATR = WireHex.data("3BDD96008031FE450031B8640429ECC1739401808248")
-    let unknownATR = WireHex.data("3B00")
-    #expect(Policy.evaluate(answerToResets: []) == .requireManualCan)
-    #expect(Policy.evaluate(answerToResets: [unknownATR]) == .requireManualCan)
-    #expect(
-      Policy.evaluate(answerToResets: [organizationATR, unknownATR]) == .blockedNotTravelDocument)
-    #expect(Policy.evaluate(answerToResets: [Self.passportATR]) == .allowStoredCan)
-    let missingCheckByte = Self.passportATR.dropLast()
-    #expect(Policy.evaluate(answerToResets: [missingCheckByte]) == .blockedNotTravelDocument)
-    #expect(Policy.evaluate(answerToResets: [Data()]) == .requireManualCan)
-    #expect(
-      Policy.evaluate(answerToResets: [organizationATR, Self.passportATR]) == .allowStoredCan)
-  }
 
   @Test("active slot falls back to an attached tab when the selected name is stale")
   internal func activeSlotFallback() {

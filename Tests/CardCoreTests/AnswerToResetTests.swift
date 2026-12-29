@@ -8,13 +8,11 @@ import Testing
 /// ISO/IEC 7816-3 section 8 and PC/SC Part 3 section 3.1.3.2.3.
 @Suite
 internal struct AnswerToResetTests {
-  /// Contactless Thales MultiApp v5, field observation in Documentation/card-types.md.
-  private static let contactless = WireHex.data("3B8F80018031B865B08505102412246082900022")
+  private static let contactless = CardAnswers.thalesV51Contactless
 
   @Test
   internal func rejectsTruncationAndExtraBytesOnEitherInterface() throws {
-    // DVV Technology note - ATR/ATS bytes v1.0, Thales MultiApp v5.0.
-    let contact = WireHex.data("3B7F9600008031B865B085050011122460829000")
+    let contact = CardAnswers.thalesV50
     let prefix = Data("reader".utf8)
     for frame in [contact, Self.contactless] {
       let whole = try #require(AnswerToReset(bytes: frame))
@@ -69,7 +67,7 @@ internal struct AnswerToResetTests {
       let corrupt = body + Data([checkByte])
       #expect(AnswerToReset.indicatesContactlessInterface(bytes: corrupt))
       #expect(AnswerToReset(bytes: corrupt) == nil)
-      #expect(FineidCardModel.refusesCanTravelDocument(answerToReset: corrupt))
+      #expect(FineidCardModel.travelAccess(answerToReset: corrupt) == .blocked)
     }
   }
 }

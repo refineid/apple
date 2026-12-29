@@ -24,26 +24,21 @@ internal enum TravelDocumentReader {
     /// Card is absent or unrecognized: never send stored CANs automatically.
     case requireManualCan
 
-    /// Evaluates only the ATRs captured from slots admitted by the reader target.
-    internal static func evaluate(answerToResets: [Data]) -> Self {
-      var sawAllowlistedCanCard = false
-      var sawBlockedCard = false
-      for atrBytes in answerToResets {
-        if FineidCardModel.refusesCanTravelDocument(answerToReset: atrBytes) {
-          sawBlockedCard = true
-          continue
-        }
-        if let parsed = AnswerToReset(bytes: atrBytes),
-          let model = FineidCardModel.classify(answerToReset: parsed),
-          DocumentKind(model: model).capabilities.supportsCanTravelDocument
-        {
-          sawAllowlistedCanCard = true
-        }
-      }
-      if sawAllowlistedCanCard {
+    /// Only the selected insertion can authorize a stored credential.
+    internal static func evaluate(answerToReset bytes: Data) -> Self {
+      switch FineidCardModel.travelAccess(answerToReset: bytes) {
+      case .blocked:
+        return .blockedNotTravelDocument
+      case .manual:
+        return .requireManualCan
+      #if os(iOS)
+        // A passport requires its own CAN, even after an ID card used this slot.
+        case .recognized(.finnishPassport):
+          return .requireManualCan
+      #endif
+      case .recognized:
         return .allowStoredCan
       }
-      return sawBlockedCard ? .blockedNotTravelDocument : .requireManualCan
     }
   }
 
@@ -103,11 +98,7 @@ internal enum TravelDocumentReader {
     guard let slotName, let insertion = registry.insertions[slotName],
       let bytes = insertion.observation.answerToReset
     else { return .requireManualCan }
-    #if os(iOS)
-      // A passport requires its own CAN, even after an identity card used this slot.
-      if insertion.observation.cardModel == .finnishPassport { return .requireManualCan }
-    #endif
-    return AutoReadPolicy.evaluate(answerToResets: [bytes])
+    return AutoReadPolicy.evaluate(answerToReset: bytes)
   }
 
   /// A bound reader read cannot fall through to a different reader or the phone antenna.
@@ -154,7 +145,7 @@ internal enum TravelDocumentReader {
     else { throw .noCardPresent }
     let smartCard = candidate.card
     let atrBytes = smartCard.slot.atr?.bytes
-    if let atrBytes, FineidCardModel.refusesCanTravelDocument(answerToReset: atrBytes) {
+    if let atrBytes, FineidCardModel.travelAccess(answerToReset: atrBytes) == .blocked {
       throw .notTravelDocument
     }
     let capture = try await runSmartCardSession(
@@ -227,7 +218,7 @@ internal enum TravelDocumentReader {
       }
       defer { session.end() }
 
-      if FineidCardModel.refusesCanTravelDocument(answerToReset: session.answerToReset) {
+      if FineidCardModel.travelAccess(answerToReset: session.answerToReset) == .blocked {
         throw .notTravelDocument
       }
 

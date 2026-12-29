@@ -17,8 +17,8 @@ internal struct IdentityDocumentTests {
 
   @Test
   internal func knownKindsSeparateTravelFromPersonalUnsealing() {
-    #expect(DocumentKind(model: .gemaltoMultiAppV42) == .finnishCitizenV31)
-    #expect(DocumentKind(model: .thalesMultiAppV50) == .finnishCitizenV40)
+    #expect(DocumentKind(model: .gemaltoMultiAppV4) == .finnishCitizenV31)
+    #expect(DocumentKind(model: .thalesMultiAppV5) == .finnishCitizenV40)
     #expect(DocumentKind(model: .idemiaCosmoX) == .finnishOrganizationV50)
     #expect(DocumentKind(model: .finnishPassport) == .finnishPassport)
     #expect(DocumentKind(model: nil) == .unrecognized)

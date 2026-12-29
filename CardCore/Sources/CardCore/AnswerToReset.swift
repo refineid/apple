@@ -58,6 +58,12 @@ public struct AnswerToReset: Equatable, Sendable {
     self.historicalBytes = Array(remaining)
   }
 
+  /// Reference histories are shared between the documented reader interfaces.
+  internal init(reference: FineidCardTypeValues.Reference) {
+    historicalBytes = reference.historicalBytes
+    precondition(historicalBytes.count <= Int(AnswerToResetValues.historicalCountMask))
+  }
+
   /// Whether `bytes` is the answer a PC/SC reader synthesizes for a
   /// card on its contactless interface.
   ///
