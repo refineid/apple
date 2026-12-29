@@ -6,9 +6,9 @@ import Foundation
 /// Domain separators, sizes and profile literals for the CPaceRistretto255
 /// KC2 profile (draft-irtf-cfrg-cpace-21, RAPP v26.12.29 §6.1).
 internal enum RappCpaceConstants {
-  internal static let pointSize = 32
+  /// RFC 9496 section 4.3.2 encodes a point as a single field element.
+  internal static let pointSize = FieldElement51.encodedByteCount
   internal static let offerIdSize = 32
-  internal static let sha512InputBlockSize = 128
   internal static let dsi = Data("CPaceRistretto255".utf8)
   internal static let iskDsi = Data("CPaceRistretto255_ISK".utf8)
 
