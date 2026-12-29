@@ -66,18 +66,15 @@ encoding test (`StateConformanceTests`, `RappConformanceCorpusTests`,
 
 Safari can filter a paired identity out before asking the token to
 sign if the server requests a root and Safari only sees the leaf.
-The requester publishes the authentication leaf immediately. It can
-append one verified intermediate to that same CryptoTokenKit
-configuration. A replacement or withdrawal cancels the lookup. The
-pair and exact leaf must still match when the lookup finishes.
-
-A local cached issuer is a candidate. For DVV G5R and G5E test leaves,
-two exact CA Issuers addresses can also select fixed HTTPS downloads
-from DVV through `SigningNetwork`. No leaf, pairing data or credentials
-go to the directory. An unavailable issuer leaves the original offer
-intact. RefineID checks the issuer's CA constraints, dates, name and
-signature relationship. The intermediate has no signing key on the
-token and grants no trust. This requires no RAPP wire change.
+On a test simulator, the operator can
+[provision a public issuer](../troubleshooting.md) before the app
+publishes the identity. The simulator app checks the CA constraints,
+dates, name and signature relationship offline. It includes a matching
+intermediate with the leaf and key in one CryptoTokenKit configuration.
+Withdrawal removes them together. A missing or invalid file leaves the
+ordinary offer intact. The issuer has no key on the token and grants
+no trust. No issuer download, RAPP change or change to physical
+devices is required.
 
 ## Security and credential boundaries
 

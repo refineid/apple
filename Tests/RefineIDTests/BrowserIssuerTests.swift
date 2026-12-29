@@ -25,19 +25,5 @@
       #expect(BrowserIssuer.item(chain.issuing, for: chain.leaf, at: .distantFuture) == nil)
       #expect(BrowserIssuer.item(chain.root, for: chain.issuing, at: now) == nil)
     }
-
-    @Test
-    internal func phoneCannotChooseTheFetchDestination() {
-      let rsa = "http://proxy.fineid.fi/ca/dvvtp5rc.crt"
-      let elliptic = "http://proxy.fineid.fi/ca/dvvtp5ec.crt"
-      let unknown = ["https://ca.example/issuer.der", rsa + "?extra", rsa + "/next"]
-      #expect(BrowserIssuer.endpoint(for: unknown) == nil)
-      #expect(
-        BrowserIssuer.endpoint(for: unknown + [rsa])
-          == "https://dvv.fineid.fi/api/v1/cas/1111/certificate")
-      #expect(
-        BrowserIssuer.endpoint(for: [elliptic])
-          == "https://dvv.fineid.fi/api/v1/cas/1112/certificate")
-    }
   }
 #endif

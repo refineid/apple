@@ -84,9 +84,6 @@
     }
     internal var certificatePairID: Data?
 
-    /// One public issuer lookup belongs to one token publication.
-    @ObservationIgnored internal var issuerLookup: Task<Void, Never>?
-
     /// Whether a certificate read is in flight.
     internal private(set) var isRunning = false
     internal var fetchBackoff = CertificateFetchBackoff()
@@ -249,19 +246,21 @@
 
     // MARK: Static Functions
 
-    /// Stop offering the identity to Safari.
+    /// Withdraws every identity this driver has published.
+    ///
+    /// The published certificate is what Safari offers, so an identity the
+    /// holder has dropped has to leave the registry too; leaving it there
+    /// would keep offering a card this device can no longer reach.
     internal static func withdraw() {
       withdrawPublishedIdentity()
     }
 
-    /// Removes the published identity.
+    /// Removes the published identity and any presented issuer together.
     ///
     /// The pairing and the session are separate: a card leaving the phone
     /// withdraws the borrowed certificate and leaves both so the next
     /// card can use them.
     internal static func withdrawPublishedIdentity() {
-      shared.issuerLookup?.cancel()
-      shared.issuerLookup = nil
       if let driver = driverConfiguration {
         for instanceID in driver.tokenConfigurations.keys {
           driver.removeTokenConfiguration(for: instanceID)

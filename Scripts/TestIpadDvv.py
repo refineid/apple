@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check the Finnish DVV certificate chooser on a dedicated paired iPad simulator.
 
-See troubleshooting.md. Only the simulator's Cancel button is pressed.
+See troubleshooting.md. Stop Safari at the chooser without tapping the screen.
 """
 
 import json
@@ -29,10 +29,10 @@ def ipad() -> str:
         device["udid"]
         for group in devices["devices"].values()
         for device in group
-        if device["state"] == "Booted" and "iPad" in device["name"]
+        if device["state"] == "Booted" and ".iPad-" in device.get("deviceTypeIdentifier", "")
     ]
-    if len(matches) != 1:
-        raise SystemExit("Boot exactly one test iPad.")
+    if len(matches) != 1 or matches[0] != os.environ.get("IPAD_UDID"):
+        raise SystemExit("Set IPAD_UDID to the single booted test iPad.")
     return str(matches[0])
 
 
@@ -40,7 +40,7 @@ def nodes(root: dict[str, Any]) -> list[dict[str, Any]]:
     return [root, *(node for child in root.get("children", []) for node in nodes(child))]
 
 
-def cancel_certificate(device: str) -> None:
+def check_chooser(device: str) -> None:
     deadline = time.monotonic() + 25
     while time.monotonic() < deadline:
         time.sleep(1)
@@ -53,25 +53,11 @@ def cancel_certificate(device: str) -> None:
         title = (sheets[0].get("AXLabel") or "").lower()
         if title != f"\u201d{AUTH_HOST}\u201d vaatii asiakasvarmenteen":
             raise SystemExit("Unexpected Safari sheet.")
-        matches = [
-            n
-            for n in nodes(sheets[0])
-            if n["type"] == "Button" and n.get("AXLabel") == "Kumoa" and n.get("enabled")
+        buttons = [
+            n.get("AXLabel") for n in nodes(sheets[0]) if n["type"] == "Button" and n.get("enabled")
         ]
-        if len(matches) != 1:
-            raise SystemExit("Expected one Finnish cancel button.")
-        frame = matches[0]["frame"]
-        x = str(int(frame["x"] + frame["width"] / 2))
-        y = str(int(frame["y"] + frame["height"] / 2))
-        run("axe", "touch", "--udid", device, "-x", x, "-y", y, "--down", "--up", "--delay", "0.18")
-        time.sleep(1)
-        after = json.loads(run("axe", "describe-ui", "--udid", device))
-        if (
-            len(after) != 1
-            or after[0].get("AXLabel") != "Safari"
-            or any(n["type"] == "Sheet" for n in nodes(after[0]))
-        ):
-            raise SystemExit("Could not confirm dismissal of the certificate chooser.")
+        if buttons.count("Kumoa") != 1 or buttons.count("Jatka") != 1:
+            raise SystemExit("Expected enabled Finnish cancel and continue buttons.")
         return
     raise SystemExit("Safari did not offer the DVV certificate.")
 
@@ -86,8 +72,11 @@ def main() -> None:
     run("xcrun", "simctl", "terminate", device, SAFARI)
     time.sleep(1)
     run("xcrun", "simctl", "openurl", device, f"https://{AUTH_HOST}/api/v1/auth/test?locale=fi")
-    cancel_certificate(device)
-    print("PASS. Safari offered the DVV identity and dismissed the chooser.")
+    try:
+        check_chooser(device)
+    finally:
+        run("xcrun", "simctl", "terminate", device, SAFARI)
+    print("PASS. Safari offered the DVV identity.")
 
 
 if __name__ == "__main__":

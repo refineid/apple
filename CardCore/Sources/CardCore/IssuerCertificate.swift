@@ -25,8 +25,8 @@ public enum IssuerCertificate {
       CertificateIssuer.isValid(subject, at: date),
       CertificateIssuer.isValid(authority, at: date)
     else { return false }
-    return CertificateIssuer.platformVerdict(subject: subject, issuer: authority, at: date)
-      == .accepted
+    return CertificatePath.anchored(leaf, candidates: [], anchors: [issuer], at: date)
+      == [leaf, issuer]
   }
 
   /// Returns the matching intermediate in DER form from the chain material cache.
