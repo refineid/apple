@@ -234,6 +234,13 @@ The command must:
 5. Pass the Swift manager's built-in `inspect-archive` gates.
 6. Export to `build/testflight/export-macos`.
 
+An iOS candidate must support both iPhone and iPad and require arm64 without
+requiring NFC hardware. The inspector checks the
+[device family and capability keys](https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/iPhoneOSKeys.html)
+against `Version.xcconfig`. It compares ISO 7816-5 application identifiers
+as [whole octets](https://docs.oracle.com/en/java/javacard/3.2/jcapi/api_classic/javacard/framework/AID.html)
+and requires every discovery identifier in the app's NFC selection list.
+
 The inspected archive is:
 
 ```text

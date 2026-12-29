@@ -398,6 +398,57 @@ private let lifecycleDriver = #"""
       FileHandle.standardOutput.write(Data("synthetic-signal-ready\n".utf8))
       DispatchSemaphore(value: lifecycleSemaphoreValue).wait()
     }
+  case "archive-profiles":
+    typealias AID = ReleaseApplicationIdentifier
+    // ISO 7816-5 permits a RID alone through a RID plus the full extension.
+    let provider = "A000000018"
+    let longest = "A0000000181002030000000000000001"
+    let invalid = [
+      "", "A0000000", provider + "A", longest + "00", "+000000018",
+      "A00000001G", "A00000001\u{FF18}", provider + "\n",
+    ]
+    guard let identifiers = AID.list([provider, longest]),
+      identifiers.contains(where: { $0.hex == provider }),
+      AID.list([provider.lowercased(), longest]) == identifiers,
+      AID.list([]) == nil, AID.list([provider, provider.lowercased()]) == nil,
+      invalid.allSatisfy({ AID($0) == nil && AID.list([provider, $0]) == nil })
+    else { releaseFail("archive AID checks") }
+
+    func universal(_ families: [Any], _ requirements: [String]) -> Bool {
+      releaseSupportsUniversalApp([
+        "UIDeviceFamily": families, "UIRequiredDeviceCapabilities": requirements,
+      ])
+    }
+    // UIDeviceFamily table in the Info.plist Key Reference.
+    let phone = 1
+    let tablet = 2
+    let universalFamily = [phone, tablet]
+    let arm = ["arm64"]
+    guard universal(universalFamily, arm), universal(universalFamily.reversed(), arm),
+      !universal([phone], arm), !universal([tablet], arm), !universal([true, tablet], arm),
+      !universal([phone, Double(tablet)], arm), !universal([phone, phone], arm),
+      !universal([phone, tablet, tablet], arm), !universal([phone, Int.max], arm),
+      !universal(universalFamily, []), !universal(universalFamily, arm + ["nfc"]),
+      !releaseSupportsUniversalApp([:])
+    else { releaseFail("universal archive requirements") }
+
+    let products = releaseFileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let app = products.appendingPathComponent("Applications/RefineID.app")
+    defer { try? releaseFileManager.removeItem(at: products) }
+    try releaseFileManager.createDirectory(at: app, withIntermediateDirectories: true)
+    guard releaseHasOnlyApp(app, in: products) else { releaseFail("missing expected app") }
+    for extra in ["Other.app", "Extra/Deep/Other.app", "Applications/RefineID.app/Extra.APP"] {
+      let foreign = products.appendingPathComponent(extra)
+      try releaseFileManager.createDirectory(at: foreign, withIntermediateDirectories: true)
+      guard !releaseHasOnlyApp(app, in: products) else { releaseFail("extra app was accepted") }
+      try releaseFileManager.removeItem(at: foreign)
+    }
+    try releaseFileManager.removeItem(at: app)
+    let alternate = products.appendingPathComponent("alternate")
+    try releaseFileManager.createDirectory(at: alternate, withIntermediateDirectories: true)
+    try releaseFileManager.createSymbolicLink(at: app, withDestinationURL: alternate)
+    guard !releaseHasOnlyApp(app, in: products) else { releaseFail("linked app was accepted") }
+    print("synthetic-archive-profiles-ok")
   case "safari-configuration":
     let pointKey = "NSExtensionPointIdentifier"
     let handlerKey = "NSExtensionPrincipalClass"
@@ -470,6 +521,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("show-simulator", successExitStatus, "synthetic-simulator-ok", nil),
     ("install-local", successExitStatus, "synthetic-local-ok", nil),
     ("install-temporary", successExitStatus, "synthetic-temporary-ok", nil),
+    ("archive-profiles", successExitStatus, "synthetic-archive-profiles-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),

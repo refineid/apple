@@ -238,14 +238,6 @@ private func releasePlist(at url: URL) -> [String: Any] {
   }
 }
 
-private func releaseRegex(_ pattern: String, matches value: String) -> Bool {
-  guard let expression = try? NSRegularExpression(pattern: pattern) else {
-    releaseFail("invalid internal release regex: \(pattern)")
-  }
-  let range = NSRange(value.startIndex..<value.endIndex, in: value)
-  return expression.firstMatch(in: value, range: range) != nil
-}
-
 private struct ReleaseArchiveLayout {
   let platform: String
   let app: URL
@@ -408,31 +400,45 @@ private func releaseHasAIDKey(_ plistURL: URL) -> Bool {
   return attributes?["com.apple.ctk.aid"] != nil
 }
 
-private func releaseIsValidAidHex(_ value: String) -> Bool {
-  guard (10...32).contains(value.count), value.count.isMultiple(of: 2) else {
-    return false
+/// The release tool runs without linking CardCore.
+///
+/// Enforce the ISO 7816-5 octet limits used by ApplicationIdentifier.
+private struct ReleaseApplicationIdentifier: Hashable {
+  private static let registeredProviderBytes = 5
+  private static let maximumBytes = 16
+  let hex: String
+
+  init?(_ value: String) {
+    var digits = value.makeIterator()
+    var bytes = 0
+    while let high = digits.next() {
+      guard let low = digits.next(), high.isASCII, high.isHexDigit, low.isASCII, low.isHexDigit,
+        bytes < Self.maximumBytes
+      else { return nil }
+      bytes += 1
+    }
+    guard bytes >= Self.registeredProviderBytes else { return nil }
+    hex = value.uppercased()
   }
-  return value.unicodeScalars.allSatisfy { scalar in
-    ("0"..."9").contains(scalar)
-      || ("A"..."F").contains(scalar)
-      || ("a"..."f").contains(scalar)
+
+  static func list(_ strings: [String]) -> Set<Self>? {
+    var values: Set<Self> = []
+    for string in strings {
+      guard let identifier = Self(string), values.insert(identifier).inserted else { return nil }
+    }
+    return values.isEmpty ? nil : values
   }
 }
 
-private func releaseDiscoveryAIDs(_ plistURL: URL) -> [String]? {
+private func releaseDiscoveryAIDs(_ plistURL: URL) -> Set<ReleaseApplicationIdentifier>? {
   let plist = releasePlist(at: plistURL)
   let extensionDictionary = plist["NSExtension"] as? [String: Any]
   let attributes = extensionDictionary?["NSExtensionAttributes"] as? [String: Any]
   if let aid = attributes?["com.apple.ctk.aid"] as? String {
-    return releaseIsValidAidHex(aid) ? [aid] : nil
+    return ReleaseApplicationIdentifier.list([aid])
   }
-  if let aids = attributes?["com.apple.ctk.aid"] as? [String],
-    !aids.isEmpty,
-    aids.allSatisfy(releaseIsValidAidHex)
-  {
-    return aids
-  }
-  return nil
+  guard let aids = attributes?["com.apple.ctk.aid"] as? [String] else { return nil }
+  return ReleaseApplicationIdentifier.list(aids)
 }
 
 private func releaseTokenExtensionConfiguration(
@@ -461,6 +467,43 @@ private func releaseSafariExtensionConfigurationIsValid(in plist: [String: Any])
     return attributes is [String: Any]
   }
   return true
+}
+
+/// Apple's Info.plist Key Reference, UIDeviceFamily table.
+private enum ReleaseDeviceFamily: Int, CaseIterable {
+  case phone = 1
+  case tablet = 2
+}
+
+/// Every shipping configuration in Version.xcconfig is universal.
+///
+/// The phone checks NFC at run time and the tablet can use USB or RAPP.
+private func releaseSupportsUniversalApp(_ plist: [String: Any]) -> Bool {
+  guard let families = plist["UIDeviceFamily"] as? [NSNumber],
+    families.count == ReleaseDeviceFamily.allCases.count,
+    let requirements = plist["UIRequiredDeviceCapabilities"] as? [String],
+    requirements.contains("arm64"), !requirements.contains("nfc")
+  else { return false }
+  var remaining = Set(ReleaseDeviceFamily.allCases)
+  for raw in families {
+    guard CFGetTypeID(raw) == CFNumberGetTypeID(), !CFNumberIsFloatType(raw),
+      let code = Int(exactly: raw), let family = ReleaseDeviceFamily(rawValue: code),
+      remaining.remove(family) != nil
+    else { return false }
+  }
+  return remaining.isEmpty
+}
+
+/// A single app in Products/Applications is the entire shipping product.
+///
+/// Count nested apps too, including apps with no additional Mach-O file.
+private func releaseHasOnlyApp(_ expected: URL, in products: URL) -> Bool {
+  let apps = releaseDescendants(of: products).filter { $0.pathExtension.lowercased() == "app" }
+  guard apps.count == 1, let app = apps.first,
+    app.standardizedFileURL.path == expected.standardizedFileURL.path,
+    let info = try? app.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+  else { return false }
+  return info.isDirectory == true && info.isSymbolicLink == false
 }
 
 private func inspectReleaseArchive(
@@ -523,15 +566,8 @@ private func inspectReleaseArchive(
   }
 
   let products = archive.appendingPathComponent("Products")
-  let appCount = releaseDescendants(of: products).filter { url in
-    guard url.pathExtension == "app", releaseIsDirectory(url) else {
-      return false
-    }
-    let relative = url.path.dropFirst(products.path.count)
-    return relative.split(separator: "/").count <= 2
-  }.count
-  guard appCount == 1 else {
-    releaseFail("expected 1 .app in archive, found \(appCount)")
+  guard releaseHasOnlyApp(layout.app, in: products) else {
+    releaseFail("archive must contain only Products/Applications/RefineID.app")
   }
 
   let pluginCount: Int
@@ -553,8 +589,10 @@ private func inspectReleaseArchive(
   var unexpectedMachO: [String] = []
   let descendants = releaseDescendants(of: layout.app)
   for url in descendants {
-    let values = try? url.resourceValues(forKeys: [.isRegularFileKey])
-    guard values?.isRegularFile == true,
+    guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey]),
+      let regular = values.isRegularFile
+    else { releaseFail("could not inspect the type of an archive entry") }
+    guard regular,
       !expectedExecutablePaths.contains(url.standardizedFileURL.path)
     else {
       continue
@@ -565,20 +603,17 @@ private func inspectReleaseArchive(
       capture: true,
       allowFailure: true
     )
+    guard result.status == 0 else { releaseFail("could not identify an archive entry") }
     if result.stdout.contains("Mach-O") {
-      unexpectedMachO.append(url.path)
+      unexpectedMachO.append(url.lastPathComponent)
     }
   }
   guard unexpectedMachO.isEmpty else {
     releaseFail("unexpected Mach-O files:\n\(unexpectedMachO.joined(separator: "\n"))")
   }
   for forbidden in ["dylib", "framework", "so", "a"] {
-    let hits = descendants.filter { $0.pathExtension == forbidden }.prefix(5)
-    guard hits.isEmpty else {
-      releaseFail(
-        "forbidden *.\(forbidden) content:\n"
-          + hits.map(\.path).joined(separator: "\n")
-      )
+    if let hit = descendants.first(where: { $0.pathExtension.lowercased() == forbidden }) {
+      releaseFail("forbidden *.\(forbidden) content in \(hit.lastPathComponent)")
     }
   }
   releaseNote("no unexpected executables, libraries, or frameworks")
@@ -607,24 +642,22 @@ private func inspectReleaseArchive(
     + #"\[(persistent-relay|persistent-token)\]|"#
     + #"^(sign|session|discovery|mintFromPrime|createToken|supports|beginAuth|unseal|reader|prime): |"#
     + #"^--(diagnostics|trace|reset-card-state|forget-can|prime)$"#
+  guard let forbiddenPattern = try? NSRegularExpression(pattern: forbiddenStrings) else {
+    releaseFail("invalid internal diagnostic string pattern")
+  }
   for executable in executables {
     let output = releaseRun(
       "/usr/bin/strings",
       ["-a", executable.path],
       capture: true
     ).stdout
-    let leaked = Array(
-      Set(
-        output.split(whereSeparator: \.isNewline)
-          .map(String.init)
-          .filter { releaseRegex(forbiddenStrings, matches: $0) }
-      ).sorted().prefix(10)
-    )
-    guard leaked.isEmpty else {
-      releaseFail(
-        "\(executable.lastPathComponent): diagnostic or logging strings present:\n"
-          + leaked.joined(separator: "\n")
-      )
+    if output.split(whereSeparator: \.isNewline).contains(where: { line in
+      let text = String(line)
+      let range = NSRange(text.startIndex..<text.endIndex, in: text)
+      return forbiddenPattern.firstMatch(in: text, range: range) != nil
+    }) {
+      // A matched binary string is untrusted and may itself contain sensitive text.
+      releaseFail("\(executable.lastPathComponent): diagnostic or logging strings present")
     }
   }
   releaseNote("no diagnostic or logging strings in any binary")
@@ -1035,26 +1068,11 @@ private func inspectReleaseArchive(
           + "configurations demand it (Version.xcconfig)"
       )
     }
-    guard let deviceFamily = appPlist["UIDeviceFamily"] as? [Int],
-      deviceFamily == [1] || deviceFamily == [1, 2]
-    else {
+    guard releaseSupportsUniversalApp(appPlist) else {
       releaseFail(
-        "the iOS artifact targeted device family is invalid (Version.xcconfig)"
-      )
+        "expected an arm64 iPhone and iPad app with no NFC requirement (Version.xcconfig)")
     }
-    guard let capabilities = appPlist["UIRequiredDeviceCapabilities"] as? [String],
-      capabilities.contains("arm64")
-    else {
-      releaseFail("the iOS artifact does not declare arm64 requirement")
-    }
-    if deviceFamily == [1] {
-      guard capabilities.contains("nfc") else {
-        releaseFail("iPhone-only artifact must declare nfc capability")
-      }
-      releaseNote("iPhone-only artifact requiring iOS 26.0 and an NFC antenna")
-    } else {
-      releaseNote("Universal iPhone + iPad artifact requiring iOS 26.0 and arm64")
-    }
+    releaseNote("universal iPhone and iPad artifact requiring iOS 26.0 and arm64")
     guard
       let usesNonExemptEncryption =
         appPlist["ITSAppUsesNonExemptEncryption"] as? Bool
@@ -1087,16 +1105,12 @@ private func inspectReleaseArchive(
       )
     }
     if layout.platform == "iOS" {
-      let selectIdentifiers = Set(
-        (appPlist["com.apple.developer.nfc.readersession.iso7816.select-identifiers"] as? [String])
-          ?? []
-      )
-      let missing = discoveryAIDs.filter { !selectIdentifiers.contains($0) }
-      guard missing.isEmpty else {
-        releaseFail(
-          "iOS Info.plist missing NFC select-identifiers for discovery AIDs: "
-            + missing.joined(separator: ", ")
-        )
+      let key = "com.apple.developer.nfc.readersession.iso7816.select-identifiers"
+      guard let values = appPlist[key] as? [String],
+        let selected = ReleaseApplicationIdentifier.list(values),
+        discoveryAIDs.isSubset(of: selected)
+      else {
+        releaseFail("iOS NFC select-identifiers must be valid and include every discovery AID")
       }
     }
   }
@@ -1118,21 +1132,15 @@ private func inspectReleaseArchive(
   }
   releaseNote("privacy manifest present")
 
-  let quarantine = releaseRun(
-    "/usr/bin/xattr",
-    ["-rl", layout.app.path],
-    capture: true,
-    allowFailure: true
-  ).combinedOutput
-  let quarantined = quarantine.split(whereSeparator: \.isNewline).filter {
-    $0.contains("com.apple.quarantine")
-  }.prefix(5)
-  guard quarantined.isEmpty else {
-    releaseFail(
-      "quarantined files in archive:\n"
-        + quarantined.map(String.init).joined(separator: "\n")
-    )
-  }
+  // List attribute names only. A failed traversal cannot establish a clean archive.
+  let attributes = releaseRun(
+    "/usr/bin/xattr", ["-rs", layout.app.path], capture: true, allowFailure: true)
+  guard attributes.status == 0 else { releaseFail("could not inspect archive attributes") }
+  guard
+    !attributes.stdout.split(whereSeparator: \.isNewline).contains(where: {
+      $0.hasSuffix(": com.apple.quarantine")
+    })
+  else { releaseFail("quarantined files in archive") }
   releaseNote("no quarantine attributes")
 
   let verification = releaseRun(
