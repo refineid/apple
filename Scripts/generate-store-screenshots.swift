@@ -168,7 +168,7 @@ struct Options {
         print(Self.usage)
         exit(EXIT_SUCCESS)
       }
-      guard let value = args.next(), !value.isEmpty, !value.hasPrefix("--") else {
+      guard let value = args.next(), !value.isEmpty, value != "-h", !value.hasPrefix("--") else {
         throw CompositionError("Missing value for an option")
       }
       switch option {
@@ -208,6 +208,20 @@ struct Capture {
 
   init(url: URL, platform: Platform) throws {
     guard let bytes = try? Data(contentsOf: url),
+      let pixels = PNG.decode(bytes)
+    else { throw CompositionError("Missing or unreadable capture \(url.lastPathComponent)") }
+    size = CGSize(width: pixels.width, height: pixels.height)
+    guard platform == .macos || size == platform.bounds.size else {
+      throw CompositionError("Wrong screen dimensions for \(url.lastPathComponent)")
+    }
+    image = NSImage(cgImage: pixels, size: size)
+  }
+
+}
+
+enum PNG {
+  static func decode(_ bytes: Data) -> CGImage? {
+    guard
       let source = CGImageSourceCreateWithData(bytes as CFData, nil),
       CGImageSourceGetType(source) == UTType.png.identifier as CFString,
       Self.hasCompleteChunks(bytes),
@@ -215,12 +229,8 @@ struct Capture {
       let pixels = CGImageSourceCreateImageAtIndex(
         source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
       CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
-    else { throw CompositionError("Missing or unreadable capture \(url.lastPathComponent)") }
-    size = CGSize(width: pixels.width, height: pixels.height)
-    guard platform == .macos || size == platform.bounds.size else {
-      throw CompositionError("Wrong screen dimensions for \(url.lastPathComponent)")
-    }
-    image = NSImage(cgImage: pixels, size: size)
+    else { return nil }
+    return pixels
   }
 
   /// ImageIO can recover part of a truncated image and still report success.
@@ -265,7 +275,15 @@ func background(at url: URL) async -> NSImage? {
     guard let first = try? await generator.image(at: .zero) else { return nil }
     return NSImage(cgImage: first.image, size: .zero)
   default:
-    guard let image = NSImage(contentsOf: url), image.isValid,
+    guard let bytes = try? Data(contentsOf: url) else { return nil }
+    if url.pathExtension.lowercased() == "png"
+      || CGImageSourceCreateWithData(bytes as CFData, nil).flatMap(CGImageSourceGetType)
+        == UTType.png.identifier as CFString
+    {
+      guard let pixels = PNG.decode(bytes) else { return nil }
+      return NSImage(cgImage: pixels, size: .zero)
+    }
+    guard let image = NSImage(data: bytes), image.isValid,
       image.size.width > 0, image.size.height > 0
     else { return nil }
     return image
@@ -273,8 +291,15 @@ func background(at url: URL) async -> NSImage? {
 }
 
 func loadWallpaper(_ options: Options) async throws -> NSImage? {
+  let local = options.assets.appendingPathComponent("golden-gate-dark.png")
+  let selected: URL?
   if let path = options.wallpaper, !path.isEmpty {
-    guard let image = await background(at: URL(fileURLWithPath: path)) else {
+    selected = URL(fileURLWithPath: path)
+  } else {
+    selected = FileManager.default.fileExists(atPath: local.path) ? local : nil
+  }
+  if let selected {
+    guard let image = await background(at: selected) else {
       throw CompositionError("Cannot read the requested wallpaper")
     }
     return image
@@ -282,7 +307,6 @@ func loadWallpaper(_ options: Options) async throws -> NSImage? {
   let aerials = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
     "Library/Application Support/com.apple.wallpaper/aerials/videos")
   let candidates = [
-    options.assets.appendingPathComponent("golden-gate-dark.png"),
     aerials.appendingPathComponent("C6AECFD2-A365-4504-9E2C-F86343F9421F.mov"),
     aerials.appendingPathComponent("731140AB-82EF-47B5-B62C-285BA7E112FD.mov"),
     URL(fileURLWithPath: "/System/Library/Desktop Pictures/Sonoma.heic"),

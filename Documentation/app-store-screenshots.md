@@ -64,7 +64,9 @@ the window stays in place across slides.
 
 The displayed height follows from the crop's aspect ratio. A mismatched simulator
 size, incomplete PNG or overlap between the caption and device stops composition
-before any slide in the batch is replaced. Each completed image is written
+before any slide in the batch is replaced. A selected wallpaper or an existing
+`assets/golden-gate-dark.png` must be readable. The composer tries system
+wallpapers only when neither has been provided. Each completed image is written
 atomically. A filesystem error stops the command and may leave previously written
 images from that batch in place.
 
