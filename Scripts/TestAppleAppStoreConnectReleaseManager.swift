@@ -1052,6 +1052,59 @@ private let lifecycleDriver = #"""
       else { releaseFail("incorrect capture ownership") }
     }
     print("synthetic-owned-capture-ok")
+  case "registry-reconciliation":
+    let base = releaseFileManager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let target = base.appendingPathComponent("RefineID.app")
+    let stale = base.appendingPathComponent("other/RefineID.app")
+    let token = "fi.refineid.ReFineID.token"
+    let path = stale.appendingPathComponent("Contents/PlugIns/RefineIDTokenExtension.appex")
+    for mode in ["success", "partial", "none", "concurrent", "unknown", "dry"] {
+      var removedApp = false
+      var removedExtension = false
+      let registry = InstallRegistrations { _, arguments in
+        var output = ""
+        var status: Int32 = 0
+        switch arguments.first {
+        case "-dump":
+          output = "--------\npath: \(target.path)\nidentifier: fi.refineid.ReFineID\n"
+          if !removedApp || mode == "none" {
+            output += "--------\npath: \(stale.path)\nidentifier: fi.refineid.ReFineID\n"
+          }
+        case "-m":
+          if mode == "unknown" { return nil }
+          if arguments.last == token, !removedExtension || ["partial", "none"].contains(mode) {
+            output = "\(token)\t\(path.path)\n"
+          }
+        case "-u":
+          guard arguments.last == stale.path else { releaseFail("unexpected application") }
+          removedApp = true
+          status = mode == "concurrent" ? 1 : 0
+        case "-r":
+          guard arguments.last == path.path else { releaseFail("unexpected extension") }
+          removedExtension = true
+          status = mode == "concurrent" ? 1 : 0
+        default: releaseFail("unexpected registration action")
+        }
+        return ReleaseProcessResult(status: status, stdout: output, stderr: "")
+      }
+      let reply = registry.purge(keeping: target, dryRun: mode == "dry")
+      let attempting = !["unknown", "dry"].contains(mode)
+      guard removedApp == attempting && removedExtension == attempting else {
+        releaseFail("unexpected removal attempt")
+      }
+      switch mode {
+      case "success", "concurrent", "dry":
+        guard reply == .complete(2) else { releaseFail("registration count") }
+      case "unknown":
+        guard case .failed = reply else { releaseFail("unknown registry state") }
+      default:
+        guard case .failed(let message) = reply,
+          message.contains("RefineIDTokenExtension"), !message.contains(stale.path),
+          message.contains("Launch Services") == (mode == "none")
+        else { releaseFail("unreported incomplete registration cleanup") }
+      }
+    }
+    print("synthetic-registry-reconciliation-ok")
   case "safari-configuration":
     let pointKey = "NSExtensionPointIdentifier"
     let handlerKey = "NSExtensionPrincipalClass"
@@ -1135,6 +1188,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("install-extensions", successExitStatus, "synthetic-install-extensions-ok", nil),
     ("probe-timeout", successExitStatus, "synthetic-probe-timeout-ok", nil),
     ("owned-capture", successExitStatus, "synthetic-owned-capture-ok", nil),
+    ("registry-reconciliation", successExitStatus, "synthetic-registry-reconciliation-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),

@@ -3684,6 +3684,29 @@ private func installCheckExtensions() {
   installNote("install-macos", "verified all installed extension paths in PlugInKit")
 }
 
+private func installStalePath(_ recordPath: String, identifier: String, installed: String) -> Bool {
+  let extensions = Set(InstallMacExtension.allCases.map(\.identifier))
+  guard recordPath.hasPrefix("/"),
+    (identifier == bundleID && recordPath.hasSuffix(".app"))
+      || (extensions.contains(identifier) && recordPath.hasSuffix(".appex"))
+  else { return false }
+  let candidate = URL(fileURLWithPath: recordPath)
+  let resolved = candidate.resolvingSymlinksInPath().path
+  guard
+    ![recordPath, resolved].contains(where: {
+      $0 == installed || $0.hasPrefix(installed + "/") || $0.contains(".xcarchive/")
+        || $0.contains("/CoreSimulator/Devices/")
+    })
+  else { return false }
+  // A stale path may already belong to an entirely different app.
+  if releaseFileManager.fileExists(atPath: recordPath),
+    installIdentifier(of: candidate) != identifier
+  {
+    return false
+  }
+  return true
+}
+
 /// Stale Launch Services records of the app or its macOS extensions whose
 /// bundle lies outside /Applications/RefineID.app, read from `lsregister -dump`.
 ///
@@ -3692,7 +3715,6 @@ private func installCheckExtensions() {
 /// executable through these records, so a leftover build product with the same
 /// identifier denies the installed copy its local network access.
 private func installStaleRegistrations(in dump: String, keeping target: URL) -> [String] {
-  let extensions = Set(InstallMacExtension.allCases.map(\.identifier))
   let recordSeparator = "--------"
   let pathKey = "path:"
   let identifierKey = "identifier:"
@@ -3712,57 +3734,103 @@ private func installStaleRegistrations(in dump: String, keeping target: URL) -> 
     } else if line.hasPrefix(identifierKey), let recordPath = path {
       let identifier = line.dropFirst(identifierKey.count).trimmingCharacters(in: .whitespaces)
       path = nil
-      guard recordPath.hasPrefix("/"),
-        (identifier == bundleID && recordPath.hasSuffix(".app"))
-          || (extensions.contains(identifier) && recordPath.hasSuffix(".appex"))
+      guard installStalePath(recordPath, identifier: identifier, installed: installed)
       else { continue }
-      let candidate = URL(fileURLWithPath: recordPath)
-      let resolved = candidate.resolvingSymlinksInPath().path
-      guard
-        ![recordPath, resolved].contains(where: {
-          $0 == installed || $0.hasPrefix(installed + "/") || $0.contains(".xcarchive/")
-            || $0.contains("/CoreSimulator/Devices/")
-        })
-      else { continue }
-      // A stale path may already belong to an entirely different app.
-      if releaseFileManager.fileExists(atPath: recordPath),
-        installIdentifier(of: candidate) != identifier
-      {
-        continue
-      }
       stale.insert(recordPath)
     }
   }
   return stale.sorted()
 }
 
-/// Remove only stale macOS registrations.
+/// Reconcile the two independent registries used by macOS.
 ///
-/// No bundle or build tree outside
-/// the installer's own transaction is removed from disk.
+/// A successful remove can leave a stale record, and a failed remove
+/// can mean another process already removed it. Read both registries
+/// again before reporting the result. Keep paths out of diagnostics.
+private struct InstallRegistrations {
+  enum Outcome: Equatable {
+    case complete(Int)
+    case failed(String)
+  }
+
+  private enum Record: Hashable {
+    case application(String)
+    case plugin(InstallMacExtension, String)
+  }
+
+  let execute: (String, [String]) -> ReleaseProcessResult?
+
+  func purge(keeping target: URL, dryRun: Bool) -> Outcome {
+    guard let records = stale(keeping: target) else {
+      return .failed("could not inspect the macOS registries")
+    }
+    if dryRun { return .complete(records.count) }
+    for record in records {
+      switch record {
+      case .application(let path): _ = execute(installLSRegister, ["-u", path])
+      case .plugin(_, let path): _ = execute("/usr/bin/pluginkit", ["-r", path])
+      }
+    }
+    if case .application = InstallMacLocation(target),
+      execute(installLSRegister, ["-f", target.path])?.status != 0
+    {
+      return .failed("could not register the installed application")
+    }
+    guard !records.isEmpty else { return .complete(0) }
+    guard let remaining = stale(keeping: target) else {
+      return .failed("could not verify registration cleanup")
+    }
+    if !remaining.isEmpty {
+      let affected = Set(
+        remaining.map { record in
+          switch record {
+          case .application: "Launch Services"
+          case .plugin(let product, _): "PlugInKit " + product.rawValue
+          }
+        })
+      return .failed("stale registrations remain in " + affected.sorted().joined(separator: ", "))
+    }
+    return .complete(records.count)
+  }
+
+  private func stale(keeping target: URL) -> Set<Record>? {
+    guard let dump = execute(installLSRegister, ["-dump"]), dump.status == 0,
+      dump.stdout.contains("path:"), dump.stdout.contains("identifier:")
+    else { return nil }
+    let paths = installStaleRegistrations(in: dump.stdout, keeping: target)
+    var records = Set(paths.map(Record.application))
+    let installed = target.resolvingSymlinksInPath().path
+    for product in InstallMacExtension.allCases {
+      guard
+        let result = execute(
+          "/usr/bin/pluginkit", ["-m", "-A", "-D", "-v", "-i", product.identifier]
+        ), result.status == 0
+      else { return nil }
+      for line in result.stdout.split(separator: "\n") where line.contains(product.identifier) {
+        guard let tab = line.lastIndex(of: "\t") else { return nil }
+        let path = String(line[line.index(after: tab)...])
+        guard path.hasPrefix("/"), path.hasSuffix(".appex") else { return nil }
+        if installStalePath(path, identifier: product.identifier, installed: installed) {
+          records.insert(.plugin(product, path))
+        }
+      }
+    }
+    return records
+  }
+}
+
 private func installPurgeStaleRegistrations(scope: String, dryRun: Bool) {
-  let dump = releaseRun(installLSRegister, ["-dump"], capture: true, allowFailure: true)
-  guard dump.status == 0, !dump.stdout.isEmpty else {
-    releaseFail("\(scope): could not inspect Launch Services registrations")
+  let registry = InstallRegistrations { executable, arguments in
+    try? releaseExecute(
+      executable, arguments, currentDirectory: nil, capture: true,
+      deadline: .now() + macReadinessBudget)
   }
-  let stale = installStaleRegistrations(in: dump.stdout, keeping: installMacTarget)
-  if dryRun {
-    installNote(scope, "would unregister \(stale.count) stale records")
-    return
-  }
-  let removed = stale.filter { path in
-    releaseRun(installLSRegister, ["-u", path], capture: true, allowFailure: true).status == 0
-  }
-  if case .application = InstallMacLocation(installMacTarget) {
-    guard
-      releaseRun(
-        installLSRegister, ["-f", installMacTarget.path], capture: true, allowFailure: true
-      ).status == 0
-    else { releaseFail("\(scope): could not register the installed application") }
-  }
-  installNote(scope, "unregistered \(removed.count) of \(stale.count) stale records")
-  if removed.count != stale.count {
-    installNote(scope, "some stale records could not be unregistered")
+  switch registry.purge(keeping: installMacTarget, dryRun: dryRun) {
+  case .complete(let count):
+    let action = dryRun ? "would unregister" : "unregistered"
+    installNote(scope, "\(action) \(count) stale records")
+  case .failed(let reason):
+    releaseFail("\(scope): \(reason)")
   }
 }
 
@@ -4382,7 +4450,7 @@ private func printReleaseManagerUsage() {
       install-macos [--check | --configuration Debug|Profile|Release]
           Build, verify and install into /Applications, or check an existing install.
       purge-stale-registrations [--dry-run]
-          Unregister stale Launch Services records of the app and Mac extensions.
+          Unregister stale Launch Services and PlugInKit records for this app.
           Keep all files in place. --dry-run reports the count only.
       install-ios [<device>] [--prime-mock-card]
           Build the optimized diagnostic build for one connected iPhone or iPad.

@@ -530,8 +530,9 @@ invalid signature or unexpected target leaves the prior bundle in place.
 Only the installer's own build product and staging directory are removed.
 Other worktrees, archives, caches and temporary directories stay on disk.
 `purge-stale-registrations --dry-run` counts competing Mac app and extension
-records in Launch Services. An install unregisters stale records and registers
-the installed app again. Always use the installer for this operation.
+records in Launch Services and PlugInKit. The installer unregisters stale
+records, registers the installed app again and verifies that the competing
+records have gone. Always use the installer for this operation.
 
 The Mac app receives a normal quit request so it can finish remote session
 withdrawal. If the installed process does not exit, installation stops.
