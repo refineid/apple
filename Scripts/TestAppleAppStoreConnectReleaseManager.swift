@@ -884,6 +884,46 @@ private let lifecycleDriver = #"""
       installCompleteApp(built), try fm.destinationOfSymbolicLink(atPath: link.path) == unrelated.path,
       try !fm.contentsOfDirectory(atPath: scratch.path).contains(where: { $0.hasPrefix(".refineid-install-") })
     else { releaseFail("failed exchange or unexpected cleanup") }
+    for state in ["valid", "lost", "new", "foreign", "changed", "protected"] {
+      var registered = false
+      var attempts: [String] = []
+      var reassigned = false
+      let record = scratch.appendingPathComponent("alternate.app")
+      if state == "foreign" { try fm.copyItem(at: unrelated, to: record) }
+      if state == "changed" || state == "protected" { try fm.copyItem(at: built, to: record) }
+      let registry = InstallRegistrations { _, arguments in
+        var output = ""
+        switch arguments.first {
+        case "-dump":
+          let appPath = state == "lost" && registered ? unrelated.path : target.path
+          let identity = state == "lost" && registered ? "other" : "fi.refineid.ReFineID"
+          output = "--------\npath: \(appPath)\nidentifier: \(identity)\n"
+          if (state == "new" && registered) || ["foreign", "changed", "protected"].contains(state) {
+            output += "--------\npath: \(record.path)\nidentifier: fi.refineid.ReFineID\n"
+          }
+        case "-m":
+          if state == "changed" && !reassigned {
+            reassigned = true
+            do {
+              try fm.moveItem(at: record, to: scratch.appendingPathComponent("reassigned.app"))
+              try fm.copyItem(at: built, to: record)
+            } catch { releaseFail("could not replace test registration") }
+          }
+        case "-f":
+          registered = arguments.last == target.path
+        default:
+          attempts.append(arguments.first ?? "")
+        }
+        return ReleaseProcessResult(status: 0, stdout: output, stderr: "")
+      }
+      let response = registry.purge(
+        keeping: target, dryRun: false, protected: state == "protected" ? record : nil)
+      guard registered && attempts.isEmpty,
+        (response == .complete(0)) == (state == "valid"),
+        (state != "changed" || reassigned)
+      else { releaseFail("unsafe or incomplete registration check") }
+      if fm.fileExists(atPath: record.path) { try fm.removeItem(at: record) }
+    }
     let owner = InstallMacLocation(built)
     let replaced = scratch.appendingPathComponent("first-build.app")
     let result = installReplaceApp(
@@ -951,7 +991,8 @@ private let lifecycleDriver = #"""
       record(scratch.appendingPathComponent("CoreSimulator/Devices/Copy.app"), id: app),
       "--------\npath: /unmatched.app\n--------\nidentifier: \(app)\n",
     ].joined()
-    guard installStaleRegistrations(in: dump, keeping: target) == [stale.path, driver.path].sorted()
+    let stalePaths = installServiceRecords(in: dump).filter { $0.competes(with: target) }.map(\.path)
+    guard stalePaths.sorted() == [stale.path, driver.path].sorted()
     else { releaseFail("misidentified a stale registration") }
     print("synthetic-install-records-ok")
   case "install-exit":
@@ -1025,25 +1066,28 @@ private let lifecycleDriver = #"""
       return "late success"
     }
     guard late == nil else { releaseFail("accepted late query") }
-    for source in [
-      "import time; time.sleep(2)",
-      "import os, time; child = os.fork(); time.sleep(2) if not child else None",
-    ] {
-      let start = DispatchTime.now()
-      do {
-        _ = try releaseExecute(
-          "/usr/bin/env", ["python3", "-c", source], currentDirectory: nil, capture: true,
-          deadline: start + probeBudget)
-        releaseFail("accepted stalled query")
-      } catch ReleaseCommandError.timedOut {
-        guard DispatchTime.now() < start + .seconds(1) else {
-          releaseFail("probe held by process or open pipe")
-        }
+    let inherited = Pipe()
+    let readers = DispatchGroup()
+    let pending = ReleasePipeBytes(inherited, readers: readers)
+    guard readers.wait(timeout: .now()) == .timedOut else { releaseFail("unexpected EOF") }
+    pending.cancel()
+    guard readers.wait(timeout: .now() + .seconds(1)) == .success else {
+      releaseFail("reader still running with an open writer")
+    }
+    try inherited.fileHandleForWriting.close()
+    let start = DispatchTime.now()
+    do {
+      _ = try releaseExecute(
+        "/bin/sleep", ["4"], currentDirectory: nil, capture: true, deadline: start + probeBudget)
+      releaseFail("accepted stalled query")
+    } catch ReleaseCommandError.timedOut {
+      guard DispatchTime.now() < start + .seconds(2) else {
+        releaseFail("probe held by process")
       }
     }
     print("synthetic-probe-timeout-ok")
   case "owned-capture":
-    for phase in ["occupied", "failed", "early exit", "competing", "successful", "stuck"] {
+    for phase in ["occupied", "failed", "early exit", "competing", "successful", "stuck", "cleanup"] {
       var operations: [String] = []
       let owned = "capture"
       let failure = await storeWithMacLaunch(
@@ -1058,13 +1102,17 @@ private let lifecycleDriver = #"""
         },
         capture: { instance in
           operations.append("read " + instance)
-          return ["early exit", "competing"].contains(phase) ? "closed" : nil
+          return ["early exit", "competing", "cleanup"].contains(phase) ? "closed" : nil
         },
         stop: { instance in
           operations.append("stop " + instance)
           return phase != "stuck"
         },
-        unregister: { operations.append("unregister") })
+        unregister: { operations.append("unregister"); return phase != "cleanup" })
+      if phase == "cleanup" {
+        guard failure?.contains("closed") == true, failure?.contains("unregistration") == true
+        else { releaseFail("lost cleanup failure") }
+      }
       var expected = ["inspect"]
       if phase != "occupied" { expected.append("launch") }
       if !["occupied", "failed"].contains(phase) {
