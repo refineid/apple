@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// What the requester read as the custodian's first message (RAPP v26.12.28
+/// What the requester read as the custodian's first message (RAPP v26.12.29
 /// §7.1 items 5 to 7).
 public enum RappReadyOutcome: Equatable, Sendable {
   /// The frame failed authenticated decryption; the session is over and

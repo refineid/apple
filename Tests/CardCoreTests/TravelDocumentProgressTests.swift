@@ -12,6 +12,7 @@ internal struct TravelDocumentProgressTests {
   private struct Script {
     let commands: [(String, String)]
     let overhead: Int
+    let inventory: Data
 
     init(signature: Bool) {
       let raw = Data(TravelDocumentMrzTests.sampleTd3Mrz().utf8)
@@ -20,11 +21,45 @@ internal struct TravelDocumentProgressTests {
       if signature { groups.append((7, WireHex.data("6703111213"))) }
       let sod = TravelDocumentMrzTests.buildSod(
         hashes: groups.map { ($0.0, Data(SHA256.hash(data: $0.1))) })
+      inventory = sod
       overhead = sod.count + zone.count
       commands =
         TravelDocumentInventoryTests.sfiReadScript(sfi: 0x1D, file: sod)
         + TravelDocumentInventoryTests.sfiReadScript(sfi: 0x01, file: zone)
     }
+  }
+
+  @Test
+  internal func detailsReadSkipsBothImagesAndBindsEachLaterRead() throws {
+    let script = Script(signature: true)
+    let details = ScriptedChannel(script.commands)
+    let result = try CardOperations(channel: details).readTravelFiles(
+      selection: [], expectedSecurityObject: nil
+    ) { event in
+      #expect(event.total == script.overhead)
+    }
+    #expect(result.integrity.matchedGroups == [.dg1])
+    #expect(details.isExhausted)
+    let same = ScriptedChannel(
+      script.commands + [("00B0820004", "750501029000"), ("00B0820403", "0304059000")])
+    let portrait = try CardOperations(channel: same).readTravelFiles(
+      selection: .portrait, expectedSecurityObject: result.sod
+    ) { _ in
+      // Meter covered separately.
+    }
+    #expect(portrait.integrity.matchedGroups == [.dg1, .dg2])
+    #expect(same.isExhausted)
+    let other = Script(signature: false)
+    let swapped = ScriptedChannel(
+      TravelDocumentInventoryTests.sfiReadScript(sfi: 0x1D, file: other.inventory))
+    #expect(throws: CardOperationError.travelDocumentMismatch) {
+      try CardOperations(channel: swapped).readTravelFiles(
+        selection: .portrait, expectedSecurityObject: result.sod
+      ) { _ in
+        Issue.record("Progress on a different document")
+      }
+    }
+    #expect(swapped.isExhausted)
   }
 
   @Test
@@ -49,7 +84,9 @@ internal struct TravelDocumentProgressTests {
         ("00B0820402", "03049000"), ("00B0000601", "056282"),
       ])
     var events: [Int] = []
-    _ = try CardOperations(channel: channel).readTravelFiles(selection: .portrait) { event in
+    _ = try CardOperations(channel: channel).readTravelFiles(
+      selection: .portrait, expectedSecurityObject: nil
+    ) { event in
       events.append(event.accepted - script.overhead)
     }
     #expect(events == [4, 6, 7])
@@ -61,7 +98,9 @@ internal struct TravelDocumentProgressTests {
     let script = Script(signature: false)
     let channel = ScriptedChannel(script.commands + [("00B0820004", "750501029000")])
     #expect(throws: CancellationError.self) {
-      try CardOperations(channel: channel).readTravelFiles(selection: .portrait) { _ in
+      try CardOperations(channel: channel).readTravelFiles(
+        selection: .portrait, expectedSecurityObject: nil
+      ) { _ in
         throw CancellationError()
       }
     }
@@ -86,7 +125,9 @@ internal struct TravelDocumentProgressTests {
         ("00B0820403", "039000"), ("00B0000502", "04059000"), ("00B0870401", "139000"),
       ])
     var events: [TravelDocumentProgress] = []
-    let result = try CardOperations(channel: channel).readTravelFiles(selection: .images) { event in
+    let result = try CardOperations(channel: channel).readTravelFiles(
+      selection: .images, expectedSecurityObject: nil
+    ) { event in
       events.append(event)
     }
     #expect(result.integrity.matchedGroups == [.dg1, .dg2, .dg7])
@@ -105,7 +146,7 @@ internal struct TravelDocumentProgressTests {
       let channel = ScriptedChannel(
         script.commands + [("00B0820004", "750501029000"), ("00B0820403", "0304059000")])
       let files = try CardOperations(channel: channel).readTravelFiles(
-        selection: listed ? .portrait : .images
+        selection: listed ? .portrait : .images, expectedSecurityObject: nil
       ) { event in
         #expect(event.total == script.overhead + 7)
       }
@@ -119,7 +160,9 @@ internal struct TravelDocumentProgressTests {
     let script = Script(signature: true)
     let channel = ScriptedChannel(
       script.commands + [("00B0870004", "670311129000"), ("00B0870401", "139000")])
-    let files = try CardOperations(channel: channel).readTravelFiles(selection: .signature) {
+    let files = try CardOperations(channel: channel).readTravelFiles(
+      selection: .signature, expectedSecurityObject: nil
+    ) {
       event in
       #expect(event.total == script.overhead + 5)
     }
@@ -134,7 +177,9 @@ internal struct TravelDocumentProgressTests {
       let channel = ScriptedChannel(
         script.commands + [("00B0820004", "750501029000"), ("00B0820403", reply)])
       #expect(throws: CardOperationError.self) {
-        try CardOperations(channel: channel).readTravelFiles(selection: .all) { event in
+        try CardOperations(channel: channel).readTravelFiles(
+          selection: .all, expectedSecurityObject: nil
+        ) { event in
           #expect(event.percentage < 100)
         }
       }
@@ -148,7 +193,9 @@ internal struct TravelDocumentProgressTests {
     for reply in ["758001029000", "7582FFFF9000", "750001029000", "750501026282"] {
       let channel = ScriptedChannel(script.commands + [("00B0820004", reply)])
       #expect(throws: CardOperationError.malformedResponse) {
-        try CardOperations(channel: channel).readTravelFiles(selection: .images) { _ in
+        try CardOperations(channel: channel).readTravelFiles(
+          selection: .images, expectedSecurityObject: nil
+        ) { _ in
           Issue.record("Meter started before determining total")
         }
       }
@@ -163,7 +210,9 @@ internal struct TravelDocumentProgressTests {
       script.commands + [("00B0820004", "750501029000"), ("00B0820403", "0304069000")])
     var last: TravelDocumentProgress?
     #expect(throws: CardOperationError.malformedResponse) {
-      try CardOperations(channel: channel).readTravelFiles(selection: .images) { last = $0 }
+      try CardOperations(channel: channel).readTravelFiles(
+        selection: .images, expectedSecurityObject: nil
+      ) { last = $0 }
     }
     #expect(last?.percentage == 100)
     #expect(channel.isExhausted)

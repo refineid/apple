@@ -70,7 +70,7 @@ internal struct TravelDocumentMrzTests {
   }
 
   /// Assembles a valid check-digit-verified 88-byte TD3 MRZ from fields.
-  private static func buildTd3(
+  internal static func buildTd3(
     country: String,
     docNumber: String,
     birth: String,
@@ -224,7 +224,7 @@ internal struct TravelDocumentMrzTests {
           docNumber: "AA0123456",
           birth: "501231",
           expiry: "310512",
-          optional: "311250<0123"
+          optional: "311250<0130"
         )
       )
     )
@@ -240,9 +240,9 @@ internal struct TravelDocumentMrzTests {
     #expect(expiryParts.year == 2_031)
     #expect(expiryParts.month == 5)
     #expect(expiryParts.day == 12)
-    #expect(fin1950.formattedPersonalNumber(referenceDate: ref2026) == "311250" + "-" + "0123")
+    #expect(fin1950.formattedPersonalNumber(referenceDate: ref2026) == "311250" + "-" + "0130")
 
-    // 2000s Finnish passport TD3 with '<' separator reconstructs 'A'.
+    // Either century is possible. Keep the date estimate but withhold the number.
     let fin2005 = try #require(
       TravelDocumentMrz(
         rawMrz: Self.buildTd3(
@@ -250,16 +250,16 @@ internal struct TravelDocumentMrzTests {
           docNumber: "BB0123456",
           birth: "050101",
           expiry: "350101",
-          optional: "010105" + "<" + "0123"
+          optional: "010105" + "<" + "0135"
         )
       )
     )
     let birth2005 = try #require(fin2005.resolvedDateOfBirth(referenceDate: ref2026))
     #expect(Calendar(identifier: .gregorian).component(.year, from: birth2005) == 2_005)
-    #expect(fin2005.formattedPersonalNumber(referenceDate: ref2026) == "010105" + "A" + "0123")
+    #expect(fin2005.formattedPersonalNumber(referenceDate: ref2026) == nil)
 
-    // Non-Finnish optional data stays untouched.
+    // Optional data from a different profile is not a personal number.
     let uto = try #require(TravelDocumentMrz(rawMrz: Self.sampleTd3Mrz()))
-    #expect(uto.formattedPersonalNumber(referenceDate: ref2026) == "ZE184226B")
+    #expect(uto.formattedPersonalNumber(referenceDate: ref2026) == nil)
   }
 }

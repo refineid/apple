@@ -41,7 +41,7 @@ extension HarnessCardActions {
       with: PacePassword(cardAccessNumber: accessNumber)
     ).keys
     let secureChannel = SecureMessagingChannel(wrapping: channel, sessionKeys: keys)
-    let document = try CardOperations.readTravelDocument(over: secureChannel)
+    let document = try CardOperations.readTravelDocument(over: secureChannel, selection: .all)
     return (document, HarnessTravelDocumentSummary(document: document))
   }
 

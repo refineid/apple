@@ -177,7 +177,7 @@
     /// The ceremony options both roles share; the offer hash binds them.
     ///
     /// A phone's offer lists the stream and Bluetooth, and a requester pairs
-    /// over either (RAPP v26.12.28 §4.2).
+    /// over either (RAPP v26.12.29 §4.2).
     internal func options(code: String) -> RappPairingCoordinator.Options {
       RappPairingCoordinator.Options(
         code: code,

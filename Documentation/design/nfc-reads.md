@@ -22,7 +22,7 @@ expiry or withdrawal of signing eligibility changes what the card can
 do even if the certificate bytes stay identical.
 
 See [document sources](document-sources.md), [RAPP](rapp.md) and
-[the wire contract](../protocol/rapp-v26.12.28.md) sections 8.4 and 9.
+[the wire contract](../protocol/rapp-v26.12.29.md) sections 8.4 and 9.
 The scope below is a Finnish personal card. An organization card uses
 the requested credential for PACE. Its authorization cannot be measured
 with a personal card read.
@@ -358,9 +358,12 @@ use the ICAO Doc 9303 Part 10 data group inventory in EF.SOD. The phone
 gives placement guidance until detection. It asks the holder to keep
 still while PACE opens the channel. The meter starts after DG1, EF.SOD
 and the headers of every selected and listed file have arrived. This
-includes DG14 and DG15 when listed. The identity view requests only
-DG2 and DG7 in addition to the local checks. Missing DG7 contributes
-no bytes.
+includes DG14 and DG15 when listed. The initial identity read skips
+DG2 and DG7 entirely, including their headers. Opening the details
+page leaves both images unloaded. **Load photo** requests DG2 and
+**Load signature** requests DG7 if present. Each action starts a new
+read with its own progress count. A paired request includes only the
+images selected by the requester and approved by the holder.
 
 The first count includes the complete inventory, DG1 and retained
 headers. A READ BINARY with the short file identifier and the next

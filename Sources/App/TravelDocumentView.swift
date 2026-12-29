@@ -123,7 +123,7 @@ internal struct TravelDocumentView: View {
 
   @ViewBuilder private var documentContent: some View {
     if let document = model.document {
-      TravelDocumentResultSection(document: document)
+      TravelDocumentResultSection(document: document, model: model)
     } else if let selected = model.activeSlotName,
       TravelDocumentReader.attachedCardAutoReadPolicy(slotName: selected, registry: .shared)
         == .blockedNotTravelDocument

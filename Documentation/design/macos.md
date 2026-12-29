@@ -37,7 +37,8 @@ actions the selected card supports.
 
 **View → Travel Document** uses the selected local reader. With no
 local card it can request a [paired scan](ios.md#paired-travel-reads-on-ipad).
-Selecting a paired identity in the main window requests only its images.
+Selecting a paired identity in the main window binds the images and
+document details to that card.
 Neither action starts the remote read until the user chooses **Scan**.
 
 To offer a Finnish passport on a reader, open **Travel Document**,

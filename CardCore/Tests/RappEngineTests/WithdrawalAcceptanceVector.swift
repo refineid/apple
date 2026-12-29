@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// The vendored withdrawal corpus (RAPP v26.12.28 §4.5).
+/// The vendored withdrawal corpus (RAPP v26.12.29 §4.5).
 
 internal struct WithdrawalAcceptanceVector: Decodable {
   private enum CodingKeys: String, CodingKey {

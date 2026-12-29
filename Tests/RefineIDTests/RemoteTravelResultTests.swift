@@ -49,7 +49,23 @@
         let result = try TravelTransfer.project(
           document([.dg1, .dg2], face: encoded), for: request)
         #expect(result.portrait == image)
-        #expect(result.holderName == nil && result.documentNumber == nil && result.signature == nil)
+        #expect(result.details.isEmpty && result.signature == nil)
+        let all = try #require(RappTravelRequest(fields: .all))
+        let projected = try TravelTransfer.project(document([.dg1, .dg2], face: encoded), for: all)
+        let complete = try #require(RemoteTravelResult(projected))
+        #expect(
+          complete.details == [
+            .surname: "ERIKSSON", .givenNames: "ANNA MARIA",
+            .dateOfBirth: "1974-08-12", .sex: "F",
+            .nationality: "UTO", .issuingCountry: "UTO", .documentType: "TD3",
+            .documentNumber: "L898902C3", .dateOfExpiry: "2012-04-15",
+          ])
+        for field in RappTravelDetail.allCases {
+          let only = try #require(RappTravelRequest(fields: field.selection))
+          let selected = try TravelTransfer.project(document([.dg1], face: encoded), for: only)
+          #expect(selected.details == projected.details.filter { $0.key == field })
+          #expect(selected.portrait == nil && selected.signature == nil)
+        }
         #expect(throws: CancellationError.self) {
           try TravelTransfer.project(document([.dg1], face: encoded), for: request)
         }
@@ -61,12 +77,97 @@
     #endif
 
     @Test
+    internal func localAndPairedDocumentOrderAgree() {
+      let mapped = RappTravelDetail.documentOrder.map(TravelDocumentFields.local)
+      #expect(mapped == TravelDocumentFields.documentOrder)
+      #expect(Set(mapped) == Set(TravelDocumentFields.Field.allCases))
+      #expect(Set(mapped).count == mapped.count)
+    }
+
+    @Test
+    internal func documentCountriesAndEmptyGivenNamesUseWireValues() throws {
+      let line = "P<D<<EXAMPLE".padding(toLength: 44, withPad: "<", startingAt: 0)
+      let mrz = try #require(
+        TravelDocumentMrz(rawMrz: line + "L898902C36D<<7408122F1204159ZE184226B<<<<<10"))
+      let values = TravelDocumentFields.project(mrz, fields: .details)
+      #expect(values[.surname] == "EXAMPLE")
+      #expect(values[.givenNames] == nil)
+      #expect(values[.nationality] == "DEU" && values[.issuingCountry] == "DEU")
+      #expect(values[.personalNumber] == nil)
+      let request = try #require(RappTravelRequest(fields: .details))
+      let complete = try #require(
+        RappTravelResult(request: request, portrait: nil, signature: nil, details: values))
+      let paired = try #require(RemoteTravelResult(complete))
+      #expect(paired.details == TravelDocumentFields.project(mrz))
+    }
+
+    @Test
+    internal func eachImageRequestsOnlyItsBindingAndOneImage() {
+      let required: RappTravelRequest.Fields = [
+        RappTravelDetail.documentNumber.selection, RappTravelDetail.issuingCountry.selection,
+        RappTravelDetail.documentType.selection,
+      ]
+      #expect(RemoteTravelResult.fields(for: nil) == .details)
+      #expect(RemoteTravelResult.fields(for: .portrait) == required.union(.portrait))
+      #expect(RemoteTravelResult.fields(for: .signature) == required.union(.signature))
+    }
+
+    @Test
+    internal func boundImagesAccumulateWithoutChangingDetails() throws {
+      let details: [RappTravelDetail: String] = [
+        .surname: "EXAMPLE", .givenNames: "ANNA", .dateOfBirth: "1974-08-12", .sex: "F",
+        .nationality: "UTO", .issuingCountry: "UTO", .documentType: "TD3",
+        .documentNumber: "L898902C3", .dateOfExpiry: "2012-04-15",
+      ]
+      let binding: [RappTravelDetail: String] = [
+        .documentNumber: "L898902C3", .issuingCountry: "UTO", .documentType: "TD3",
+      ]
+      let face = try Self.jpeg(width: 2)
+      let mark = try Self.jpeg(width: 3)
+      func result(
+        _ item: TravelDocumentMedia.Item?, _ fields: [RappTravelDetail: String], _ data: Data?
+      ) throws -> RemoteTravelResult {
+        let request = try #require(RappTravelRequest(fields: RemoteTravelResult.fields(for: item)))
+        let complete = try #require(
+          RappTravelResult(
+            request: request, portrait: item == .portrait ? data : nil,
+            signature: item == .signature ? data : nil, details: fields))
+        return try #require(RemoteTravelResult(complete))
+      }
+      let initial = try result(nil, details, nil)
+      #expect(initial.media.pending == [.portrait, .signature])
+      let photo = try result(.portrait, binding, face)
+      let signature = try result(.signature, binding, mark)
+      let first = try #require(initial.adding(photo, for: .portrait))
+      #expect(first.media.pending == [.signature])
+      let both = try #require(first.adding(signature, for: .signature))
+      #expect(both.details == initial.details)
+      #expect(both.portrait?.bytes == face && both.signature?.bytes == mark)
+      #expect(both.media.pending.isEmpty)
+      #expect(initial.adding(photo, for: .signature) == nil)
+      #expect(both.adding(photo, for: .portrait) == nil)
+      let absent = try result(.signature, binding, nil)
+      let single = try #require(first.adding(absent, for: .signature))
+      #expect(single.media.pending.isEmpty && single.portrait?.bytes == face)
+      let changes: [RappTravelDetail: String] = [
+        .documentNumber: "OTHER", .issuingCountry: "FIN", .documentType: "TD1",
+      ]
+      for (key, value) in changes {
+        var changed = binding
+        changed[key] = value
+        let swapped = try result(.signature, changed, mark)
+        #expect(first.adding(swapped, for: .signature) == nil)
+        #expect(first.portrait?.bytes == face && first.details == initial.details)
+      }
+    }
+
+    @Test
     internal func oneImageCanBeRenderedAndCopiedWithoutAnother() throws {
       let face = try Self.jpeg(width: 2)
       let request = try #require(RappTravelRequest(fields: .images))
       let complete = try #require(
         RappTravelResult(
-          request: request, portrait: face, signature: nil, holderName: nil, documentNumber: nil))
+          request: request, portrait: face, signature: nil))
       let result = try #require(RemoteTravelResult(complete))
       #expect(result.signature == nil)
       let portrait = try #require(result.portrait)
@@ -83,12 +184,13 @@
       let face = try Self.jpeg(width: 2)
       let invalid = Data(face.prefix(4))
       let oversized = try Self.jpeg(width: 4_097)
-      let request = try #require(RappTravelRequest(fields: .all))
+      let request = try #require(
+        RappTravelRequest(fields: [.images, RappTravelDetail.surname.selection]))
       for mark in [invalid, oversized] {
         let wire = try #require(
           RappTravelResult(
             request: request, portrait: face, signature: mark,
-            holderName: "Specimen", documentNumber: "Sample"))
+            details: [.surname: "SPECIMEN"]))
         #expect(RemoteTravelResult(wire) == nil)
       }
     }

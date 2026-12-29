@@ -9,7 +9,7 @@ public struct TravelDocumentSelection: OptionSet, Sendable {
   public static let signature = Self(rawValue: portrait.rawValue << 1)
   /// Additional personal and document details (DG11 and DG12), when listed.
   public static let additionalDetails = Self(rawValue: signature.rawValue << 1)
-  /// The payloads requested by the identity view.
+  /// Both image payloads.
   public static let images: Self = [.portrait, .signature]
   /// All supported document payloads.
   public static let all: Self = [.images, .additionalDetails]

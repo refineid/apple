@@ -135,7 +135,7 @@
       do {
         let result = try await TravelDocumentReader.read(
           accessNumber: can, source: .readerSlot(passport.slotName, passport.documentID),
-          selection: .all, expectedCertificate: nil
+          payload: .details, expectedCertificate: nil
         ) { event in
           Task { @MainActor in
             if current(token, document: passport.documentID),
@@ -147,7 +147,7 @@
         }
         guard current(token, document: passport.documentID) else { return }
         guard TravelDocumentModel.shared.lifetime == session,
-          TravelDocumentModel.shared.present(result)
+          TravelDocumentModel.shared.present(result, access: can)
         else {
           throw TravelDocumentReader.ReadError.noCardPresent
         }

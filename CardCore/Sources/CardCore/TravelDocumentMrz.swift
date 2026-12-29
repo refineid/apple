@@ -82,6 +82,9 @@ public struct TravelDocumentMrz: CustomReflectable, Equatable, Sendable {
   /// Optional data / personal number field trimmed of `<` fillers, when non-empty.
   public let optionalData: String?
 
+  /// Keep the local calendar day of the read even across midnight or a time zone change.
+  internal let referenceDay: DateComponents
+
   /// Empty mirror so personal identity fields are never printed by `dump`.
   public var customMirror: Mirror {
     Mirror(self, children: EmptyCollection())
@@ -92,18 +95,18 @@ public struct TravelDocumentMrz: CustomReflectable, Equatable, Sendable {
   /// Accepts TD1 (90 bytes) and TD3 (88 bytes) layouts. Returns nil if the
   /// length, character set, sex marker, or any ICAO Doc 9303 check digit is
   /// invalid.
-  public init?(rawMrz: String) {
+  public init?(rawMrz: String, referenceDate: Date = Date()) {
     let data = Data(rawMrz.utf8)
     guard data.allSatisfy({ MrzAccessKey.characterValue($0) != nil }) else {
       return nil
     }
     switch data.count {
     case TravelDocumentValues.mrzTd1Length:
-      guard let parsed = Self.parseTd1(data) else { return nil }
+      guard let parsed = Self.parseTd1(data, referenceDate: referenceDate) else { return nil }
       self = parsed
 
     case TravelDocumentValues.mrzTd3Length:
-      guard let parsed = Self.parseTd3(data) else { return nil }
+      guard let parsed = Self.parseTd3(data, referenceDate: referenceDate) else { return nil }
       self = parsed
 
     default:
@@ -122,7 +125,8 @@ public struct TravelDocumentMrz: CustomReflectable, Equatable, Sendable {
     dateOfBirth: String,
     sex: Sex,
     dateOfExpiry: String,
-    optionalData: String?
+    optionalData: String?,
+    referenceDate: Date
   ) {
     self.format = format
     self.documentType = documentType
@@ -135,5 +139,17 @@ public struct TravelDocumentMrz: CustomReflectable, Equatable, Sendable {
     self.sex = sex
     self.dateOfExpiry = dateOfExpiry
     self.optionalData = optionalData
+    self.referenceDay = Calendar(identifier: .gregorian)
+      .dateComponents([.year, .month, .day], from: referenceDate)
+  }
+
+  /// Two reads compare by document content, independent of when they were made.
+  public static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.format == rhs.format && lhs.documentType == rhs.documentType
+      && lhs.issuingCountry == rhs.issuingCountry && lhs.documentNumber == rhs.documentNumber
+      && lhs.nationality == rhs.nationality && lhs.surname == rhs.surname
+      && lhs.givenNames == rhs.givenNames && lhs.dateOfBirth == rhs.dateOfBirth
+      && lhs.sex == rhs.sex && lhs.dateOfExpiry == rhs.dateOfExpiry
+      && lhs.optionalData == rhs.optionalData
   }
 }

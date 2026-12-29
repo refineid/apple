@@ -42,7 +42,7 @@ internal struct TravelBridgeTests {
     let image = Data([255, 216, 255]) + Data(repeating: 1, count: TravelChunk.block)
     let result = try #require(
       RappTravelResult(
-        request: request, portrait: image, signature: nil, holderName: nil, documentNumber: nil))
+        request: request, portrait: image, signature: nil))
     return (session, result)
   }
 

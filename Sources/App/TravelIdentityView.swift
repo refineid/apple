@@ -8,8 +8,6 @@
   /// A private image read whose lifetime ends with this presentation.
   internal struct TravelIdentityView: View {
     private enum Layout {
-      static let portraitSize: CGFloat = 88
-      static let waveSize: CGFloat = 32
       static let sampleSize: CGFloat = 120
     }
 
@@ -21,6 +19,7 @@
     @ObservedObject private var demo = DemoMode.shared
     @StateObject private var model: TravelDocumentModel
     @State private var showSample = false
+    @State private var samples = TravelDocumentMedia()
     @State private var ready = false
 
     internal var body: some View {
@@ -31,7 +30,7 @@
               .font(.headline)
               .accessibilityIdentifier("travelIdentityName")
             content
-            if let failure = model.failureMessage {
+            if model.document == nil, let failure = model.failureMessage {
               CredentialOutcomeText(message: failure, tone: .failure)
             }
           }
@@ -64,15 +63,14 @@
 
     @ViewBuilder private var content: some View {
       if let document = model.document {
-        TravelDocumentImages(
-          portrait: document.faceImage, signature: document.signatureImage, mrz: nil)
+        TravelDocumentResultSection(document: document, model: model)
       } else if model.isReading {
         TravelDocumentMeter(percentage: model.percentage)
       } else {
         switch identity.source {
         #if REFINEID_LOCAL_CARD
           case .antenna(let selection):
-            portraitButton {
+            readButton {
               guard selection.isCurrent, let number = CardCredentialStore.cardAccessNumber(),
                 selection.isCurrent
               else { return }
@@ -87,11 +85,12 @@
           }
         case .demonstration(_, let nearField):
           if nearField, !showSample {
-            portraitButton { showSample = true }
+            readButton { showSample = true }
           } else {
-            TravelDocumentImages(
-              portrait: Self.sample("person.crop.rectangle"),
-              signature: Self.sample("signature"), mrz: nil)
+            TravelDocumentImages(media: samples, mrz: nil, loading: false) { item in
+              let symbol = item == .portrait ? "person.crop.rectangle" : "signature"
+              samples.receive(Self.sample(symbol), for: item)
+            }
           }
         case .nameOnly:
           EmptyView()
@@ -155,25 +154,15 @@
       .textContentType(.none)
     }
 
-    private func portraitButton(action: @escaping () -> Void) -> some View {
-      Button(action: action) {
-        Image(systemName: "person.crop.rectangle.portrait")
-          .font(.system(size: Layout.portraitSize, weight: .thin))
-          .overlay(alignment: .bottomTrailing) {
-            Image(systemName: "wave.3.right.circle.fill")
-              .font(.system(size: Layout.waveSize))
-              .background(.background, in: Circle())
-          }
-          .frame(maxWidth: .infinity)
-          .padding()
-      }
-      .accessibilityLabel("Read Identity Card")
-      .accessibilityIdentifier("readIdentityImages")
+    private func readButton(action: @escaping () -> Void) -> some View {
+      Button("Read Identity Card", action: action)
+        .accessibilityIdentifier("readIdentityDetails")
     }
 
     private func close() {
       model.clearAll()
       showSample = false
+      samples = TravelDocumentMedia()
       dismiss()
     }
 

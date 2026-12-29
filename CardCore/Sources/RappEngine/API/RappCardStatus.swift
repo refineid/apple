@@ -4,7 +4,7 @@
 import Foundation
 
 /// The custodian's word on the card it holds and on its card reader (RAPP
-/// v26.12.28 §7.1, §8.4): the body of `card.status`.
+/// v26.12.29 §7.1, §8.4): the body of `card.status`.
 public struct RappCardStatus: Equatable, Sendable {
   /// Evidence for qualified signing on this card, independent of PIN 1.
   public enum Signing: String, Sendable {

@@ -19,7 +19,6 @@
       guard let integrity = document.sodIntegrity, integrity.allMatched,
         integrity.matchedGroups.contains(.dg1), let mrz = document.parsedMrz
       else { throw CancellationError() }
-      let name = [mrz.givenNames, mrz.surname].filter { !$0.isEmpty }.joined(separator: " ")
       let portrait =
         fields.contains(.portrait)
         ? try checkedImage(document.faceImage, group: .dg2, integrity: integrity) : nil
@@ -29,8 +28,7 @@
       guard
         let result = RappTravelResult(
           request: request, portrait: portrait, signature: signature,
-          holderName: fields.contains(.holderName) ? name : nil,
-          documentNumber: fields.contains(.documentNumber) ? mrz.documentNumber : nil)
+          details: TravelDocumentFields.project(mrz, fields: fields))
       else { throw CancellationError() }
       return result
     }
@@ -101,7 +99,7 @@
         forwarding.cancel()
       }
       let read = try await TravelDocumentReader.read(
-        accessNumber: access, source: source, selection: selection,
+        accessNumber: access, source: source, payload: .requested(selection),
         expectedCertificate: request.certificate == nil ? nil : leaf,
         progress: { sink.yield($0) })
       sink.finish()

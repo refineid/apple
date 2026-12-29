@@ -19,7 +19,7 @@
       ZStack {
         if let document = model.document {
           Form {
-            TravelDocumentResultSection(document: document)
+            TravelDocumentResultSection(document: document, model: model)
           }
         } else if model.isReading {
           TravelDocumentMeter(percentage: model.percentage)

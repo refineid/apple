@@ -39,7 +39,7 @@
     internal var signingRead: RappOperationIdentifier?
     internal var readCancellation: WebEidCancellation?
     /// PIN 2 the holder typed for each signature or batch, until the card
-    /// command spends it; never kept beyond it (RAPP v26.12.28 §11 item 2).
+    /// command spends it; never kept beyond it (RAPP v26.12.29 §11 item 2).
     internal var pin2ByOperation: [RappOperationIdentifier: Pin2Entry] = [:]
     /// The prompt each operation shows the holder, by operation.
     internal var requestIDs: [RappOperationIdentifier: String] = [:]

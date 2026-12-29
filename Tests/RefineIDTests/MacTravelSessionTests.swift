@@ -52,8 +52,8 @@
         try await transfer.coordinator.reportTravel(count, operationID: transfer.operation)
         return try #require(
           RappTravelResult(
-            request: request, portrait: nil, signature: nil, holderName: nil,
-            documentNumber: "SPECIMEN"))
+            request: request, portrait: nil, signature: nil,
+            details: [.documentNumber: "SPECIMEN"]))
       }
 
       func peerNamed(_ name: RappDisplayName) { #expect(name.text == "Requester") }
@@ -197,7 +197,8 @@
     private func requestNumber(_ peers: Peers, reader: FakeReader) async throws
       -> TravelDisclosure.Prompt
     {
-      let request = try #require(RappTravelRequest(fields: .documentNumber))
+      let request = try #require(
+        RappTravelRequest(fields: RappTravelDetail.documentNumber.selection))
       var sent = false
       for await event in peers.client.events {
         if case .cardStatus(let status) = event {
@@ -212,7 +213,7 @@
         try await Task.sleep(for: .milliseconds(5))
       }
       let prompt = try #require(reader.disclosure.prompt)
-      #expect(prompt.fields == .documentNumber && !prompt.hasAccess)
+      #expect(prompt.fields == RappTravelDetail.documentNumber.selection && !prompt.hasAccess)
       #expect(prompt.device == "Requester")
       #expect(!reader.disclosure.ready)
       await reader.disclosure.appeared(prompt)
@@ -224,8 +225,8 @@
       for await event in client.events {
         switch event {
         case .completed(_, .travel(let result)):
-          #expect(outcome == .approved && result.documentNumber == "SPECIMEN")
-          #expect(result.portrait == nil && result.signature == nil && result.holderName == nil)
+          #expect(outcome == .approved && result.details[.documentNumber] == "SPECIMEN")
+          #expect(result.portrait == nil && result.signature == nil && result.details.count == 1)
           return
         case .terminal(_, let reason):
           switch outcome {

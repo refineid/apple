@@ -3,7 +3,7 @@
 
 import RappEngine
 
-/// How a requester asks its user for the paired phone's card (RAPP v26.12.28
+/// How a requester asks its user for the paired phone's card (RAPP v26.12.29
 /// §8.4 item 6, STPA CC-82).
 ///
 /// The phone's card reader is named only while the phone reports no card and

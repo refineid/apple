@@ -15,6 +15,7 @@
     @Environment(\.scenePhase)
     private var phase
     @State private var attempt: UUID?
+    @State private var item: TravelDocumentMedia.Item?
     @State private var percentage: Int?
     @State private var result: RemoteTravelResult?
     @State private var failed = false
@@ -22,29 +23,29 @@
     internal var body: some View {
       Form {
         if phase == .active, scanner.isCurrent {
-          if let name = scanner.name ?? result?.name {
+          if result == nil, let name = scanner.name {
             Text(verbatim: name)
               .font(.headline)
               .accessibilityIdentifier("remoteTravelName")
           }
           if let result {
-            TravelDocumentImages(portrait: result.portrait, signature: result.signature, mrz: nil)
-            if let number = result.number {
-              LabeledContent("Document Number", value: number)
+            TravelDocumentImages(media: result.media, mrz: nil, loading: attempt != nil) { item in
+              start(item)
             }
-          } else if attempt != nil {
+          }
+          if attempt != nil {
             TravelDocumentMeter(percentage: percentage)
-            Button("Cancel", role: .cancel, action: clear)
-          } else {
-            Button("Scan", systemImage: "person.text.rectangle") {
-              failed = false
-              attempt = UUID()
-            }
-            .accessibilityIdentifier("requestRemoteTravel")
-            if failed {
-              Text("Could not read travel document data.")
-                .foregroundStyle(.secondary)
-            }
+            Button("Cancel", role: .cancel, action: cancel)
+          } else if result == nil {
+            Button("Scan") { start(nil) }
+              .accessibilityIdentifier("requestRemoteTravel")
+          }
+          if failed {
+            Text("Could not read travel document data.")
+              .foregroundStyle(.secondary)
+          }
+          if let result {
+            TravelDocumentDetails(values: result.details)
           }
         }
       }
@@ -63,10 +64,18 @@
       .onDisappear { clear() }
     }
 
+    private func start(_ item: TravelDocumentMedia.Item?) {
+      guard attempt == nil, scanner.isCurrent, phase == .active else { return }
+      self.item = item
+      failed = false
+      attempt = UUID()
+    }
+
     private func read(_ operation: UUID) async {
       guard scanner.isCurrent, phase == .active else { return }
       do {
-        let response = try await scanner.read { count in
+        let requested = item
+        let response = try await scanner.read(item: requested) { count in
           let percent = count.accepted * Self.percentScale / count.total
           Task { @MainActor in
             guard attempt == operation, percent > (percentage ?? -1) else { return }
@@ -75,18 +84,30 @@
         }
         guard !Task.isCancelled, scanner.isCurrent, phase == .active, attempt == operation
         else { return }
-        result = response
+        if let requested {
+          if let merged = result?.adding(response, for: requested) {
+            result = merged
+          } else {
+            failed = true
+          }
+        } else {
+          result = response
+        }
       } catch {
         guard !Task.isCancelled, attempt == operation else { return }
         failed = true
       }
+      cancel()
+    }
+
+    private func cancel() {
       attempt = nil
       percentage = nil
+      item = nil
     }
 
     private func clear() {
-      attempt = nil
-      percentage = nil
+      cancel()
       result = nil
       failed = false
     }

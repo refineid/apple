@@ -9,23 +9,21 @@ public struct RappTravelRequest: Equatable, Sendable {
   public struct Fields: OptionSet, Sendable {
     /// The DG2 facial image.
     public static let portrait = Self(rawValue: 1)
-    private static let signatureMask: UInt64 = 2
+    private static let signatureMask: UInt16 = 2
     /// The displayed DG7 signature image, when present.
     public static let signature = Self(rawValue: signatureMask)
-    private static let holderNameMask: UInt64 = 4
-    /// The holder name from DG1.
-    public static let holderName = Self(rawValue: holderNameMask)
-    private static let documentNumberMask: UInt64 = 8
-    /// The document number from DG1.
-    public static let documentNumber = Self(rawValue: documentNumberMask)
-    /// The selection used when opening an existing identity.
+    /// A selection restricted to images.
     public static let images: Fields = [.portrait, .signature]
-    /// Every field supported by a standalone scan.
-    public static let all: Fields = [.images, .holderName, .documentNumber]
+    /// All ten structured details from DG1.
+    public static let details = RappTravelDetail.allCases.reduce(into: Self()) { fields, detail in
+      fields.formUnion(detail.selection)
+    }
+    /// All details and images.
+    public static let all: Fields = [.images, .details]
     /// The wire field mask.
-    public let rawValue: UInt64
+    public let rawValue: UInt16
     /// Creates a mask for validation by the request initializer.
-    public init(rawValue: UInt64) { self.rawValue = rawValue }
+    public init(rawValue: UInt16) { self.rawValue = rawValue }
 
   }
 
@@ -35,7 +33,7 @@ public struct RappTravelRequest: Equatable, Sendable {
   public let certificate: RappCertificateFingerprint?
 
   internal var payload: [String: WireValue] {
-    var values: [String: WireValue] = ["fields": .unsigned(fields.rawValue)]
+    var values: [String: WireValue] = ["fields": .unsigned(UInt64(fields.rawValue))]
     if let certificate { values["certificate_fingerprint"] = .bytes(certificate.digest) }
     return values
   }
@@ -57,7 +55,9 @@ public struct RappTravelRequest: Equatable, Sendable {
       }
       binding = valid
     }
-    guard let value = Self(fields: Fields(rawValue: mask), certificate: binding) else {
+    guard let bits = UInt16(exactly: mask),
+      let value = Self(fields: Fields(rawValue: bits), certificate: binding)
+    else {
       throw CardOperationError.invalidField(field: "fields")
     }
     return value

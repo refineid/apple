@@ -33,9 +33,10 @@ internal struct TravelDocumentImages: View {
     }
   }
 
-  internal let portrait: TravelDocumentImage?
-  internal let signature: TravelDocumentImage?
+  internal let media: TravelDocumentMedia
   internal let mrz: TravelDocumentMrz?
+  internal let loading: Bool
+  internal let load: (TravelDocumentMedia.Item) -> Void
 
   @State private var exportDocument: TravelDocumentImageExport?
   @State private var exportFilename = ""
@@ -44,22 +45,12 @@ internal struct TravelDocumentImages: View {
 
   internal var body: some View {
     Section {
-      let face = portrait.flatMap(TravelDocumentImageRenderer.decode)
-      let mark = signature.flatMap(TravelDocumentImageRenderer.decode)
-      if face != nil || mark != nil {
-        HStack(alignment: .top, spacing: Layout.imageSpacing) {
-          if let portrait, let face {
-            imageCard(portrait, pixels: face, target: .portrait)
-          }
-          if let signature, let mark {
-            imageCard(signature, pixels: mark, target: .signature)
-          }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-      } else {
-        Text("No images available.")
-          .foregroundStyle(.secondary)
-      }
+      #if os(macOS)
+        HStack(alignment: .top, spacing: Layout.imageSpacing) { items }
+          .frame(maxWidth: .infinity, alignment: .leading)
+      #else
+        items
+      #endif
       if let exportNotice {
         Text(exportNotice)
           .font(.footnote)
@@ -78,6 +69,33 @@ internal struct TravelDocumentImages: View {
         exportNotice = nil
       }
       exportDocument = nil
+    }
+  }
+
+  @ViewBuilder private var items: some View {
+    if media.pending.contains(.portrait) {
+      Button("Load photo") { load(.portrait) }
+        .buttonStyle(.borderless)
+        .disabled(loading)
+        .accessibilityIdentifier("loadTravelDocumentPortrait")
+    } else if let portrait = media.loaded[.portrait],
+      let face = TravelDocumentImageRenderer.decode(portrait)
+    {
+      imageCard(portrait, pixels: face, target: .portrait)
+    }
+    if media.pending.contains(.signature) {
+      Button("Load signature") { load(.signature) }
+        .buttonStyle(.borderless)
+        .disabled(loading)
+        .accessibilityIdentifier("loadTravelDocumentSignature")
+    } else if let signature = media.loaded[.signature],
+      let mark = TravelDocumentImageRenderer.decode(signature)
+    {
+      imageCard(signature, pixels: mark, target: .signature)
+    }
+    if media.pending.isEmpty, media.loaded.isEmpty {
+      Text("No images available.")
+        .foregroundStyle(.secondary)
     }
   }
 
