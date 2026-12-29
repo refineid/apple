@@ -167,6 +167,150 @@ private func commandCases() -> [CommandCase] {
       expectedOutput: { _ in "FAIL: unknown command or wrong arguments: '--not-a-command'" }
     ),
     CommandCase(
+      name: "duplicate candidate build",
+      arguments: ["candidate", "--build-number", "1", "--build-number", "2"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: duplicate --build-number" }
+    ),
+    CommandCase(
+      name: "duplicate preflight build",
+      arguments: ["preflight", "--build-number", "1", "--build-number", "2"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: duplicate --build-number" }
+    ),
+    CommandCase(
+      name: "duplicate upload flag",
+      arguments: ["candidate", "--upload", "--upload"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: duplicate --upload" }
+    ),
+    CommandCase(
+      name: "preflight cannot upload",
+      arguments: ["preflight", "--upload"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: unknown preflight argument" }
+    ),
+    CommandCase(
+      name: "missing value before flag",
+      arguments: ["candidate", "--build-number", "--upload"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: missing value for --build-number" }
+    ),
+    CommandCase(
+      name: "preflight refuses bad versions first",
+      arguments: ["preflight", "--build-number", "1..2"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: invalid build number" }
+    ),
+    CommandCase(
+      name: "candidate refuses bad versions first",
+      arguments: ["candidate", "--build-number", "1.2.3.4"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: invalid build number" }
+    ),
+    CommandCase(
+      name: "duplicate selection",
+      arguments: ["preflight", "ios", "macos"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: preflight accepts one" }
+    ),
+    CommandCase(
+      name: "unrecognized tag channel",
+      arguments: ["stamp", "--tag", "other"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: --tag needs a channel" }
+    ),
+    CommandCase(
+      name: "unexpected tag operand",
+      arguments: ["stamp", "--tag", "other", "wrong"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: usage: stamp" }
+    ),
+    CommandCase(
+      name: "missing version",
+      arguments: ["submit", "macos"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: unknown command or wrong arguments" }
+    ),
+    CommandCase(
+      name: "empty version",
+      arguments: ["submit", "macos", " "],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: empty command argument" }
+    ),
+    CommandCase(
+      name: "too many operands",
+      arguments: ["api", "GET", "/v1/apps", "{}", "extra"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: unknown command or wrong arguments" }
+    ),
+    CommandCase(
+      name: "refuse stray prune option",
+      arguments: ["prune-assets", "--unexpected"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: unknown command or wrong arguments" }
+    ),
+    CommandCase(
+      name: "refuse incomplete attachment",
+      arguments: ["attach-build", "macos", "26.2.1"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: unknown command or wrong arguments" }
+    ),
+    CommandCase(
+      name: "check exact attachment arity",
+      arguments: ["attach-build", "macos", "26.2.1", "1", "unexpected"],
+      envFile: nil,
+      extraEnvironment: [:],
+      files: [:],
+      expectedStatus: rejectedExitStatus,
+      expectedOutput: { _ in "FAIL: unknown command or wrong arguments" }
+    ),
+    CommandCase(
       name: "unknown candidate flag fails cleanly",
       arguments: ["candidate", "--not-a-flag"],
       envFile: nil,
@@ -449,6 +593,53 @@ private let lifecycleDriver = #"""
     try releaseFileManager.createSymbolicLink(at: app, withDestinationURL: alternate)
     guard !releaseHasOnlyApp(app, in: products) else { releaseFail("linked app was accepted") }
     print("synthetic-archive-profiles-ok")
+  case "release-numbers":
+    typealias Number = ReleaseBundleNumber
+    let invalid = [
+      "", ".", "..", ".1", "1.", "1..2", "1.2.", "1.2.3.4", "1.2.x", "1.0.00", "01",
+      "+1", "-1", " 1", "1 ", "1\n", "\u{FF11}", "1234567890123456789",
+    ]
+    guard invalid.allSatisfy({ Number($0, as: .build) == nil }),
+      Number("123456789012345678", as: .build) != nil,
+      Number("26.3", as: .marketing) == nil,
+      Number("26.3.7", as: .marketing) != nil,
+      let short = Number("1", as: .build),
+      let middle = Number("1.0", as: .build),
+      let full = Number("1.0.0", as: .build),
+      let patch = Number("1.0.9", as: .build),
+      let next = Number("1.0.10", as: .build),
+      let minor = Number("1.2", as: .build),
+      let major = Number("2", as: .build),
+      short == middle, middle == full, full < patch, patch < next, next < minor, minor < major
+    else { releaseFail("bundle number parsing or numeric ordering failed") }
+
+    // UTC leap day 2024-02-29 at 05:07:09. The module uses HHMM, the app seconds.
+    let date = Date(timeIntervalSince1970: 1_709_183_229)
+    let stamp = releaseCalendarVersion(now: date)
+    guard stamp.marketing == "24.2.29", stamp.build == "1709183229",
+      stamp.moduleStamp == "24.2.29.507"
+    else { releaseFail("UTC build stamp changed") }
+    let local = ReleaseCandidateRequest(.candidate, arguments: [])
+    let upload = ReleaseCandidateRequest(
+      .candidate, arguments: ["--build-number", "7.0", "--upload", "ios"])
+    let check = ReleaseCandidateRequest(.preflight, arguments: ["macos", "--build-number", "7"])
+    guard !local.upload, local.platforms == [.ios, .macos],
+      upload.upload, upload.platforms == [.ios], upload.build.text == "7.0",
+      !check.upload, check.platforms == [.macos], check.build == upload.build
+    else { releaseFail("release request parsing failed") }
+    print("synthetic-release-numbers-ok")
+  case "complete-columns":
+    let version = "123456789012345678"
+    let state = "PENDING_DEVELOPER_RELEASE"
+    let identifier = "id=synthetic"
+    let header = "  " + version + " " + state + " " + identifier
+    let lines = releaseTable([[version, state, identifier], ["1", "VALID", identifier]])
+    guard releaseTable([]).isEmpty,
+      lines.first == header, lines.last?.count == header.count,
+      lines.last?.hasSuffix(identifier) == true,
+      releaseTable([["Review\tGroup", "Line\nBreak"]]) == ["  Review Group Line Break"]
+    else { releaseFail("operator report lost content or changed row boundaries") }
+    print("synthetic-complete-columns-ok")
   case "safari-configuration":
     let pointKey = "NSExtensionPointIdentifier"
     let handlerKey = "NSExtensionPrincipalClass"
@@ -522,6 +713,8 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("install-local", successExitStatus, "synthetic-local-ok", nil),
     ("install-temporary", successExitStatus, "synthetic-temporary-ok", nil),
     ("archive-profiles", successExitStatus, "synthetic-archive-profiles-ok", nil),
+    ("release-numbers", successExitStatus, "synthetic-release-numbers-ok", nil),
+    ("complete-columns", successExitStatus, "synthetic-complete-columns-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),

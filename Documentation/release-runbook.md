@@ -208,10 +208,20 @@ Scripts/apple-app-store-connect-release-manager.swift builds macos
 Scripts/apple-app-store-connect-release-manager.swift submissions
 ```
 
-The release version is `YY.M.D` in UTC. The build number is the UTC time of
-day `hour * 100 + minute`. Capture the version and build printed by the
-release script and use that exact pair for every later command. Do not
-recompute it after the clock enters another minute.
+The release version is `YY.M.D` in UTC. The build number is whole Unix seconds,
+as specified by `Version.xcconfig`. Only the PKCS#11 module stamp uses the UTC
+time of day (`HHMM`). Keep the exact version and build printed by the script
+for every later command.
+
+The manager checks all three decimal parts of
+[`CFBundleShortVersionString`](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring)
+and one to three parts of
+[`CFBundleVersion`](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleversion).
+RefineID limits each field to 18 ASCII characters, including periods, and
+rejects leading zeroes in multi-digit parts. Omitted build parts compare as
+zero. Candidate and preflight accept at most one platform selection and one
+`--build-number`. Only candidate accepts an upload choice. It defaults to a
+local export.
 
 App Store Connect will not accept the same build number twice for one version.
 If the intended pair already exists, do not upload another artifact with that
