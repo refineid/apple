@@ -170,32 +170,18 @@ internal struct CredentialChangeSection: View {
   }
 
   private var changeButton: some View {
-    Button {
+    CardFormButton(
+      title: changeTitle,
+      identifier: "managementChange\(credential.identifierName)",
+      enabled: isComplete && model.canContactCard
+        && model.allowsCredentialOperation(spending: role) && !model.cardOperationInProgress
+    ) {
       focus = nil
       pending = .change(pinTarget)
-    } label: {
-      Text(changeTitle)
-        #if os(iOS)
-          .frame(maxWidth: .infinity)
-        #endif
     }
-    .buttonStyle(.borderedProminent)
-    #if os(iOS)
-      .controlSize(.large)
-      .listRowInsets(EdgeInsets())
-      .listRowBackground(Color.clear)
-    #else
-      .frame(maxWidth: .infinity)
+    #if os(macOS)
       .listRowBackground(Color.clear)
     #endif
-    .keyboardShortcut(.defaultAction)
-    .disabled(
-      !isComplete
-        || !model.canContactCard
-        || !model.allowsCredentialOperation(spending: role)
-        || model.cardOperationInProgress
-    )
-    .accessibilityIdentifier("managementChange\(credential.identifierName)")
   }
 
   /// The three secret fields, threaded for Return.

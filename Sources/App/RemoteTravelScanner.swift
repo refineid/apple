@@ -24,7 +24,14 @@
     private let identity: RemoteDocumentReader.Selection?
 
     internal var name: String? {
-      identity.flatMap { DistinguishedName.holderLine(fromCertificate: $0.authentication.leafDER) }
+      guard let certificate = identity?.authentication.leafDER,
+        let holder = DistinguishedName.holderLine(fromCertificate: certificate)
+      else { return nil }
+      #if os(iOS)
+        return TravelIdentity.displayName(certificate: certificate, fallback: holder)
+      #else
+        return holder
+      #endif
     }
 
     @MainActor internal var isCurrent: Bool {

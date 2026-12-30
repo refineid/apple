@@ -71,11 +71,15 @@ internal final class CardManagementModel: ObservableObject {
   internal let availableTransports = CardMaintenance.availableTransports
 
   internal var unreadableCardMessage: String {
-    transport == .nearField
-      ? String(
+    if transport == .nearField {
+      return String(
         localized:
           "The card could not be read over NFC. Check its card access number and try again.")
-      : String(localized: "No readable card. Connect a reader and insert the card.")
+    }
+    #if os(iOS)
+      if request.isCurrent { return String(localized: "Could not read the card.") }
+    #endif
+    return String(localized: "No readable card. Connect a reader and insert the card.")
   }
 
   internal init(

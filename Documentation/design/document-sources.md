@@ -108,6 +108,20 @@ replacement with the same ATR, slot name, or published token ID cannot
 reuse an earlier selection. Each local insertion currently has its own
 catalog entry. Joining sources needs stronger evidence than a holder name.
 
+On iOS the home lookup may leave an exclusive reader session open even
+when no computer is paired. The same queue in `RappReaderSessionHolder`
+serves that lookup, phone requests and local operations. The name describes
+the session holder. Local operations use CryptoTokenKit directly.
+
+PIN management, setup and travel reads use `withLocalReader`. Each waits
+for the current operation, ends the idle hold and keeps its turn through
+the end of the local session. Releasing a hold before joining the queue
+would allow a competing lookup to take the slot again. The PIN form
+captures its `CardRequest` before waiting and resolves the original
+insertion through `LocalDocumentReader` after the wait. Replacement or a
+new publication invalidates the form. A cancelled wait cannot start a
+credential operation. Never retry a write to recover from contention.
+
 CryptoTokenKit supplies the reader slot for each setup token. A fresh
 instance ID distinguishes one request from the next. The app samples
 the live slots before applying a watcher snapshot, retires old requests,

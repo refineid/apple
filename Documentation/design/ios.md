@@ -55,7 +55,9 @@ On iPhone and iPad, the home screen shows the verified portrait, handwritten
 signature when present, holder name and travel fields together. On a wide
 display, place the fields beside the portrait. The bottom actions stay
 available. There is no second details screen. An identity without travel
-data keeps its name row. Only debug builds have a home toolbar item.
+data keeps the same centered name heading. Keep the certificate spelling
+when separate given names and surname are available, even if the travel
+document transliterates them. Only debug builds have a home toolbar item.
 
 - **Identity on the phone.** The row ends in a red `minus.circle` button,
   "Remove identity from phone". It removes the identity at once, with no
@@ -204,6 +206,10 @@ stays in place when an identity arrives. Dim commands that cannot start.
   or to choose a reader. Use the travelling person symbol
   (`figure.walk.suitcase.rolling`, iOS 26). Tap **Card** again to return.
   A card awaiting activation still opens activation directly.
+- **PINs** groups the available change and reset actions in two columns.
+  Use the system glass style and mark the selected action as prominent.
+  Keep the secure fields in the native form. The action below stays
+  disabled until all entries and the card state permit the operation.
 
 On a requester without NFC, center **Pair a phone** above the bar.
 An attached reader takes the place of pairing. Show the insertion prompt

@@ -197,7 +197,7 @@ internal struct CardManagementView: View {
 
   /// One tab per task, and only the chosen one on screen.
   ///
-  /// The four tasks are a segmented control inside the form. The labels
+  /// iOS uses glass buttons and macOS uses a segmented control. The labels
   /// are short: the action and the PIN, once.
   @ViewBuilder private var taskSection: some View {
     if awaitsActivation {
@@ -248,6 +248,9 @@ internal struct CardManagementView: View {
         CardOutcomeSection(model: model)
       }
       .formStyle(.grouped)
+      #if os(iOS)
+        .scrollContentBackground(.hidden)
+      #endif
       .disabled(model.working)
       .onValueChange(of: task) { _ in
         hasChosenTask = true

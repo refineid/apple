@@ -85,6 +85,17 @@
       }
     #endif
 
+    /// Keep the certificate spelling when the machine-readable zone transliterates it.
+    internal static func displayName(certificate: Data, fallback: String) -> String {
+      guard let facts = CertificateFacts(der: certificate),
+        DistinguishedName.holderLine(inName: facts.subjectName) == fallback,
+        DistinguishedName.organizationName(inName: facts.subjectName) == nil,
+        let given = DistinguishedName.givenName(inName: facts.subjectName),
+        let family = DistinguishedName.surname(inName: facts.subjectName)
+      else { return fallback }
+      return given + " " + family
+    }
+
     @MainActor
     internal static func saved(name: String) -> Self {
       if DemoMode.shared.isActive { return demonstration(name: name) }
@@ -94,7 +105,9 @@
           selected.registration.numbering == .citizen,
           DistinguishedName.holderLine(fromCertificate: selected.registration.certificate) == name
         {
-          return Self(name: name, source: .antenna(selected))
+          return Self(
+            name: displayName(certificate: selected.registration.certificate, fallback: name),
+            source: .antenna(selected))
         }
       #endif
       return Self(name: name, source: .nameOnly)
@@ -109,7 +122,7 @@
         let tab = TravelTab.from(insertion: insertion, printedSerial: nil, documentNumber: nil),
         tab.supportsCanTravelDocument
       else { return Self(name: name, source: .nameOnly) }
-      return Self(name: name, source: .reader(tab, leaf))
+      return Self(name: displayName(certificate: leaf, fallback: name), source: .reader(tab, leaf))
     }
 
     @MainActor
@@ -119,7 +132,7 @@
         demo.state.card.cardPresent, demo.holderName == name
       else { return Self(name: name, source: .nameOnly) }
       return Self(
-        name: name,
+        name: TravelSummary.sample.details.heading,
         source: .demonstration(demo.sourceID, nearField: demo.state.card.transport == .nearField))
     }
   }

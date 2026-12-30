@@ -63,11 +63,7 @@ internal struct TravelDocumentImages: View {
         }
         let heading = details.heading
         if includeName, !heading.isEmpty {
-          Text(verbatim: heading)
-            .font(.title2)
-            .multilineTextAlignment(.center)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityIdentifier("travelIdentityName")
+          TravelIdentityRow(name: heading, identifier: "travelIdentityName")
         }
       }
       .frame(maxWidth: .infinity)

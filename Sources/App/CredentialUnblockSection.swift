@@ -122,32 +122,18 @@ internal struct CredentialUnblockSection: View {
   }
 
   private var resetButton: some View {
-    Button {
+    CardFormButton(
+      title: resetTitle,
+      identifier: "managementReset\(identifierName)",
+      enabled: isComplete && model.canContactCard
+        && model.allowsCredentialOperation(spending: .puk) && !model.cardOperationInProgress
+    ) {
       focus = nil
       pending = .unblock(target)
-    } label: {
-      Text(resetTitle)
-        #if os(iOS)
-          .frame(maxWidth: .infinity)
-        #endif
     }
-    .buttonStyle(.borderedProminent)
-    #if os(iOS)
-      .controlSize(.large)
-      .listRowInsets(EdgeInsets())
-      .listRowBackground(Color.clear)
-    #else
-      .frame(maxWidth: .infinity)
+    #if os(macOS)
       .listRowBackground(Color.clear)
     #endif
-    .keyboardShortcut(.defaultAction)
-    .disabled(
-      !isComplete
-        || !model.canContactCard
-        || !model.allowsCredentialOperation(spending: .puk)
-        || model.cardOperationInProgress
-    )
-    .accessibilityIdentifier("managementReset\(identifierName)")
   }
 
   /// The target picker and the three secret fields, threaded for

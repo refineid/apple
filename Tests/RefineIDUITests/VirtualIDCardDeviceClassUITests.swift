@@ -166,6 +166,10 @@
       XCTAssertFalse(app.buttons["saveTravelDocumentPortrait"].exists)
       XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
       XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
+      // Duo reserves part of the window for system controls.
+      let first = app.buttons[UITestIdentifiers.signDocuments]
+      let last = app.buttons[UITestIdentifiers.cardActions]
+      XCTAssertEqual(name.frame.midX, first.frame.union(last.frame).midX, accuracy: 1)
     }
 
     internal func testTransportControlsFollowDeviceClass() {

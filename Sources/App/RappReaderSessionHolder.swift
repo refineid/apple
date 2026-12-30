@@ -145,17 +145,19 @@
       }
     }
 
-    /// Ends the hold once the operation under way has finished, so the
-    /// app's own card work can take the reader.
-    internal func yield() async {
-      await chain.run {
-        await self.endByOwner()
-      }
+    /// Keep the queue until the local session ends.
+    ///
+    /// Releasing the hold before the local session opens would let a
+    /// competing holder lookup take the reader first.
+    internal func withLocalReader<Answer: Sendable>(
+      _ operation: @escaping @Sendable (SerialChain.Handoff) async -> Answer?
+    ) async -> Answer? {
+      await chain.withHandoff(releasing: { await self.endByOwner() }, perform: operation)
     }
 
     /// Ends the hold once the operation under way has finished.
     internal func close() async {
-      await yield()
+      await chain.run { await self.endByOwner() }
     }
 
     internal func cardLeft() async {

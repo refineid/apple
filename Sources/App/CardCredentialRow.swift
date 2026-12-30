@@ -11,6 +11,8 @@
       static let canButtonSize = 44.0
       static let canButtonOuterPadding = -10.0
       static let minimumScale = 0.6
+      static let padding: CGFloat = 8
+      static let cornerRadius: CGFloat = 24
     }
 
     internal let identifier: String
@@ -56,7 +58,9 @@
         #endif
       }
       .buttonStyle(.borderless)
-      .homeIdentity()
+      .padding(.horizontal)
+      .padding(.vertical, Layout.padding)
+      .glassEffect(in: .rect(cornerRadius: Layout.cornerRadius))
       .onAppear { if focusOnAppear { isEntryFocused = true } }
     }
 

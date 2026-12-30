@@ -148,6 +148,10 @@ still probing or unable to respond, ends that selection. Returning to the
 same card requires a fresh form. The registry checks the original handle
 again before opening a session and before accepting results. The built-in
 NFC antenna is a separate transport and cannot take over a reader request.
+Use the [shared reader queue](document-sources.md#local-reader-implementation)
+even when the only other reader client is the home screen. A failed
+session on a current insertion cannot establish that the slot is empty.
+Keep the same-session retry check and the write together.
 
 On iPhone, iPad and Mac, travel reads from an external reader use one
 [reader attachment](../../Sources/App/ReaderAttachment.swift) per insertion.

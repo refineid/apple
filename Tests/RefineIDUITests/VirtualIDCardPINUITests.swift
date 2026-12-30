@@ -66,6 +66,33 @@
       XCTAssertEqual(card.frame, frame)
     }
 
+    internal func testReaderPINsOpenAfterTravelDetails() {
+      let app = UITestApp.launch(
+        language: "fi",
+        arguments: [
+          "--virtual-card", "activated-reader", "--hide-diagnostics", "-AppleLocale", "fi_FI",
+        ])
+      let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
+      XCTAssertTrue(portrait.waitForExistence(timeout: UITestApp.appearTimeout))
+      openManagement(in: app)
+      let change = app.buttons["Vaihda PIN 1"]
+      let reset = app.buttons["Palauta PIN 2"]
+      XCTAssertTrue(change.isSelected)
+      XCTAssertTrue(app.secureTextFields["managementChangePIN1Current"].exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.managementChangePin1].isEnabled)
+      XCTAssertFalse(
+        app.staticTexts["Ei luettavaa korttia. Liitä kortinlukija ja aseta kortti siihen."].exists)
+      XCTAssertTrue(reset.isHittable)
+      attachScreenshot(app.screenshot(), named: "Reader-PINs")
+      reset.tap()
+      XCTAssertTrue(
+        app.secureTextFields["managementResetPIN2Puk"].waitForExistence(
+          timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(reset.isSelected)
+      XCTAssertFalse(change.isSelected)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.managementResetPin2].isEnabled)
+    }
+
     internal func testReaderDocumentActionsOpenFilesAndReturnToTheCard() {
       let app = UITestApp.launchVirtualCard(scenario: "activated-reader")
       let holder = app.staticTexts[UITestIdentifiers.readerCardHolder]

@@ -73,8 +73,26 @@ internal enum TravelDocumentReader {
       if case .nearField = source {
         return try await readOverIosNearField(request)
       }
-      await RappReaderSessionHolder.shared.yield()
+      let result: Result<ReadResult, ReadError>? =
+        await RappReaderSessionHolder.shared.withLocalReader { _ in
+          do throws(ReadError) {
+            return .success(try await readAttached(request, target: target))
+          } catch {
+            return .failure(error)
+          }
+        }
+      guard let result else { throw .communicationInterrupted }
+      return try result.get()
+    #else
+      return try await readAttached(request, target: target)
     #endif
+  }
+
+  @MainActor
+  private static func readAttached(
+    _ request: Request, target: Target
+  ) async throws(ReadError) -> ReadResult {
+    let source = target.source
     guard case .readerSlot(let slotName, let documentID) = source,
       let attachment = DocumentRegistry.shared.travelAttachment(for: source),
       let candidate = DocumentRegistry.shared.candidate(for: documentID),

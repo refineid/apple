@@ -54,16 +54,12 @@
         if phase == .active, identity.isCurrent {
           if let summary = identity.summary ?? model.document.map(TravelSummary.verified) {
             TravelDocumentPage(details: summary.details, media: summary.media, includeName: false) {
-              heading(summary.details.heading)
+              heading
             }
           } else {
             ScrollView {
               VStack {
-                if let onRemove {
-                  CardIdentitySection(holder: identity.name, onRemove: onRemove)
-                } else {
-                  TravelIdentityRow(name: identity.name, isReader: true).homeIdentity()
-                }
+                heading
                 content
                 if let failure = model.failureMessage {
                   CredentialOutcomeText(message: failure, tone: .failure)
@@ -108,6 +104,14 @@
       #endif
     }
 
+    @ViewBuilder private var heading: some View {
+      if let onRemove {
+        CardIdentitySection(holder: identity.name, onRemove: onRemove)
+      } else {
+        TravelIdentityRow(name: identity.name, identifier: "readerCardHolder")
+      }
+    }
+
     @ViewBuilder private var content: some View {
       if model.isReading {
         TravelDocumentMeter(percentage: model.percentage)
@@ -139,20 +143,6 @@
       self.onRemove = onRemove
       _model = StateObject(
         wrappedValue: TravelDocumentModel(expectedCertificate: identity.leaf, registry: .shared))
-    }
-
-    private func heading(_ title: String) -> some View {
-      Text(verbatim: title.isEmpty ? identity.name : title)
-        .font(.title2)
-        .multilineTextAlignment(.center)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier(onRemove == nil ? "readerCardHolder" : "identityStatus")
-        .padding(.horizontal, onRemove == nil ? 0 : CardIdentitySection.Layout.tapTargetSide)
-        .overlay(alignment: .trailing) {
-          if let onRemove {
-            CardIdentitySection(holder: identity.name, onRemove: onRemove).removeButton
-          }
-        }
     }
 
     private func clear() {

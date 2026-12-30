@@ -47,10 +47,13 @@
         VStack(spacing: 0) {
           if active, let result = reads.result {
             TravelDocumentPage(
-              details: TravelDocumentPresentation(values: result.details), media: result.media
-            ) { status }
-          } else {
-            Form { if active { waiting } }
+              details: TravelDocumentPresentation(values: result.details), media: result.media,
+              includeName: scanner.name == nil
+            ) { waiting }
+          } else if active {
+            VStack { waiting }
+              .padding()
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
         }
       #else
@@ -82,9 +85,13 @@
 
     @ViewBuilder private var waiting: some View {
       if let name = scanner.name {
-        Text(verbatim: name)
-          .font(.headline)
-          .accessibilityIdentifier("remoteTravelName")
+        #if os(iOS)
+          TravelIdentityRow(name: name, identifier: "remoteTravelName")
+        #else
+          Text(verbatim: name)
+            .font(.headline)
+            .accessibilityIdentifier("remoteTravelName")
+        #endif
       }
       status
     }

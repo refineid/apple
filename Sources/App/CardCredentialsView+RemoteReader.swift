@@ -52,7 +52,6 @@ import SwiftUI
       let registry = PersistentTokenRegistry.shared
       if case .holder(let name, let pair) = remoteRow {
         remoteIdentityRow(holder: name, pair: pair)
-          .homeIdentity()
       } else {
         switch pairingModel.phase {
         case .codeEntry, .failed:
@@ -138,13 +137,13 @@ import SwiftUI
     }
 
     private func remoteIdentityRow(holder: String, pair: PersistentTokenPairing) -> some View {
-      HStack {
-        let scanner = RemoteTravelScanner(.identity(holder: holder))
-        // Keep the text, icon and trailing space fixed while the phone reconnects.
-        // The retained name is not a scanner and cannot start another read.
-        let label = MenuRow(holder, systemImage: "person.fill.checkmark", tint: .accentColor) {
-          DisclosureChevron().opacity(scanner == nil ? 0 : 1)
-        }
+      let scanner = RemoteTravelScanner(.identity(holder: holder))
+      let title =
+        remoteModel.identity?.certificates?.auth.map { certificate in
+          TravelIdentity.displayName(certificate: certificate.leafDER, fallback: holder)
+        } ?? holder
+      let label = TravelIdentityRow(name: title, identifier: "remoteCardHolder")
+      return Group {
         if let scanner {
           Button {
             guard scanner.isCurrent else { return }
@@ -155,12 +154,12 @@ import SwiftUI
           .buttonStyle(.plain)
           .accessibilityIdentifier("remoteCardHolder")
         } else {
-          label
-            .textSelection(.enabled)
-            .accessibilityIdentifier("remoteCardHolder")
+          label.textSelection(.enabled)
         }
-        forgetButton(pair)
       }
+      .padding(.horizontal, RemoteReaderLayout.tapTargetSide)
+      .frame(minHeight: RemoteReaderLayout.tapTargetSide)
+      .overlay(alignment: .trailing) { forgetButton(pair) }
     }
 
     private func forgetButton(_ pair: PersistentTokenPairing) -> some View {

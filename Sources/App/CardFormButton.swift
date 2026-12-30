@@ -30,12 +30,13 @@ internal struct CardFormButton: View {
           .frame(maxWidth: .infinity)
         #endif
     }
-    .buttonStyle(.borderedProminent)
     #if os(iOS)
+      .buttonStyle(.glassProminent)
       .controlSize(.large)
       .listRowInsets(EdgeInsets())
       .listRowBackground(Color.clear)
     #else
+      .buttonStyle(.borderedProminent)
       .frame(maxWidth: .infinity)
     #endif
     .keyboardShortcut(.defaultAction)

@@ -32,6 +32,14 @@
     }
 
     @Test
+    internal func holderHeadingNeverGuessesPartsOfACommonName() throws {
+      let certificate = try MockCardCertificate.makeCertificate(commonName: "TEST HOLDER")
+      let name = "Test Holder"
+      #expect(TravelIdentity.displayName(certificate: certificate, fallback: name) == name)
+      #expect(TravelIdentity.displayName(certificate: Data(), fallback: name) == name)
+    }
+
+    @Test
     internal func finnishCardCombinesNamesAndOmitsSharedFinnishCountry() {
       let details = TravelDocumentPresentation(values: [
         .surname: "SAMPLE", .sex: "X", .dateOfBirth: "2000-02-01", .personalNumber: "TEST",

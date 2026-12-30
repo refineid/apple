@@ -6,10 +6,8 @@ import SwiftUI
 /// The identity row on the main screen: the holder this phone
 /// registered, and the button that removes the identity from the phone.
 internal struct CardIdentitySection: View {
-  internal enum Layout {
-    internal static let homePadding: CGFloat = 8
-    internal static let homeCornerRadius: CGFloat = 24
-    internal static let tapTargetSide: CGFloat = 44
+  private enum Layout {
+    static let tapTargetSide: CGFloat = 44
   }
 
   /// The complete holder name read from the primed identity certificate.
@@ -20,11 +18,10 @@ internal struct CardIdentitySection: View {
 
   internal var body: some View {
     #if os(iOS)
-      HStack {
-        TravelIdentityRow(name: holder, isReader: false)
-        removeButton
-      }
-      .homeIdentity()
+      TravelIdentityRow(name: holder, identifier: "identityStatus")
+        .padding(.horizontal, Layout.tapTargetSide)
+        .frame(minHeight: Layout.tapTargetSide)
+        .overlay(alignment: .trailing) { removeButton }
     #else
       Section {
         MenuRow(holder, systemImage: "person", tint: .accentColor) {
@@ -37,7 +34,7 @@ internal struct CardIdentitySection: View {
     #endif
   }
 
-  internal var removeButton: some View {
+  private var removeButton: some View {
     Button(role: .destructive, action: onRemove) {
       Image(systemName: "minus.circle")
         .font(.title3)
@@ -52,13 +49,3 @@ internal struct CardIdentitySection: View {
     .accessibilityIdentifier("forgetCardIdentityButton")
   }
 }
-
-#if os(iOS)
-  extension View {
-    internal func homeIdentity() -> some View {
-      padding(.horizontal)
-        .padding(.vertical, CardIdentitySection.Layout.homePadding)
-        .glassEffect(in: .rect(cornerRadius: CardIdentitySection.Layout.homeCornerRadius))
-    }
-  }
-#endif

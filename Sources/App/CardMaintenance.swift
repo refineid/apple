@@ -200,12 +200,33 @@ internal enum CardMaintenance {
     }
   }
 
+  @MainActor
   private static func onReader<Answer: Sendable>(
     opener: CardOpener<Answer>,
     _ operation: @escaping @Sendable (CardOperations) -> Answer
   ) async -> Answer? {
-    guard let candidate = await targetReaderCard() else { return nil }
-    return await withCheckedContinuation { continuation in
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      let request = CardRequest.current ?? CardRequest()
+      guard request.isCurrent else { return nil }
+      return await RappReaderSessionHolder.shared.withLocalReader { handoff in
+        guard let candidate = await request.readerCandidate(), !handoff.isCancelled else {
+          return nil
+        }
+        return await runReaderSession(candidate, handoff: handoff, opener: opener, operation)
+      }
+    #else
+      guard let candidate = targetReaderCard() else { return nil }
+      return await runReaderSession(candidate, handoff: nil, opener: opener, operation)
+    #endif
+  }
+
+  private static func runReaderSession<Answer: Sendable>(
+    _ candidate: UncheckedCard,
+    handoff: SerialChain.Handoff?,
+    opener: CardOpener<Answer>,
+    _ operation: @escaping @Sendable (CardOperations) -> Answer
+  ) async -> Answer? {
+    await withCheckedContinuation { continuation in
       DispatchQueue.global(qos: .userInitiated).async {
         #if os(macOS)
           let contactlessSlotName: String? =
@@ -217,9 +238,14 @@ internal enum CardMaintenance {
               nil
             }
         #endif
+        guard handoff?.isCancelled != true else {
+          continuation.resume(returning: nil)
+          return
+        }
         let answer = try? SmartCardChannel(candidate.card).withSession {
           channel -> Answer? in
-          answer(
+          guard handoff?.isCancelled != true else { return nil }
+          return Self.answer(
             openedOperations(over: channel, opener: opener), refused: opener.refused, operation)
         }
         #if os(macOS)
