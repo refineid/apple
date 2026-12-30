@@ -29,7 +29,6 @@ extension Token {
     }
     CardCredentialStore.forgetEveryCardAccessNumber()
     PrimeStore.forget(serial: chipSerial)
-    PrimeStore.clearRegistrationField()
     TokenRegistrationRevoker.revoke(instanceID, reason: .canRejection)
     TokenLog.error(
       "\(TokenRegistrationRevoker.Reason.canRejection.logPrefix); automatic identity revoked")

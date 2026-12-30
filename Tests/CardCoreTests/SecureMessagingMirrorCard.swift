@@ -1,8 +1,9 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
+
+@testable import CardCore
 
 /// A synthetic contactless card that plays the card half of ISO 7816-4
 /// secure messaging, with its own independently maintained send-sequence
@@ -64,6 +65,7 @@ internal final class SecureMessagingMirrorCard: CardChannel {
 
   /// Where a short-form command's body starts.
   private static let bodyOffset: Int = 5
+  private static let extendedOffset = headerLength + 1 + MemoryLayout<UInt16>.size
 
   /// The mask that flips every bit of the byte it is applied to.
   private static let flipEveryBit: UInt8 = 0xFF
@@ -188,10 +190,25 @@ internal final class SecureMessagingMirrorCard: CardChannel {
 
   /// One data object, refusing anything the encoder cannot represent.
   private static func object(tag: UInt8, value: Data) throws -> Data {
-    guard let encoded = DerTlvRecord.encoded(tag: tag, value: value) else {
+    guard let encoded = DerTlvRecord.encoded(tag: tag, value: value, limit: .protectedResponse)
+    else {
       throw Rejected()
     }
     return encoded
+  }
+
+  private static func body(_ bytes: [UInt8]) throws -> Data {
+    guard bytes[Self.headerLength] == 0 else {
+      let bodyLength = Int(bytes[Self.headerLength])
+      guard bytes.count >= Self.bodyOffset + bodyLength else { throw Rejected() }
+      return Data(bytes[Self.bodyOffset..<(Self.bodyOffset + bodyLength)])
+    }
+    guard bytes.count > Self.extendedOffset, bytes[Self.bodyOffset] == 0,
+      bytes.suffix(MemoryLayout<UInt16>.size) == [0, 0],
+      Int(bytes[Self.bodyOffset + 1])
+        == bytes.count - Self.extendedOffset - MemoryLayout<UInt16>.size
+    else { throw Rejected() }
+    return Data(bytes.dropFirst(Self.extendedOffset).dropLast(MemoryLayout<UInt16>.size))
   }
 
   /// Verifies and decrypts one protected command, then answers the next
@@ -210,9 +227,7 @@ internal final class SecureMessagingMirrorCard: CardChannel {
     guard bytes.count > Self.bodyOffset else { throw Rejected() }
     let header = Data(bytes.prefix(Self.headerLength))
     receivedHeaders.append(header)
-    let bodyLength = Int(bytes[Self.headerLength])
-    guard bytes.count >= Self.bodyOffset + bodyLength else { throw Rejected() }
-    let body = Data(bytes[Self.bodyOffset..<(Self.bodyOffset + bodyLength)])
+    let body = try Self.body(bytes)
 
     increment()
     commandCounters.append(sendSequenceCounter)

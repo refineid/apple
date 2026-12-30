@@ -74,14 +74,17 @@ Keep the name free of controls. **Remove identity** appears last under
 
 ## Reading identity details and images
 
-On iPhone, a Finnish personal card can supply a preview at the end of
-setup. Registration finishes first. Use the same secure channel, chip
-serial and authentication leaf for the optional read. A missing image or
-interrupted read leaves the registration intact. The preview belongs to
-the selected registration in RAM. Leaving the foreground, changing
-source or forgetting the identity clears it. An existing name alone
-never starts a new NFC session. Use **Read Identity Card** on home to
-read the card again when the images are missing.
+On iPhone, personal card setup ends at registration. It skips the travel
+files and images. Use **Read Identity Card** on home to load them once.
+The app caches a verified Finnish personal card preview for that exact
+registration. It clears the live copy on backgrounding and can restore
+the preview while unlocked. Store it under Application Support with
+complete file protection and exclude its directory from backup. App
+updates and offloading keep the preview. Deleting the app, replacing
+the registration or forgetting the identity discards the
+preview. The preview contains no credentials. It cannot authorize card
+operations or supply RAPP responses. A missing preview never starts NFC
+automatically.
 
 An attached reader can fill the preview when it has a verified CAN for
 that insertion. Otherwise, show an optional CAN field on home under the
@@ -353,9 +356,9 @@ the current antenna read alive and check its registration again before
 display. Backgrounding or leaving that identity cancels the read.
 
 Use one status line and leave one empty line above the progress row.
-Setup, travel and authentication show the percentage below the title.
+Every app-owned NFC operation shows a single percentage below the status.
 Development builds use the space for received bytes and elapsed seconds
-from card detection. These are local measurements of the current field.
+from the opening of the sheet. These are local measurements of the current field.
 See [NFC diagnostics](../process/nfc-signing-diagnostics.md).
 
 For local Safari client certificates the system opens its own NFC field.
@@ -365,8 +368,7 @@ takes a fixed placement message. Only an app that opens its own
 can update its message during the read.
 
 Other card reads show the hold instruction after detection. PIN and PUK
-operations keep their title visible. For these operations markers turn
-blue as each step starts and red on failure. The opening message includes **0 %** before detection, including
+operations keep their title visible. The opening message includes **0 %**, including
 when a document read starts or a paired computer reuses a warm field.
 A new tap starts its own count. **100 %** requires a successful operation.
 For travel documents see [file progress](nfc-reads.md#travel-document-progress).
@@ -389,9 +391,9 @@ The meter sends no card commands and makes no time estimates.
 | PIN change | `"Changing PIN 1"`, `"Changing PIN 2"` | card found, secure channel, PIN |
 | PUK reset | `"Resetting PIN 1"`, `"Resetting PIN 2"` | card found, secure channel, PIN |
 
-- **Errors & security delay:** A failed step turns red (replaced by the
-  error sentence where one exists). During an anti-tamper delay the
-  seconds replace the dots and the percentage stays visible.
+- **Errors & security delay:** An error message replaces the progress
+  row on failure. During a security delay, show the countdown beside
+  the percentage.
 - **Warm field:** Between RAPP operations the sheet keeps the last meter
   until the next operation draws its own ([rapp.md](rapp.md)).
 

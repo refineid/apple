@@ -18,6 +18,26 @@
       .navigationTitle("Card Timing")
     }
 
+    // MARK: Computed Properties
+
+    /// Every run as text, newest last, ready to paste into a report.
+    private var report: String {
+      var lines = ["NFC card timing, \(CardTimingProbe.device)"]
+      for run in probe.runs {
+        lines.append("")
+        lines.append(
+          "run \(run.started.formatted(date: .omitted, time: .standard)) [\(run.conditions)]: "
+            + "card after \(Self.text(run.cardArrivalMilliseconds)) ms, "
+            + "field \(Self.text(run.fieldMilliseconds)) ms, \(run.outcome)")
+        for exchange in run.exchanges {
+          lines.append(
+            "  \(exchange.name): \(Self.text(exchange.milliseconds)) ms, "
+              + "\(exchange.received) B, SW \(exchange.statusWord)")
+        }
+      }
+      return lines.joined(separator: "\n")
+    }
+
     private var controls: some View {
       Section {
         Button {
@@ -27,7 +47,7 @@
         }
         .disabled(probe.isRunning)
         Button {
-          UIPasteboard.general.string = probe.report
+          UIPasteboard.general.string = report
         } label: {
           Label("Copy Report", systemImage: "doc.on.doc")
         }
@@ -43,12 +63,16 @@
       }
     }
 
+    private static func text(_ milliseconds: Double) -> String {
+      String(format: "%.1f", milliseconds)
+    }
+
     private func section(for run: CardTimingProbe.Run) -> some View {
       Section {
         ForEach(run.exchanges, id: \.identifier) { exchange in
           LabeledContent(exchange.name) {
-            Text("\(exchange.milliseconds, format: .number.precision(.fractionLength(1))) ms")
-              .monospacedDigit()
+            let time = exchange.milliseconds.formatted(.number.precision(.fractionLength(1)))
+            Text("\(exchange.received) B  \(time) ms").monospacedDigit()
           }
         }
         LabeledContent("Field") {

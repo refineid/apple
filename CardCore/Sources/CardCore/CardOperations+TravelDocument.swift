@@ -159,23 +159,6 @@ extension CardOperations {
     return outcome
   }
 
-  /// Complete a Finnish citizen setup on the original CAN channel.
-  ///
-  /// Both enrollment observations must already be present. Selecting the
-  /// travel application is the last operation of this exclusive session.
-  public func readSetupTravelImages(
-    chip: ChipSerial,
-    certificate: Data,
-    progress: (TravelDocumentProgress) throws -> Void
-  ) throws -> TravelDocumentData {
-    guard channelPin == nil, let secure = channel as? SecureMessagingChannel, !secure.failed,
-      resolvedNumbering == .citizen, referenceMemo.activatedNumbering == .citizen,
-      referenceMemo.observedChip == chip, !certificate.isEmpty,
-      referenceMemo.certificates[.authentication] == certificate
-    else { throw CardOperationError.travelDocumentMismatch }
-    return try Self.readTravelDocument(over: secure, selection: .images, progress: progress)
-  }
-
   internal func selectTravelDocument(matching expectedCertificate: Data?) throws {
     if let expectedCertificate {
       guard !expectedCertificate.isEmpty,

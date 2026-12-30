@@ -7,6 +7,34 @@ import Testing
 @testable import CardCore
 
 extension HeldCardSessionTests {
+  @Test
+  internal func aRejectedCANIsNotRetriedAfterLossOfThePreparedField() throws {
+    let held = Self.makeHeldSession()
+    held.retain(TestHeldCardChannel(card: try Self.makeSyntheticCard()))
+    held.condition.lock()
+    held.preparation = .failed(PaceEstablishment.Failure.authenticationTokenMismatch)
+    held.condition.unlock()
+    held.release(reason: .cardRemoved)
+    #expect(held.accessNumberRejected)
+    held.retain(TestHeldCardChannel(card: try Self.makeSyntheticCard()))
+    defer { held.release() }
+    #expect(!held.accessNumberRejected)
+  }
+
+  @Test
+  internal func aPendingHandoffCannotClaimOrRestartPreparation() throws {
+    let can = try #require(CardAccessNumber(digits: Self.validCanString))
+    let channel = TestHeldCardChannel(card: try Self.makeSyntheticCard())
+    let held = Self.makeHeldSession()
+    held.retain(channel)
+    defer { held.release() }
+    held.waitForEarlyPreparation(upTo: .zero)
+    held.startPACE(with: can)
+    held.waitForEarlyPreparation(upTo: held.preparationWait)
+    let lease = try held.preparedChannel(accessNumber: can)
+    try CardOperations(channel: lease.channel).selectCardApplication()
+  }
+
   /// Slot loss wakes the signer before a blocked transport completes.
   ///
   /// The first PACE command stays blocked until the end of the test's

@@ -2,8 +2,12 @@
 
 The token extension retains one powered field per hold. PACE keys and secure
 messaging counters never cross field loss. A replacement field establishes PACE
-again. Discovery holds remain passive until signing claims them; pending-sign
-mints start preparation immediately.
+again. Registration and ordinary discovery stay passive. With a pending
+signature or a live PIN 1 authorization, a personal card can prepare its
+CAN channel before the system calls sign. Token creation waits up to 1.5
+seconds for that same worker. Signing claims its result and still checks
+the live card and authorization before any PIN command. An unclaimed
+discovery hold expires promptly. Organization cards never use this CAN path.
 
 Run `Scripts/test.py nfc-signing` for the deterministic retained-field and PACE
 suite. The tests cover slot loss during early and sign-triggered preparation,
@@ -33,8 +37,9 @@ not add together multiple snapshots of one field.
 - `received` counts bytes returned by CryptoTokenKit, including response
   framing and status. `replies` counts the returned responses. Missing or
   late replies contribute nothing. No outgoing length is measured here.
-- `ms` measures elapsed time from card detection in the app or token
+- `ms` measures elapsed time from slot opening in the app or token
   creation in the extension. It includes local work and unanswered waits.
+  Subtract the app's `contactMs` to separate positioning from the read.
 - `waitMs` sums waits for returned replies. `maxMs` is the longest such
   wait. Compare these with the PACE and signing stages before attributing
   time to either the phone or the card.

@@ -137,7 +137,7 @@
     }
 
     /// Explains a CryptoTokenKit registration-field failure.
-    private static func summary(for failure: NearFieldCardSession.Failure) -> String {
+    internal static func summary(for failure: NearFieldCardSession.Failure) -> String {
       switch failure {
       case .antennaBusy:
         String(localized: "The phone's card reader is busy. Try again in a moment.")

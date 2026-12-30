@@ -152,6 +152,9 @@ internal struct FieldSignature {
     }
     TokenLog.trace("field: credential accepted")
     try policy.beforeSignCommand()
+    #if DEBUG
+      TokenLog.trace("field: signature requested " + token.measurement.report)
+    #endif
     let raw = try computeSignature(using: operations, request: request)
     TokenLog.trace("field: signature received")
     guard
@@ -176,12 +179,16 @@ internal struct FieldSignature {
         expectedSignatureLength: request.expectedSignatureLength
       )
     } catch let error as SecureMessagingChannel.Failure {
+      TokenLog.trace("field: signature channel failure")
       throw error
     } catch CardOperationError.sessionUnavailable {
+      TokenLog.trace("field: signature session unavailable")
       throw TokenError.cardCommandOutcomeUncertain
     } catch let error as CardOperationError {
+      TokenLog.trace("field: signature command failed")
       throw error
     } catch {
+      TokenLog.trace("field: signature transport interrupted")
       // PSO:CDS was dispatched; any transport loss has an uncertain card
       // outcome, so fail closed instead of recording a retap.
       throw TokenError.cardCommandOutcomeUncertain

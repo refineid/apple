@@ -17,13 +17,13 @@ import Testing
 @Suite
 internal struct SecureMessagingChannelTests {
   /// An arbitrary AES-256 Kenc for these exchanges.
-  private static let encryptionKeyHex = """
+  internal static let encryptionKeyHex = """
     000102030405060708090A0B0C0D0E0F\
     101112131415161718191A1B1C1D1E1F
     """
 
   /// An arbitrary AES-256 Kmac, distinct from Kenc.
-  private static let macKeyHex = """
+  internal static let macKeyHex = """
     202122232425262728292A2B2C2D2E2F\
     303132333435363738393A3B3C3D3E3F
     """

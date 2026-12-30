@@ -52,6 +52,9 @@
     /// Changes and restores both PINs over a named physical transport.
     case managementProbe = "--management-probe"
 
+    /// Measure local travel reads or inspect the size of the saved preview.
+    case nfcImageCheck = "--nfc-image-check"
+
     /// Time NFC certificate checks using a personal card already set up.
     case nfcReadCheck = "--nfc-read-check"
 
@@ -142,6 +145,7 @@
 
       case .activationProbe, .bleOfferRemoteReader, .blePairWithOffer, .browseProbe,
         .ctkSignProbe, .listenProbe, .managementProbe,
+        .nfcImageCheck,
         .nfcReadCheck, .nfcRecognition, .offerRemoteReader, .openSafari, .pairWithOffer, .prime,
         .remoteIdentityProbe,
         .remoteSignProbe, .signDocument:
@@ -158,6 +162,7 @@
       switch self {
       case .activationProbe, .bleOfferRemoteReader, .blePairWithOffer, .bleSpike, .browseProbe,
         .ctkSignProbe, .diagnostics, .forgetCan, .listenProbe, .offerRemoteReader,
+        .nfcImageCheck,
         .nfcReadCheck, .nfcRecognition, .openSafari, .paceCheck, .prime, .remoteIdentityProbe,
         .remoteSignProbe,
         .resetCardState, .tokenPublishProbe, .trace:

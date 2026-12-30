@@ -40,6 +40,10 @@ extension CardOperations {
       let mrz = TravelDocumentMrz(rawMrz: raw)
     else { throw CardOperationError.malformedResponse }
 
+    // Keep untested document profiles on the short-read path.
+    if mrz.issuingCountry != "FIN", let secure = channel as? SecureMessagingChannel {
+      secure.extendedTravelImages = false
+    }
     let files = try selection.files(in: securityObject.inventory).map { group in
       guard let identifier = ShortFileIdentifier(value: UInt8(group.rawValue)) else {
         throw CardOperationError.malformedResponse
@@ -89,6 +93,14 @@ extension CardOperations {
     _ file: TravelFile, reselect: Bool, accepted: (Int) throws -> Void
   ) throws -> Data {
     var buffer = file.header
+    if reselect, let secure = channel as? SecureMessagingChannel,
+      let body = try secure.readTravelImage(
+        file: file.identifier, offset: buffer.count, length: file.length - buffer.count)
+    {
+      buffer.append(body)
+      try accepted(body.count)
+      return buffer
+    }
     while buffer.count < file.length {
       // SFI addressing on the first body chunk also reselects the file.
       // No extra APDU or repeated read of the header is necessary.

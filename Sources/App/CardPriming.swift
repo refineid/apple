@@ -16,9 +16,7 @@
   /// token. `ctkd` asks the token extension for a token the moment the
   /// card enters the slot -- while PACE is still running -- so the
   /// extension bridges the gap with a bounded wait for the prime this
-  /// flow is about to write (`TokenDriver.awaitPrime`). Only after
-  /// registration can a Finnish citizen card use that same secure
-  /// channel to supply optional images for the local presentation.
+  /// flow is about to write (`TokenDriver.awaitPrime`).
   ///
   /// Three rules shape this flow, each bought with a measured on-device
   /// failure:
@@ -35,7 +33,7 @@
   ///    Releasing on any other non-`validCard` state tore a signature
   ///    down part way through a read.
   /// 3. Setup reads the public authentication metadata once. Personal
-  ///    travel data stays in memory and never enters a stored prime.
+  ///    setup never opens the travel application or reads either image.
   ///
   /// `registerSmartCard` is called while the card is LIVE in the slot.
   /// Registering after the card has left finds nothing to register.
@@ -91,7 +89,6 @@
       internal let entry: SetupEntry
 
       internal let isRecovery: Bool
-      internal let travel: AntennaTravelCache.Read?
     }
 
     /// What the reads of one hold leave for its registration.
@@ -101,9 +98,6 @@
 
       /// The credential counters the hold read, when it read them.
       internal let credentialReport: CredentialProbeReport?
-
-      /// Only the Finnish citizen path can retain the exclusive session.
-      internal var travel: TravelRead?
     }
 
     /// Shown under Apple's own "Ready to Scan" title whenever the system
@@ -143,8 +137,7 @@
     internal static func prime(
       entry: SetupEntry,
       isRecovery: Bool,
-      travelLifetime: UUID,
-      travel: AntennaTravelCache.Read?
+      travelLifetime: UUID
     ) async -> SetupResult {
       guard entry.kind != .organization || OrganizationCardSupport.isEnabled else {
         #if DEBUG
@@ -167,7 +160,7 @@
       } catch {
         OperationPhaseTrace.mark("priming-session-failed")
         #if DEBUG
-          DevErrorLog.report("setup: no card session: \(error)", source: .app)
+          DevErrorLog.report("setup: no card session", source: .app)
         #endif
         return .identity(Self.failure(error))
       }
@@ -192,8 +185,7 @@
         session: session,
         sheet: session.meter(.setup),
         entry: entry,
-        isRecovery: isRecovery,
-        travel: travel)
+        isRecovery: isRecovery)
       await CardPrimingFeedback.report(succeeded: outcome.stored && outcome.registered)
       return .identity(outcome)
     }
@@ -228,8 +220,7 @@
       session: NearFieldCardSession,
       sheet: NearFieldSheet,
       entry: SetupEntry,
-      isRecovery: Bool,
-      travel: AntennaTravelCache.Read?
+      isRecovery: Bool
     ) async -> Outcome {
       guard
         let lookup = PrimeLookupIdentifier(answerToReset: session.answerToReset)
@@ -243,7 +234,7 @@
         sheet: sheet,
         lookup: lookup,
         entry: entry,
-        isRecovery: isRecovery, travel: travel)
+        isRecovery: isRecovery)
       return await Self.readStoreRegister(execution: execution)
     }
 
@@ -277,7 +268,9 @@
 
     /// Reads the card in this same field, stores the prime, registers.
     private static func readStoreRegister(execution: HoldExecution) async -> Outcome {
-      guard let field = PrimeStore.registrationID else {
+      let field = execution.session.fieldID
+      guard PrimeStore.registrationID == field else {
+        execution.sheet.fail(at: nil, saying: Self.sheetMessage(for: Failure.primeNotStored))
         return Self.failure(Failure.primeNotStored)
       }
       let read: HoldRead
@@ -299,7 +292,7 @@
         OperationPhaseTrace.mark("priming-read-failed")
         #if DEBUG
           DevErrorLog.report(
-            "setup: hold failed: \(error)",
+            "setup: hold failed",
             source: .app)
         #endif
         // The sheet is the only thing a holder can see while holding, so
@@ -309,10 +302,6 @@
         return Self.failure(error)
       }
 
-      defer { read.travel?.channel.session.end() }
-      guard PrimeStore.approveRegistration(field) else {
-        return Self.failure(Failure.primeNotStored)
-      }
       return await Self.finish(read, execution: execution)
     }
 
@@ -342,9 +331,13 @@
       else {
         throw Failure.primeNotStored
       }
+      guard PrimeStore.registrationID == execution.session.fieldID else {
+        throw NearFieldCardSession.Failure.dismissed
+      }
       let stored = CardCredentialStore.save(
         cardAccessNumber: accessNumber, identity: primed, forLookup: execution.lookup)
       guard stored == errSecSuccess else { throw Self.storeFailure(stored) }
+      AntennaTravelCache.discardPreview()
     }
 
     /// Why a keychain write that answered `status` left nothing stored.
@@ -363,12 +356,14 @@
     ) async -> Outcome {
       OperationPhaseTrace.mark("priming-stored")
       execution.sheet.reach(.registered)
-      let registered = await Self.register(
-        instance: read.instance,
-        session: execution.session)
+      let registered: Bool
+      if !Task.isCancelled, PrimeStore.approveRegistration(execution.session.fieldID) {
+        registered = await Self.register(instance: read.instance, session: execution.session)
+      } else {
+        registered = false
+      }
       OperationPhaseTrace.mark(registered ? "priming-registered" : "priming-register-failed")
       if registered {
-        await read.travel?.capture(in: execution)
         execution.sheet.finish()
       } else {
         #if DEBUG

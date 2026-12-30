@@ -197,8 +197,10 @@ internal enum TravelDocumentReader {
           AppTrace.append(Task.isCancelled ? "travel: scan cancelled" : "travel: sheet dismissed")
         #endif
         throw .communicationInterrupted
+      } catch let failure as NearFieldCardSession.Failure {
+        throw .nearField(failure)
       } catch {
-        throw .noCardPresent
+        throw .readFailed
       }
       defer { session.end() }
       return try await readDetected(request, in: session)

@@ -17,7 +17,9 @@ touched.
 
 Build with Xcode 27 and run on an iPhone with iOS 26 or later. Tap
 "Time the Card", hold the card to the top back of the phone, and read
-the per-command times. "Copy Report" puts every run on the pasteboard.
+the time and received byte count for each command. The percentage counts
+successful replies. A missing or rejected reply stops the run before 100%.
+"Copy Report" puts every run on the pasteboard.
 
 The project file is generated from `project.yml` with xcodegen; edit the
 YAML, not the project.

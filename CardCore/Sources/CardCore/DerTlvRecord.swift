@@ -21,6 +21,18 @@ public struct DerTlvRecord: Equatable, Sendable {
   /// Thrown when the byte stream is not well-formed DER.
   public struct Malformed: Error, Equatable {}
 
+  /// A maximum-sized image needs room for padding and the DO87 indicator.
+  internal enum Limit {
+    case file
+    case protectedResponse
+
+    internal func maximum(for tag: UInt8) -> Int {
+      let file = BinaryReadAssembler.maximumTotalLength
+      return self == .protectedResponse && tag == PaceValues.cryptogramTag
+        ? file + AesCbc.blockSize + 1 : file
+    }
+  }
+
   /// Longest long-form length encoding accepted: two length bytes,
   /// enough for the largest directly addressable card file.
   ///
@@ -38,11 +50,15 @@ public struct DerTlvRecord: Equatable, Sendable {
   /// Parses consecutive records covering `data` exactly; throws when
   /// any record is malformed or lengths disagree with the data.
   public static func sequence(in data: Data) throws -> [Self] {
+    try sequence(in: data, limit: .file)
+  }
+
+  internal static func sequence(in data: Data, limit: Limit) throws -> [Self] {
     let bytes = Array(data)
     var records: [Self] = []
     var index = 0
     while index < bytes.count {
-      let parsed = try record(in: bytes, at: index)
+      let parsed = try record(in: bytes, at: index, limit: limit)
       records.append(parsed.record)
       index = parsed.end
     }
@@ -85,6 +101,12 @@ public struct DerTlvRecord: Equatable, Sendable {
     in bytes: [UInt8],
     at start: Int
   ) throws -> (record: Self, end: Int) {
+    try record(in: bytes, at: start, limit: .file)
+  }
+
+  private static func record(
+    in bytes: [UInt8], at start: Int, limit: Limit
+  ) throws -> (record: Self, end: Int) {
     var index = start
     guard index < bytes.count else { throw Malformed() }
     let recordTag = bytes[index]
@@ -109,7 +131,7 @@ public struct DerTlvRecord: Equatable, Sendable {
       }
     }
     guard
-      length <= BinaryReadAssembler.maximumTotalLength,
+      length <= limit.maximum(for: recordTag),
       index + length <= bytes.count
     else {
       throw Malformed()

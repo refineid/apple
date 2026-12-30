@@ -11,11 +11,6 @@ import Foundation
 /// phone and the app is behind Apple's own panel -- and the panel takes
 /// no views: its message is the entire drawing surface, one string. A
 /// failure's sentence replaces the message (``NearFieldSheet``).
-///
-/// The markers are literal glyphs rather than escapes, by a deliberate
-/// exception to this repository's ASCII-only source rule: the sheet is a
-/// drawing surface made of text, and a table of escapes hides what it
-/// actually draws. Each one still names its codepoint.
 internal struct NearFieldMeter: Equatable, Sendable {
   /// The first contact can identify a document before any card command.
   internal enum Document: Equatable, Sendable {
@@ -59,27 +54,13 @@ internal struct NearFieldMeter: Equatable, Sendable {
     }
   }
 
-  /// U+1F535 LARGE BLUE CIRCLE: a step this hold has reached.
-  internal static let reached = "🔵"
-
-  /// U+26AA MEDIUM WHITE CIRCLE: a step not yet reached.
-  internal static let waiting = "⚪"
-
-  /// U+1F534 LARGE RED CIRCLE: a step that broke.
-  internal static let failed = "🔴"
-
-  /// Space between markers, so the balls read as a row rather than one
-  /// blob.
-  internal static let markerGap = " "
-
-  /// Space between the count and the markers or security delay.
   internal static let textGap = "  "
 
   /// Separate the operation name from its guidance.
   internal static let lineBreak = "\n"
 
   /// Leave one empty line above the progress row.
-  private static let markerBreak = "\n\n"
+  private static let progressBreak = "\n\n"
 
   private static let complete = 100
 
@@ -116,19 +97,9 @@ internal struct NearFieldMeter: Equatable, Sendable {
   /// Only a successful result can complete the meter.
   internal private(set) var percentage = 0
 
-  /// The balls alone, one per step.
-  internal var markers: String {
-    states.map(Self.marker).joined(separator: Self.markerGap)
-  }
-
-  /// Keep the operation visible when the card will use a PIN or PUK.
-  ///
-  /// A second status line can push the markers outside the system sheet.
+  /// Use the same percentage line throughout the NFC sheet.
   internal var text: String {
-    if operation == .setup || operation == .authentication {
-      return Self.documentProgress(status, percentage: percentage)
-    }
-    return status + Self.markerBreak + markers + Self.textGap + Self.count(percentage)
+    Self.documentProgress(status, percentage: percentage)
   }
 
   private var status: String {
@@ -143,6 +114,8 @@ internal struct NearFieldMeter: Equatable, Sendable {
       return operation.title
     }
   }
+
+  internal var isTerminal: Bool { hasBroken || firstUnfinished == nil }
 
   /// The first step not yet done; nil when every step is.
   private var firstUnfinished: Int? {
@@ -177,26 +150,7 @@ internal struct NearFieldMeter: Equatable, Sendable {
   }
 
   private static func documentProgress(_ status: String, percentage: Int) -> String {
-    status + markerBreak + String(localized: "\(count(percentage)) complete")
-  }
-
-  /// The marker a step's state is drawn as.
-  ///
-  /// A step being worked on right now counts as reached: the holder is
-  /// watching a row fill up, and splitting "started" from "finished"
-  /// would add a third colour to answer a question nobody holding a card
-  /// is asking.
-  private static func marker(_ state: NearFieldStep.State) -> String {
-    switch state {
-    case .done, .running:
-      Self.reached
-
-    case .failed:
-      Self.failed
-
-    case .waiting:
-      Self.waiting
-    }
+    status + progressBreak + String(localized: "\(count(percentage)) complete")
   }
 
   /// Only identified cards start the setup meter at first contact.
@@ -205,10 +159,10 @@ internal struct NearFieldMeter: Equatable, Sendable {
     reach(.secureChannel)
   }
 
-  /// The delay replaces the dots so the progress row still fits.
+  /// Keep the percentage visible during the security delay.
   internal func recoveryText(remainingSeconds: Int) -> String {
     guard remainingSeconds > 0 else { return text }
-    return status + Self.markerBreak + Self.count(percentage) + Self.textGap
+    return status + Self.progressBreak + Self.count(percentage) + Self.textGap
       + "\(remainingSeconds)s"
   }
 

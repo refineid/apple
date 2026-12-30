@@ -59,6 +59,11 @@ internal enum CardStateReset {
     Pin1Memory.shared.clearAll()
     #if os(iOS) && REFINEID_LOCAL_CARD
       HeldPin1.shared.clear()
+      let removedPreview = AntennaTravelCache.discardPreview()
+      if !removedPreview { lines.append("Cleanup failure: personal card preview") }
+      Task { @MainActor in AntennaTravelCache.shared.clear() }
+    #else
+      let removedPreview = true
     #endif
 
     ChainMaterialCache.shared.forgetAll()
@@ -96,7 +101,7 @@ internal enum CardStateReset {
     lines.append("=== end ===")
     return Outcome(
       lines: lines,
-      succeeded: registration.succeeded && traceCleared)
+      succeeded: registration.succeeded && traceCleared && removedPreview)
   }
 
   #if REFINEID_REMOTE_CARD

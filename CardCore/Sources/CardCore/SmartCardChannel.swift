@@ -233,6 +233,9 @@
         #endif
         throw TransportError.responseTimedOut
       }
+      if let measureFrom, let response = pending.reply.value {
+        trace.received?(response.count, measureFrom.duration(to: .now))
+      }
       #if DEBUG
         recordExchange(
           request: payload,
@@ -249,9 +252,6 @@
           throw callbackError
         }
         throw CardOperationError.exchangeUnanswered
-      }
-      if let measureFrom {
-        trace.received?(response.count, measureFrom.duration(to: .now))
       }
       return response
     }

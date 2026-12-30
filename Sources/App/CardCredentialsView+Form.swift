@@ -253,6 +253,7 @@ extension CardCredentialsView {
     #endif
     #if os(iOS) && REFINEID_LOCAL_CARD
       AntennaTravelCache.shared.clear()
+      AntennaTravelCache.discardPreview()
     #endif
     // Leave the identity screen in the same main-actor turn as the local
     // reset. Closing remote sessions can take longer.

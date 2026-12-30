@@ -94,9 +94,10 @@
           closeDocument()
           TravelDocumentModel.shared.clearAll()
           #if REFINEID_LOCAL_CARD
-            AntennaTravelCache.shared.resignActive(backgrounded: scenePhase == .background)
+            AntennaTravelCache.shared.clear()
           #endif
           if scenePhase == .background {
+            enteredPin = ""
             DocumentRegistry.shared.clearAntennaActivation()
             webEidCoordinator.dismissCompletedIfNeeded()
           }
@@ -193,6 +194,7 @@
     /// the field; no `String` of the digits outlives this call.
     private func submitPin(for req: RappAuthorizationRequest) {
       defer { enteredPin = "" }
+      guard scenePhase == .active else { return }
       if req.action.requiresPin2 {
         guard let entry = Pin2Entry(digits: enteredPin) else {
           authorizationInbox.deny(req.requestID)

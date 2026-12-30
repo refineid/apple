@@ -21,11 +21,16 @@
       await MainActor.run { HolderCardServing.availabilityChanged() }
       let manager = TKSmartCardTokenRegistrationManager.default
       let tokenID = await Self.tokenID(for: instance, session: session)
+      guard !Task.isCancelled, PrimeStore.registrationApproved(session.fieldID) else {
+        return false
+      }
       if manager.registeredSmartCardTokens.contains(tokenID) {
         return true
       }
       for _ in 1...Self.registrationAttemptLimit {
-        guard session.holdsValidCard else {
+        guard session.holdsValidCard, !Task.isCancelled,
+          PrimeStore.registrationApproved(session.fieldID)
+        else {
           return false
         }
         do {

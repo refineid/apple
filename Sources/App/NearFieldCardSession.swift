@@ -72,12 +72,8 @@
     private let slot: TKSmartCardSlot
 
     /// The system NFC session, which owns the sheet the holder sees.
-    private let session: TKSmartCardSlotNFCSession
-
-    #if DEBUG
-      private let measurement = ExtensionTrace.NFCMeasurement()
-      private let display = NearFieldReadout()
-    #endif
+    private let presentation: Presentation
+    internal var fieldID: UUID { presentation.fieldID }
 
     /// Installed once before a custodian session is handed to the field owner.
     private var presenceObservation: NSKeyValueObservation?
@@ -116,11 +112,11 @@
     }
 
     private init(
-      session: TKSmartCardSlotNFCSession,
+      presentation: Presentation,
       slot: TKSmartCardSlot,
       card: TKSmartCard
     ) {
-      self.session = session
+      self.presentation = presentation
       self.slot = slot
       self.card = card
     }
@@ -140,7 +136,9 @@
       guard WebEidCancellation.acquisition?.isCancelled != true else { throw CancellationError() }
       // Set this before opening the slot so the token extension leaves
       // the live channel to the app for the duration of this hold.
-      let marked = PrimeStore.markRegistrationField()
+      let owner = UUID()
+      let marked = PrimeStore.markRegistrationField(owner)
+      if marked == errSecDuplicateItem { throw Failure.antennaBusy }
       guard marked == errSecSuccess else {
         throw StorageFailure.isOutOfSpace(marked) ? StorageFailure.outOfSpace : Failure.slotRefused
       }
@@ -168,24 +166,39 @@
             "NearFieldCardSession.open: slot '\(openedName)' opened, waiting for card"
           )
         #endif
-        do {
-          let live = try await Self.waitForCard(in: openedSlot, named: openedName, from: manager)
-          let result = Self(session: opened, slot: openedSlot, card: live)
-          try await MainActor.run {
-            guard !Task.isCancelled, WebEidCancellation.acquisition?.isCancelled != true else {
-              throw Failure.dismissed
-            }
-            guard !result.isMissing else { throw Failure.dismissed }
-            guard result.holdsValidCard, result.card.isValid else { throw Failure.cardNeverArrived }
-            CardPrimingFeedback.detected()
-          }
-          return result
-        } catch {
-          opened.end()
-          throw error
-        }
+        let panel = Presentation(opened, fieldID: owner, opening: message)
+        return try await detectCard(
+          in: openedSlot, named: openedName, from: manager, panel: panel)
       } catch {
-        PrimeStore.clearRegistrationField()
+        PrimeStore.clearRegistrationField(matching: owner)
+        throw error
+      }
+    }
+
+    private static func detectCard(
+      in openedSlot: TKSmartCardSlot,
+      named openedName: String,
+      from manager: TKSmartCardSlotManager,
+      panel: Presentation
+    ) async throws -> NearFieldCardSession {
+      do {
+        let live = try await Self.waitForCard(in: openedSlot, named: openedName, from: manager)
+        #if DEBUG
+          let elapsed = TraceTiming.milliseconds(panel.measurement.elapsed)
+          ExtensionTrace.record("nfc-app contactMs=" + elapsed)
+        #endif
+        let result = Self(presentation: panel, slot: openedSlot, card: live)
+        try await MainActor.run {
+          guard !Task.isCancelled, WebEidCancellation.acquisition?.isCancelled != true else {
+            throw Failure.dismissed
+          }
+          guard !result.isMissing else { throw Failure.dismissed }
+          guard result.holdsValidCard, result.card.isValid else { throw Failure.cardNeverArrived }
+          CardPrimingFeedback.detected()
+        }
+        return result
+      } catch {
+        panel.end()
         throw error
       }
     }
@@ -235,13 +248,7 @@
     /// still there and the work can still finish, the holder just reads a
     /// staler sentence.
     internal func update(message: String) {
-      #if DEBUG
-        display.update(message, measurement: measurement) { [weak self] text in
-          try? self?.session.update(message: text)
-        }
-      #else
-        try? session.update(message: message)
-      #endif
+      presentation.update(message)
     }
 
     /// The meter of `operation` on this hold's sheet, with the card found
@@ -256,15 +263,7 @@
 
     /// Ends the hold and dismisses the system sheet.
     internal func end() {
-      #if DEBUG
-        display.stop()
-        ExtensionTrace.record("nfc-app " + measurement.report)
-      #endif
-      PrimeStore.clearRegistrationField()
-      session.end()
-      #if DEBUG
-        ExtensionTrace.flush()
-      #endif
+      presentation.end()
     }
 
     /// Runs `body` inside the card's exclusive session, near-field budget.
@@ -299,14 +298,14 @@
 
     private func makeChannel(waits: SmartCardChannel.ResponseWait) -> SmartCardChannel {
       #if DEBUG
-        SmartCardChannel(nearField: card, waits: waits, received: measurement.received)
+        SmartCardChannel(nearField: card, waits: waits, received: presentation.measurement.received)
       #else
         SmartCardChannel(nearField: card, waits: waits, received: nil)
       #endif
     }
 
     deinit {
-      PrimeStore.clearRegistrationField()
+      end()
     }
   }
 

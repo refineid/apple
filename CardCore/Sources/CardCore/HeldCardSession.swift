@@ -64,6 +64,12 @@ public final class HeldCardSession: @unchecked Sendable {
     case ready(SecureMessagingChannel, CredentialReferenceSet?)
     case leased(SecureMessagingChannel, CredentialReferenceSet?)
     case failed(any Error)
+
+    internal var rejectedAccess: Bool {
+      guard case .failed(let reason as PaceEstablishment.Failure) = self else { return false }
+      return reason == .authenticationTokenMismatch
+        || reason == .cardRejected(.authenticationFailed)
+    }
   }
 
   // MARK: Static Properties
@@ -220,10 +226,10 @@ public final class HeldCardSession: @unchecked Sendable {
 
   /// Invalidates the hold immediately and serializes transport cleanup with card operations.
   public func release(reason: ReleaseReason = .explicit) {
-    invalidate(reason: reason)
+    invalidate(reason: reason, unclaimedGeneration: nil)
   }
 
-  private func invalidate(reason: ReleaseReason, unclaimedGeneration: UInt64? = nil) {
+  internal func invalidate(reason: ReleaseReason, unclaimedGeneration: UInt64?) {
     condition.lock()
     if let unclaimedGeneration {
       guard generation == unclaimedGeneration, !ended else {
@@ -244,7 +250,9 @@ public final class HeldCardSession: @unchecked Sendable {
     let outgoing = channel
     channel = nil
     ended = true
-    preparation = .failed(CardOperationError.sessionUnavailable)
+    if !preparation.rejectedAccess {
+      preparation = .failed(CardOperationError.sessionUnavailable)
+    }
     condition.broadcast()
     if outgoing != nil {
       recordLifecycle("invalidated reason=\(reason.rawValue) generation=\(generation)")

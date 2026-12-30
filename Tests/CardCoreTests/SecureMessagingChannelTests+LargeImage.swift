@@ -1,0 +1,69 @@
+// Copyright 2026 Petri Koistinen
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import Testing
+
+@testable import CardCore
+
+extension SecureMessagingChannelTests {
+  private static let imageStart = TravelDocumentValues.headerProbeLength
+  private static let bodyLength = ReadOffset.maximumAddressableLength - imageStart
+
+  @Test
+  internal func aFullImageBodyUsesOneAuthenticatedCommand() throws {
+    let image = Data(repeating: 1, count: Self.bodyLength)
+    let card = SecureMessagingMirrorCard(
+      encryptionKey: WireHex.data(Self.encryptionKeyHex),
+      macKey: WireHex.data(Self.macKeyHex),
+      responses: [(image, StatusWord.success.fixtureBytes)],
+      fault: .honest,
+      responseBudget: Int(UInt16.max))
+    let channel = try Self.channel(over: card)
+    #expect(
+      try channel.readTravelImage(
+        file: .encodedFace, offset: Self.imageStart, length: image.count) == nil)
+    channel.enableExtendedTravelImages()
+    #expect(
+      try channel.readTravelImage(
+        file: .securityObject, offset: Self.imageStart, length: image.count) == nil)
+    let result = try channel.readTravelImage(
+      file: .encodedFace, offset: Self.imageStart, length: image.count)
+    #expect(result == image)
+    #expect(card.receivedCommands.count == 1)
+    let wire = try #require(card.receivedCommands.first)
+    let start = UInt8(Self.imageStart)
+    let size = UInt16(image.count)
+    let length = withUnsafeBytes(of: size.bigEndian) { Data($0) }
+    let prefix = WireHex.data("0CB082") + Data([start]) + WireHex.data("00000E9702") + length
+    #expect(wire.starts(with: prefix))
+    #expect(wire.suffix(MemoryLayout<UInt16>.size) == Data([0, 0]))
+  }
+
+  @Test
+  internal func onlyAnAuthenticatedLengthRefusalPermitsShortReads() throws {
+    let card = Self.registrationCard([ResponseApdu(payload: Data(), statusWord: .wrongLength)])
+    let channel = try Self.channel(over: card)
+    channel.enableExtendedTravelImages()
+    for file in [ShortFileIdentifier.displayedSignature, .encodedFace] {
+      #expect(
+        try channel.readTravelImage(
+          file: file, offset: Self.imageStart, length: Self.bodyLength) == nil)
+    }
+    #expect(card.receivedCommands.count == 1)
+    #expect(!channel.failed)
+  }
+
+  @Test
+  internal func anIncompleteImageCannotBeRetriedOnTheChannel() throws {
+    let card = Self.registrationCard([ResponseApdu(payload: Data([1]), statusWord: .success)])
+    let channel = try Self.channel(over: card)
+    channel.enableExtendedTravelImages()
+    #expect(throws: SecureMessagingChannel.Failure.malformedResponse) {
+      try channel.readTravelImage(
+        file: .encodedFace, offset: Self.imageStart, length: Self.bodyLength)
+    }
+    #expect(channel.failed)
+    #expect(card.receivedCommands.count == 1)
+  }
+}

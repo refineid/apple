@@ -203,8 +203,8 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
   /// identity ever reached Safari. Everything needed is already in the
   /// prime the app stored - certificate, chain, serial and card access
   /// number, all read from this same card and none of them able to have
-  /// changed since - so this mint does NO card I/O whatsoever and
-  /// publishes exactly the items the contact path would.
+  /// changed since. Publishing the items needs no new card read.
+  /// A signing hold can prepare the secure channel before returning.
   ///
   /// `material` is validated from a personal card's prime or an
   /// organization card's (``validated(primed:chipSerial:)``,

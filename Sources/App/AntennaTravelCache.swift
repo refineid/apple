@@ -5,77 +5,128 @@
   import CardCore
   import Foundation
   import Observation
+  import UIKit
 
-  /// One local presentation for the uninterrupted antenna selection.
+  /// Local home presentation for one saved registration.
+  ///
+  /// The preview has no card credentials and can never supply an RAPP
+  /// reply, a card operation, or proof that the card is present.
   @MainActor
   @Observable
   internal final class AntennaTravelCache {
-    /// The card queue can observe dismissal without waiting on the main actor.
-    internal struct Read: Sendable {
-      internal let antenna: DocumentRegistry.Antenna
-      internal let cancellation = WebEidCancellation()
+    internal struct Preview: Codable, CustomReflectable {
+      private let generation: UUID
+      private let givenNames: String?
+      private let surname: String?
+      private let documentNumber: String?
+      private let expiry: String?
+      private let nationality: String?
+      private let issuer: String?
+      private let portrait: Data?
+      private let signature: Data?
 
-      internal var isCurrent: Bool { antenna.isCurrent && !cancellation.isCancelled }
+      internal var customMirror: Mirror { Mirror(self, children: EmptyCollection()) }
+
+      @MainActor
+      internal init(generation: UUID, summary: TravelSummary) {
+        self.generation = generation
+        let fields = summary.details.values
+        givenNames = fields[.givenNames]
+        surname = fields[.surname]
+        documentNumber = fields[.documentNumber]
+        expiry = fields[.dateOfExpiry]
+        nationality = fields[.nationality]
+        issuer = fields[.issuingCountry]
+        portrait = summary.media.loaded[.portrait]?.bytes
+        signature = summary.media.loaded[.signature]?.bytes
+      }
+
+      @MainActor
+      internal func summary(for current: UUID) -> TravelSummary? {
+        guard generation == current else { return nil }
+        let photo = portrait.flatMap(TravelDocumentImage.extract)
+        let autograph = signature.flatMap(TravelDocumentImage.extract)
+        guard photo?.bytes == portrait, autograph?.bytes == signature else { return nil }
+        var values: [TravelDocumentFields.Field: String] = [.documentType: "TD1"]
+        values[.givenNames] = givenNames
+        values[.surname] = surname
+        values[.documentNumber] = documentNumber
+        values[.dateOfExpiry] = expiry
+        values[.nationality] = nationality
+        values[.issuingCountry] = issuer
+        return TravelSummary(
+          details: TravelDocumentPresentation(values: values),
+          media: TravelDocumentMedia(portrait: photo, signature: autograph))
+      }
     }
 
     internal static let shared = AntennaTravelCache()
+    nonisolated private static let fileLock = NSLock()
+    nonisolated private static let location = URL.applicationSupportDirectory
+      .appending(path: "LocalIdentity", directoryHint: .isDirectory)
+      .appending(path: "preview")
+    @ObservationIgnored private var cached: (generation: UUID, summary: TravelSummary)?
 
-    @ObservationIgnored private var pending: Read?
-    private var cached: (selection: DocumentRegistry.AntennaRegistration, data: TravelDocumentData)?
-
-    internal func begin(
-      lifetime: UUID, in travel: TravelDocumentModel
-    ) -> Read? {
-      guard !Task.isCancelled, lifetime == travel.lifetime,
-        let antenna = DocumentRegistry.Antenna(in: travel.registry)
-      else { return nil }
-      pending?.cancellation.trip()
-      let read = Read(antenna: antenna)
-      pending = read
-      return read
+    internal static func save(_ preview: Preview, to url: URL) throws {
+      var directory = url.deletingLastPathComponent()
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      var protection = URLResourceValues()
+      protection.isExcludedFromBackup = true
+      try directory.setResourceValues(protection)
+      let data = try PropertyListEncoder().encode(preview)
+      try data.write(to: url, options: [.atomic, .completeFileProtection])
     }
 
-    /// Drop any superseded document, including when a new registration
-    /// succeeded but its optional image read did not.
-    internal func end(_ read: Read?) {
-      guard let read, pending?.cancellation === read.cancellation else { return }
-      read.cancellation.trip()
-      pending = nil
-      if let cached, !cached.selection.isCurrent { self.cached = nil }
+    @discardableResult
+    nonisolated internal static func discardPreview() -> Bool {
+      fileLock.withLock {
+        do {
+          try FileManager.default.removeItem(at: location)
+          return true
+        } catch CocoaError.fileNoSuchFile {
+          return true
+        } catch {
+          return false
+        }
+      }
     }
 
-    internal func document(
+    internal func summary(
       for selection: DocumentRegistry.AntennaRegistration
-    ) -> TravelDocumentData? {
-      guard let cached, selection.registration == cached.selection.registration,
-        selection.isCurrent, cached.selection.isCurrent
+    ) -> TravelSummary? {
+      guard UIApplication.shared.isProtectedDataAvailable,
+        selection.registration.numbering == .citizen,
+        let generation = selection.registration.generation, selection.isCurrent
       else { return nil }
-      return cached.data
+      if let cached, cached.generation == generation { return cached.summary }
+      guard let data = try? Data(contentsOf: Self.location),
+        let preview = try? PropertyListDecoder().decode(Preview.self, from: data),
+        let result = preview.summary(for: generation), selection.isCurrent
+      else { return nil }
+      cached = (generation, result)
+      return result
     }
 
     internal func remember(
       _ document: TravelDocumentData, for selection: DocumentRegistry.AntennaRegistration
     ) {
-      guard selection.registration.numbering == .citizen, selection.registration.generation != nil,
-        selection.isCurrent, document.hasVerifiedImages
+      guard UIApplication.shared.isProtectedDataAvailable,
+        selection.registration.numbering == .citizen,
+        let generation = selection.registration.generation,
+        document.hasVerifiedImages, selection.isCurrent
       else { return }
-      cached = (selection, document)
-    }
-
-    /// Dropping focus to the system NFC sheet hides previously read data.
-    ///
-    /// Only leaving the foreground also cancels the setup worker.
-    internal func resignActive(backgrounded: Bool) {
-      if backgrounded {
-        clear()
-      } else {
-        cached = nil
+      let summary = TravelSummary.verified(document)
+      guard cached?.generation != generation else { return }
+      Self.fileLock.withLock {
+        guard selection.isCurrent else { return }
+        let preview = Preview(generation: generation, summary: summary)
+        try? Self.save(preview, to: Self.location)
+        cached = (generation, summary)
       }
     }
 
+    /// The app clears its live copy whenever the home screen loses focus.
     internal func clear() {
-      pending?.cancellation.trip()
-      pending = nil
       cached = nil
     }
   }
