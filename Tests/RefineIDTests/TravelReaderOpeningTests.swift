@@ -106,6 +106,37 @@ internal struct TravelReaderOpeningTests {
   }
 
   @Test
+  @MainActor
+  internal func onlyRejectedManualReaderEntryPromptsForCorrection() {
+    let registry = DocumentRegistry()
+    let model = TravelDocumentModel(expectedCertificate: nil, registry: registry)
+    let slot = "USB"
+    let inserted = LocalInsertion(
+      observation: ReaderSlotObservation(
+        name: slot, state: .validCard, answerToReset: CardAnswers.thalesV51))
+    registry.replace([inserted])
+    model.refreshSlots(preferredSlotName: slot)
+    #expect(model.activeSlotName == slot)
+    for reason in [
+      PaceEstablishment.Failure.cardRejected(.authenticationFailed), .authenticationTokenMismatch,
+    ] {
+      let rejection = TravelDocumentReader.classifyError(reason)
+      model.updateState(for: slot) { $0.failure = .reader(rejection, entered: false) }
+      #expect(model.canCorrection == nil)
+      model.updateState(for: slot) { $0.failure = .reader(rejection, entered: true) }
+      #expect(model.canCorrection == String(localized: "Incorrect CAN."))
+    }
+    model.updateState(for: slot) { $0.failure = .reader(.communicationInterrupted, entered: true) }
+    #expect(model.canCorrection == nil)
+    #expect(
+      model.failureMessage
+        == TravelDocumentReader.ReadError.communicationInterrupted.errorDescription)
+    model.updateState(for: slot) { $0.failure = .incorrectCAN }
+    model.clearAll()
+    #expect(model.canCorrection == nil)
+  }
+
+  @Test
   internal func aFailedHandshakeDoesNotProveTheDocumentLacksTravelData() {
     for failure in [
       PaceEstablishment.Failure.cardAccessUnreadable, .noSupportedSuite,

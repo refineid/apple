@@ -9,15 +9,22 @@
   internal struct CardAccessEntry: View {
     internal let identifier: String
     internal var focusOnAppear = true
+    internal var correction: String?
     internal let onComplete: (CardAccessNumber) -> Void
     @State private var entry = ""
 
     internal var body: some View {
+      if let message = correction, entry.isEmpty {
+        CredentialOutcomeText(message: message, tone: .failure)
+          .accessibilityIdentifier("travelDocumentFailure")
+          .onAppear { AccessibilityNotification.Announcement(message).post() }
+      }
       CardCredentialRow(
         identifier: identifier, kind: .personal,
         canStart: entry.utf8.count == CardAccessNumber.digitCount, entry: $entry,
-        focusOnAppear: focusOnAppear
+        focusOnAppear: focusOnAppear || correction != nil
       )
+      .id(correction)
       .onValueChange(of: entry) { typed in
         guard let number = Self.completed(typed) else {
           entry = LimitedDigits.travelAccessNumber(typed)

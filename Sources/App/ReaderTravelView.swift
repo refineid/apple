@@ -49,7 +49,8 @@
 
     private var accessField: some View {
       VStack {
-        CardAccessEntry(identifier: "travelDocumentCanField") { access in
+        CardAccessEntry(identifier: "travelDocumentCanField", correction: model.canCorrection) {
+          access in
           guard readyForEntry, scenePhase == .active, model.slots == [tab],
             model.accessTarget?.document == tab.documentID,
             DocumentRegistry.shared.bindings[tab.slotName] == tab.documentID
@@ -57,7 +58,7 @@
           model.read(access: access)
         }
         .id(tab.documentID)
-        if let failure = model.failureMessage {
+        if model.canCorrection == nil, let failure = model.failureMessage {
           CredentialOutcomeText(message: failure, tone: .failure)
             .accessibilityIdentifier("travelDocumentFailure")
         }

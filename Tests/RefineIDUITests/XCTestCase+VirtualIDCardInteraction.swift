@@ -182,6 +182,26 @@
     }
 
     @MainActor
+    internal func correctRejectedAccessNumber(_ field: XCUIElement, in app: XCUIApplication) {
+      field.tap()
+      field.typeText("654321")
+      let failure = app.descendants(matching: .any)["travelDocumentFailure"].firstMatch
+      XCTAssertTrue(failure.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertEqual(failure.label, "Väärä CAN.")
+      XCTAssertTrue(failure.isHittable)
+      XCTAssertTrue(field.isHittable)
+      XCTAssertLessThanOrEqual(failure.frame.maxY, field.frame.minY)
+      let focused = XCTNSPredicateExpectation(
+        predicate: NSPredicate(
+          format:
+            "hasKeyboardFocus == true AND (value == nil OR value == '' OR value == placeholderValue)"
+        ), object: field)
+      XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: UITestApp.appearTimeout), .completed)
+      field.typeText("123456")
+      XCTAssertTrue(failure.waitForNonExistence(timeout: UITestApp.appearTimeout))
+    }
+
+    @MainActor
     internal func fillSecure(
       _ identifier: String,
       with value: String,

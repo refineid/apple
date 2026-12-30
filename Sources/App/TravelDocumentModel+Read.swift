@@ -44,6 +44,27 @@ extension TravelDocumentModel {
     }
   }
 
+  /// Only a rejection of a number the holder just supplied calls for correction.
+  internal enum Failure: Equatable {
+    case incorrectCAN
+    case message(String)
+
+    internal var text: String {
+      switch self {
+      case .incorrectCAN:
+        String(localized: "Incorrect CAN.")
+
+      case .message(let text):
+        text
+      }
+    }
+
+    internal static func reader(_ error: TravelDocumentReader.ReadError, entered: Bool) -> Self {
+      if entered, error == .accessKeyRejected { return .incorrectCAN }
+      return .message(error.localizedDescription)
+    }
+  }
+
   /// Per-slot volatile read state.
   internal struct SlotState {
     internal var cardAccessNumber = ""
@@ -57,7 +78,7 @@ extension TravelDocumentModel {
     internal var readingTask: Task<Void, Never>?
     internal var document: TravelDocumentData?
     internal var terminal: TravelDocumentProgress?
-    internal var failureMessage: String?
+    internal var failure: Failure?
     internal var hasAttemptedAutoRead = false
   }
 
@@ -193,7 +214,7 @@ extension TravelDocumentModel {
       state.read = read
       state.cardAccessNumber = ""
       state.percentage = nil
-      state.failureMessage = nil
+      state.failure = nil
       state.readingTask = task
     }
     return task
@@ -233,7 +254,8 @@ extension TravelDocumentModel {
         {
           state.resumeImage = read
         }
-        state.failureMessage = error.localizedDescription
+        let failure = error as? TravelDocumentReader.ReadError ?? .readFailed
+        state.failure = .reader(failure, entered: slot != nil && read.borrowedFrom == nil)
       }
     }
   }

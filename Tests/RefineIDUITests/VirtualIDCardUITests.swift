@@ -138,8 +138,7 @@
       XCTAssertTrue(menu.exists)
       let close = app.buttons["closeHomeDocument"]
       XCTAssertFalse(close.exists)
-      field.tap()
-      field.typeText("123456")
+      correctRejectedAccessNumber(field, in: app)
       let name = app.staticTexts["travelIdentityName"]
       XCTAssertTrue(name.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertTrue(

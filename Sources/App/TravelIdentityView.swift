@@ -25,14 +25,14 @@
               } else if !card.cardPresent || card.transport != .nearField {
                 Text(TravelDocumentReader.ReadError.noCardPresent.localizedDescription)
               } else {
-                CardAccessEntry(identifier: "travelDocumentCanField") {
+                CardAccessEntry(
+                  identifier: "travelDocumentCanField",
+                  correction: refused ? TravelDocumentModel.Failure.incorrectCAN.text : nil
+                ) {
                   number in
                   let expected = CardAccessNumber(digits: card.cardAccessNumber)
                   accepted = number.refusalFingerprint == expected?.refusalFingerprint
                   refused = !accepted
-                }
-                if refused {
-                  Text(TravelDocumentReader.ReadError.accessKeyRejected.localizedDescription)
                 }
               }
             }
@@ -60,7 +60,7 @@
               VStack {
                 heading
                 content
-                if let failure = model.failureMessage {
+                if model.canCorrection == nil, let failure = model.failureMessage {
                   CredentialOutcomeText(message: failure, tone: .failure)
                     .accessibilityIdentifier("travelDocumentFailure")
                 }
@@ -154,7 +154,10 @@
     }
 
     private func accessField(_ tab: TravelTab) -> some View {
-      CardAccessEntry(identifier: "travelDocumentCanField", focusOnAppear: false) { access in
+      CardAccessEntry(
+        identifier: "travelDocumentCanField", focusOnAppear: false,
+        correction: model.canCorrection
+      ) { access in
         guard identity.isCurrent, phase == .active, ready, model.slots == [tab],
           model.accessTarget?.document == tab.documentID
         else { return }

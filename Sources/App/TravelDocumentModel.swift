@@ -65,6 +65,11 @@ internal final class TravelDocumentModel: ObservableObject {
     return permission.attachment.accessNumber != nil
   }
 
+  internal var canCorrection: String? {
+    guard activeState.failure == .incorrectCAN else { return nil }
+    return activeState.failure?.text
+  }
+
   /// Localized error message from the last failed read for the active card.
   internal var failureMessage: String? {
     if slots.isEmpty, registry.insertions.count == 1, let slot = registry.insertions.keys.first {
@@ -72,7 +77,7 @@ internal final class TravelDocumentModel: ObservableObject {
         slotName: slot, registry: registry
       ).failureMessage
     }
-    return activeState.failureMessage
+    return activeState.failure?.text
   }
 
   /// Prevents re-running automatic stored-CAN reads on the same card insertion
@@ -129,7 +134,7 @@ internal final class TravelDocumentModel: ObservableObject {
     else {
       updateState(for: target) { state in
         state.hasAttemptedAutoRead = true
-        state.failureMessage = policy.failureMessage
+        state.failure = policy.failureMessage.map(Failure.message)
       }
       return nil
     }
@@ -258,7 +263,7 @@ internal final class TravelDocumentModel: ObservableObject {
       state.access = authorization
       state.media = TravelDocumentMedia(document: capturedDocument)
       state.cardAccessNumber = ""
-      state.failureMessage = nil
+      state.failure = nil
       state.read = nil
       state.readingTask = nil
       state.hasAttemptedAutoRead = true

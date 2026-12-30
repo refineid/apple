@@ -1989,6 +1989,34 @@
         }
       }
     },
+    "Incorrect CAN.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incorrect CAN."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vale CAN."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Väärä CAN."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fel CAN."
+          }
+        }
+      }
+    },
     "Card activated: Basic PIN 1 and Signature PIN 2 are set.": {
       "localizations": {
         "en": {
