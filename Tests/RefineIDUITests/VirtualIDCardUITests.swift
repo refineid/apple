@@ -144,9 +144,9 @@
       attachScreenshot(app.screenshot(), named: "Travel-home")
       #if targetEnvironment(simulator)
         if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
-          showCardActions(in: app)
-          app.buttons["phoneTravelDocument"].tap()
-          checkTravelLayout(app, hinge: hinge, expectedName: "Erja Esimerkki", prefix: "Home-")
+          checkTravelLayout(
+            app, hinge: hinge, expectedName: "Erja Esimerkki", prefix: "Home-",
+            nameIdentifier: "travelIdentityName")
           XCTAssertTrue(verify.exists)
         }
       #endif

@@ -91,7 +91,8 @@
     internal func testIdentityOffersOnlyItsOwnImages() {
       let app = openTravelImages()
       let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
-      let title = app.staticTexts["travelIdentityName"]
+      let title = app.staticTexts[
+        offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
       let photo = app.buttons["loadTravelDocumentPortrait"]
       let signature = app.buttons["loadTravelDocumentSignature"]
       XCTAssertTrue(portrait.waitForExistence(timeout: Self.appearTimeout))
@@ -115,7 +116,9 @@
       XCTAssertFalse(app.staticTexts["travelDetailsurname"].exists)
       #if targetEnvironment(simulator)
         if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
-          checkTravelLayout(app, hinge: hinge, expectedName: "Jane Doe", prefix: "Travel-")
+          checkTravelLayout(
+            app, hinge: hinge, expectedName: "Jane Doe", prefix: "Travel-",
+            nameIdentifier: title.identifier)
         }
       #endif
       portrait.tap()
@@ -138,15 +141,13 @@
       XCTAssertTrue(mark.waitForExistence(timeout: Self.appearTimeout))
       XCTAssertFalse(app.buttons["loadTravelDocumentPortrait"].exists)
       XCTAssertFalse(app.buttons["loadTravelDocumentSignature"].exists)
-      XCTAssertFalse(
+      XCTAssertTrue(
         app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch.exists)
+      XCTAssertTrue(app.buttons[UITestIdentifiers.cardActions].exists)
+      XCTAssertFalse(app.buttons["closeTravelIdentity"].exists)
       XCTAssertLessThan(portrait.frame.midY, mark.frame.midY)
       XCTAssertLessThan(mark.frame.midY, name.frame.midY)
       attachScreenshot(app.screenshot(), named: "Home-images")
-      showCardActions(in: app)
-      app.buttons["phoneTravelDocument"].tap()
-      let title = app.staticTexts["travelIdentityName"]
-      XCTAssertTrue(title.waitForExistence(timeout: Self.appearTimeout))
       return app
     }
 
@@ -156,15 +157,14 @@
       let name = app.staticTexts[
         offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
       XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
-      name.tap()
-      XCTAssertTrue(
-        app.staticTexts["travelIdentityName"].waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(app.buttons["closeTravelIdentity"].exists)
+      XCTAssertFalse(
+        app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch.exists)
       XCTAssertFalse(app.buttons["readIdentityDetails"].exists)
       XCTAssertFalse(app.buttons["loadTravelDocumentPortrait"].exists)
       XCTAssertFalse(app.buttons["loadTravelDocumentSignature"].exists)
       XCTAssertFalse(app.buttons["saveTravelDocumentPortrait"].exists)
       XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
-      app.buttons["closeTravelIdentity"].tap()
       XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
     }
 

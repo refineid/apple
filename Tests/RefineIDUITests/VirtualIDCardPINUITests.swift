@@ -36,7 +36,9 @@
       let verify = app.buttons[UITestIdentifiers.verifyDocuments]
       let login = app.buttons[UITestIdentifiers.setupAuthenticate]
       XCTAssertTrue(sign.isEnabled && verify.isEnabled && card.isEnabled)
-      XCTAssertTrue(login.exists && !login.isEnabled)
+      XCTAssertFalse(login.exists)
+      XCTAssertLessThan(sign.frame.midX, verify.frame.midX)
+      XCTAssertLessThan(verify.frame.midX, card.frame.midX)
       XCTAssertFalse(pins.exists || remote.exists)
       XCTAssertFalse(card.isSelected)
       let frame = card.frame
@@ -49,16 +51,13 @@
       XCTAssertEqual(pins.label, "Tunnusluvut")
       XCTAssertEqual(remote.label, "Etäkäyttö")
       XCTAssertEqual(remote.isEnabled, UIDevice.current.userInterfaceIdiom == .phone)
-      let travel = app.buttons["phoneTravelDocument"]
-      XCTAssertTrue(travel.isEnabled)
-      XCTAssertEqual(travel.label, "Matkustustiedot")
-      XCTAssertLessThan(pins.frame.midY, travel.frame.midY)
-      XCTAssertEqual(travel.frame.midX, pins.frame.midX, accuracy: 1)
+      XCTAssertFalse(app.buttons["phoneTravelDocument"].exists)
       XCTAssertFalse(app.buttons["phoneCardMenu"].exists)
       XCTAssertEqual(remote.frame.midX, pins.frame.midX, accuracy: 1)
       XCTAssertLessThan(pins.frame.maxY, card.frame.minY)
       XCTAssertEqual(card.frame, frame)
-      XCTAssertTrue(sign.isHittable && verify.isHittable && login.exists)
+      XCTAssertTrue(sign.isHittable && verify.isHittable)
+      XCTAssertFalse(login.exists)
       attachScreenshot(app.screenshot(), named: "Card-menu")
 
       card.tap()
@@ -67,9 +66,27 @@
       XCTAssertEqual(card.frame, frame)
     }
 
+    internal func testReaderDocumentActionsOpenFilesAndReturnToTheCard() {
+      let app = UITestApp.launchVirtualCard(scenario: "activated-reader")
+      let holder = app.staticTexts[UITestIdentifiers.readerCardHolder]
+      XCTAssertTrue(holder.waitForExistence(timeout: UITestApp.appearTimeout))
+      for action in [UITestIdentifiers.signDocuments, UITestIdentifiers.verifyDocuments] {
+        let button = app.buttons[action]
+        XCTAssertTrue(button.isEnabled && button.isHittable)
+        button.tap()
+        UITestApp.cancelDocumentPicker(in: app)
+        XCTAssertTrue(holder.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertTrue(button.isHittable)
+        XCTAssertTrue(
+          app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch.exists)
+      }
+    }
+
     internal func testRemovingReaderCardClosesCardActions() {
       let app = UITestApp.launchVirtualCard(scenario: "activated-reader")
       showCardActions(in: app)
+      let login = app.buttons[UITestIdentifiers.setupAuthenticate]
+      XCTAssertFalse(login.exists)
       let pins = app.buttons[UITestIdentifiers.pinCodesButton]
       XCTAssertTrue(pins.waitForExistence(timeout: UITestApp.appearTimeout))
       openEditor(in: app)
@@ -87,6 +104,7 @@
       let card = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(card.isEnabled || card.isSelected)
+      XCTAssertTrue(login.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(pins.exists || app.buttons["RappPairingRow"].exists)
       XCTAssertTrue(app.buttons[UITestIdentifiers.verifyDocuments].isEnabled)
     }

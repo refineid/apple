@@ -6,10 +6,10 @@ import SwiftUI
 /// The identity row on the main screen: the holder this phone
 /// registered, and the button that removes the identity from the phone.
 internal struct CardIdentitySection: View {
-  fileprivate enum Layout {
-    static let homePadding: CGFloat = 8
-    static let homeCornerRadius: CGFloat = 24
-    static let tapTargetSide: CGFloat = 44
+  internal enum Layout {
+    internal static let homePadding: CGFloat = 8
+    internal static let homeCornerRadius: CGFloat = 24
+    internal static let tapTargetSide: CGFloat = 44
   }
 
   /// The complete holder name read from the primed identity certificate.
@@ -20,9 +20,8 @@ internal struct CardIdentitySection: View {
 
   internal var body: some View {
     #if os(iOS)
-      TravelIdentityPreview(identity: .saved(name: holder))
       HStack {
-        TravelIdentityRow(name: holder, reader: nil)
+        TravelIdentityRow(name: holder, isReader: false)
         removeButton
       }
       .homeIdentity()
@@ -38,7 +37,7 @@ internal struct CardIdentitySection: View {
     #endif
   }
 
-  private var removeButton: some View {
+  internal var removeButton: some View {
     Button(role: .destructive, action: onRemove) {
       Image(systemName: "minus.circle")
         .font(.title3)

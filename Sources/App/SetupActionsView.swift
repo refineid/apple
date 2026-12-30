@@ -4,7 +4,7 @@
 #if os(iOS)
   import SwiftUI
 
-  /// The four commands share a single home surface, including after a card arrives.
+  /// NFC setup leaves the home bar while a local reader owns the card.
   private struct SetupActionsView<Center: View, Tools: View>: View {
     private typealias Layout = CardCredentialsView.SetupScreenLayout
 
@@ -12,6 +12,8 @@
 
     let mode: CardCredentialsView.ScreenMode
     let documentOpen: Bool
+    let fullWidth: Bool
+    let readerOccupied: Bool
     let canSign: Bool
     let canManage: Bool
     let choose: (CardCredentialsView.DocumentAction) -> Void
@@ -26,13 +28,12 @@
         ZStack {
           // A menu does not end a live read or destroy the verified result.
           center
-            .environment(\.travelSummaryOnly, documentOpen && panel != .details)
             .opacity(cardSelected ? 0 : 1)
             .accessibilityHidden(cardSelected)
             .allowsHitTesting(!cardSelected)
           if cardSelected { tools($panel) }
         }
-        .frame(width: documentOpen && !cardSelected ? bounds.size.width : controlsWidth)
+        .frame(width: fullWidth && !cardSelected ? bounds.size.width : controlsWidth)
         .frame(maxWidth: .infinity, alignment: .leading)
         .safeAreaBar(edge: .bottom) {
           actionBar
@@ -84,12 +85,14 @@
         .accessibilityIdentifier("verifyDocuments")
       #endif
 
-      NavigationLink(value: CardCredentialsView.Route.authenticate) {
-        Label("Log in", systemImage: "person.badge.key.fill")
+      if !readerOccupied {
+        NavigationLink(value: CardCredentialsView.Route.authenticate) {
+          Label("Log in", systemImage: "person.badge.key.fill")
+        }
+        .disabled(documentOpen || mode != .setup)
+        .accessibilityLabel("Log in to website")
+        .accessibilityIdentifier("setupAuthenticate")
       }
-      .disabled(documentOpen || mode != .setup)
-      .accessibilityLabel("Log in to website")
-      .accessibilityIdentifier("setupAuthenticate")
 
       Button(
         "Card", systemImage: cardSelected ? "person.text.rectangle.fill" : "person.text.rectangle"
@@ -118,7 +121,6 @@
   extension CardCredentialsView {
     internal enum HomePanel {
       case card
-      case details
       case identity
     }
 
@@ -130,29 +132,41 @@
     }
 
     internal var setupActionsScreen: some View {
-      homeScreen {
-        centeredContent {
-          if showsSafariExtensionNotice {
-            safariExtensionSection
-          }
-          if !isDemonstration, readerPresence.isReaderConnected,
-            mode == .setup || (mode == .remoteOnly && remoteModel.holder == nil)
-          {
-            if !readerPresence.isReaderCardPresent {
-              Text("Insert the card into the reader.")
-                .accessibilityIdentifier("insertReaderCard")
-            }
-          } else {
-            identityArea
-          }
-          if mode != .setup, signingBlockedByInitialPin2 {
-            Text("Change PIN 2 so you can sign documents.")
-              .foregroundStyle(.orange)
-              .accessibilityIdentifier("pin2ChangeRequiredNotice")
-          }
-          documentImportError
-          setupFailureContent
+      let identity = homeTravelIdentity
+      let remove: (() -> Void)? = hasReaderIdentity ? nil : { forgetCurrentIdentity() }
+      return homeScreen(fullWidth: identity != nil) {
+        if let identity {
+          TravelIdentityView(
+            identity: identity, onRemove: remove
+          )
+          .id(identity.homeID)
+        } else {
+          setupContent
         }
+      }
+    }
+
+    private var setupContent: some View {
+      centeredContent {
+        if showsSafariExtensionNotice {
+          safariExtensionSection
+        }
+        if !isDemonstration, readerPresence.isReaderConnected,
+          mode == .setup || (mode == .remoteOnly && remoteModel.holder == nil)
+        {
+          if !readerPresence.isReaderCardPresent {
+            Text("Insert the card into the reader.")
+              .accessibilityIdentifier("insertReaderCard")
+          }
+        } else {
+          identityArea
+        }
+        if mode != .setup, signingBlockedByInitialPin2 {
+          Text("Change PIN 2 so you can sign documents.")
+            .foregroundStyle(.orange)
+            .accessibilityIdentifier("pin2ChangeRequiredNotice")
+        }
+        setupFailureContent
       }
     }
 
@@ -167,11 +181,16 @@
       .scrollDismissesKeyboard(.interactively)
     }
 
-    internal func homeScreen(@ViewBuilder content: () -> some View) -> some View {
+    internal func homeScreen(fullWidth: Bool, @ViewBuilder content: () -> some View)
+      -> some View
+    {
       let documentOpen = displayedDocument != nil
       return SetupActionsView(
         mode: mode,
         documentOpen: documentOpen,
+        fullWidth: documentOpen || fullWidth,
+        readerOccupied: hasReaderIdentity
+          || (!isDemonstration && readerPresence.isReaderCardPresent),
         canSign: !documentOpen
           && (mode == .setup || (signingAvailable && !signingBlockedByInitialPin2)),
         canManage: documentOpen || hasLocalHomeIdentity || travelChoice != nil,
@@ -180,7 +199,6 @@
         tools: { panel in
           centeredContent {
             cardActions(panel: panel)
-            documentImportError
             setupFailureContent
           }
         }

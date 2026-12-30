@@ -6,31 +6,11 @@
 
   internal struct TravelIdentityRow: View {
     internal let name: String
-    internal let reader: TravelIdentity?
-
-    @State private var displayed: TravelIdentityPresentation?
+    internal let isReader: Bool
 
     internal var body: some View {
-      let summary = (reader ?? TravelIdentity.saved(name: name)).summary
-      let heading = summary?.details.heading ?? ""
-      MenuRow(heading.isEmpty ? name : heading, systemImage: "person", tint: .accentColor) {
-        DisclosureChevron()
-      }
-      .titleIdentifier(reader == nil ? "identityStatus" : "readerCardHolder")
-      .contentShape(Rectangle())
-      .onTapGesture(perform: open)
-      .accessibilityElement(children: .contain)
-      .accessibilityAddTraits(.isButton)
-      .accessibilityAction(.default, open)
-      .travelPresentation(item: $displayed) { opening in
-        TravelIdentityView(opening: opening)
-      }
-    }
-
-    private func open() {
-      let identity = reader ?? TravelIdentity.saved(name: name)
-      guard identity.isCurrent else { return }
-      displayed = TravelIdentityPresentation(identity: identity)
+      MenuRow(name, systemImage: "person", tint: .accentColor) { EmptyView() }
+        .titleIdentifier(isReader ? "readerCardHolder" : "identityStatus")
     }
   }
 #endif

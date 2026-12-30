@@ -107,26 +107,14 @@ internal struct TravelDocumentSlotsTests {
   }
 
   #if os(iOS)
-    @Test("the last digit submits a travel request once, rejecting malformed pastes")
+    @Test("the shared access field accepts a complete entry and rejects malformed pastes")
     internal func readerAccessEntry() {
       let length = CardAccessNumber.digitCount
       let complete = String(repeating: "0", count: length)
-      func submits(_ text: String) -> Bool {
-        CodeBoxesField.edit(
-          from: "", to: text, length: length, filter: LimitedDigits.travelAccessNumber
-        ).completes
-      }
-      #expect(submits(complete))
-      let last = CodeBoxesField.edit(
-        from: String(complete.dropLast()), to: complete, length: length,
-        filter: LimitedDigits.travelAccessNumber)
-      #expect(last.completes)
-      let repeated = CodeBoxesField.edit(
-        from: complete, to: complete, length: length, filter: LimitedDigits.travelAccessNumber)
-      #expect(!repeated.completes)
-      #expect(!submits(String(complete.dropLast())))
-      #expect(!submits(complete + "0"))
-      #expect(!submits("A" + complete))
+      #expect(CardAccessEntry.completed(complete) != nil)
+      #expect(CardAccessEntry.completed(String(complete.dropLast())) == nil)
+      #expect(CardAccessEntry.completed(complete + "0") == nil)
+      #expect(CardAccessEntry.completed("A" + complete) == nil)
     }
 
     @Test("a lone passport opens travel data and a retap gets a new prompt")

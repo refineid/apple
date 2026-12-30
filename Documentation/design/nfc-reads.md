@@ -351,6 +351,24 @@ tap time empty if those boundaries were not measured. Keep a fresh
 median and range over repeated fresh fields and count failures separately.
 Never export credentials, serials, retry counts or certificate contents.
 
+## Contact reader after login discovery
+
+A Finnish card in the iPhone USB contact slot corrected the length of
+the first plain READ BINARY of EF.CardAccess after the app read its
+authentication certificate. SELECT succeeded. The empty response with
+status 6Cxx asks for a different length at offset zero. Retry that read
+once using the suggested short Le (00 means 256). Count only accepted
+bytes. Reject a repeated correction, a response containing refused
+bytes or a reply exceeding the corrected length. This precedes PACE.
+It gives no evidence that the CAN is wrong or that NFC is required.
+
+Core handles this case in its [PC/SC transport](https://github.com/refineid/core/blob/main/crates/pcsc/src/transport.rs).
+Its [foreground NFC reader](https://github.com/refineid/core/blob/main/crates/emrtd/src/travel/foreground.rs)
+can request 4,096 image bytes when the channel supports extended APDUs.
+Swift currently uses short APDUs. The 223-byte protected limit comes from
+that framing. A larger read requires support from the card, reader,
+transport and secure channel.
+
 ## Travel document progress
 
 [Travel file reads](../../CardCore/Sources/CardCore/CardOperations+TravelFiles.swift)

@@ -5,7 +5,7 @@
   import CardCore
   import SwiftUI
 
-  /// Project the same verified images onto the home screen and details page.
+  /// Project verified images and details together on the home screen.
   @MainActor
   internal struct TravelSummary {
     private static let sampleSize: CGFloat = 120

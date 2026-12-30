@@ -29,11 +29,11 @@ extension CardCredentialsView {
   /// next.
   internal enum Route: Hashable {
     #if FEATURE_DOCUMENT_VERIFICATION
-      case verifyDocuments(URL)
+      case verifyDocuments
     #endif
     case remoteAccess
     case authenticate
-    case signDocuments([URL])
+    case signDocuments
   }
 
   #if os(iOS)

@@ -4,12 +4,10 @@
 #if os(iOS)
   import SwiftUI
 
-  /// The same control opens a named identity, a reader or the paired phone.
+  /// Choose a source when there is no document on home.
   internal struct TravelAction: View {
-    internal let choice: CardCredentialsView.TravelChoice?
-    @Binding internal var panel: CardCredentialsView.HomePanel
+    internal let choice: CardCredentialsView.TravelChoice
     internal let open: (TravelHome.Source) -> Void
-    @State private var displayed: TravelIdentityPresentation?
 
     internal var body: some View {
       Group {
@@ -27,13 +25,9 @@
           }
         } else {
           Button(action: select) { label }
-            .disabled(choice == nil)
         }
       }
       .accessibilityIdentifier("phoneTravelDocument")
-      .travelPresentation(item: $displayed) { opening in
-        TravelIdentityView(opening: opening)
-      }
     }
 
     private var label: some View {
@@ -42,10 +36,6 @@
 
     private func select() {
       switch choice {
-      case .current:
-        panel = .details
-      case .identity(let selected):
-        if selected.isCurrent { displayed = TravelIdentityPresentation(identity: selected) }
       case .local:
         open(.local)
       case .readers(let tabs):
@@ -54,16 +44,12 @@
         case .remote(let scanner):
           if scanner.isCurrent { open(.remote(RemoteTravelPresentation(scanner: scanner))) }
       #endif
-      case nil:
-        break
       }
     }
   }
 
   extension CardCredentialsView {
     internal enum TravelChoice {
-      case current
-      case identity(TravelIdentity)
       case local
       case readers([TravelTab])
       #if REFINEID_REMOTE_CARD
@@ -71,27 +57,40 @@
       #endif
     }
 
-    /// The selected card takes precedence over an unrelated scanner.
-    internal var travelChoice: TravelChoice? {
-      if displayedDocument != nil { return .current }
-      if hasReaderIdentity, readerHolders.count == 1, let selected = readerHolders.first,
-        selected.canReadTravel
-      {
-        return .identity(selected)
+    /// Only a single eligible identity can supply the home document.
+    internal var homeTravelIdentity: TravelIdentity? {
+      let selected: TravelIdentity
+      switch mode {
+      case .readerIdentity:
+        guard readerHolders.count == 1, let holder = readerHolders.first else { return nil }
+        selected = holder
+      case .identity(let name):
+        selected = TravelIdentity.saved(name: name)
+      default:
+        return nil
       }
+      return selected.canReadTravel ? selected : nil
+    }
+
+    /// Keep a way to start a standalone read when there is no document yet.
+    internal var travelChoice: TravelChoice? {
+      guard displayedDocument == nil else { return nil }
       if isDemonstration {
         let card = demoMode.state.card
         guard card.transport == .nearField, card.cardPresent, card.profile == .finnishCitizen
         else { return nil }
       }
       let tabs = ReaderTravelRoute(registry: .shared).menuDocuments
-      if !tabs.isEmpty { return .readers(tabs) }
-      if hasReaderIdentity || !DocumentRegistry.shared.bindings.isEmpty { return nil }
+      if !tabs.isEmpty {
+        // A named card on home owns its own certificate-bound read. Keep
+        // the slot chooser when several documents are present.
+        if hasReaderIdentity, DocumentRegistry.shared.insertions.count == 1 { return nil }
+        return .readers(tabs)
+      }
+      guard !hasReaderIdentity, identityHolder == nil,
+        DocumentRegistry.shared.bindings.isEmpty
+      else { return nil }
       if offersNearField {
-        if let identityHolder {
-          let saved = TravelIdentity.saved(name: identityHolder)
-          return saved.canReadTravel ? .identity(saved) : nil
-        }
         return .local
       }
       #if REFINEID_REMOTE_CARD
@@ -109,6 +108,7 @@
   extension TravelIdentity {
     @MainActor fileprivate var canReadTravel: Bool {
       if case .nameOnly = source { return false }
+      if case .reader(let tab, _) = source, !tab.supportsCanTravelDocument { return false }
       return isCurrent
     }
   }

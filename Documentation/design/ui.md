@@ -21,10 +21,10 @@ changes the same line. Nothing to dismiss.
 Offer only tasks the person can start now. Apply the same rule to
 buttons, menus, drop areas and the words on them.
 
-Keep the four [iPhone and iPad home commands](ios.md#setting-a-card-up)
-in fixed positions as a reader, card or paired phone comes and goes.
-Dim unavailable commands so a change of state never moves a different
-action under the person's finger.
+Keep the [iPhone and iPad home commands](ios.md#setting-a-card-up) in
+the same order and dim temporarily unavailable actions. Hide **Log in**
+while a local reader holds a card. It starts NFC registration, which
+does not apply to a card in the reader.
 
 ### PIN management
 
@@ -63,19 +63,20 @@ the current offer.
 
 ## When the document tells us the task
 
-On iPhone and iPad, place **Matkustustiedot** third under **Kortti**.
-Show the verified portrait and signature above the holder's name as soon
-as they are available. Keep document numbers and dates inside details.
-Ask for a missing CAN only on the reading device.
+On iPhone and iPad, home is **Matkustustiedot** once a document is open.
+Show the verified portrait, handwritten signature when available, holder
+name and fields together. Keep the action bar in place. Opening **Kortti**
+and returning must preserve the read. Offer **Matkustustiedot** in that
+menu only to start a standalone scan or choose a source.
 
-A passport alone on the attached reader's pad has one task on iPhone and iPad.
-Open **Matkustustiedot** directly. Show **CAN** and six empty boxes. The
-sixth digit starts the read. The portrait, signature if present and name
-replace the boxes. Lifting the passport clears the presentation.
+A passport alone on the reader's pad opens directly. Ask for the CAN on
+the device reading the document. Use the same secure field as setup.
+The last digit starts the read. Lifting the passport clears the result.
 
-A passport has no sign-in, signing or PIN management actions. An identity
-card can serve several purposes, so keep its travel data in the card menu.
-With several eligible documents, let the person choose the one to read.
+A passport has no sign-in, signing or PIN management actions. For an
+eligible identity card in the reader, offer the CAN field inline without
+opening the keyboard. Leave authentication and signing available. A card
+without a travel application shows its name alone.
 
 ## Pairing on Mac
 
@@ -145,7 +146,7 @@ no usable name, **Pair another phone** remains available.
 | --- | --- | --- |
 | iPad without a reader or phone | Pair a phone or verify a document | Offer both directly. Verification works without a card. |
 | iPad with a passport alone on the pad | Read travel data | Open **Matkustustiedot** and ask for the CAN. |
-| iPad with a travel-capable identity card | Choose to read travel data | Keep **Matkustustiedot** in the card menu. Ask for the CAN only inside that task when needed. |
+| iPad with a travel-capable identity card | Show travel data on home | Offer the CAN field inline when the insertion has no stored CAN. |
 | iPhone waiting for the card | Know where to hold it | Give the physical cue at the moment it helps. Remove it when the card responds. |
 | Mac with a usable card | Recognise the identity | Show the holder's name once. A “Person” caption adds nothing. |
 | FINEID awaiting activation | Activate the card | Offer activation alone for the identity. Withhold certificates and PIN operations. Reading a travel document remains independent. |

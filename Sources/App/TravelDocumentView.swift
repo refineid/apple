@@ -210,52 +210,26 @@ internal struct TravelDocumentView: View {
       if model.isReading {
         TravelDocumentMeter(percentage: model.percentage)
       } else if scenePhase == .active, let target = model.accessTarget {
-        #if REFINEID_LOCAL_CARD
-          if target.slot == nil {
-            SetupAuthenticationView.travelEntry(identifier: "travelDocumentCanField") { number in
-              guard scenePhase == .active, model.accessTarget == target else { return }
-              model.read(access: number)
-            }
-            .id(target)
-            .listRowInsets(EdgeInsets())
-          } else {
-            readerEntry(for: target)
-          }
-        #else
-          readerEntry(for: target)
-        #endif
+        CardAccessEntry(identifier: "travelDocumentCanField") { number in
+          guard scenePhase == .active, model.accessTarget == target else { return }
+          model.read(access: number)
+        }
+        .id(target)
       }
-    }
-
-    private func readerEntry(for target: TravelDocumentModel.AccessTarget) -> some View {
-      CodeBoxesField(
-        label: String(localized: "Card Access Number (CAN)"),
-        identifier: "travelDocumentCanField",
-        caption: "CAN",
-        length: CardAccessNumber.digitCount,
-        groupSize: nil,
-        concealed: true,
-        text: accessText(for: target),
-        refused: .constant(false),
-        filter: LimitedDigits.travelAccessNumber,
-        onComplete: { _ in
-          model.read(for: target)
-        },
-        keyboardType: .numberPad
-      )
-      .textContentType(.none)
-      .id(target)
     }
   #endif
 
-  private func accessText(for target: TravelDocumentModel.AccessTarget) -> Binding<String> {
-    Binding(
-      get: { model.accessTarget == target ? model.cardAccessNumber : "" },
-      set: { value in
-        guard scenePhase == .active, model.accessTarget == target else { return }
-        model.cardAccessNumber = value
-      })
-  }
+  #if os(macOS)
+    private func accessText(for target: TravelDocumentModel.AccessTarget) -> Binding<String> {
+      Binding(
+        get: { model.accessTarget == target ? model.cardAccessNumber : "" },
+        set: { value in
+          guard scenePhase == .active, model.accessTarget == target else { return }
+          model.cardAccessNumber = value
+        })
+    }
+
+  #endif
 
   private func scheduleAutoRead(refresh: Bool = true) {
     let session = model.lifetime

@@ -51,11 +51,11 @@ All iOS/iPadOS build configurations share one Info.plist:
 
 ## The identity row
 
-Home shows the available portrait, handwritten signature and holder name
-in that order. The name still opens details. The same verified record
-supplies the preview and **Card → Travel Document**. Keep the name alone
-when no verified picture is available. The only home toolbar item is the
-development tools button in debug builds.
+On iPhone and iPad, the home screen shows the verified portrait, handwritten
+signature when present, holder name and travel fields together. On a wide
+display, place the fields beside the portrait. The bottom actions stay
+available. There is no second details screen. An identity without travel
+data keeps its name row. Only debug builds have a home toolbar item.
 
 - **Identity on the phone.** The row ends in a red `minus.circle` button,
   "Remove identity from phone". It removes the identity at once, with no
@@ -76,11 +76,15 @@ serial and authentication leaf for the optional read. A missing image or
 interrupted read leaves the registration intact. The preview belongs to
 the selected registration in RAM. Leaving the foreground, changing
 source or forgetting the identity clears it. An existing name alone
-never starts a new NFC session. Tap the name or **Matkustustiedot** to
-read a card when the preview is missing.
+never starts a new NFC session. Use **Read Identity Card** on home to
+read the card again when the images are missing.
 
 An attached reader can fill the preview when it has a verified CAN for
-that insertion. A missing CAN belongs inside the travel task. A single
+that insertion. Otherwise, show an optional CAN field on home under the
+eligible holder's name. Leave the keyboard closed until the holder taps
+the field. Signing and browser authentication remain available.
+Use the same secure glass field as personal card setup, including the
+reveal control and local QR scanner. Submit on the last digit. A single
 read includes DG1, DG2 and DG7 if listed. A card without DG7 has no
 signature control. Login and signing requests never fetch pictures.
 
@@ -119,9 +123,8 @@ names followed by ` - Portrait` or ` - Signature` and the image extension.
 A [passport alone](ui.md#when-the-document-tells-us-the-task) opens travel
 data directly. The reader must recognise a supported Finnish passport.
 Ask for its CAN once per uninterrupted insertion. Never try saved
-identity-card credentials. A
-travel-capable identity card keeps the card menu. When several documents
-qualify, choose a reader slot before entering the CAN.
+identity-card credentials. Show a single eligible identity card on home.
+When several documents qualify, choose a reader slot before entering the CAN.
 
 The [reader view](../../Sources/App/ReaderTravelView.swift) belongs to one
 insertion. Dismissal clears input and view state. The live
@@ -136,7 +139,7 @@ Saving either image requires an explicit export.
 
 The phone can offer a standalone NFC scan for a passport even when
 an organization identity is selected. Only a registered Finnish citizen
-card can offer an NFC read from its name. An occupied reader takes
+card can offer an NFC read for its registered identity. An occupied reader takes
 priority. A Finnish passport in the reader offers a standalone scan.
 A supported citizen card with a known authentication leaf offers a read
 bound to that card. An organization card in the reader offers neither.
@@ -156,7 +159,7 @@ request travel fields while the phone is unlocked and active. If the
 phone has local access to that document, the request proceeds
 automatically. When a tap is needed, the system NFC sheet appears.
 If the CAN is missing, the phone shows the requesting device, selected
-fields and empty CAN boxes. The last digit starts the read. Swipe down
+fields and the local CAN field. The last digit starts the read. Swipe down
 to decline.
 
 A USB reader shows progress and a cancel action during the read.
@@ -191,12 +194,14 @@ stays in place when an identity arrives. Dim commands that cannot start.
 - **Sign** starts a document with NFC setup, a local identity or a current
   signing offer from the paired phone. Keep a required PIN 2 change visible.
 - **Verify** opens Files even without a card.
-- **Log in** starts NFC registration. Once an identity is available, the
+- **Log in** starts NFC registration. Hide it while a local reader holds a
+  card. Restore it after removal. Once an identity is available, the
   website starts the login in the browser. The app does not ask for a
   second registration or for credentials belonging to the paired phone.
-- **Card** shows three centered glass controls in order. **Remote Access**
+- **Card** shows centered glass controls. **Remote Access**
   requires a phone that serves cards. **PINs** stays on the device holding
-  the card. **Travel Document** uses the travelling person symbol
+  the card. Offer **Travel Document** only to start a standalone read
+  or to choose a reader. Use the travelling person symbol
   (`figure.walk.suitcase.rolling`, iOS 26). Tap **Card** again to return.
   A card awaiting activation still opens activation directly.
 
@@ -228,7 +233,7 @@ it reads travel details in the same NFC session with the entered CAN.
 The setup state machine returns home with the document on screen.
 On iPhone a standalone read uses the home screen for both the local antenna
 and a paired reader. The portrait and optional signature appear with the
-name. Open **Card → Travel Document** for the document fields. Close a
+name and the document fields. Close a
 standalone scan from **Card**. Leaving the app clears the standalone
 result and CAN. A passport never creates a
 login or signing identity.
@@ -243,8 +248,9 @@ document revokes pending access. The CAN stays on the phone.
 With no active document, the phone uses the same secure CAN entry as
 setup. Completing the six digits authorises the displayed request.
 
-Signing and logging in read the card over NFC. Verification needs no card. Sign opens Files for one or more
-documents and then shows the selection for review and explicit signing.
+Signing uses the selected reader, NFC or paired phone. Verification needs
+no card. Each action opens its own screen and presents Files. Sign accepts
+one or more documents for review and explicit signing.
 Verify opens Files for one signed document and starts verification on
 selection. Canceling the initial picker returns home. Canceling a later
 picker preserves the current selection or report.

@@ -1,16 +1,15 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-// The cases are transcribed in the order the formal model lists them, so the
-// tables read line for line against the document.
-// swiftlint:disable sorted_enum_cases
-
 /// The role a transition rule applies to (RAPP v26.12.29 formal state model,
 /// `semantics.roles`).
 internal enum RuleRole: String, CaseIterable, Sendable {
-  case requester = "requester"
-  case custodian = "custodian"
   case both = "both"
+  case custodian = "custodian"
+  case requester = "requester"
+
+  /// Preserve the order of the role table in the formal model.
+  internal static let allCases: [Self] = [.requester, .custodian, .both]
 
   /// Whether an endpoint in `role` implements rules carrying this value.
   internal func includes(_ role: EndpointRole) -> Bool {
@@ -26,5 +25,3 @@ internal enum RuleRole: String, CaseIterable, Sendable {
     }
   }
 }
-
-// swiftlint:enable sorted_enum_cases

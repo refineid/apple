@@ -132,8 +132,9 @@ extension CardCredentialsView {
       GlassEffectContainer {
         VStack(spacing: Self.sectionSpacing) {
           localActions
-          TravelAction(
-            choice: travelChoice, panel: panel, open: openTravelDocument)
+          if let travelChoice {
+            TravelAction(choice: travelChoice, open: openTravelDocument)
+          }
           if let displayedDocument, displayedDocument.canClose {
             Button(role: .close) {
               panel.wrappedValue = .identity

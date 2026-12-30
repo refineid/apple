@@ -45,7 +45,7 @@ extension CardCredentialsView {
     Group {
       #if os(iOS)
         if let displayedDocument {
-          homeScreen {
+          homeScreen(fullWidth: true) {
             displayedDocument
           }
         } else if mode == .remoteOnly {
@@ -70,12 +70,6 @@ extension CardCredentialsView {
         #endif
 
       }
-      .fileImporter(
-        isPresented: $choosingDocument,
-        allowedContentTypes: documentTypes,
-        allowsMultipleSelection: documentAction == .sign,
-        onCompletion: selectedDocuments
-      )
       .navigationDestination(item: $documentRoute) { route in
         routeView(route)
       }
@@ -233,8 +227,8 @@ extension CardCredentialsView {
     internal func routeView(_ route: Route) -> some View {
       switch route {
       #if FEATURE_DOCUMENT_VERIFICATION
-        case .verifyDocuments(let url):
-          VerifyDocumentView(initialURL: url)
+        case .verifyDocuments:
+          VerifyDocumentView()
       #endif
 
       case .remoteAccess:
@@ -251,9 +245,8 @@ extension CardCredentialsView {
           EmptyView()
         #endif
 
-      case .signDocuments(let urls):
+      case .signDocuments:
         DocumentSigningView(
-          initialURLs: urls,
           transport: hasReaderIdentity ? .reader : .nearField,
           cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber
         )
@@ -313,7 +306,6 @@ extension CardCredentialsView {
 
       case .signDocuments:
         DocumentSigningView(
-          initialURLs: signingURLs,
           transport: hasReaderIdentity ? .reader : .nearField,
           cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber
         )

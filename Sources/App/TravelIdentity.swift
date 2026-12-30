@@ -19,9 +19,43 @@
       case reader(TravelTab, Data)
     }
 
+    /// Tie SwiftUI state to the actual insertion or saved registration.
+    internal enum HomeID: Hashable {
+      case insertion(DocumentID)
+      case registration(UUID)
+    }
+
     internal let identifier = UUID()
     internal let name: String
     internal let source: Source
+
+    internal var homeID: HomeID {
+      switch source {
+      #if REFINEID_LOCAL_CARD
+        case .antenna(let selection):
+          .registration(selection.registration.generation ?? identifier)
+      #endif
+      case .reader(let tab, _):
+        .insertion(tab.documentID)
+      case .demonstration(let sourceID, _):
+        .registration(sourceID)
+      case .nameOnly:
+        .registration(identifier)
+      }
+    }
+
+    internal var leaf: Data? {
+      switch source {
+      #if REFINEID_LOCAL_CARD
+        case .antenna(let selection):
+          selection.registration.certificate
+      #endif
+      case .reader(_, let certificate):
+        certificate
+      case .demonstration, .nameOnly:
+        nil
+      }
+    }
 
     @MainActor internal var isCurrent: Bool {
       switch source {

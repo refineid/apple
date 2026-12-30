@@ -17,7 +17,6 @@
       let contentType: UTType
     }
 
-    internal let initialURLs: [URL]
     internal let transport: CardMaintenance.Transport
     internal let cardAccessNumber: String?
 
@@ -29,7 +28,7 @@
     @State private var readerRequest = CardRequest()
     @State private var pin2 = ""
     @State private var cardAccessNumberEntry = ""
-    @State private var loadedInitialDocuments = false
+    @State private var startedSelection = false
     @State private var importsDocuments = false
     @State private var exportsDocument = false
     @State private var isSigning = false
@@ -72,7 +71,8 @@
         isPresented: $importsDocuments,
         allowedContentTypes: [.item],
         allowsMultipleSelection: true,
-        onCompletion: importResult
+        onCompletion: importResult,
+        onCancellation: { if inputs.isEmpty { dismiss() } }
       )
       .fileExporter(
         isPresented: $exportsDocument,
@@ -102,13 +102,10 @@
         await TrustedListStore.shared.refreshIfNeeded()
       }
       .onAppear {
-        guard !loadedInitialDocuments else { return }
-        loadedInitialDocuments = true
-        if initialURLs.isEmpty {
-          seedVirtualRequestIfNeeded()
-        } else {
-          importResult(.success(initialURLs))
-        }
+        guard !startedSelection else { return }
+        startedSelection = true
+        seedVirtualRequestIfNeeded()
+        if inputs.isEmpty { importsDocuments = true }
       }
       .onChange(of: DocumentRegistry.shared.readerForm) { _, _ in
         clearEntries()

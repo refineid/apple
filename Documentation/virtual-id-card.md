@@ -183,19 +183,22 @@ selects NFC cases. The iPad adds `RequesterScreen`. Mac groups are
 `MacPinManagementJourney` and `MacSigningJourney`.
 
 On the iPhone Duo simulator, `VirtualIDCardDeviceClass` checks the portrait
-and signature on home before opening **Card → Travel Document**. Check
+and signature together with the document fields on home. Check
 that opening, bending and closing the display preserve the images and
 fields without another read. The NFC travel scenario starts from the
-third action, checks the preview, opens the details and closes the
+card menu, checks all visible details on home and closes the
 document from the card menu. Birth date and personal number stay out
 of the accessibility tree. A separate
 launch without a virtual antenna checks that pairing opens the code field.
 On a closed Duo, rotate from portrait to both landscape orientations and
 back. The pairing control stays above the four actions in the live window.
-The four commands stay in order. With no card source or with a standalone
+The commands stay in order. With no card source or with a standalone
 travel document open, only verification opens Files. With an activated
 reader card, open **Card** and check the centered controls, the stationary
-bar and the return to the same holder. PIN management works with the
+bar and the return to the same holder. Tap **Sign** and **Verify**,
+cancel Files each time and check the same details are still present.
+Check that **Log in** disappears
+with the reader card and returns after removal. PIN management works with the
 local reader on both device classes. Only the virtual phone can offer
 remote access. Screenshots use symbols and a synthetic record.
 

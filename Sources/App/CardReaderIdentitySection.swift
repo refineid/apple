@@ -15,8 +15,7 @@
 
     internal var body: some View {
       ForEach(holders, id: \.identifier) { holder in
-        TravelIdentityPreview(identity: holder)
-        TravelIdentityRow(name: holder.name, reader: holder)
+        TravelIdentityRow(name: holder.name, isReader: true)
           .homeIdentity()
       }
     }

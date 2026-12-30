@@ -125,7 +125,7 @@
         XCTAssertTrue(app.buttons[UITestIdentifiers.primeStartButton].exists)
         XCTAssertTrue(app.staticTexts["Organization Card"].exists)
         XCTAssertTrue(field.label.contains("PIN 1"))
-        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Back"].firstMatch.tap()
         openEditor(in: app)
         let pending = app.buttons["virtualCardSigningPending"]
         scrollTo(pending, in: app)
@@ -184,6 +184,8 @@
       travel.tap()
       XCTAssertTrue(can.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.buttons["primeStartButton"].exists)
+      XCTAssertTrue(app.buttons["cardAccessNumberReveal"].exists)
+      attachScreenshot(app.screenshot(), named: "Travel-access")
       can.tap()
       can.typeText(String(Self.virtualCardNumber.prefix(1)))
       let reveal = app.buttons["cardAccessNumberReveal"]

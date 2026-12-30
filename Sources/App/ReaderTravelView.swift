@@ -12,7 +12,6 @@
     @Environment(\.scenePhase)
     private var scenePhase
     @StateObject private var model = TravelDocumentModel()
-    @State private var number = ""
     @State private var readyForEntry = false
 
     internal var body: some View {
@@ -28,7 +27,6 @@
         {
           if model.hasReaderAccess {
             TravelDocumentResultSection.ReaderRetry(model: model)
-              .onAppear { number = "" }
           } else {
             accessField
           }
@@ -51,23 +49,14 @@
 
     private var accessField: some View {
       VStack {
-        Text(verbatim: "CAN")
-          .accessibilityHidden(true)
-        CodeBoxesField(
-          label: String(localized: "Card Access Number (CAN)"),
-          identifier: "travelDocumentCanField",
-          caption: nil,
-          length: CardAccessNumber.digitCount,
-          groupSize: nil,
-          concealed: true,
-          text: $number,
-          refused: .constant(false),
-          filter: LimitedDigits.travelAccessNumber,
-          onComplete: submit,
-          keyboardType: .numberPad
-        )
-        .textContentType(.none)
-        .fixedSize(horizontal: false, vertical: true)
+        CardAccessEntry(identifier: "travelDocumentCanField") { access in
+          guard readyForEntry, scenePhase == .active, model.slots == [tab],
+            model.accessTarget?.document == tab.documentID,
+            DocumentRegistry.shared.bindings[tab.slotName] == tab.documentID
+          else { return }
+          model.read(access: access)
+        }
+        .id(tab.documentID)
         if let failure = model.failureMessage {
           CredentialOutcomeText(message: failure, tone: .failure)
             .accessibilityIdentifier("travelDocumentFailure")
@@ -76,17 +65,7 @@
       .padding()
     }
 
-    private func submit(_ typed: String) {
-      number = ""
-      guard readyForEntry, scenePhase == .active, model.slots == [tab],
-        DocumentRegistry.shared.bindings[tab.slotName] == tab.documentID,
-        let access = CardAccessNumber(digits: typed)
-      else { return }
-      model.read(access: access)
-    }
-
     private func clear() {
-      number = ""
       readyForEntry = false
       model.clearAll()
     }

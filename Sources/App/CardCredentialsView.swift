@@ -90,11 +90,7 @@ internal struct CardCredentialsView: View {
   #endif
 
   #if os(iOS)
-    @State internal var documentAction = DocumentAction.sign
-    @State internal var choosingDocument = false
     @State internal var documentRoute: Route?
-    @State internal var signingURLs: [URL] = []
-    @State internal var documentImportFailure: String?
     @State internal var isCorrectingCardAccessNumber = false
 
     @EnvironmentObject internal var cardSelection: OrganizationCardStore.Selection
@@ -304,9 +300,6 @@ internal struct CardCredentialsView: View {
       get: { flowState.destination },
       set: { destination in
         guard destination == nil, flowState.destination != nil else { return }
-        #if os(iOS)
-          signingURLs = []
-        #endif
         setupAccessNumber = nil
         transition(.destinationDismissed)
       }

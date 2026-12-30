@@ -60,8 +60,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
   private var cap: Int
   private var knownDerLength = false
   private var continuation = Continuation.unframed
-  private var retriedEndOfFile = false
-  private var useMaximumLengthOnce = false
+  private var firstReadCorrection: ExpectedResponseLength?
   private var terminal: BinaryReadStep?
 
   /// The exact field that ended a first-window registration read.
@@ -75,7 +74,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
   }
 
   private var requestedCount: Int {
-    if useMaximumLengthOnce { return ExpectedResponseLength.maximum }
+    if let firstReadCorrection { return firstReadCorrection.count }
     if mode == .registrationSerial, offset == 0 { return TokenInfoFile.serialWindow }
     let limit = continuation == .larger ? ReadChunkLength.secureMessagingCeiling : chunkLength.count
     return min(cap - offset, limit)
@@ -128,7 +127,7 @@ public struct BinaryReadAssembler: Equatable, Sendable {
     self.offset = 0
   }
 
-  /// A size refusal may be retried only for a larger, read-only request.
+  /// A larger protected read can fall back to the standard chunk size.
   private static func refusedLength(_ status: StatusWord) -> Bool {
     switch status {
     case .wrongLength, .wrongExpectedLength, .endOfFile, .success:
@@ -136,6 +135,28 @@ public struct BinaryReadAssembler: Equatable, Sendable {
 
     default:
       false
+    }
+  }
+
+  /// Correct only the first empty READ BINARY at the original offset, once.
+  ///
+  /// A contact card can return 6Cxx for EF.CardAccess after an eID read.
+  /// Its short Le uses 00 for 256. Never feed refused bytes to the DER parser.
+  private func correction(for response: ResponseApdu, requested: Int) -> ExpectedResponseLength? {
+    guard firstReadCorrection == nil, collected.isEmpty, response.payload.isEmpty else {
+      return nil
+    }
+    switch response.statusWord {
+    case .wrongExpectedLength(let suggested)
+    where mode == .singleDerObject && chunkLength == .plain:
+      let count = suggested == 0 ? ExpectedResponseLength.maximum : Int(suggested)
+      return count == requested ? nil : ExpectedResponseLength(count: count)
+    case .endOfFile
+    where mode != .registrationSerial && !(mode == .certificate && chunkLength == .secureMessaged)
+      && requested < ExpectedResponseLength.maximum:
+      return ExpectedResponseLength(count: ExpectedResponseLength.maximum)
+    default:
+      return nil
     }
   }
 
@@ -151,27 +172,16 @@ public struct BinaryReadAssembler: Equatable, Sendable {
       continuation = .standard
       return
     }
-    let endOfFile = response.statusWord == .endOfFile
-    guard response.statusWord == .success || endOfFile else {
+    if let corrected = correction(for: response, requested: want) {
+      firstReadCorrection = corrected
+      return
+    }
+    guard response.statusWord == .success || response.statusWord == .endOfFile else {
       terminal = .failed(.unexpectedStatus(response.statusWord))
       return
     }
-    let wasRetry = useMaximumLengthOnce
-    useMaximumLengthOnce = false
-    let remainingCap = cap - offset
-    if endOfFile,
-      response.payload.isEmpty,
-      collected.isEmpty,
-      mode != .registrationSerial,
-      !(mode == .certificate && chunkLength == .secureMessaged),
-      !retriedEndOfFile,
-      want < ExpectedResponseLength.maximum
-    {
-      retriedEndOfFile = true
-      useMaximumLengthOnce = true
-      return
-    }
-    let maximumAccepted = wasRetry ? min(want, remainingCap) : want
+    let maximumAccepted = firstReadCorrection == nil ? want : min(want, cap - offset)
+    firstReadCorrection = nil
     guard response.payload.count <= maximumAccepted else {
       terminal = .failed(.oversizedChunk)
       return

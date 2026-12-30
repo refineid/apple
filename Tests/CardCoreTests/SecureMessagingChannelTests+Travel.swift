@@ -34,17 +34,27 @@ extension SecureMessagingChannelTests {
   private final class TravelCard: CardChannel {
     let opening: SyntheticPaceCard<BrainpoolP384r1>
     let replies: [ResponseApdu]
+    private let accessLength: Int
+    private(set) var accessReads: [Data] = []
     private(set) var files: SecureMessagingMirrorCard?
     var readChunkLength: ReadChunkLength { .plain }
 
     init(_ configuration: SyntheticPaceCard<BrainpoolP384r1>.Configuration, replies: [ResponseApdu])
     {
       opening = SyntheticPaceCard(configuration)
+      accessLength = configuration.cardAccess.count
       self.replies = replies
     }
 
     func transmit(_ payload: Data) throws -> Data {
       if let files { return try files.transmit(payload) }
+      if payload.dropFirst().first == SyntheticPaceCardValues.readBinary {
+        accessReads.append(payload)
+        if accessReads.count == 1 {
+          let count = try #require(UInt8(exactly: accessLength))
+          return StatusWord.wrongExpectedLength(availableLength: count).fixtureBytes
+        }
+      }
       let response = try opening.transmit(payload)
       if opening.generalAuthenticateCount == SyntheticPaceCardValues.paceRounds,
         let keys = opening.sessionKeys
@@ -95,6 +105,12 @@ extension SecureMessagingChannelTests {
     let card = TravelCard(configuration, replies: replies)
     let channel = try CardOperations.openTravelDocumentChannel(
       over: card, password: PacePassword(cardAccessNumber: number))
+    let start = try #require(ReadOffset(value: .zero))
+    let reads = try [ReadChunkLength.plain.count, configuration.cardAccess.count].map { count in
+      let length = try #require(ExpectedResponseLength(count: count))
+      return FineidTestVector.command(.readBinary(offset: start, expectedLength: length)).encoded
+    }
+    #expect(card.accessReads == reads)
     var events: [TravelDocumentProgress] = []
     let document = try CardOperations.readTravelDocument(
       over: channel, selection: .images, expectedCertificate: leaf

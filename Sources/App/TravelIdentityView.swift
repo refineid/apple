@@ -5,7 +5,7 @@
   import CardCore
   import SwiftUI
 
-  /// A private image read whose lifetime ends with this presentation.
+  /// The identity and its verified travel data share one place on home.
   internal struct TravelIdentityView: View {
     #if REFINEID_LOCAL_CARD
       internal struct VirtualTravel: View {
@@ -25,13 +25,12 @@
               } else if !card.cardPresent || card.transport != .nearField {
                 Text(TravelDocumentReader.ReadError.noCardPresent.localizedDescription)
               } else {
-                SetupAuthenticationView.travelEntry(identifier: "travelDocumentCanField") {
+                CardAccessEntry(identifier: "travelDocumentCanField") {
                   number in
                   let expected = CardAccessNumber(digits: card.cardAccessNumber)
                   accepted = number.refusalFingerprint == expected?.refusalFingerprint
                   refused = !accepted
                 }
-                .listRowInsets(EdgeInsets())
                 if refused {
                   Text(TravelDocumentReader.ReadError.accessKeyRejected.localizedDescription)
                 }
@@ -42,72 +41,62 @@
       }
     #endif
 
-    @Bindable private var opening: TravelIdentityPresentation
-    @Environment(\.dismiss)
-    private var dismiss
+    private static let formWidth: CGFloat = 460
+    private let identity: TravelIdentity
+    private let onRemove: (() -> Void)?
     @Environment(\.scenePhase)
     private var phase
-    @ObservedObject private var demo = DemoMode.shared
-    @ObservedObject private var model: TravelDocumentModel
+    @StateObject private var model: TravelDocumentModel
     @State private var ready = false
 
-    private var identity: TravelIdentity { opening.identity }
-
     internal var body: some View {
-      NavigationStack {
-        Group {
-          if phase == .active, identity.isCurrent {
-            if let document = model.document {
-              TravelDocumentResultSection(document: document, model: model)
-            } else if let summary = identity.summary {
-              summary.page
-            } else {
-              Form {
-                Text(verbatim: identity.name)
-                  .font(.headline)
-                  .accessibilityIdentifier("travelIdentityName")
+      ZStack {
+        if phase == .active, identity.isCurrent {
+          if let summary = identity.summary ?? model.document.map(TravelSummary.verified) {
+            TravelDocumentPage(details: summary.details, media: summary.media, includeName: false) {
+              heading(summary.details.heading)
+            }
+          } else {
+            ScrollView {
+              VStack {
+                if let onRemove {
+                  CardIdentitySection(holder: identity.name, onRemove: onRemove)
+                } else {
+                  TravelIdentityRow(name: identity.name, isReader: true).homeIdentity()
+                }
                 content
                 if let failure = model.failureMessage {
                   CredentialOutcomeText(message: failure, tone: .failure)
+                    .accessibilityIdentifier("travelDocumentFailure")
                 }
               }
+              .frame(maxWidth: Self.formWidth)
+              .padding()
+              .frame(maxWidth: .infinity)
             }
-          }
-        }
-        .privacySensitive()
-        .navigationTitle("Identity")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          ToolbarItem(placement: .confirmationAction) {
-            Button("Done") { close() }
-              .accessibilityIdentifier("closeTravelIdentity")
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollDismissesKeyboard(.interactively)
           }
         }
       }
-      .environment(\.travelSummaryOnly, false)
-      .task {
-        guard identity.isCurrent, phase == .active else { return }
-        if case .reader(let tab, _) = identity.source {
-          model.applyAttachedSlots([tab], preferredSlotName: tab.slotName)
-          if identity.summary == nil { await model.readWithStoredCanIfAvailable() }
-          ready = !Task.isCancelled && identity.isCurrent
-          return
-        }
-        guard identity.summary == nil else { return }
-        #if REFINEID_LOCAL_CARD
-          if case .antenna(let selection) = identity.source,
-            let number = TravelIdentity.accessNumber(for: selection)
-          {
-            model.read(access: number)
-          }
-        #endif
+      .privacySensitive()
+      .task(id: phase) {
+        guard phase == .active, identity.isCurrent, identity.summary == nil,
+          case .reader(let tab, _) = identity.source
+        else { return }
+        let lifetime = model.lifetime
+        model.applyAttachedSlots([tab], preferredSlotName: tab.slotName)
+        await model.readWithStoredCanIfAvailable()
+        guard !Task.isCancelled, identity.isCurrent, lifetime == model.lifetime else { return }
+        ready = true
       }
-      .onChange(of: DocumentRegistry.shared.sessionRoute) { _, _ in close() }
-      .onChange(of: demo.sourceID) { _, _ in close() }
       .onChange(of: phase) { _, current in
-        if current != .active { close() }
+        if current != .active { clear() }
       }
-      .onDisappear { model.clearAll() }
+      .onDisappear {
+        // Opening Files must not repeat a failed automatic read on return.
+        if model.isReading || !identity.isCurrent { clear() }
+      }
       #if REFINEID_LOCAL_CARD
         .onChange(of: model.document) { _, document in
           if case .antenna(let selection) = identity.source, let document,
@@ -145,42 +134,46 @@
       }
     }
 
-    internal init(opening: TravelIdentityPresentation) {
-      self.opening = opening
-      model = opening.model
+    internal init(identity: TravelIdentity, onRemove: (() -> Void)?) {
+      self.identity = identity
+      self.onRemove = onRemove
+      _model = StateObject(
+        wrappedValue: TravelDocumentModel(expectedCertificate: identity.leaf, registry: .shared))
+    }
+
+    private func heading(_ title: String) -> some View {
+      Text(verbatim: title.isEmpty ? identity.name : title)
+        .font(.title2)
+        .multilineTextAlignment(.center)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier(onRemove == nil ? "readerCardHolder" : "identityStatus")
+        .padding(.horizontal, onRemove == nil ? 0 : CardIdentitySection.Layout.tapTargetSide)
+        .overlay(alignment: .trailing) {
+          if let onRemove {
+            CardIdentitySection(holder: identity.name, onRemove: onRemove).removeButton
+          }
+        }
+    }
+
+    private func clear() {
+      ready = false
+      model.clearAll()
     }
 
     private func accessField(_ tab: TravelTab) -> some View {
-      CodeBoxesField(
-        label: String(localized: "Card Access Number (CAN)"),
-        identifier: "travelDocumentCanField",
-        caption: "CAN",
-        length: CardAccessNumber.digitCount,
-        groupSize: nil,
-        concealed: true,
-        text: $model.cardAccessNumber,
-        refused: .constant(false),
-        filter: LimitedDigits.travelAccessNumber,
-        onComplete: { typed in
-          model.cardAccessNumber = ""
-          guard identity.isCurrent, phase == .active, model.slots == [tab],
-            let access = CardAccessNumber(digits: typed)
-          else { return }
-          model.read(access: access)
-        },
-        keyboardType: .numberPad
-      )
-      .textContentType(.none)
+      CardAccessEntry(identifier: "travelDocumentCanField", focusOnAppear: false) { access in
+        guard identity.isCurrent, phase == .active, ready, model.slots == [tab],
+          model.accessTarget?.document == tab.documentID
+        else { return }
+        model.read(access: access)
+      }
+      .id(tab.documentID)
     }
 
     private func readButton(action: @escaping () -> Void) -> some View {
       Button("Read Identity Card", action: action)
+        .buttonStyle(.glass)
         .accessibilityIdentifier("readIdentityDetails")
-    }
-
-    private func close() {
-      model.clearAll()
-      dismiss()
     }
 
   }
