@@ -34,6 +34,9 @@
           language: "fi", arguments: ["--virtual-card", "activated-nfc", "--hide-diagnostics"])
         let card = app.buttons[UITestIdentifiers.cardActions]
         XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
+        card.tap()
+        let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+        XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.launchArguments = ["-AppleLanguages", "(en)"]
         settings.launch()
@@ -50,9 +53,6 @@
         }
         if original == .organization { setOrganizationCard(.personal, toggle: toggle) }
         app.activate()
-        card.tap()
-        let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
-        XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
         assertSetupPrompt(in: app, field: field, organization: false)
         attachScreenshot(app.screenshot(), named: "01-personal-setup")
         let reveal = app.buttons["cardAccessNumberReveal"]
