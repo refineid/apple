@@ -16,6 +16,7 @@
     let cardAction: CardCredentialsView.CardAction
     let openCard: () -> Void
     let canSign: Bool
+    let homeVisible: Bool
     let choose: (CardCredentialsView.DocumentAction) -> Void
     let center: Center
     @ViewBuilder let tools: (Binding<CardCredentialsView.HomePanel>) -> Tools
@@ -39,7 +40,7 @@
         .frame(width: fullWidth && !cardSelected ? bounds.size.width : controlsWidth)
         .frame(maxWidth: .infinity, alignment: .leading)
         .safeAreaBar(edge: .bottom) {
-          actionBar
+          GlassEffectContainer { actionBar }
             .frame(maxWidth: Layout.maximumWidth)
             .padding(.horizontal)
             .frame(width: controlsWidth)
@@ -99,7 +100,8 @@
           Text("Card")
         } icon: {
           Image(systemName: cardSelected ? "person.text.rectangle.fill" : "person.text.rectangle")
-            .symbolEffect(.breathe, isActive: cardAction.invitesSetup && !reduceMotion)
+            .symbolEffect(
+              .breathe, isActive: homeVisible && cardAction.invitesSetup && !reduceMotion)
         }
       }
       .foregroundStyle(cardSelected ? Color.accentColor : Color.primary)
@@ -214,6 +216,8 @@
         cardAction: cardAction,
         openCard: openHomeCard,
         canSign: canSignFromHome,
+        homeVisible: presentedRoute == nil && flowState.destination == nil
+          && !demoMode.isEditorPresented,
         choose: chooseDocument,
         center: content(),
         tools: { panel in

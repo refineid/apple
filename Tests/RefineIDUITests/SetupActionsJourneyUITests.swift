@@ -197,6 +197,7 @@
       let mark = app.descendants(matching: .any)["showTravelDocumentSignature"].firstMatch
       XCTAssertTrue(mark.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.buttons["loadTravelDocumentPortrait"].exists)
+      XCTAssertLessThanOrEqual(photo.frame.maxY, mark.frame.minY)
       mark.tap()
       XCTAssertTrue(
         app.buttons["copyTravelDocumentSignature"].waitForExistence(

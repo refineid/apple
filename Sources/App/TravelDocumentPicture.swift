@@ -33,7 +33,7 @@
     }
 
     internal var body: some View {
-      Group {
+      VStack(spacing: 0) {
         if let preview, preview.source == image {
           if let pixels = preview.pixels {
             Menu {
@@ -46,7 +46,6 @@
             .menuIndicator(.hidden)
             .accessibilityLabel(item == .portrait ? Text("Portrait") : Text("Signature"))
             .accessibilityIdentifier("show" + identifier)
-            .contextMenu { actions }
           } else {
             Text("Could not read travel document data.").foregroundStyle(.secondary)
           }
@@ -56,6 +55,7 @@
             .accessibilityHidden(true)
         }
       }
+      .accessibilityElement(children: .contain)
       .task(id: image) {
         guard preview?.source != image else { return }
         let pixels = await TravelDocumentImageRenderer.preview(image, for: item)
