@@ -53,6 +53,11 @@
     }
 
     #if targetEnvironment(simulator) && REFINEID_REMOTE_CARD
+      internal func testPhoneWithoutNFCKeepsActionsBelowPairingWhenRotated() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        checkPairingRotation { app in checkPhoneActions(in: app, cardEnabled: false) }
+      }
+
       internal func testPhoneWithoutNFCVerifiesFiles() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         let app = UITestApp.launch(arguments: ["--hide-diagnostics"])

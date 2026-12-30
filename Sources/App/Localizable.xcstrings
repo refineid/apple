@@ -1961,6 +1961,34 @@
         }
       }
     },
+    "Card authentication failed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card authentication failed."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi autentimine ebaõnnestus."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kortin tunnistus epäonnistui."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kortautentiseringen misslyckades."
+          }
+        }
+      }
+    },
     "Card activated: Basic PIN 1 and Signature PIN 2 are set.": {
       "localizations": {
         "en": {
@@ -13690,62 +13718,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Detta kort saknar resedokumentuppgifter."
-          }
-        }
-      }
-    },
-    "Use the contactless (NFC) reader.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use the contactless (NFC) reader."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kasuta kontaktivaba (NFC) lugejat."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Käytä lähilukijaa (NFC)."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Använd den kontaktlösa läsaren (NFC)."
-          }
-        }
-      }
-    },
-    "Wrong CAN.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wrong CAN."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vale CAN-kood."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Väärä CAN-koodi."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fel CAN-kod."
           }
         }
       }

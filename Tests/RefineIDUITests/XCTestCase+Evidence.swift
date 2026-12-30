@@ -35,6 +35,56 @@ extension XCTestCase {
   }
 
   #if os(iOS) && targetEnvironment(simulator)
+    #if REFINEID_REMOTE_CARD
+      @MainActor
+      internal func checkPairingRotation(checkActions: (XCUIApplication) -> Void) {
+        let device = XCUIDevice.shared
+        let original = device.orientation
+        let app = UITestApp.launch(language: "fi", arguments: ["--hide-diagnostics"])
+        let pair = app.buttons[UITestIdentifiers.connectRemoteReader]
+        XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
+        var restoreHinge: (() -> Void)?
+        if #available(iOS 27.1, *), let hinge = device.hinge {
+          let start = hinge.angle
+          restoreHinge = { hinge.angle = start }
+          hinge.angle = 0
+        }
+        defer {
+          device.orientation = original
+          restoreHinge?()
+        }
+        let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+        let controls = [
+          UITestIdentifiers.signDocuments, UITestIdentifiers.verifyDocuments,
+          UITestIdentifiers.setupAuthenticate, UITestIdentifiers.cardActions,
+        ].map { app.buttons[$0] }
+        for orientation in [
+          UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight, .portrait,
+        ] {
+          device.orientation = orientation
+          let arranged = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+              MainActor.assumeIsolated {
+                let window = app.windows.firstMatch.frame
+                return (window.width > window.height) == orientation.isLandscape
+                  && pair.isHittable && verify.isHittable && pair.frame.maxY < verify.frame.minY
+                  && window.contains(pair.frame)
+                  && controls.allSatisfy { button in
+                    button.exists && window.contains(button.frame)
+                      && button.frame.minY > window.midY
+                  }
+              }
+            }, object: nil)
+          XCTAssertEqual(
+            XCTWaiter.wait(for: [arranged], timeout: UITestApp.appearTimeout), .completed)
+          checkActions(app)
+          attachScreenshot(
+            XCUIScreen.main.screenshot(), named: orientation.isLandscape ? "Home-wide" : "Home-tall"
+          )
+        }
+      }
+    #endif
+
     @available(iOS 27.1, *)
     @MainActor
     internal func checkTravelLayout(

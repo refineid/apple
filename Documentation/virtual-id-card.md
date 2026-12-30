@@ -190,6 +190,8 @@ third action, checks the preview, opens the details and closes the
 document from the card menu. Birth date and personal number stay out
 of the accessibility tree. A separate
 launch without a virtual antenna checks that pairing opens the code field.
+On a closed Duo, rotate from portrait to both landscape orientations and
+back. The pairing control stays above the four actions in the live window.
 The four commands stay in order. With no card source or with a standalone
 travel document open, only verification opens Files. With an activated
 reader card, open **Card** and check the centered controls, the stationary
@@ -258,6 +260,14 @@ phone offer with the same temporary TLS fixture. It never substitutes
 the virtual card. Keep PIN entry on the phone for every signature.
 
 ### Physical-card tests
+
+The virtual identity supplies a prepared record for layout tests.
+`TravelReaderOpeningTests` also drives the application reader through
+file selection and PACE using a scripted contact card. A refusal must
+stop that read without prescribing another transport or sending a PIN.
+The CardCore test `readerOpensMatchesAndReadsBothImagesInOneSession`
+runs the successful exchange from EF.CardAccess to both image hashes,
+using one synthetic card session and the expected authentication certificate.
 
 Physical reader and NFC suites remain separate evidence. They verify Apple
 transport behavior and real APDU compatibility, which a virtual card cannot

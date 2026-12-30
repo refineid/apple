@@ -97,8 +97,6 @@ internal enum TravelDocumentReader {
       let outcome = await runSmartCardSession(
         smartCard: smartCard,
         slotName: slotName,
-        isContactless: atrBytes.map { AnswerToReset.indicatesContactlessInterface(bytes: $0) }
-          ?? false,
         request: request)
       #if os(macOS)
         // The worker has settled the slot even when the read failed.
@@ -131,7 +129,6 @@ internal enum TravelDocumentReader {
   private static func runSmartCardSession(
     smartCard: TKSmartCard,
     slotName: String,
-    isContactless: Bool,
     request: Request
   ) async -> Result<Capture, ReadError> {
     let wrappedCard = CardMaintenance.UncheckedCard(smartCard)
@@ -161,7 +158,7 @@ internal enum TravelDocumentReader {
           }
           result = .success(document)
         } catch {
-          result = .failure(Self.classifyError(error, isContactless: isContactless))
+          result = .failure(Self.classifyError(error))
         }
         // The exit reset belongs to this operation, including its settling interval.
         continuation.resume(returning: result)
@@ -229,7 +226,7 @@ internal enum TravelDocumentReader {
             }
             continuation.resume(returning: .success(document))
           } catch {
-            continuation.resume(returning: .failure(Self.classifyError(error, isContactless: true)))
+            continuation.resume(returning: .failure(Self.classifyError(error)))
           }
         }
       }

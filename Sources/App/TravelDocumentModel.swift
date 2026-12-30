@@ -272,11 +272,21 @@ internal final class TravelDocumentModel: ObservableObject {
     slots.first { $0.slotName == slotName }?.documentID
   }
 
-  /// Never substitute NFC for a stale selection or an insertion still being resolved.
+  /// Use the same insertion check for presenting the CAN field and starting I/O.
+  internal func readSource(
+    slot: String?, document: DocumentID?, in bindings: [String: DocumentID], nearField: Bool
+  ) -> TravelDocumentReader.ReadSource? {
+    guard let slot else {
+      return nearField && document == nil && slots.isEmpty && bindings.isEmpty ? .nearField : nil
+    }
+    guard let document, binding(slot) == document, bindings[slot] == document else { return nil }
+    return .readerSlot(slot, document)
+  }
+
   internal func hasLocalTarget(in bindings: [String: DocumentID], nearField: Bool) -> Bool {
-    if slots.isEmpty { return nearField && bindings.isEmpty }
-    guard let name = activeSlotName, let identifier = binding(name) else { return false }
-    return bindings[name] == identifier
+    readSource(
+      slot: activeSlotName, document: binding(activeSlotName), in: bindings, nearField: nearField)
+      != nil
   }
 
   internal func isCurrent(_ document: DocumentID?, slotName: String?) -> Bool {

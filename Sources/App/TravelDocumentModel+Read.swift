@@ -160,19 +160,11 @@ extension TravelDocumentModel {
     _ access: CardAccessNumber, slot: String?, document: DocumentID?, read: Read
   ) async throws -> TravelDocumentReader.ReadResult {
     let session = lifetime
-    let source: TravelDocumentReader.ReadSource
-    if let slot, let document {
-      source = .readerSlot(slot, document)
-    } else {
-      #if os(iOS)
-        guard slot == nil, document == nil, SupportedCardTransports.offersNearField else {
-          throw TravelDocumentReader.ReadError.noCardPresent
-        }
-        source = .nearField
-      #else
-        throw TravelDocumentReader.ReadError.noCardPresent
-      #endif
-    }
+    guard
+      let source = readSource(
+        slot: slot, document: document, in: registry.bindings,
+        nearField: SupportedCardTransports.offersNearField)
+    else { throw TravelDocumentReader.ReadError.noCardPresent }
     return try await TravelDocumentReader.read(
       accessNumber: access,
       target: .init(source: source, pairedRoute: nil, borrowedFrom: read.borrowedFrom),

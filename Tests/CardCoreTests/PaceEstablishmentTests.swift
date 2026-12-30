@@ -164,7 +164,7 @@ internal struct PaceEstablishmentTests {
   }
 
   /// A citizen card's configuration over brainpoolP384r1.
-  private static func citizenConfiguration() throws
+  internal static func citizenConfiguration() throws
     -> SyntheticPaceCard<BrainpoolP384r1>
     .Configuration
   {

@@ -9,7 +9,7 @@ import Foundation
 extension TravelDocumentReader {
   /// User-facing failure cases for reading a travel document.
   internal enum ReadError: LocalizedError, Sendable {
-    /// PACE failed because the entered CAN did not match the chip.
+    /// Mutual authentication failed. Discard the access number without assigning blame.
     case accessKeyRejected
 
     /// The reader reported a card present, but it could not be powered or was mute.
@@ -17,9 +17,6 @@ extension TravelDocumentReader {
 
     /// Communication broke off while reading the chip.
     case communicationInterrupted
-
-    /// The card does not expose eMRTD/PACE on the contact interface; NFC is required.
-    case contactlessRequired
 
     /// No smart card or passport was detected in any attached reader.
     case noCardPresent
@@ -34,16 +31,13 @@ extension TravelDocumentReader {
     internal var errorDescription: String? {
       switch self {
       case .accessKeyRejected:
-        String(localized: "Wrong CAN.")
+        String(localized: "Card authentication failed.")
 
       case .cardMute:
         String(localized: "The card did not respond.")
 
       case .communicationInterrupted:
         String(localized: "Connection interrupted.")
-
-      case .contactlessRequired:
-        String(localized: "Use the contactless (NFC) reader.")
 
       case .noCardPresent:
         String(localized: "No card or passport on the reader.")
@@ -57,14 +51,11 @@ extension TravelDocumentReader {
     }
   }
 
-  internal static func classifyError(_ error: any Error, isContactless: Bool) -> ReadError {
+  internal static func classifyError(_ error: any Error) -> ReadError {
     if let readError = error as? ReadError { return readError }
     if let cardError = error as? CardOperationError {
       switch cardError {
-      case .travelDocumentNotPresent,
-        .selectRejected(.fileNotFound),
-        .selectRejected(.conditionsNotSatisfied),
-        .selectRejected(.securityNotSatisfied):
+      case .travelDocumentNotPresent:
         return .notTravelDocument
 
       case .travelDocumentMismatch:
@@ -78,7 +69,12 @@ extension TravelDocumentReader {
       }
     }
     if let paceFailure = error as? PaceEstablishment.Failure {
-      return classifyPace(paceFailure, isContactless: isContactless)
+      #if DEBUG
+        let cause = openingFailure(paceFailure)
+        DevErrorLog.report(cause, source: .app)
+        AppTrace.append(cause)
+      #endif
+      return classifyPace(paceFailure)
     }
     if let transportError = error as? SmartCardChannel.TransportError,
       transportError == .responseTimedOut
@@ -88,22 +84,42 @@ extension TravelDocumentReader {
     return .readFailed
   }
 
-  private static func classifyPace(_ paceFailure: PaceEstablishment.Failure, isContactless: Bool)
-    -> ReadError
-  {
-    switch paceFailure {
+  #if DEBUG
+    /// Never stringify an associated status, credential or retry count.
+    private static func openingFailure(_ failure: PaceEstablishment.Failure) -> String {
+      switch failure {
+      case .cardAccessUnreadable:
+        "Travel PACE: access file unreadable"
+      case .cardAccessMalformed:
+        "Travel PACE: access file malformed"
+      case .noSupportedSuite:
+        "Travel PACE: unsupported suite"
+      case .authenticationTokenMismatch, .cardRejected(.authenticationFailed):
+        "Travel PACE: authentication failed"
+      case .cardRejected(.conditionsNotSatisfied):
+        "Travel PACE: conditions not satisfied"
+      case .cardRejected(.referenceDataNotFound):
+        "Travel PACE: missing reference"
+      case .cardRejected(.wrongLength), .cardRejected(.wrongExpectedLength):
+        "Travel PACE: command length refused"
+      case .cardRejected(.staleSecureChannel), .cardRejected(.smDataObjectsIncorrect):
+        "Travel PACE: stale channel"
+      case .cardRejected:
+        "Travel PACE: card rejected command"
+      default:
+        "Travel PACE: opening failed"
+      }
+    }
+  #endif
+
+  /// An opening failure cannot establish which interfaces a document supports.
+  private static func classifyPace(_ failure: PaceEstablishment.Failure) -> ReadError {
+    switch failure {
     case .authenticationTokenMismatch, .cardRejected(.authenticationFailed):
       return .accessKeyRejected
 
-    case .cardAccessUnreadable,
-      .noSupportedSuite,
-      .cardRejected(.referenceDataNotFound),
-      .cardRejected(.fileNotFound),
-      .cardRejected(.conditionsNotSatisfied):
-      return isContactless ? .notTravelDocument : .contactlessRequired
-
-    case .cardRejected:
-      return isContactless ? .readFailed : .contactlessRequired
+    case .cardRejected(.staleSecureChannel), .cardRejected(.smDataObjectsIncorrect):
+      return .communicationInterrupted
 
     default:
       return .readFailed

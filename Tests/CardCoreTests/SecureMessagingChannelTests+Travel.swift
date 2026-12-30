@@ -30,6 +30,33 @@ extension SecureMessagingChannelTests {
     }
   }
 
+  /// Use the negotiated card keys for protected file reads.
+  private final class TravelCard: CardChannel {
+    let opening: SyntheticPaceCard<BrainpoolP384r1>
+    let replies: [ResponseApdu]
+    private(set) var files: SecureMessagingMirrorCard?
+    var readChunkLength: ReadChunkLength { .plain }
+
+    init(_ configuration: SyntheticPaceCard<BrainpoolP384r1>.Configuration, replies: [ResponseApdu])
+    {
+      opening = SyntheticPaceCard(configuration)
+      self.replies = replies
+    }
+
+    func transmit(_ payload: Data) throws -> Data {
+      if let files { return try files.transmit(payload) }
+      let response = try opening.transmit(payload)
+      if opening.generalAuthenticateCount == SyntheticPaceCardValues.paceRounds,
+        let keys = opening.sessionKeys
+      {
+        files = SecureMessagingMirrorCard(
+          encryptionKey: keys.encryptionKey, macKey: keys.macKey,
+          responses: replies.map { ($0.payload, $0.statusWord.fixtureBytes) }, fault: .honest)
+      }
+      return response
+    }
+  }
+
   private static func imageReplies() -> [ResponseApdu] {
     let raw = Data(TravelDocumentMrzTests.sampleTd1Mrz().utf8)
     let zone = DerEncoder.tlv(
@@ -54,6 +81,34 @@ extension SecureMessagingChannelTests {
     ]
     return [.selectedFile] + headers
       + bodies.map { ResponseApdu(payload: $0, statusWord: .success) }
+  }
+
+  @Test
+  internal func readerOpensMatchesAndReadsBothImagesInOneSession() throws {
+    let configuration = try PaceEstablishmentTests.citizenConfiguration()
+    let number = try #require(CardAccessNumber(digits: configuration.passwordDigits))
+    let leaf = WireHex.data("3002ABCD")
+    let identity: [ResponseApdu] = [
+      .selectedFile, .selectedFile, ResponseApdu(payload: leaf, statusWord: .success),
+    ]
+    let replies = identity + Self.imageReplies()
+    let card = TravelCard(configuration, replies: replies)
+    let channel = try CardOperations.openTravelDocumentChannel(
+      over: card, password: PacePassword(cardAccessNumber: number))
+    var events: [TravelDocumentProgress] = []
+    let document = try CardOperations.readTravelDocument(
+      over: channel, selection: .images, expectedCertificate: leaf
+    ) { events.append($0) }
+    let files = try #require(card.files)
+    #expect(files.receivedHeaders.count == replies.count)
+    #expect(files.recoveredCommandData.first == Data(ApplicationIdentifier.fineidApplication.bytes))
+    #expect(
+      files.recoveredCommandData[identity.count]
+        == Data(ApplicationIdentifier.travelDocumentApplication.bytes))
+    #expect(document.sodIntegrity?.matchedGroups == [.dg1, .dg2, .dg7])
+    #expect(document.faceImage != nil)
+    #expect(document.signatureImage != nil)
+    #expect(events.last?.percentage == 100)
   }
 
   @Test
