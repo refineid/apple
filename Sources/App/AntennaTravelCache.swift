@@ -15,7 +15,7 @@
   @Observable
   internal final class AntennaTravelCache {
     internal struct Preview: Codable, CustomReflectable {
-      private let generation: UUID
+      fileprivate let generation: UUID
       private let givenNames: String?
       private let surname: String?
       private let documentNumber: String?
@@ -65,6 +65,10 @@
     nonisolated private static let location = URL.applicationSupportDirectory
       .appending(path: "LocalIdentity", directoryHint: .isDirectory)
       .appending(path: "preview")
+    nonisolated internal static var hasPreview: Bool {
+      FileManager.default.fileExists(atPath: location.path)
+    }
+
     @ObservationIgnored private var cached: (generation: UUID, summary: TravelSummary)?
 
     internal static func save(_ preview: Preview, to url: URL) throws {
@@ -77,7 +81,15 @@
       try data.write(to: url, options: [.atomic, .completeFileProtection])
     }
 
-    @discardableResult
+    internal static func removeOrphan(at url: URL, keeping generation: UUID?) throws {
+      if let generation {
+        let data = try Data(contentsOf: url)
+        let preview = try? PropertyListDecoder().decode(Preview.self, from: data)
+        if preview?.generation == generation { return }
+      }
+      try FileManager.default.removeItem(at: url)
+    }
+
     nonisolated internal static func discardPreview() -> Bool {
       fileLock.withLock {
         do {
@@ -87,6 +99,23 @@
           return true
         } catch {
           return false
+        }
+      }
+    }
+
+    /// The token extension can revoke a registration while the app is away.
+    ///
+    /// Compare the current generation inside the same lock used for saving.
+    internal func reconcile() {
+      guard UIApplication.shared.isProtectedDataAvailable else { return }
+      Self.fileLock.withLock {
+        let generation = PrimeStore.registration?.generation
+        if cached?.generation != generation { cached = nil }
+        guard Self.hasPreview else { return }
+        do {
+          try Self.removeOrphan(at: Self.location, keeping: generation)
+        } catch {
+          AppTrace.append("travel: preview cleanup pending")
         }
       }
     }
@@ -107,21 +136,28 @@
       return result
     }
 
+    @discardableResult
     internal func remember(
       _ document: TravelDocumentData, for selection: DocumentRegistry.AntennaRegistration
-    ) {
+    ) -> Bool {
       guard UIApplication.shared.isProtectedDataAvailable,
         selection.registration.numbering == .citizen,
         let generation = selection.registration.generation,
         document.hasVerifiedImages, selection.isCurrent
-      else { return }
+      else { return false }
       let summary = TravelSummary.verified(document)
-      guard cached?.generation != generation else { return }
-      Self.fileLock.withLock {
-        guard selection.isCurrent else { return }
+      if cached?.generation == generation { return true }
+      return Self.fileLock.withLock {
+        guard selection.isCurrent else { return false }
         let preview = Preview(generation: generation, summary: summary)
-        try? Self.save(preview, to: Self.location)
+        do {
+          try Self.save(preview, to: Self.location)
+        } catch {
+          AppTrace.append("travel: could not persist preview")
+          return false
+        }
         cached = (generation, summary)
+        return true
       }
     }
 

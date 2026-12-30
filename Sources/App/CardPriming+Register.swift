@@ -34,9 +34,13 @@
           return false
         }
         do {
-          try manager.registerSmartCard(
-            tokenID: tokenID, promptMessage: Self.registrationPrompt)
-          return true
+          return try CardStateReset.registrationLock.withLockUnchecked { owner in
+            guard owner == session.fieldID, PrimeStore.registrationApproved(session.fieldID)
+            else { return false }
+            try manager.registerSmartCard(
+              tokenID: tokenID, promptMessage: Self.registrationPrompt)
+            return true
+          }
         } catch {
           // CryptoTokenKit may publish while the throwing call unwinds;
           // already registered is also success for this idempotent action.

@@ -123,16 +123,22 @@ extension PrimeStore {
       attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     }
     let status = SecItemAdd(attributes as CFDictionary, nil)
-    guard status == errSecDuplicateItem, let existing = try? storedMark(),
-      !existing.isFresh
-    else { return status }
-    clearRegistrationField(matching: existing.fieldID)
+    guard status == errSecDuplicateItem else { return status }
+    guard let existing = try? storedMark() else { return errSecDecode }
+    if existing.isFresh { return errSecDuplicateItem }
+    let removed = SecItemDelete(registrationQuery(existing.fieldID) as CFDictionary)
+    guard removed == errSecSuccess || removed == errSecItemNotFound else { return removed }
     return SecItemAdd(attributes as CFDictionary, nil)
   }
 
-  /// Only at application launch, when no live app field exists.
-  public static func clearRegistrationField() {
-    delete(account: Self.registrationMarkAccount)
+  /// Only at launch or during an explicit reset of all registrations.
+  @discardableResult
+  public static func clearRegistrationField() -> Bool {
+    #if DEBUG
+      if TestCredentialEnvironment.isTestMode { return true }
+    #endif
+    let status = SecItemDelete(query(account: registrationMarkAccount) as CFDictionary)
+    return status == errSecSuccess || status == errSecItemNotFound
   }
 
   /// Approves only the registration that completed the live read.

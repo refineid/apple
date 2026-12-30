@@ -74,6 +74,32 @@ internal struct TravelReaderOpeningTests {
     #expect(selected() == nil)
   }
 
+  @Test("An access field expires on tab change, replacement or closing the view")
+  @MainActor
+  internal func fieldBelongsToOneSelection() throws {
+    let model = TravelDocumentModel()
+    func tab(_ name: String) -> TravelTab {
+      TravelTab(
+        documentID: DocumentID(), slotName: name, title: name,
+        isContactless: false, supportsCanTravelDocument: true)
+    }
+    let first = tab("First")
+    let second = tab("Second")
+    let live = [first.slotName: first.documentID, second.slotName: second.documentID]
+    model.applyAttachedSlots([first, second], preferredSlotName: first.slotName)
+    let original = try #require(model.accessTarget(in: live, nearField: false))
+    model.selectedSlotName = second.slotName
+    #expect(model.accessTarget(in: live, nearField: false) != original)
+    let replacement = tab(first.slotName)
+    model.applyAttachedSlots([replacement], preferredSlotName: first.slotName)
+    let insertion = [replacement.slotName: replacement.documentID]
+    #expect(model.accessTarget(in: insertion, nearField: false) != original)
+    model.clearAll()
+    let phone = try #require(model.accessTarget(in: [:], nearField: true))
+    model.clearAll()
+    #expect(model.accessTarget(in: [:], nearField: true) != phone)
+  }
+
   @Test
   internal func aContactRefusalStopsOnThatCommand() throws {
     let cases: [(StatusWord, TravelDocumentReader.ReadError)] = [
@@ -92,7 +118,9 @@ internal struct TravelReaderOpeningTests {
           selection: .images, expectedCertificate: nil, expectedSecurityObject: nil,
           progress: { _ in Issue.record("No file was verified") })
         do {
-          _ = try request.read(card, answerToReset: CardAnswers.thalesV51, message: nil)
+          _ = try request.read(
+            card, via: .readerSlot("USB", DocumentID()),
+            answerToReset: CardAnswers.thalesV51, message: nil)
           Issue.record("The card rejected the opening")
         } catch {
           #expect(error as? PaceEstablishment.Failure == .cardRejected(status))

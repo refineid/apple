@@ -72,6 +72,9 @@
         }
       }
       .onAppear {
+        #if REFINEID_LOCAL_CARD
+          AntennaTravelCache.shared.reconcile()
+        #endif
         cardSelection.refresh()
         model.refresh()
         PersistentTokenRegistry.shared.refreshPairing()
@@ -86,6 +89,7 @@
           model.refresh()
           PersistentTokenRegistry.shared.refreshPairing()
           #if os(iOS) && REFINEID_LOCAL_CARD
+            AntennaTravelCache.shared.reconcile()
             HolderCardServing.availabilityChanged()
           #endif
           authorizationInbox.removeStaleNotifications()

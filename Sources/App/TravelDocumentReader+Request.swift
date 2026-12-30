@@ -149,7 +149,10 @@ extension TravelDocumentReader {
     }
 
     internal func read(
-      _ source: any CardChannel, answerToReset: Data?, message: ((String) -> Void)?
+      _ source: any CardChannel,
+      via route: ReadSource,
+      answerToReset: Data?,
+      message: ((String) -> Void)?
     ) throws -> Capture {
       try checkAccess(answerToReset: answerToReset)
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
@@ -161,7 +164,7 @@ extension TravelDocumentReader {
         if message != nil { ExtensionTrace.record("travel: secure channel ready") }
       #endif
       #if REFINEID_LOCAL_CARD && os(iOS)
-        if message != nil { secure.enableExtendedTravelImages() }
+        if case .nearField = route { secure.enableExtendedTravelImages() }
       #endif
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
       let status = NearFieldMeter.Document(answerToReset).title

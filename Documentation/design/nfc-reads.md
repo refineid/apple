@@ -288,8 +288,8 @@ reply advances the offset by the bytes received. A truncated object
 is never returned as complete.
 
 These measurements establish that 223 bytes work on the tested card.
-The [Swift secure channel][channel] splits larger short reads and rejects
-extended commands locally. Testing a larger logical read through that
+The [Swift certificate path][channel] splits larger short reads and rejects
+extended certificate commands locally. Testing a larger logical read through that
 path cannot establish whether a current card accepts a single extended
 read. [Issue #136](https://github.com/refineid/apple/issues/136) tracks
 the read-only hardware comparison, including transport exchange counts
@@ -376,15 +376,68 @@ file bound says nothing about a particular adapter's response limit.
 The secure channel authenticates a two-byte DO97 and sends a case 4E
 APDU. The response parser allows room for padding and the DO87
 indicator only on protected responses. Require the exact requested
-length and verify the completed file against EF.SOD. Only a protected
-wrong-length status without data permits short reads from that offset.
+length and verify the completed file against EF.SOD. An authenticated
+end-of-file status is acceptable only at the declared end. Only a
+protected length refusal (6700 or 6Cxx) without data permits short
+reads from the same offset.
 Transport loss, a missing envelope, a truncated success or a bad MAC
 ends the read. FINEID certificates and attached readers keep short reads.
 
 Measure the real route with `--nfc-image-check` after registering a
 personal Finnish card. The development probe logs exchange sizes and
-timings. Add `--preview-only` to check restoration and image dimensions
+timings. Add `--preview-only` to check restoration of the verified portrait
 without opening NFC. Keep all document content on the device.
+
+## The 41-reply preview
+
+[Open the illustrated command guide](nfc-preview.html) in a browser
+or print it to PDF. Each row represents one completed exchange on
+the built-in iPhone antenna. The guide contains no response contents.
+The [Core comparison method](https://github.com/refineid/core/blob/main/Documentation/architecture/nfc-timings.md)
+keeps the operation, application, reader and cache state explicit.
+
+| Operation on one Finnish personal card | Runs | Replies per run | Received per run | Elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Setup with travel data | 1 | 158 | 32,281 B | 9.56 s |
+| Login setup alone | 1 | 21 | 1,775 B | 2.53 s |
+| Separate preview with short reads | 1 | 146 | 30,752 B | 8.16 s |
+| Separate preview with extended images | 2 | 41 | 28,543 B | 5.94–5.96 s |
+
+Deferral removes about 95% of the setup response bytes. The separate
+preview uses 72% fewer replies and takes about 27% less time. The
+two comparisons measure different operations. Both extended runs spent
+about 5.63 s waiting for replies. The response counts include framing.
+These are observations from one card, with no speed guarantee for
+another card, driver or antenna.
+
+| Exchange numbers | Commands in order | Wait in one run |
+| --- | --- | ---: |
+| 1–9 | Select the master file twice, read EF.CardAccess and establish PACE | 1,371 ms |
+| 10–16 | Select eID and the authentication certificate, read five pieces and match locally | 466 ms |
+| 17 | Select eMRTD | 30 ms |
+| 18–28 | Read the EF.SOD header and ten body chunks | 455 ms |
+| 29–30 | Read the DG1 header and machine-readable zone | 55 ms |
+| 31–33 | Retain four-byte headers for DG2, DG7 and DG14 | 76 ms |
+| 34 | Read the remaining portrait record in one response | 2,255 ms |
+| 35 | Read the remaining signature image record in one response | 440 ms |
+| 36–38 | Read three chunks of chip authentication data | 119 ms |
+| 39–41 | Select chip authentication, exchange keys and verify the new channel | 359 ms |
+
+The first SELECT comes from the travel request and the second from
+the general EF.CardAccess reader. Consolidating them here would save
+one short exchange. EF.SOD accounts for eleven exchanges but less
+than half a second. Image transfers and PACE dominate. The final DG1
+probe checks the new channel. Reusing the earlier DG1 bytes would
+skip that check. The signature image is handwriting. The document
+signing certificate and PIN 2 are outside this operation.
+
+To reproduce, use a development build with the same registered card.
+Run the setup probe (`--prime`) separately from `--nfc-image-check`.
+Start each sample on a fresh field, keep only the timing and size
+aggregates, and compare the same verification result. Relaunch with
+`--nfc-image-check --preview-only` to check restoration without NFC.
+A displayed preview belongs to its registration and conveys no
+authority to sign or share.
 
 ## Travel document progress
 
@@ -417,8 +470,11 @@ prevents publication.
 The checks establish consistency with EF.SOD. They do not establish
 trust in the issuing country’s certificate chain. On an external reader the verified local
 capture belongs to one [continuous insertion](pin-and-credentials.md#reader-insertion-controls).
-The phone antenna preview lasts for the active registration in the
-foreground. Neither copy constitutes a RAPP grant.
+The phone clears its live preview on losing focus. A verified local
+preview can be restored for the same personal registration from
+protected app storage excluded from backups. Removing or replacing
+the identity clears the file. The app checks for revocation on return
+to the foreground. Neither copy constitutes a RAPP grant.
 
 The image reader follows the DG2 biometric template to the first
 ISO/IEC 19794-5 facial image block and the DG7 template to its first

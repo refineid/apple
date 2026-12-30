@@ -153,14 +153,16 @@ public enum OrganizationPrimeStore {
   }
 
   /// Removes every record.
-  public static func forgetAll() {
+  @discardableResult
+  public static func forgetAll() -> Bool {
     #if DEBUG
       if TestCredentialEnvironment.isTestMode {
         TestCredentialEnvironment.forgetOrganizationPrimes(serial: nil)
-        return
+        return true
       }
     #endif
-    SecItemDelete(query(account: nil) as CFDictionary)
+    let status = SecItemDelete(query(account: nil) as CFDictionary)
+    return status == errSecSuccess || status == errSecItemNotFound
   }
 
   /// Removes every record of the card with this chip serial.

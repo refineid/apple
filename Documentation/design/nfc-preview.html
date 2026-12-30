@@ -1,0 +1,165 @@
+<!doctype html>
+<!-- Copyright 2026 Petri Koistinen -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>41 replies for one ID preview · RefineID</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--text:#142635;--blue:#124fbf;--muted:#465e70;--line:#d4dfe7;--pale:#edf4fc}
+body{margin:0;background:#eef2f5;color:var(--text);font:16px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1024px,100%);margin:2rem auto}
+section{padding:clamp(20px,5.6vw,66px);margin-bottom:20px;background:white;border-radius:20px}
+header,footer,.between{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid var(--line);padding-bottom:14px;color:var(--muted);font-size:.875rem}
+header b{font-size:1.04rem;letter-spacing:-.03em;color:var(--text)}
+header b:before{content:"";display:inline-block;width:20px;height:14px;border:2px solid currentColor;border-radius:4px;margin-right:8px;vertical-align:-2px;background:linear-gradient(to right,#124fbf 30%,transparent 30%)}
+footer{padding-top:18px;border-top:1px solid var(--line);margin-top:30px;font-size:.81rem;color:var(--muted)}
+a{color:var(--blue);text-decoration-thickness:1px;text-underline-offset:.2em}
+h1,h2,h3,p{margin:0}
+h1,h2{letter-spacing:-.045em;line-height:1.05;text-wrap:balance}
+h1{font-size:clamp(2.6rem,6.3vw,4.7rem);max-width:14em}
+h2{font-size:clamp(2rem,4vw,2.85rem)}
+h3{font-size:1.2rem;line-height:1.2;letter-spacing:-.02em}
+.kicker{font-size:.76rem;letter-spacing:.13em;text-transform:uppercase;font-weight:700;color:var(--blue);margin:32px 0 10px}
+.lead{font-size:1.14rem;color:var(--muted);margin:16px 0 28px;max-width:44em;text-wrap:pretty}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin:12px 0 28px}
+.pair>div{border-top:2px solid var(--text);padding-top:15px}
+.pair strong{font-size:2rem;line-height:1.2;display:block;letter-spacing:-.04em;margin:8px 0;color:var(--blue)}
+.pair small{font-size:1.15rem;font-weight:400;color:var(--muted)}
+.pair p,.note,.fine{color:var(--muted);font-size:.96rem}
+.chart{margin-top:16px;display:flex;gap:2px;height:30px;border-radius:6px;overflow:hidden}
+.chart a{background:var(--c);flex:var(--w);display:flex;justify-content:center;align-items:center;color:white;text-decoration:none;font-size:.86rem;font-weight:600}
+.chart a:hover,.chart a:focus-visible{box-shadow:inset 0 0 0 3px #111}
+.index{list-style:none;padding:0;margin:8px 0 24px}
+.index li{display:grid;grid-template-columns:5em 1fr 5.2em;align-items:baseline;gap:10px;border-bottom:1px solid var(--line);padding:10px 0}
+.index span{font-size:.89em;color:var(--muted)}
+.index span:before{content:"";background:var(--c);display:inline-block;border-radius:3px;width:10px;height:10px;margin-right:8px}
+.index b{text-align:right;font-weight:600}
+.note{padding:16px 18px;background:var(--pale);border-left:3px solid var(--blue);border-radius:0 6px 6px 0}
+.note b,.fine b{color:var(--text)}
+.fine{margin-top:18px;font-size:.9rem}
+table{width:100%;border-collapse:collapse;font-size:.96rem;line-height:1.37;margin:20px 0}
+th{text-align:left;color:var(--muted);font-size:.78rem;letter-spacing:.04em}
+td,th{padding:12px 12px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child,th:first-child{width:6%;padding-left:6px;color:var(--blue);font-weight:600}
+td:nth-child(2){width:32%;font-weight:600}
+td:nth-child(3),th:nth-child(3){width:11%;text-align:right;font-weight:600}
+td:last-child{padding-right:5px;color:#304758}
+code{display:block;color:var(--muted);font:400 .82em/1.4 ui-monospace,Menlo,monospace;white-space:nowrap;margin-top:3px}
+tr:target,.key{background:var(--pale)}
+td i{display:block;height:4px;border-radius:2px;background:var(--blue);width:var(--w);min-width:1px;margin:5px 0 0 auto}
+a:focus-visible{outline:2px solid var(--text);outline-offset:3px}
+@media screen and (max-width:680px){
+  main{margin:0 auto}section{border-radius:0;margin-bottom:10px}
+  .pair{grid-template-columns:1fr;gap:18px}.kicker{margin-top:22px}
+  .lead{font-size:1rem}.chart a{font-size:0}.index li{font-size:.88rem;grid-template-columns:4em 1fr 4.4em}
+  table,tbody,td{display:block}thead{position:absolute;clip-path:inset(100%)}
+  tr{display:grid;grid-template-columns:2em 1fr 5.5em;padding:12px 0;gap:6px;border-bottom:1px solid var(--line)}
+  td,td:first-child,td:nth-child(2),td:nth-child(3){padding:0;width:auto;border:0}
+  td:nth-child(3):after{content:" ms";font-weight:400}
+  td i{display:none}td:last-child{grid-column:2/4}
+}
+@page{size:A4;margin:14mm 15mm 13mm}
+@media print{
+  :root{font-size:12.5px}body{background:white;font-size:1rem;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  main,section{margin:0;width:auto;padding:0}section{break-before:page}section:first-child{break-before:auto}
+  header{padding-bottom:10px}.kicker{margin:24px 0 10px}h1{font-size:4.2rem}h2{font-size:2.7rem}
+  .lead{margin:12px 0 20px}.pair{margin-bottom:26px}.pair strong{font-size:2.1rem}
+  table{font-size:1rem;line-height:1.26;margin:14px 0}td,th{padding:8px 9px 8px 0}
+  #files td,#images td{padding-top:6px;padding-bottom:6px}#images table,#files table{font-size:.96rem}tr,.note{break-inside:avoid}
+  footer{margin-top:18px;padding-top:12px}
+  .note{padding:14px 16px}
+  a{color:inherit;text-decoration:none}
+}
+</style>
+</head>
+<body>
+<main>
+<section id="overview">
+<header><b>RefineID</b><span>iPhone NFC &nbsp; / &nbsp; 1 of 5</span></header>
+<p class="kicker">Finnish personal ID &nbsp; / &nbsp; Built-in antenna</p>
+<h1>41 replies for one ID preview</h1>
+<p class="lead">The entire portrait body arrived in <a href="#cmd34">one reply</a>. It took 2.26 seconds, about 40% of the time spent waiting for the card. The other 40 replies opened the connection, matched the card, retrieved the remaining files and checked the chip.</p>
+<div class="pair">
+<div><h3>First login setup</h3><strong><small>9.56 s →</small> 2.53 s</strong><p>158 → 21 replies. Deferring the preview cut received data from 32,281 to 1,775 bytes. Login setup leaves the signing certificate for later.</p></div>
+<div><h3>First preview, requested separately</h3><strong><small>8.16 s →</small> 5.94–5.96 s</strong><p>146 → 41 replies. Each image body arrived in one extended read. Restoring a saved preview for the same registration takes zero NFC commands.</p></div>
+</div>
+<h3>Where the 5.63 seconds of card wait went</h3>
+<nav aria-label="Jump to commands">
+<div class="chart"><a href="#open" aria-label="Open the secure channel" style="--c:#1e57b9;--w:1371.4">24%</a><a href="#match" aria-label="Match the card" style="--c:#00746b;--w:495.9">9%</a><a href="#files" aria-label="Read the inventory and identity" style="--c:#7547a4;--w:509.6">9%</a><a href="#images" aria-label="Read the images and check the chip" style="--c:#964018;--w:3249.3">58%</a></div>
+<ol class="index"><li style="--c:#1e57b9"><span>1–9</span><a href="#open">Open the secure channel</a><b>1,371 ms</b></li>
+<li style="--c:#00746b"><span>10–17</span><a href="#match">Match the card</a><b>496 ms</b></li>
+<li style="--c:#7547a4"><span>18–30</span><a href="#files">Read the inventory and identity</a><b>510 ms</b></li>
+<li style="--c:#964018"><span>31–41</span><a href="#images">Read the images and check the chip</a><b>3,249 ms</b></li></ol>
+</nav>
+<p class="note"><b>Reading the trace.</b> Each row pairs a command with its reply. The four hexadecimal bytes are the command header. File offsets are decimal. Wait times include the round trip. They exclude work between commands. No credential, certificate contents, personal fields or images appear here.</p>
+<p class="fine"><b>Scope.</b> One Finnish card, one setup run per configuration, one short preview and two extended previews. The following pages show one extended run. Response totals include framing. Times and percentages are rounded. A passport or a card without a signature follows a different sequence.</p>
+<footer><a href="https://github.com/refineid/apple/blob/main/Documentation/design/nfc-reads.md">Apple read plan</a><a href="https://github.com/refineid/core/blob/main/Documentation/architecture/nfc-timings.md">Core measurement guide</a></footer>
+</section>
+<section id="open"><header><b>RefineID</b><span>iPhone NFC &nbsp; / &nbsp; 2 of 5</span></header><p class="kicker">Commands 1–9 &nbsp; / &nbsp; 1371.4 ms</p><h2>Open the secure channel</h2><p class="lead">PACE uses the card access number (CAN) to establish a fresh protected connection. Commands 6–9 share an instruction code, but each carries a different step of the handshake.</p>
+<table aria-label="Open the secure channel"><thead><tr><th>#</th><th>Command &amp; header</th><th>Wait, ms</th><th>Why the phone sends it</th></tr></thead><tbody>
+<tr id="cmd1"><td>1</td><td>SELECT · master file<code>00 A4 00 0C</code></td><td>12.5<i aria-hidden="true" style="--w:0.55%"></i></td><td>The travel request starts at the card’s root. A previous operation may have left another application selected.</td></tr>
+<tr id="cmd2" class="key"><td>2</td><td>SELECT · master file<code>00 A4 00 0C</code></td><td>12.5<i aria-hidden="true" style="--w:0.55%"></i></td><td>The general CardAccess reader also selects the root for callers that start elsewhere. This is the one clear duplicate on this route. Establishing ownership of the selection once could save 12.5 ms.</td></tr>
+<tr id="cmd3"><td>3</td><td>SELECT · EF.CardAccess<code>00 A4 02 0C</code></td><td>11.4<i aria-hidden="true" style="--w:0.51%"></i></td><td>Choose the file describing how to open a secure session. Selection establishes which file the next read addresses.</td></tr>
+<tr id="cmd4"><td>4</td><td>READ BINARY · EF.CardAccess<code>00 B0 00 00</code></td><td>13.9<i aria-hidden="true" style="--w:0.62%"></i></td><td>Read the advertised security protocols and parameters. The phone needs these to choose a PACE configuration the document supports.</td></tr>
+<tr id="cmd5"><td>5</td><td>MSE:Set AT · PACE<code>00 22 C1 A4</code></td><td>18.2<i aria-hidden="true" style="--w:0.81%"></i></td><td>Tell the chip which protocol, password reference and parameters to use. The reference identifies the type of secret. The CAN stays on the phone.</td></tr>
+<tr id="cmd6"><td>6</td><td>GENERAL AUTHENTICATE · nonce<code>10 86 00 00</code></td><td>35.0<i aria-hidden="true" style="--w:1.55%"></i></td><td>Ask the chip for a fresh encrypted random value. This starts a new exchange even when the phone remembers the CAN.</td></tr>
+<tr id="cmd7"><td>7</td><td>GENERAL AUTHENTICATE · mapping<code>10 86 00 00</code></td><td>668.2<i aria-hidden="true" style="--w:29.63%"></i></td><td>Exchange the values that bind the next step to this session’s random value. This is the slowest PACE step in this run.</td></tr>
+<tr id="cmd8"><td>8</td><td>GENERAL AUTHENTICATE · agreement<code>10 86 00 00</code></td><td>563.1<i aria-hidden="true" style="--w:24.97%"></i></td><td>Exchange fresh public keys. Each side can now derive the session keys it will use to protect commands and replies.</td></tr>
+<tr id="cmd9"><td>9</td><td>GENERAL AUTHENTICATE · confirmation<code>00 86 00 00</code></td><td>36.6<i aria-hidden="true" style="--w:1.62%"></i></td><td>Check that both sides derived matching keys. The following commands use authenticated secure messaging.</td></tr>
+</tbody></table>
+<p class="note"><b>The duplicate is real.</b> Commands 1 and 2 both select the root on this route. Together, commands 7 and 8 take 1.23 seconds. Removing one SELECT would save about one hundredth of a second.</p>
+<footer><a href="#overview">Overview</a><a href="#match">Next · Match the card →</a></footer></section>
+<section id="match"><header><b>RefineID</b><span>iPhone NFC &nbsp; / &nbsp; 3 of 5</span></header><p class="kicker">Commands 10–17 &nbsp; / &nbsp; 495.9 ms</p><h2>Match the card</h2><p class="lead">This preview belongs to a saved identity. RefineID reads the live login certificate inside the protected session and compares it with the saved copy before displaying travel data.</p>
+<table aria-label="Match the card"><thead><tr><th>#</th><th>Command &amp; header</th><th>Wait, ms</th><th>Why the phone sends it</th></tr></thead><tbody>
+<tr id="cmd10"><td>10</td><td>SELECT · eID application<code>0C A4 04 0C</code></td><td>41.2<i aria-hidden="true" style="--w:1.83%"></i></td><td>Enter the identity application. This route opens the travel preview for an already registered Finnish ID card, so it first checks which card is present.</td></tr>
+<tr id="cmd11"><td>11</td><td>SELECT · authentication certificate<code>0C A4 02 0C</code></td><td>40.9<i aria-hidden="true" style="--w:1.81%"></i></td><td>Choose the certificate used for login. The phone will compare it with the saved public certificate. No PIN or private-key operation is required.</td></tr>
+<tr id="cmd12"><td>12</td><td>READ BINARY · offset 0<code>0C B0 00 00</code></td><td>77.1<i aria-hidden="true" style="--w:3.42%"></i></td><td>Start with 223 bytes. The encoded length at the beginning tells the reader how many bytes remain. There is no separate length-only request.</td></tr>
+<tr id="cmd13"><td>13</td><td>READ BINARY · offset 223<code>0C B0 00 DF</code></td><td>76.9<i aria-hidden="true" style="--w:3.41%"></i></td><td>Read certificate bytes 223–445. These continue the same file under the same secure channel.</td></tr>
+<tr id="cmd14"><td>14</td><td>READ BINARY · offset 446<code>0C B0 01 BE</code></td><td>79.7<i aria-hidden="true" style="--w:3.53%"></i></td><td>Read bytes 446–668. The eID application uses short protected reads even though this card accepts a much larger travel image request.</td></tr>
+<tr id="cmd15"><td>15</td><td>READ BINARY · offset 669<code>0C B0 02 9D</code></td><td>77.4<i aria-hidden="true" style="--w:3.43%"></i></td><td>Read bytes 669–891. The offset advances by the number of accepted file bytes. Protection overhead does not count.</td></tr>
+<tr id="cmd16" class="key"><td>16</td><td>READ BINARY · offset 892<code>0C B0 03 7C</code></td><td>72.3<i aria-hidden="true" style="--w:3.21%"></i></td><td>Read just the tail. Compare the complete certificate locally with the registration. A mismatch stops the preview before any travel files are read.</td></tr>
+<tr id="cmd17"><td>17</td><td>SELECT · eMRTD application<code>0C A4 04 0C</code></td><td>30.4<i aria-hidden="true" style="--w:1.35%"></i></td><td>Switch to the travel document application on the same protected channel. Its files include the document record, portrait and any handwritten signature.</td></tr>
+</tbody></table>
+<p class="note"><b>Why five reads?</b> The 1,066-byte certificate fits in four blocks of 223 bytes and a final 174 bytes. Under the <a href="https://dvv.fi/documents/16079645/17324992/S1v42_v1.2.pdf/8d7fec4e-dbde-ca4e-46e7-0ecda1a95b3b?t=1778587648052#page=13">FINEID S1 §3.4</a> limit, 223 bytes become 224 with padding and 242 with protection. One more byte needs 240 padded bytes plus 18 for protection, exceeding 255. The separate eMRTD application supports larger image responses in this test.</p>
+<footer><a href="#overview">Overview</a><a href="#files">Next · Read the inventory and identity →</a></footer></section>
+<section id="files"><header><b>RefineID</b><span>iPhone NFC &nbsp; / &nbsp; 4 of 5</span></header><p class="kicker">Commands 18–30 &nbsp; / &nbsp; 509.6 ms</p><h2>Read the inventory and identity</h2><p class="lead">EF.SOD is the travel document’s security object. It lists files and their expected digests. DG1 holds the machine-readable zone. The phone needs both before deciding which images to read.</p>
+<table aria-label="Read the inventory and identity"><thead><tr><th>#</th><th>Command &amp; header</th><th>Wait, ms</th><th>Why the phone sends it</th></tr></thead><tbody>
+<tr id="cmd18"><td>18</td><td>READ BINARY · EF.SOD header<code>0C B0 9D 00</code></td><td>24.1<i aria-hidden="true" style="--w:1.07%"></i></td><td>Select the security object by its short file identifier and read four bytes at offset zero. Decode the length and keep those bytes.</td></tr>
+<tr id="cmd19"><td>19</td><td>READ BINARY · EF.SOD 1/10<code>0C B0 00 04</code></td><td>46.7<i aria-hidden="true" style="--w:2.07%"></i></td><td>Read bytes 4–226 of the security object. The header already covers bytes 0–3.</td></tr>
+<tr id="cmd20"><td>20</td><td>READ BINARY · EF.SOD 2/10<code>0C B0 00 E3</code></td><td>42.9<i aria-hidden="true" style="--w:1.90%"></i></td><td>Read bytes 227–449 of the security object. The file remains selected, so this needs no SELECT.</td></tr>
+<tr id="cmd21"><td>21</td><td>READ BINARY · EF.SOD 3/10<code>0C B0 01 C2</code></td><td>43.5<i aria-hidden="true" style="--w:1.93%"></i></td><td>Read bytes 450–672 of the security object. This is the next 223-byte portion of the encoded object.</td></tr>
+<tr id="cmd22"><td>22</td><td>READ BINARY · EF.SOD 4/10<code>0C B0 02 A1</code></td><td>43.1<i aria-hidden="true" style="--w:1.91%"></i></td><td>Read bytes 673–895 of the security object. The reader uses a short response for this file.</td></tr>
+<tr id="cmd23"><td>23</td><td>READ BINARY · EF.SOD 5/10<code>0C B0 03 80</code></td><td>43.1<i aria-hidden="true" style="--w:1.91%"></i></td><td>Read bytes 896–1118 of the security object. The phone assembles the object in order.</td></tr>
+<tr id="cmd24"><td>24</td><td>READ BINARY · EF.SOD 6/10<code>0C B0 04 5F</code></td><td>42.8<i aria-hidden="true" style="--w:1.90%"></i></td><td>Read bytes 1119–1341 of the security object. The transport removes the protection around each reply.</td></tr>
+<tr id="cmd25"><td>25</td><td>READ BINARY · EF.SOD 7/10<code>0C B0 05 3E</code></td><td>42.8<i aria-hidden="true" style="--w:1.90%"></i></td><td>Read bytes 1342–1564 of the security object. The secure channel checks this piece before appending it.</td></tr>
+<tr id="cmd26"><td>26</td><td>READ BINARY · EF.SOD 8/10<code>0C B0 06 1D</code></td><td>42.9<i aria-hidden="true" style="--w:1.90%"></i></td><td>Read bytes 1565–1787 of the security object. The reader still needs the complete encoded object.</td></tr>
+<tr id="cmd27"><td>27</td><td>READ BINARY · EF.SOD 9/10<code>0C B0 06 FC</code></td><td>43.1<i aria-hidden="true" style="--w:1.91%"></i></td><td>Read bytes 1788–2010 of the security object. Only the last partial chunk remains.</td></tr>
+<tr id="cmd28" class="key"><td>28</td><td>READ BINARY · EF.SOD 10/10<code>0C B0 07 DB</code></td><td>39.5<i aria-hidden="true" style="--w:1.75%"></i></td><td>Finish the object from byte 2011. Its inventory identifies the available data groups and the expected digest of each one.</td></tr>
+<tr id="cmd29"><td>29</td><td>READ BINARY · DG1 header<code>0C B0 81 00</code></td><td>25.7<i aria-hidden="true" style="--w:1.14%"></i></td><td>Select the machine-readable zone file and keep its four-byte length probe.</td></tr>
+<tr id="cmd30"><td>30</td><td>READ BINARY · DG1 body<code>0C B0 00 04</code></td><td>29.4<i aria-hidden="true" style="--w:1.30%"></i></td><td>Read the remainder and parse the document fields. The Finnish issuing country enables the tested image route on the iPhone antenna.</td></tr>
+</tbody></table>
+<p class="note"><b>Why eleven replies for one file?</b> One header and ten short body reads took 455 ms. The byte ranges are consecutive. Larger EF.SOD reads are worth measuring separately. Checking the listed digests establishes consistency with this object. Issuer trust requires a separate certificate-chain check.</p>
+<footer><a href="#overview">Overview</a><a href="#images">Next · Read the images and check the chip →</a></footer></section>
+<section id="images"><header><b>RefineID</b><span>iPhone NFC &nbsp; / &nbsp; 5 of 5</span></header><p class="kicker">Commands 31–41 &nbsp; / &nbsp; 3249.3 ms</p><h2>Read the images and check the chip</h2><p class="lead">The phone reads three headers to determine the exact sizes. It then asks for each remaining image body once. The last three commands check the chip under fresh keys.</p>
+<table aria-label="Read the images and check the chip"><thead><tr><th>#</th><th>Command &amp; header</th><th>Wait, ms</th><th>Why the phone sends it</th></tr></thead><tbody>
+<tr id="cmd31"><td>31</td><td>READ BINARY · DG2 header<code>0C B0 82 00</code></td><td>28.6<i aria-hidden="true" style="--w:1.27%"></i></td><td>Select the portrait record. Keep its first four bytes and calculate the exact body length. The record also contains the image wrapper.</td></tr>
+<tr id="cmd32"><td>32</td><td>READ BINARY · DG7 header<code>0C B0 87 00</code></td><td>24.2<i aria-hidden="true" style="--w:1.07%"></i></td><td>The inventory lists a handwritten signature, so obtain its size too. Cards that omit DG7 skip both this command and 35.</td></tr>
+<tr id="cmd33"><td>33</td><td>READ BINARY · DG14 header<code>0C B0 8E 00</code></td><td>23.5<i aria-hidden="true" style="--w:1.04%"></i></td><td>Get the size of the chip security information. All selected file lengths are now known, giving the progress meter a fixed total.</td></tr>
+<tr id="cmd34" class="key"><td>34</td><td>READ BINARY · portrait body<code>0C B0 82 04</code></td><td>2255.3<i aria-hidden="true" style="--w:100.00%"></i></td><td>Reselect DG2 and start at byte four in the same command. One extended reply carries all remaining bytes. The card still has to transmit the entire portrait.</td></tr>
+<tr id="cmd35"><td>35</td><td>READ BINARY · signature body<code>0C B0 87 04</code></td><td>440.3<i aria-hidden="true" style="--w:19.52%"></i></td><td>Reselect DG7 at offset four and fetch the whole remaining image. This is a picture of handwriting. No document is signed.</td></tr>
+<tr id="cmd36"><td>36</td><td>READ BINARY · DG14 at offset 4<code>0C B0 8E 04</code></td><td>46.3<i aria-hidden="true" style="--w:2.05%"></i></td><td>Reselect DG14 and read bytes 4–226. This file describes how to authenticate the chip and contains its public key.</td></tr>
+<tr id="cmd37"><td>37</td><td>READ BINARY · DG14 at offset 227<code>0C B0 00 E3</code></td><td>43.2<i aria-hidden="true" style="--w:1.92%"></i></td><td>Continue with bytes 227–449. The short response policy still applies to security information.</td></tr>
+<tr id="cmd38"><td>38</td><td>READ BINARY · DG14 at offset 450<code>0C B0 01 C2</code></td><td>29.3<i aria-hidden="true" style="--w:1.30%"></i></td><td>Complete the security information. The phone checks the assembled data groups against EF.SOD locally, with no extra NFC commands.</td></tr>
+<tr id="cmd39"><td>39</td><td>MSE:Set AT · chip authentication<code>0C 22 41 A4</code></td><td>22.0<i aria-hidden="true" style="--w:0.98%"></i></td><td>Select the chip authentication protocol and applicable key described in DG14. The goal is to check that this chip holds the corresponding private key.</td></tr>
+<tr id="cmd40"><td>40</td><td>GENERAL AUTHENTICATE · chip<code>0C 86 00 00</code></td><td>313.6<i aria-hidden="true" style="--w:13.91%"></i></td><td>Send the phone’s fresh public key. Both sides derive new secure messaging keys. A successful response alone leaves one check to perform.</td></tr>
+<tr id="cmd41" class="key"><td>41</td><td>READ BINARY · DG1 probe<code>0C B0 81 00</code></td><td>23.0<i aria-hidden="true" style="--w:1.02%"></i></td><td>Read four bytes under the new keys. A valid protected reply confirms the chip switched keys too. The earlier DG1 bytes cannot demonstrate that.</td></tr>
+</tbody></table>
+<p class="note"><b>What does 32 KiB mean?</b> The direct offset has 15 bits, so this implementation addresses bytes 0–32,767 in each file. A four-byte probe leaves at most 32,764 bytes for one body. The phone requests the exact remainder. The framing takes extra space, and each card, reader and driver can have its own limit.</p>
+<footer><a href="#overview">Overview</a><a href="#cmd34">Portrait command ↑</a></footer></section>
+</main>
+</body>
+</html>

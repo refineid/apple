@@ -10,13 +10,13 @@ extension SecureMessagingChannelTests {
   private static let imageStart = TravelDocumentValues.headerProbeLength
   private static let bodyLength = ReadOffset.maximumAddressableLength - imageStart
 
-  @Test
-  internal func aFullImageBodyUsesOneAuthenticatedCommand() throws {
+  @Test(arguments: [StatusWord.success, .endOfFile])
+  internal func aFullImageBodyUsesOneAuthenticatedCommand(_ status: StatusWord) throws {
     let image = Data(repeating: 1, count: Self.bodyLength)
     let card = SecureMessagingMirrorCard(
       encryptionKey: WireHex.data(Self.encryptionKeyHex),
       macKey: WireHex.data(Self.macKeyHex),
-      responses: [(image, StatusWord.success.fixtureBytes)],
+      responses: [(image, status.fixtureBytes)],
       fault: .honest,
       responseBudget: Int(UInt16.max))
     let channel = try Self.channel(over: card)
@@ -40,9 +40,9 @@ extension SecureMessagingChannelTests {
     #expect(wire.suffix(MemoryLayout<UInt16>.size) == Data([0, 0]))
   }
 
-  @Test
-  internal func onlyAnAuthenticatedLengthRefusalPermitsShortReads() throws {
-    let card = Self.registrationCard([ResponseApdu(payload: Data(), statusWord: .wrongLength)])
+  @Test(arguments: [StatusWord.wrongLength, .wrongExpectedLength(availableLength: 128)])
+  internal func onlyAnAuthenticatedLengthRefusalPermitsShortReads(_ status: StatusWord) throws {
+    let card = Self.registrationCard([ResponseApdu(payload: Data(), statusWord: status)])
     let channel = try Self.channel(over: card)
     channel.enableExtendedTravelImages()
     for file in [ShortFileIdentifier.displayedSignature, .encodedFace] {
@@ -54,9 +54,12 @@ extension SecureMessagingChannelTests {
     #expect(!channel.failed)
   }
 
-  @Test
-  internal func anIncompleteImageCannotBeRetriedOnTheChannel() throws {
-    let card = Self.registrationCard([ResponseApdu(payload: Data([1]), statusWord: .success)])
+  @Test(
+    arguments: [
+      StatusWord.success, .endOfFile, .wrongLength, .wrongExpectedLength(availableLength: 128),
+    ])
+  internal func anIncompleteImageCannotBeRetriedOnTheChannel(_ status: StatusWord) throws {
+    let card = Self.registrationCard([ResponseApdu(payload: Data([1]), statusWord: status)])
     let channel = try Self.channel(over: card)
     channel.enableExtendedTravelImages()
     #expect(throws: SecureMessagingChannel.Failure.malformedResponse) {

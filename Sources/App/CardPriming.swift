@@ -331,13 +331,16 @@
       else {
         throw Failure.primeNotStored
       }
-      guard PrimeStore.registrationID == execution.session.fieldID else {
-        throw NearFieldCardSession.Failure.dismissed
+      try CardStateReset.registrationLock.withLockUnchecked { owner in
+        guard owner == execution.session.fieldID, try PrimeStore.checkedRegistrationID() == owner
+        else {
+          throw Failure.primeNotStored
+        }
+        let stored = CardCredentialStore.save(
+          cardAccessNumber: accessNumber, identity: primed, forLookup: execution.lookup)
+        guard stored == errSecSuccess else { throw Self.storeFailure(stored) }
+        guard AntennaTravelCache.discardPreview() else { throw Failure.primeNotStored }
       }
-      let stored = CardCredentialStore.save(
-        cardAccessNumber: accessNumber, identity: primed, forLookup: execution.lookup)
-      guard stored == errSecSuccess else { throw Self.storeFailure(stored) }
-      AntennaTravelCache.discardPreview()
     }
 
     /// Why a keychain write that answered `status` left nothing stored.
@@ -356,11 +359,19 @@
     ) async -> Outcome {
       OperationPhaseTrace.mark("priming-stored")
       execution.sheet.reach(.registered)
-      let registered: Bool
-      if !Task.isCancelled, PrimeStore.approveRegistration(execution.session.fieldID) {
+      let field = execution.session.fieldID
+      let approved = CardStateReset.registrationLock.withLock { owner in
+        owner == field && !Task.isCancelled && PrimeStore.approveRegistration(field)
+      }
+      var registered = false
+      if approved {
         registered = await Self.register(instance: read.instance, session: execution.session)
-      } else {
-        registered = false
+      }
+      guard approved, CardStateReset.registrationLock.withLock({ $0 == field }),
+        PrimeStore.registrationApproved(field)
+      else {
+        execution.sheet.fail(at: nil, saying: Self.sheetMessage(for: Failure.primeNotStored))
+        return Self.failure(Failure.primeNotStored)
       }
       OperationPhaseTrace.mark(registered ? "priming-registered" : "priming-register-failed")
       if registered {

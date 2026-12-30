@@ -185,13 +185,15 @@ public enum PrimeStore {
   /// The holder revoking their consent to a stored card access number
   /// must be able to revoke it for all their cards at once, without
   /// having to present each card again to name it.
-  public static func forgetAll() {
+  @discardableResult
+  public static func forgetAll() -> Bool {
     #if DEBUG
       if TestCredentialEnvironment.isTestMode {
         TestCredentialEnvironment.forgetAllPrimes()
-        return
+        return true
       }
     #endif
+    let cleared = clearRegistrationField()
     var query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service,
@@ -200,7 +202,8 @@ public enum PrimeStore {
       query[kSecUseDataProtectionKeychain as String] = true
       query[kSecAttrSynchronizable as String] = false
     }
-    SecItemDelete(query as CFDictionary)
+    let status = SecItemDelete(query as CFDictionary)
+    return cleared && (status == errSecSuccess || status == errSecItemNotFound)
   }
 
   /// How many cards this device currently holds a prime for.

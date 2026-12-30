@@ -137,10 +137,14 @@
       // Set this before opening the slot so the token extension leaves
       // the live channel to the app for the duration of this hold.
       let owner = UUID()
-      let marked = PrimeStore.markRegistrationField(owner)
+      let marked = CardStateReset.registrationLock.withLock { current in
+        let status = PrimeStore.markRegistrationField(owner)
+        if status == errSecSuccess { current = owner }
+        return status
+      }
       if marked == errSecDuplicateItem { throw Failure.antennaBusy }
       guard marked == errSecSuccess else {
-        throw StorageFailure.isOutOfSpace(marked) ? StorageFailure.outOfSpace : Failure.slotRefused
+        throw CardPriming.storeFailure(marked)
       }
       do {
         guard let manager = TKSmartCardSlotManager.default else {

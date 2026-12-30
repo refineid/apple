@@ -44,15 +44,19 @@ extension SecureMessagingChannel {
     }
     let status = StatusWord(sw1: first, sw2: last)
     let bytes = reply.dropLast(ResponseApdu.statusWordLength)
-    if status == .wrongLength, bytes.isEmpty {
-      extendedTravelImages = false
-      return nil
+    switch status {
+    case .wrongLength, .wrongExpectedLength:
+      if bytes.isEmpty {
+        extendedTravelImages = false
+        return nil
+      }
+    case .success, .endOfFile:
+      if bytes.count == length { return Data(bytes) }
+    default:
+      break
     }
-    guard status == .success, bytes.count == length else {
-      failed = true
-      throw Failure.malformedResponse
-    }
-    return Data(bytes)
+    failed = true
+    throw Failure.malformedResponse
   }
 
   internal func lengthObject(

@@ -57,6 +57,13 @@
       #expect(loaded.details.values[.documentNumber] == summary.details.values[.documentNumber])
       #expect(loaded.media.loaded == summary.media.loaded)
       #expect(loaded.media.loaded[.portrait] != nil)
+      try AntennaTravelCache.removeOrphan(at: url, keeping: generation)
+      #expect(try Data(contentsOf: url) == data)
+      try AntennaTravelCache.removeOrphan(at: url, keeping: UUID())
+      #expect(!FileManager.default.fileExists(atPath: url.path))
+      try AntennaTravelCache.save(preview, to: url)
+      try AntennaTravelCache.removeOrphan(at: url, keeping: nil)
+      #expect(!FileManager.default.fileExists(atPath: url.path))
     }
   }
 #endif

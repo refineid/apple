@@ -4,20 +4,9 @@
 #if DEBUG && REFINEID_LOCAL_CARD && os(iOS)
   import CardCore
   import Foundation
-  import ImageIO
 
   extension DebugSceneRunnerView {
     private static let scanSeconds = 3
-
-    private static func reportSize(_ bytes: Data) {
-      DebugConsole.emit("portrait bytes=\(bytes.count)")
-      guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-        let dimensions = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-        let width = dimensions[kCGImagePropertyPixelWidth] as? Int,
-        let height = dimensions[kCGImagePropertyPixelHeight] as? Int
-      else { return }
-      DebugConsole.emit("portrait pixels=\(width)x\(height)")
-    }
 
     /// Read the selected personal card through the same route as the home page.
     @MainActor
@@ -34,9 +23,8 @@
       }
       if ProcessInfo.processInfo.arguments.contains("--preview-only") {
         let cached = AntennaTravelCache.shared.summary(for: selection)
-        guard let photo = cached?.media.loaded[.portrait] else { return false }
+        guard cached?.media.loaded[.portrait] != nil else { return false }
         DebugConsole.emit("preview restored")
-        Self.reportSize(photo.bytes)
         return true
       }
       do {
@@ -49,7 +37,9 @@
             // The system sheet shows byte progress.
           })
         guard selection.isCurrent, result.document.hasVerifiedImages else { return false }
-        AntennaTravelCache.shared.remember(result.document, for: selection)
+        guard AntennaTravelCache.shared.remember(result.document, for: selection) else {
+          return false
+        }
         DebugConsole.emit("verified preview: true")
         return true
       } catch {

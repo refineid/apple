@@ -84,8 +84,14 @@
         Self.reportOrganization("prime", Failure.primeNotStored)
         throw Failure.primeNotStored
       }
-      let stored = OrganizationPrimeStore.store(
-        prime, answerToReset: execution.session.answerToReset)
+      let stored = try CardStateReset.registrationLock.withLockUnchecked { owner in
+        guard owner == execution.session.fieldID, try PrimeStore.checkedRegistrationID() == owner
+        else {
+          throw Failure.primeNotStored
+        }
+        return OrganizationPrimeStore.store(
+          prime, answerToReset: execution.session.answerToReset)
+      }
       guard stored == errSecSuccess else {
         #if DEBUG
           DevErrorLog.report(

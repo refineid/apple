@@ -114,7 +114,7 @@ internal enum TravelDocumentReader {
     do {
       let outcome = await runSmartCardSession(
         smartCard: smartCard,
-        slotName: slotName,
+        source: source,
         request: request)
       #if os(macOS)
         // The worker has settled the slot even when the read failed.
@@ -146,9 +146,10 @@ internal enum TravelDocumentReader {
 
   private static func runSmartCardSession(
     smartCard: TKSmartCard,
-    slotName: String,
+    source: ReadSource,
     request: Request
   ) async -> Result<Capture, ReadError> {
+    guard let slotName = source.slotName else { return .failure(.noCardPresent) }
     let wrappedCard = CardMaintenance.UncheckedCard(smartCard)
     return await withCheckedContinuation {
       continuation in
@@ -172,7 +173,7 @@ internal enum TravelDocumentReader {
               throw ReadError.noCardPresent
             }
             return try request.read(
-              channel, answerToReset: sessionCard.slot.atr?.bytes, message: nil)
+              channel, via: source, answerToReset: sessionCard.slot.atr?.bytes, message: nil)
           }
           result = .success(document)
         } catch {
@@ -245,7 +246,8 @@ internal enum TravelDocumentReader {
           do {
             let document = try session.withCardSession(waits: .nearField, sheet: nil) { channel in
               try request.read(
-                channel, answerToReset: session.answerToReset, message: session.update(message:))
+                channel, via: .nearField, answerToReset: session.answerToReset,
+                message: session.update(message:))
             }
             continuation.resume(returning: .success(document))
           } catch {
