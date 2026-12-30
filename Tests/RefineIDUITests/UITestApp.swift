@@ -34,8 +34,25 @@ internal enum UITestApp {
       let cancel = app.buttons.matching(
         NSPredicate(format: "label IN %@", ["Cancel", "Close", "Kumoa", "Peruuta", "Sulje"])
       ).firstMatch
-      XCTAssertTrue(cancel.waitForExistence(timeout: appearTimeout), "Files did not open")
+      // On Duo, Files exposes Cancel while moving it into the sheet.
+      // Let the system settle before sending the single tap.
+      var previous: CGRect?
+      let ready = XCTNSPredicateExpectation(
+        predicate: NSPredicate { _, _ in
+          MainActor.assumeIsolated {
+            guard cancel.exists, cancel.isHittable else {
+              previous = nil
+              return false
+            }
+            let frame = cancel.frame
+            defer { previous = frame }
+            return !frame.isEmpty && frame == previous
+          }
+        }, object: cancel)
+      XCTAssertEqual(
+        XCTWaiter.wait(for: [ready], timeout: appearTimeout), .completed, "Files did not open")
       cancel.tap()
+      XCTAssertTrue(cancel.waitForNonExistence(timeout: appearTimeout), "Files did not close")
     }
   #endif
 
