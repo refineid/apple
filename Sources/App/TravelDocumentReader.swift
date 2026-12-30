@@ -59,51 +59,28 @@ internal enum TravelDocumentReader {
     }
   }
 
-  /// The reader connection that produced a document.
-  internal enum ReadSource: Sendable {
-    case nearField
-    case readerSlot(String, DocumentID)
-
-    internal var slotName: String? {
-      guard case .readerSlot(let name, _) = self else { return nil }
-      return name
-    }
-  }
-
-  /// Outcome of one travel-document read attempt.
-  internal struct ReadResult: Sendable {
-    /// Parsed travel document data and cryptographic verification results.
-    internal let document: TravelDocumentData
-
-    /// The source of this captured result.
-    internal let source: ReadSource
-
-    /// A later media request inherits the authorization of this read.
-    internal let storedAccess: StoredAccess?
-
-    /// The accepted count of this read only, excluding later image reads.
-    internal var terminal: TravelDocumentProgress?
-  }
-
   @TaskLocal internal static var detected: (@Sendable () async throws -> Void)?
 
   /// Brief settle pause after a PC/SC card reset before starting PACE.
   private static let postResetSettleSeconds: TimeInterval = 0.15
 
   /// A bound reader read cannot fall through to a different reader or the phone antenna.
+  @MainActor
   internal static func read(
     accessNumber: CardAccessNumber,
-    source: ReadSource,
+    target: Target,
     payload: Payload,
     expectedCertificate: Data?,
     progress: @escaping @Sendable (TravelDocumentProgress) -> Void
   ) async throws(ReadError) -> ReadResult {
-    guard !Task.isCancelled, await !DemoMode.shared.isActive else { throw .noCardPresent }
+    guard !Task.isCancelled, !DemoMode.shared.isActive else { throw .noCardPresent }
+    let source = target.source
     let request = Request(
       access: accessNumber, storedAccess: payload.storedAccess, selection: payload.selection,
       expectedCertificate: expectedCertificate,
       expectedSecurityObject: payload.expectedSecurityObject,
-      progress: progress, antenna: payload.antenna)
+      progress: progress, antenna: payload.antenna,
+      readerGuard: ReaderGuard(target.pairedRoute, registry: .shared))
     do {
       let result = try await withTaskCancellationHandler {
         #if REFINEID_LOCAL_CARD && os(iOS)
@@ -129,6 +106,7 @@ internal enum TravelDocumentReader {
     }
   }
 
+  @MainActor
   private static func perform(
     _ request: Request, source: ReadSource
   ) async throws(ReadError) -> ReadResult {
@@ -142,20 +120,33 @@ internal enum TravelDocumentReader {
       await RappReaderSessionHolder.shared.yield()
     #endif
     guard case .readerSlot(let slotName, let documentID) = source,
-      let candidate = await DocumentRegistry.shared.candidate(for: documentID),
+      let attachment = DocumentRegistry.shared.travelAttachment(for: source),
+      let candidate = DocumentRegistry.shared.candidate(for: documentID),
       candidate.card.slot.name == slotName
     else { throw .noCardPresent }
     let smartCard = candidate.card
     let atrBytes = smartCard.slot.atr?.bytes
     try request.checkAccess(answerToReset: atrBytes)
-    let capture = try await runSmartCardSession(
-      smartCard: smartCard,
-      slotName: slotName,
-      isContactless: atrBytes.map { AnswerToReset.indicatesContactlessInterface(bytes: $0) }
-        ?? false,
-      request: request)
-    let binding = await DocumentRegistry.shared.bindings[slotName]
-    return try request.accept(capture, source: source, binding: binding)
+    #if os(macOS)
+      guard attachment.beginReset() else { throw .communicationInterrupted }
+      defer { attachment.endReset() }
+    #endif
+    do {
+      let capture = try await runSmartCardSession(
+        smartCard: smartCard,
+        slotName: slotName,
+        isContactless: atrBytes.map { AnswerToReset.indicatesContactlessInterface(bytes: $0) }
+          ?? false,
+        request: request)
+      #if os(macOS)
+        CardPresence.shared.reconcileReaderInsertions()
+      #endif
+      return try complete(
+        request, capture: capture, source: source, attachment: attachment, registry: .shared)
+    } catch ReadError.accessKeyRejected {
+      attachment.refused(request.access)
+      throw .accessKeyRejected
+    }
   }
 
   /// Keep the original handle through a desktop reset to detect a replacement.
@@ -181,14 +172,17 @@ internal enum TravelDocumentReader {
     let outcome: Result<Capture, ReadError> = await withCheckedContinuation {
       continuation in
       DispatchQueue.global(qos: .userInitiated).async {
+        let result: Result<Capture, ReadError>
         do {
           let sessionCard = try request.prepareReader {
             preparedCard(wrappedCard.card, slotName: slotName)
           }
           defer {
             #if os(macOS)
-              if sessionCard.isValid, request.storedAccess?.isCurrent != false {
-                _ = SlotCardReset.resetCard(slotNamed: slotName)
+              if sessionCard.isValid, request.isActive,
+                SlotCardReset.resetCard(slotNamed: slotName)
+              {
+                Thread.sleep(forTimeInterval: Self.postResetSettleSeconds)
               }
             #endif
           }
@@ -199,11 +193,12 @@ internal enum TravelDocumentReader {
             return try request.read(
               channel, answerToReset: sessionCard.slot.atr?.bytes, message: nil)
           }
-          continuation.resume(returning: .success(document))
+          result = .success(document)
         } catch {
-          continuation.resume(
-            returning: .failure(Self.classifyError(error, isContactless: isContactless)))
+          result = .failure(Self.classifyError(error, isContactless: isContactless))
         }
+        // The exit reset belongs to this operation, including its settling interval.
+        continuation.resume(returning: result)
       }
     }
     return try outcome.get()

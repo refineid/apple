@@ -68,7 +68,7 @@
     }
 
     internal let passport: MacTravelServer.Passport
-    @StateObject private var server = MacTravelServer()
+    @ObservedObject internal var server: MacTravelServer
     @Environment(\.scenePhase)
     private var phase
 

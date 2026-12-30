@@ -36,15 +36,32 @@
       #expect(permission.approve(attempt))
     }
 
+    private func openedReader() throws -> Source {
+      let card = LocalInsertion(
+        observation: ReaderSlotObservation(
+          name: "Reader", state: .validCard, answerToReset: CardAnswers.thalesV51))
+      model.registry.replace([card])
+      let owner = try #require(model.registry.attachment(for: card))
+      owner.remember(
+        try #require(
+          CardAccessNumber(
+            digits: String(repeating: "1", count: CardAccessNumber.digitCount))))
+      return Source(
+        session: session, pairing: pairing, route: model.registry.sessionRoute, certificate: nil,
+        confirmedStream: true)
+    }
+
     @Test
     internal func automaticAccessRequiresTheMatchingRegistrationOrContinuousReader() async throws {
       let identity = Source(
         session: session, pairing: pairing, route: .antenna(UUID()), certificate: fingerprint,
         confirmedStream: false, registration: .init(generation: UUID(), reader: nil))
       try await automatic(begin(identity, .details), saved: true)
-      let reader = try source()
+      let reader = try openedReader()
+      try await automatic(begin(reader, .details), saved: false)
       try approveDetails(reader)
       try await automatic(begin(reader, portrait), saved: false)
+      model.registry.replace([])
       for (target, saved) in [(identity, false), (reader, true)] {
         let request = try begin(target, .details)
         var entries = 0
@@ -61,8 +78,28 @@
     }
 
     @Test
+    internal func refusedReaderNumberRequiresFreshEntryForAnApprovedImage() async throws {
+      let reader = try openedReader()
+      try approveDetails(reader)
+      let owner = try #require(model.registry.travelAttachment(on: reader.route))
+      let number = try #require(owner.accessNumber)
+      owner.refused(number)
+      let photo = try begin(reader, portrait)
+      let answer = try await permission.decide(
+        photo, savedAccess: false,
+        automatic: { Issue.record("Refused number was reused") },
+        enter: { .entered(number) })
+      guard case .entered? = answer else {
+        Issue.record("Expected a fresh local entry")
+        return
+      }
+      #expect(permission.approve(photo))
+      #expect(photo.payload?.expectedSecurityObject != nil)
+    }
+
+    @Test
     internal func interruptionWhileReportingAutomaticApprovalCannotStartARead() async throws {
-      let target = try source()
+      let target = try openedReader()
       try approveDetails(target)
       let image = try begin(target, signature)
       let decision = try await permission.decide(

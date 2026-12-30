@@ -144,7 +144,9 @@
             }
         #endif
         case .reader(let tab, _):
-          if ready {
+          if ready, model.hasReaderAccess {
+            TravelDocumentResultSection.ReaderRetry(model: model)
+          } else if ready {
             accessField(tab)
           } else {
             TravelDocumentMeter(percentage: nil)

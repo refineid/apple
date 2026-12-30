@@ -70,7 +70,7 @@
     private static func registeredAccess(_ source: PhoneTravelPermission.Source)
       -> CardAccessNumber?
     {
-      guard let binding = source.registration,
+      guard !source.route.usesReader, let binding = source.registration,
         registration(on: source.route, matching: source.certificate) == binding,
         let number = CardCredentialStore.cardAccessNumber(),
         registration(on: source.route, matching: source.certificate) == binding
@@ -110,10 +110,10 @@
       guard permitted(attempt) else { return nil }
       switch decision {
       case .entered(let number):
-        guard attempt.passport == nil, attempt.prior == nil else { return nil }
+        guard attempt.passport == nil else { return nil }
         return number
       case .useLocalAccess:
-        if let prior = attempt.prior { return prior.access }
+        if attempt.source.route.usesReader { return attempt.source.reader?.accessNumber }
         if attempt.passport != nil {
           return TravelDisclosure.shared.phone.passportAccess(for: attempt)
         }
@@ -205,7 +205,7 @@
             onDelivery: {
               guard Self.permitted(attempt) else { return }
               TravelDisclosure.shared.phone.delivered(
-                attempt, evidence: .init(access: access, securityObject: read.securityObject))
+                attempt, evidence: .init(securityObject: read.securityObject))
             },
             isCurrent: { Self.permitted(attempt) })
         }

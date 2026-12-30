@@ -52,7 +52,18 @@ internal final class TravelDocumentModel: ObservableObject {
   internal var media: TravelDocumentMedia { activeState.media }
 
   /// Most recently read travel document for the active card.
-  internal var document: TravelDocumentData? { activeState.document }
+  internal var document: TravelDocumentData? {
+    activeState.resumeImage == nil ? activeState.document : nil
+  }
+
+  /// A different local view or paired read can make access available after entry appears.
+  internal var hasReaderAccess: Bool {
+    guard let name = activeSlotName, isCurrent(binding(name), slotName: name),
+      case .allowStoredCan(let permission) = TravelDocumentReader.attachedCardAutoReadPolicy(
+        slotName: name, registry: registry)
+    else { return false }
+    return permission.attachment.accessNumber != nil
+  }
 
   /// Localized error message from the last failed read for the active card.
   internal var failureMessage: String? {
@@ -81,7 +92,6 @@ internal final class TravelDocumentModel: ObservableObject {
     private var cancelBoundRead: (() -> Void)?
   #endif
 
-  private var pendingLookup: UUID?
   private var activeState: SlotState { state(for: activeSlotName) }
 
   internal convenience init() {
@@ -97,51 +107,9 @@ internal final class TravelDocumentModel: ObservableObject {
     self.registry = registry
   }
 
-  /// Keep an automatic attempt bound to the selected insertion across keychain lookup.
+  /// Only the live insertion can reopen a closed presentation.
   internal func readWithStoredCanIfAvailable() async {
-    await readWithStoredCanIfAvailable {
-      await Task.detached(priority: .userInitiated) {
-        CardCredentialStore.cardAccessNumberCandidates().map(\.number)
-      }.value
-    }
-  }
-
-  internal func readWithStoredCanIfAvailable(
-    lookup: () async -> [CardAccessNumber]
-  ) async {
-    let target = activeSlotName
-    let session = lifetime
-    let documentID = binding(target)
-    let current = state(for: target)
-    guard !Task.isCancelled, pendingLookup == nil, current.document == nil,
-      !current.isReading, !current.hasAttemptedAutoRead,
-      isCurrent(documentID, slotName: target)
-    else { return }
-
-    let policy = TravelDocumentReader.attachedCardAutoReadPolicy(
-      slotName: target, registry: registry)
-    guard case .allowStoredCan(let permission) = policy else {
-      updateState(for: target) { state in
-        state.hasAttemptedAutoRead = true
-        state.failureMessage = policy.failureMessage
-      }
-      return
-    }
-
-    let lookupID = UUID()
-    pendingLookup = lookupID
-    let candidates = await lookup()
-    guard pendingLookup == lookupID else { return }
-    pendingLookup = nil
-    guard !Task.isCancelled, session == lifetime, target == activeSlotName,
-      permission.isCurrent, isCurrent(documentID, slotName: target), !isReading, document == nil
-    else { return }
-    guard !candidates.isEmpty else {
-      updateState(for: target) { $0.hasAttemptedAutoRead = true }
-      return
-    }
-    let task = beginRead(
-      candidates, slot: target, read: Read(payload: .storedDetails(permission)))
+    guard !Task.isCancelled, !hasAttemptedAutoRead, let task = startCachedRead() else { return }
     await withTaskCancellationHandler {
       await task.value
     } onCancel: {
@@ -149,8 +117,32 @@ internal final class TravelDocumentModel: ObservableObject {
     }
   }
 
+  @discardableResult
+  internal func startCachedRead() -> Task<Void, Never>? {
+    let target = activeSlotName
+    guard document == nil, !isReading, isCurrent(binding(target), slotName: target)
+    else { return nil }
+    let policy = TravelDocumentReader.attachedCardAutoReadPolicy(
+      slotName: target, registry: registry)
+    guard case .allowStoredCan(let permission) = policy,
+      let number = permission.attachment.accessNumber
+    else {
+      updateState(for: target) { state in
+        state.hasAttemptedAutoRead = true
+        state.failureMessage = policy.failureMessage
+      }
+      return nil
+    }
+    let payload: TravelDocumentReader.Payload
+    if case .image(let item, let sod, _)? = activeState.resumeImage?.payload {
+      payload = .image(item, securityObject: sod, storedAccess: permission)
+    } else {
+      payload = .storedDetails(permission)
+    }
+    return beginRead(number, slot: target, read: Read(payload: payload))
+  }
+
   private func cancelStoredRead() {
-    pendingLookup = nil
     let previous = activeState
     guard previous.read?.payload.storedAccess != nil else { return }
     previous.readingTask?.cancel()
@@ -233,7 +225,6 @@ internal final class TravelDocumentModel: ObservableObject {
   /// every slot from memory.
   internal func clearAll() {
     lifetime = UUID()
-    pendingLookup = nil
     #if os(iOS) && REFINEID_LOCAL_CARD
       cancelBoundRead?()
     #endif
@@ -254,11 +245,14 @@ internal final class TravelDocumentModel: ObservableObject {
     let slotName = result.source.slotName ?? fallbackSlot
     if slotName == nil, fallbackState.document != nil { clearAll() }
     let capturedDocument = result.document
+    let authorization = DocumentAccess(
+      antennaNumber: slotName == nil ? access : nil,
+      reader: registry.travelAttachment(for: result.source), storedAccess: result.storedAccess)
     updateState(for: slotName) { state in
       state.document = capturedDocument
       state.terminal = result.terminal
       state.antenna = antenna
-      state.access = DocumentAccess(number: access, storedAccess: result.storedAccess)
+      state.access = authorization
       state.media = TravelDocumentMedia(document: capturedDocument)
       state.cardAccessNumber = ""
       state.failureMessage = nil

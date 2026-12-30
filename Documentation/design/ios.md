@@ -114,7 +114,8 @@ names followed by ` - Portrait` or ` - Signature` and the image extension.
 
 A [passport alone](ui.md#when-the-document-tells-us-the-task) opens travel
 data directly. The reader must recognise a supported Finnish passport.
-Use a fresh CAN for it. Never try saved identity-card credentials. A
+Ask for its CAN once per uninterrupted insertion. Never try saved
+identity-card credentials. A
 travel-capable identity card keeps the card menu. When several documents
 qualify, choose a reader slot before entering the CAN.
 
@@ -122,8 +123,8 @@ The [reader view](../../Sources/App/ReaderTravelView.swift) belongs to one
 insertion. Removing or replacing the document or leaving the view clears
 input and results. The same applies when the app becomes inactive. A late
 result cannot populate a new view, even on a retap in the same slot.
-The successful CAN remains in memory for image reads during this
-presentation. Saving either image requires an explicit export.
+The [reader attachment](pin-and-credentials.md#reader-insertion-controls)
+keeps the successful CAN in RAM for later reads of that insertion. Saving either image requires an explicit export.
 
 ## Paired travel reads on iPad
 

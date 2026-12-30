@@ -6,6 +6,20 @@ import SwiftUI
 
 /// Displays the portrait, signature and personal details of a travel document.
 internal struct TravelDocumentResultSection: View {
+  /// Appears instead of input when another local read has supplied the CAN.
+  internal struct ReaderRetry: View {
+    @ObservedObject internal var model: TravelDocumentModel
+
+    internal var body: some View {
+      if model.failureMessage == nil {
+        TravelDocumentMeter(percentage: nil)
+          .onAppear { model.startCachedRead() }
+      } else {
+        Button("Try Again") { model.startCachedRead() }
+      }
+    }
+  }
+
   internal let document: TravelDocumentData
   @ObservedObject internal var model: TravelDocumentModel
 

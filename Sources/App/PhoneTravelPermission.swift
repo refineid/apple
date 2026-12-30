@@ -20,12 +20,12 @@
       internal let route: CardSessionRoute
       internal let certificate: RappCertificateFingerprint?
       internal let confirmedStream: Bool
+      internal var reader: ReaderAttachment?
       internal var registration: Registration?
       internal var passport: TravelDocumentModel.Passport?
     }
 
     internal struct Evidence: Sendable, CustomReflectable {
-      internal let access: CardAccessNumber
       internal let securityObject: Data
 
       internal var customMirror: Mirror { Mirror(self, children: EmptyCollection()) }
@@ -76,6 +76,7 @@
     /// Capture the open passport (or its absence) before closing the NFC session can suspend.
     internal func select(_ source: Source) -> Source {
       var selected = source
+      selected.reader = model.registry.travelAttachment(on: source.route)
       selected.passport = source.certificate == nil ? model.openPassport(on: source.route) : nil
       return selected
     }
@@ -134,8 +135,8 @@
     ) async throws -> TravelDisclosure.Decision? {
       guard !Task.isCancelled, awaitingDecision(attempt) else { return nil }
       let decision: TravelDisclosure.Decision?
-      if attempt.passport != nil || attempt.prior != nil
-        || (attempt.source.registration != nil && savedAccess)
+      if attempt.passport != nil || attempt.source.reader?.accessNumber != nil
+        || (!attempt.source.route.usesReader && attempt.source.registration != nil && savedAccess)
       {
         try await automatic()
         decision = .useLocalAccess

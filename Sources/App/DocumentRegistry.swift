@@ -77,16 +77,20 @@ internal final class DocumentRegistry {
         retiredActivations.insert(mint)
       }
     }
-    replace(reader.observe(observations, slots: slots), inventory: inventory)
+    let current = reader.observe(observations, slots: slots)
+    replace(current, inventory: inventory)
   }
 
   /// A worker may retain this attachment during a reader reset.
   ///
   /// Once withdrawn it stays withdrawn even if the same slot becomes live again.
   internal func attachment(for insertion: LocalInsertion) -> ReaderAttachment? {
-    guard insertions[insertion.slotName] == insertion, isCurrent(reader, insertion)
-    else { return nil }
-    if let current = attachments[insertion.documentID] { return current }
+    guard insertions[insertion.slotName] == insertion else { return nil }
+    guard isCurrent(reader, insertion) else {
+      attachments.removeValue(forKey: insertion.documentID)?.retire()
+      return nil
+    }
+    if let current = attachments[insertion.documentID], current.isCurrent { return current }
     let attachment = ReaderAttachment(insertion)
     attachments[insertion.documentID] = attachment
     return attachment
@@ -113,12 +117,12 @@ internal final class DocumentRegistry {
     routeMonitor.publish(route)
     if route != sessionRoute { sessionRoute = route }
     retireDisplacedEvents(next)
+    ReaderAttachment.reconcile(&attachments, next: next, suspended: reader.suspendedDocuments)
     guard next != insertions || readerPriority != priority else { return }
     if priority != readerPriority { readerPriority = priority }
     vacantSlots.formUnion(insertions.keys)
     vacantSlots.subtract(next.keys)
     for (name, previous) in insertions where next[name] != previous {
-      attachments.removeValue(forKey: previous.documentID)?.retire()
       publications[name] = nil
       names[previous.documentID] = nil
     }

@@ -17,7 +17,8 @@
     private let server: any MacTravelProvider
     internal let coordinator: RappConnectionCoordinator
     private var operation: RappOperationIdentifier?
-    private var access: CardAccessNumber?
+    private var decision: TravelDisclosure.Decision?
+    private var attachment: ReaderAttachment?
     private var step: Task<Void, Never>?
     private var ended = false
 
@@ -113,12 +114,29 @@
     private func execute(
       _ token: RappOperationIdentifier, for request: RappOperationDriver.Operation
     ) async {
-      guard let scan = request.travel, active(token), let number = access else {
+      guard let scan = request.travel, active(token), let decision,
+        let attachment, attachment === server.attachment
+      else {
         try? await coordinator.cardError(operationID: token)
         return
       }
-      access = nil
-      step = Task { await self.read(token, request: scan, number: number) }
+      self.decision = nil
+      step = Task {
+        guard active(token) else {
+          try? await coordinator.cardError(operationID: token)
+          return
+        }
+        switch decision {
+        case .entered(let number):
+          await read(token, request: scan, number: number)
+        case .useLocalAccess:
+          guard let number = attachment.accessNumber else {
+            try? await coordinator.cardError(operationID: token)
+            return
+          }
+          await read(token, request: scan, number: number)
+        }
+      }
     }
 
     internal func stop() {
@@ -129,7 +147,8 @@
     private func finish() {
       guard let token = operation else { return }
       operation = nil
-      access = nil
+      decision = nil
+      attachment = nil
       server.disclosure.cancel(session: identifier, operation: token)
       let running = step
       step = nil
@@ -146,7 +165,9 @@
     }
 
     private func active(_ token: RappOperationIdentifier) -> Bool {
-      !ended && !Task.isCancelled && token == operation && server.available
+      guard !ended, !Task.isCancelled, token == operation, server.available else { return false }
+      guard let attachment else { return true }
+      return attachment.isCurrent && attachment === server.attachment
     }
 
     private func reserve(_ token: RappOperationIdentifier) async {
@@ -162,18 +183,27 @@
     }
 
     private func ask(_ token: RappOperationIdentifier, request: RappTravelRequest) async {
-      let prompt = TravelDisclosure.Prompt(
-        session: identifier, operation: token, device: device, fields: request.fields,
-        hasAccess: false)
       do {
-        guard active(token),
-          case .entered(let answer)? = await server.disclosure.ask(prompt, coordinator: coordinator),
-          active(token)
-        else {
+        guard active(token), let selected = server.attachment else {
+          try? await coordinator.cardError(operationID: token)
+          return
+        }
+        let answer: TravelDisclosure.Decision?
+        if selected.accessNumber != nil {
+          try await coordinator.reportProgress(operationID: token, event: .consentShown)
+          answer = .useLocalAccess
+        } else {
+          let prompt = TravelDisclosure.Prompt(
+            session: identifier, operation: token, device: device, fields: request.fields,
+            hasAccess: false)
+          answer = await server.disclosure.ask(prompt, coordinator: coordinator)
+        }
+        guard let answer, active(token), selected === server.attachment else {
           try? await coordinator.deny(operationID: token)
           return
         }
-        access = answer
+        attachment = selected
+        decision = answer
         try await coordinator.approve(operationID: token)
       } catch {
         try? await coordinator.operationFailed(operationID: token)

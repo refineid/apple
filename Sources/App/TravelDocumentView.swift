@@ -25,10 +25,12 @@ internal struct TravelDocumentView: View {
   @ObservedObject private var model = TravelDocumentModel.shared
   @ObservedObject private var cardPresence = CardPresence.shared
   #if os(macOS)
+    #if REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD
+      @StateObject private var server = MacTravelServer()
+    #endif
     private let selection = CardSelection.shared
     private let identityModel = LoginIdentityModel.shared
   #endif
-  @State private var canRefused = false
   @Environment(\.scenePhase)
   private var scenePhase
 
@@ -41,7 +43,6 @@ internal struct TravelDocumentView: View {
       .task { await syncSlotsAndAutoRead() }
       .onChange(of: cardPresence.isReaderCardPresent) { wasPresent, isPresent in
         if wasPresent, !isPresent {
-          canRefused = false
           model.clearAll()
         }
       }
@@ -53,12 +54,10 @@ internal struct TravelDocumentView: View {
           model.refreshSlots(preferredSlotName: preferredSlotName)
         }
         .onChange(of: model.selectedSlotName) { _, _ in
-          canRefused = false
           scheduleAutoRead(refresh: false)
         }
       #else
         .onChange(of: DocumentRegistry.shared.bindings) { _, _ in
-          canRefused = false
           model.clearAll()
           if scenePhase == .active { scheduleAutoRead() }
         }
@@ -72,11 +71,7 @@ internal struct TravelDocumentView: View {
         if phase != .active {
           model.clearAll()
         } else {
-          #if os(iOS)
-            scheduleAutoRead()
-          #else
-            model.refreshSlots(preferredSlotName: preferredSlotName)
-          #endif
+          scheduleAutoRead()
         }
       }
   }
@@ -90,10 +85,16 @@ internal struct TravelDocumentView: View {
         Form {
           #if REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD
             if let passport = MacTravelServer.Passport.current {
-              MacTravelOffer(passport: passport).id(passport.document)
+              MacTravelOffer(passport: passport, server: server).id(passport.document)
             }
+            // A paired read can supply the CAN while this window is open.
+            // Starting a competing local read here would withdraw the offer.
+            if server.device == nil || model.document != nil {
+              documentContent
+            }
+          #else
+            documentContent
           #endif
-          documentContent
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
@@ -153,7 +154,6 @@ internal struct TravelDocumentView: View {
         selection: Binding(
           get: { model.activeSlotName ?? "" },
           set: { newSlot in
-            canRefused = false
             model.selectedSlotName = newSlot
           }
         )
@@ -172,11 +172,15 @@ internal struct TravelDocumentView: View {
 
   @ViewBuilder private var accessSection: some View {
     Section {
-      #if os(macOS)
-        macCanEntry
-      #else
-        iosCanEntry
-      #endif
+      if scenePhase == .active, !model.isReading, model.hasReaderAccess {
+        TravelDocumentResultSection.ReaderRetry(model: model)
+      } else {
+        #if os(macOS)
+          macCanEntry
+        #else
+          iosCanEntry
+        #endif
+      }
     }
   }
 
@@ -193,7 +197,7 @@ internal struct TravelDocumentView: View {
           groupSize: nil,
           concealed: true,
           text: accessText(for: target),
-          refused: $canRefused,
+          refused: .constant(false),
           filter: LimitedDigits.cardAccessNumber,
           onComplete: { _ in model.read(for: target) },
           onSubmit: { model.read(for: target) }
@@ -232,10 +236,9 @@ internal struct TravelDocumentView: View {
         groupSize: nil,
         concealed: true,
         text: accessText(for: target),
-        refused: $canRefused,
+        refused: .constant(false),
         filter: LimitedDigits.travelAccessNumber,
         onComplete: { _ in
-          canRefused = false
           model.read(for: target)
         },
         keyboardType: .numberPad

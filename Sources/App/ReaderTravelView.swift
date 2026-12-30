@@ -24,7 +24,12 @@
         } else if scenePhase == .active, readyForEntry,
           DocumentRegistry.shared.bindings[tab.slotName] == tab.documentID
         {
-          accessField
+          if model.hasReaderAccess {
+            TravelDocumentResultSection.ReaderRetry(model: model)
+              .onAppear { number = "" }
+          } else {
+            accessField
+          }
         }
       }
       .navigationTitle(String(localized: "Travel Document"))
@@ -35,7 +40,7 @@
         model.applyAttachedSlots([tab], preferredSlotName: tab.slotName)
         await model.readWithStoredCanIfAvailable()
         guard !Task.isCancelled, lifetime == model.lifetime else { return }
-        readyForEntry = model.document == nil
+        readyForEntry = true
       }
       .onDisappear { clear() }
       .onChange(of: scenePhase) { _, phase in

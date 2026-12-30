@@ -299,9 +299,9 @@ the CAN.
 
 | Source | Access and continuity checks |
 |---|---|
-| Registered citizen card | Match the current authentication fingerprint, selected registration generation and route before using its saved CAN. On an attached reader also require the same eligible insertion and ATR. Check the live leaf on the travel channel. |
+| Registered citizen card on built-in NFC | Match the current authentication fingerprint, selected registration generation and route before using its saved CAN. Check the live leaf on the travel channel. |
 | Open standalone passport | Use only the requested fields verified together in the open NFC read. Send that read's final count once. Missing fields or a missing count require a tap and a match to the open EF.SOD. Dismissal ends the selection. |
-| Continuous reader | After a stream confirms delivery of all text fields, the same pairing, connection, insertion and certificate binding can use local access for the corresponding image requests. Recheck EF.SOD before release. A queued Bluetooth write cannot establish continuity. |
+| Attached reader | Borrow the CAN from the live insertion in RAM. Recheck the live leaf for a bound request. The RAPP grant holds only EF.SOD evidence for subsequent images on the same confirmed stream, pairing, insertion and certificate binding. A queued Bluetooth write cannot establish continuity. |
 
 The phone checks the live offer, pairing and selected source again
 before approval, at execution and through final delivery. Standalone

@@ -15,11 +15,13 @@
   internal struct MacTravelSessionTests {
     internal enum Outcome: CaseIterable, Sendable {
       case approved
+      case cached
       case corrupt
       case declined
       case disconnected
       case missing
       case replaced
+      case reset
       case revoked
     }
 
@@ -28,6 +30,7 @@
       let disclosure = TravelDisclosure()
       var revoked: Data?
       var available = true
+      var attachment: ReaderAttachment? = ReaderAttachment(DocumentRegistryTests.antenna("Mac"))
       var outcome = Outcome.disconnected
       var attempts = 0
 
@@ -36,7 +39,7 @@
       ) async throws -> RappTravelResult {
         attempts += 1
         switch outcome {
-        case .approved:
+        case .approved, .cached:
           break
         case .corrupt:
           throw TravelDocumentReader.ReadError.readFailed
@@ -44,6 +47,9 @@
           throw TravelDocumentReader.ReadError.noCardPresent
         case .replaced:
           available = false
+        case .reset:
+          attachment?.retire()
+          attachment = ReaderAttachment(DocumentRegistryTests.antenna("Mac"))
         case .declined, .disconnected, .revoked:
           Issue.record("An unapproved request reached the card.")
           throw CancellationError()
@@ -154,6 +160,11 @@
       let peers = try Peers()
       let reader = FakeReader()
       reader.outcome = outcome
+      if outcome == .cached {
+        let number = try #require(
+          CardAccessNumber(digits: String(repeating: "1", count: CardAccessNumber.digitCount)))
+        reader.attachment?.remember(number)
+      }
       let session = MacTravelSession(
         pairID: peers.pairID, device: "Requester", server: reader, coordinator: peers.server)
       let events = Task { await session.run() }
@@ -173,7 +184,25 @@
       }
       await peers.server.start()
       await peers.client.start()
-      let prompt = try await requestNumber(peers, reader: reader)
+      try await requestNumber(peers)
+      try await respond(to: peers, reader: reader, session: session, outcome: outcome)
+      await events.value
+      #expect(reader.revoked == (outcome == .revoked ? peers.pairID : nil))
+      await peers.client.transportClosed()
+      #expect(reader.disclosure.prompt == nil)
+    }
+
+    private func respond(
+      to peers: Peers, reader: FakeReader, session: MacTravelSession, outcome: Outcome
+    ) async throws {
+      if outcome == .cached {
+        await verify(outcome, client: peers.client)
+        #expect(reader.attempts == 1)
+        #expect(reader.disclosure.prompt == nil)
+        await peers.server.transportClosed()
+        return
+      }
+      let prompt = try await waitForPrompt(reader)
       #expect(reader.attempts == 0)
       switch outcome {
       case .revoked:
@@ -188,15 +217,9 @@
         await verify(outcome, client: peers.client)
         await peers.server.transportClosed()
       }
-      await events.value
-      #expect(reader.revoked == (outcome == .revoked ? peers.pairID : nil))
-      await peers.client.transportClosed()
-      #expect(reader.disclosure.prompt == nil)
     }
 
-    private func requestNumber(_ peers: Peers, reader: FakeReader) async throws
-      -> TravelDisclosure.Prompt
-    {
+    private func requestNumber(_ peers: Peers) async throws {
       let request = try #require(
         RappTravelRequest(fields: RappTravelDetail.documentNumber.selection))
       var sent = false
@@ -211,6 +234,9 @@
         }
       }
       try #require(sent)
+    }
+
+    private func waitForPrompt(_ reader: FakeReader) async throws -> TravelDisclosure.Prompt {
       for _ in 0..<200 where reader.disclosure.prompt == nil {
         try await Task.sleep(for: .milliseconds(5))
       }
@@ -227,12 +253,14 @@
       for await event in client.events {
         switch event {
         case .completed(_, .travel(let result)):
-          #expect(outcome == .approved && result.details[.documentNumber] == "SPECIMEN")
+          #expect(
+            (outcome == .approved || outcome == .cached)
+              && result.details[.documentNumber] == "SPECIMEN")
           #expect(result.portrait == nil && result.signature == nil && result.details.count == 1)
           return
         case .terminal(_, let reason):
           switch outcome {
-          case .corrupt, .replaced:
+          case .corrupt, .replaced, .reset:
             #expect(reason == .operationFailed)
           case .declined:
             #expect(reason == .userCancelled)

@@ -149,7 +149,22 @@ same card requires a fresh form. The registry checks the original handle
 again before opening a session and before accepting results. The built-in
 NFC antenna is a separate transport and cannot take over a reader request.
 
-A CAN prompt belongs to one empty driver token. Submission requires that
+On iPhone, iPad and Mac, travel reads from an external reader use one
+[reader attachment](../../Sources/App/ReaderAttachment.swift) per insertion.
+Only an accepted read on the original live handle can populate its CAN.
+The attachment holds a zeroizing card access number in RAM. Travel views
+and paired requests borrow it locally. Opening another view or requesting
+an image reuses that number and still checks the live document. Closing
+the view clears its input and results. A refused CAN clears the matching
+entry. Card removal, reader disconnection or a replacement retires the
+attachment, even if the same card comes back in the same slot. A late
+result cannot restore it. Other occupied slots keep their own entries.
+
+Reader travel scans neither consult nor update Keychain. Personal setup
+on the built-in NFC antenna and the Mac token driver's separate
+contactless setup retain their own credential policies.
+
+A driver CAN prompt belongs to one empty driver token. Submission requires that
 request to remain current. The holder lifts and returns the card on that
 antenna. No other reader is reset. A refusal arrives as a new setup token,
 and a publication on another slot cannot complete the wait. Before PACE

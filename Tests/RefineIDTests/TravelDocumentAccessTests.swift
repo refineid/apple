@@ -203,35 +203,6 @@ internal struct TravelDocumentAccessTests {
   }
 
   @Test
-  internal func cancelledLookupDoesNotConsumeTheRead() async {
-    let registry = DocumentRegistry()
-    let first = insertion(CardAnswers.thalesV50)
-    let second = insertion(CardAnswers.thalesV51, name: "Other")
-    registry.replace([first, second])
-    let model = TravelDocumentModel(expectedCertificate: nil, registry: registry)
-    model.refreshSlots(preferredSlotName: first.slotName)
-    var calls = 0
-    await model.readWithStoredCanIfAvailable {
-      calls += 1
-      await model.readWithStoredCanIfAvailable {
-        Issue.record("A second lookup began for the same selection")
-        return []
-      }
-      model.selectedSlotName = second.slotName
-      model.selectedSlotName = first.slotName
-      return []
-    }
-    #expect(calls == 1)
-    #expect(!model.hasAttemptedAutoRead)
-    await model.readWithStoredCanIfAvailable { [] }
-    #expect(model.hasAttemptedAutoRead)
-    await model.readWithStoredCanIfAvailable {
-      Issue.record("An empty lookup repeated for one insertion")
-      return []
-    }
-  }
-
-  @Test
   internal func selectionChangeCancelsPreparedAutomaticWork() async throws {
     let registry = DocumentRegistry()
     let first = insertion(CardAnswers.thalesV50)
@@ -248,15 +219,43 @@ internal struct TravelDocumentAccessTests {
     let synthetic = String(repeating: "1", count: CardAccessNumber.digitCount)
     let number = try #require(CardAccessNumber(digits: synthetic))
     let pending = model.beginRead(
-      [number], slot: first.slotName, read: .init(payload: .storedDetails(permission)))
+      number, slot: first.slotName, read: .init(payload: .storedDetails(permission)))
     model.selectedSlotName = next.slotName
     model.selectedSlotName = first.slotName
     #expect(pending.isCancelled)
     #expect(!model.isReading)
     #expect(!model.hasAttemptedAutoRead)
-    await model.readWithStoredCanIfAvailable { [] }
+    await model.readWithStoredCanIfAvailable()
     #expect(model.hasAttemptedAutoRead)
     await pending.value
+  }
+
+  @Test
+  internal func readerWithoutAnAnswerRequiresVerifiedManualAccessFirst() throws {
+    let registry = DocumentRegistry()
+    let card = LocalInsertion(
+      observation: ReaderSlotObservation(
+        name: "Reader", state: .validCard, answerToReset: nil))
+    registry.replace([card])
+    let owner = try #require(registry.attachment(for: card))
+    func selected() -> TravelDocumentReader.AutoReadPolicy {
+      TravelDocumentReader.attachedCardAutoReadPolicy(slotName: card.slotName, registry: registry)
+    }
+    #expect(selected() == .requireManualCan)
+    owner.remember(
+      try #require(
+        CardAccessNumber(
+          digits: String(repeating: "1", count: CardAccessNumber.digitCount))))
+    guard case .allowStoredCan(let access) = selected() else {
+      Issue.record("The same handle must be reusable")
+      return
+    }
+    try access.check(answerToReset: nil)
+    #expect(throws: TravelDocumentReader.ReadError.noCardPresent) {
+      try access.check(answerToReset: CardAnswers.passport)
+    }
+    registry.replace([])
+    #expect(!access.isCurrent)
   }
 
   private func policy(_ insertion: LocalInsertion) -> TravelDocumentReader.AutoReadPolicy {

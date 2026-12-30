@@ -157,7 +157,8 @@
           selection, passport: approval?.passport,
           storedAccess: approval?.source.registration?.reader)
       let read = try await TravelDocumentReader.read(
-        accessNumber: access, source: source, payload: payload,
+        accessNumber: access, target: .init(source: source, pairedRoute: approval?.source.route),
+        payload: payload,
         expectedCertificate: request.certificate == nil ? nil : leaf,
         progress: { sink.yield($0) })
       sink.finish()
