@@ -211,6 +211,10 @@ stays in place when an identity arrives. Dim commands that cannot start.
   or to choose a reader. Use the travelling person symbol
   (`figure.walk.suitcase.rolling`, iOS 26). Tap **Card** again to return.
   A card awaiting activation still opens activation directly.
+- **Activation** names the card type in the navigation title. Keep the
+  activation PIN in one glass field and group each new PIN with its
+  repeat under a single heading. Show only the groups the card needs.
+  The activation button scrolls with the fields above the keyboard.
 - **PINs** groups the available change and reset actions in two columns.
   Use the system glass style and mark the selected action as prominent.
   Keep the secure fields in the native form. The action below stays

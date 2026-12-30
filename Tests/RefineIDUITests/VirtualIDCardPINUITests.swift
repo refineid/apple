@@ -21,6 +21,44 @@
       super.tearDown()
     }
 
+    internal func testReaderActivationKeepsFieldsTogether() {
+      let app = UITestApp.launch(
+        language: "fi",
+        arguments: [
+          "--virtual-card", "factory-fresh-reader", "--hide-diagnostics", "-AppleLocale", "fi_FI",
+        ])
+      let activation = app.secureTextFields["managementActivationEntry"]
+      XCTAssertTrue(activation.waitForExistence(timeout: UITestApp.appearTimeout))
+      let button = app.buttons[UITestIdentifiers.managementActivate]
+      XCTAssertTrue(button.exists)
+      XCTAssertFalse(button.isEnabled)
+      let bar = app.navigationBars["Henkilökortin aktivointi"]
+      XCTAssertTrue(bar.exists)
+      attachScreenshot(app.screenshot(), named: "Activation-form")
+      let heading = app.staticTexts["Aktivointitunnusluku"]
+      XCTAssertTrue(heading.isHittable)
+      XCTAssertGreaterThanOrEqual(heading.frame.minY, bar.frame.maxY)
+      let fields = [
+        activation, app.secureTextFields["managementActivationPin1"],
+        app.secureTextFields["managementActivationPin1Repeat"],
+        app.secureTextFields["managementActivationPin2"],
+        app.secureTextFields["managementActivationPin2Repeat"],
+      ]
+      for field in fields {
+        XCTAssertTrue(field.exists)
+        XCTAssertEqual(activation.frame.midX, field.frame.midX, accuracy: 1)
+      }
+      for (first, next) in zip(fields, fields.dropFirst()) {
+        XCTAssertLessThan(first.frame.maxY, next.frame.minY)
+      }
+      if !button.isHittable { app.scrollViews.firstMatch.swipeUp() }
+      XCTAssertTrue(app.frame.contains(button.frame))
+      XCTAssertGreaterThan(button.frame.minY, bar.frame.maxY)
+      XCTAssertFalse(button.isEnabled)
+      XCTAssertLessThan(
+        app.secureTextFields["managementActivationPin2Repeat"].frame.maxY, button.frame.minY)
+    }
+
     internal func testCardActionsStayAboveTheSameBar() {
       let app = UITestApp.launch(
         language: "fi",

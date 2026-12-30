@@ -113,27 +113,29 @@ extension CardManagementView {
   #if os(iOS)
     @ViewBuilder
     private func iosNearFieldConnectionSection(model: CardManagementModel) -> some View {
-      Section("NFC") {
-        SecureField(
-          "Card Access Number (CAN)",
-          text: Binding(
-            get: { model.cardAccessNumber },
-            set: { model.cardAccessNumber = $0 }
-          )
-        )
-        .textContentType(.oneTimeCode)
-        .keyboardType(.numberPad)
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .onValueChange(of: model.cardAccessNumber) { typed in
-          model.cardAccessNumber = LimitedDigits.cardAccessNumber(typed)
-        }
-        .accessibilityIdentifier("managementCardAccessNumber")
-        Button("Read card") {
-          Task { await model.refresh() }
-        }
+      let number = Binding(
+        get: { model.cardAccessNumber },
+        set: { model.cardAccessNumber = LimitedDigits.cardAccessNumber($0) }
+      )
+      let read = Button("Read card") { Task { await model.refresh() } }
         .disabled(model.cardOperationInProgress || !model.canContactCard)
         .accessibilityIdentifier("managementReadCard")
+      if awaitsActivation {
+        CardCredentialRow(
+          identifier: "managementCardAccessNumber", kind: .personal,
+          canStart: model.canContactCard, entry: number
+        )
+        read.buttonStyle(.glass)
+      } else {
+        Section("NFC") {
+          SecureField("Card Access Number (CAN)", text: number)
+            .textContentType(.oneTimeCode)
+            .keyboardType(.numberPad)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .accessibilityIdentifier("managementCardAccessNumber")
+          read
+        }
       }
     }
   #endif
