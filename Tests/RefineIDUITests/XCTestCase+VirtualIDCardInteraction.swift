@@ -190,13 +190,14 @@
       XCTAssertEqual(failure.label, "Väärä CAN.")
       XCTAssertTrue(failure.isHittable)
       XCTAssertTrue(field.isHittable)
-      XCTAssertLessThanOrEqual(failure.frame.maxY, field.frame.minY)
+      XCTAssertLessThanOrEqual(field.frame.maxY, failure.frame.minY)
       let focused = XCTNSPredicateExpectation(
         predicate: NSPredicate(
           format:
             "hasKeyboardFocus == true AND (value == nil OR value == '' OR value == placeholderValue)"
         ), object: field)
       XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: UITestApp.appearTimeout), .completed)
+      attachScreenshot(app.screenshot(), named: "CAN-correction")
       field.typeText("123456")
       XCTAssertTrue(failure.waitForNonExistence(timeout: UITestApp.appearTimeout))
     }

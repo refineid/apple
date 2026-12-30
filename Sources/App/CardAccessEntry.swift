@@ -14,24 +14,28 @@
     @State private var entry = ""
 
     internal var body: some View {
-      if let message = correction, entry.isEmpty {
-        CredentialOutcomeText(message: message, tone: .failure)
-          .accessibilityIdentifier("travelDocumentFailure")
-          .onAppear { AccessibilityNotification.Announcement(message).post() }
-      }
-      CardCredentialRow(
-        identifier: identifier, kind: .personal,
-        canStart: entry.utf8.count == CardAccessNumber.digitCount, entry: $entry,
-        focusOnAppear: focusOnAppear || correction != nil
-      )
-      .id(correction)
-      .onValueChange(of: entry) { typed in
-        guard let number = Self.completed(typed) else {
-          entry = LimitedDigits.travelAccessNumber(typed)
-          return
+      VStack {
+        CardCredentialRow(
+          identifier: identifier, kind: .personal,
+          canStart: entry.utf8.count == CardAccessNumber.digitCount, entry: $entry,
+          focusOnAppear: focusOnAppear || correction != nil
+        )
+        .id(correction)
+        .onValueChange(of: entry) { typed in
+          guard let number = Self.completed(typed) else {
+            entry = LimitedDigits.travelAccessNumber(typed)
+            return
+          }
+          entry = ""
+          onComplete(number)
         }
-        entry = ""
-        onComplete(number)
+        if let message = correction, entry.isEmpty {
+          Text(verbatim: message)
+            .font(.footnote)
+            .foregroundStyle(.red)
+            .accessibilityIdentifier("travelDocumentFailure")
+            .onAppear { AccessibilityNotification.Announcement(message).post() }
+        }
       }
       .listRowInsets(EdgeInsets())
       .listRowBackground(Color.clear)

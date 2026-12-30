@@ -89,9 +89,10 @@ eligible holder's name. Leave the keyboard closed until the holder taps
 the field. Signing and browser authentication remain available.
 Use the same secure glass field as personal card setup, including the
 reveal control and local QR scanner. Submit on the last digit. When a
-reader rejects a manually entered CAN, show **Incorrect CAN.** above the
-empty field, announce it and focus the field for correction. Keep a
-rejected cached number silent. A connection loss has its own message. A single
+reader rejects a manually entered CAN, show **Incorrect CAN.** as a red
+footnote directly below the empty glass field. Announce the error and
+focus the field for correction. Hide the footnote as typing begins.
+Keep a rejected cached number silent. A connection loss has its own message. A single
 read includes DG1, DG2 and DG7 if listed. A card without DG7 has no
 signature control. Login and signing requests never fetch pictures.
 
