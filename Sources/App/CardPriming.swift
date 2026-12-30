@@ -16,9 +16,9 @@
   /// token. `ctkd` asks the token extension for a token the moment the
   /// card enters the slot -- while PACE is still running -- so the
   /// extension bridges the gap with a bounded wait for the prime this
-  /// flow is about to write (`TokenDriver.awaitPrime`). A card this
-  /// device has already primed skips the card I/O entirely and goes
-  /// straight to registration, which is the fastest hold there is.
+  /// flow is about to write (`TokenDriver.awaitPrime`). Only after
+  /// registration can a Finnish citizen card use that same secure
+  /// channel to supply optional images for the local presentation.
   ///
   /// Three rules shape this flow, each bought with a measured on-device
   /// failure:
@@ -34,10 +34,8 @@
   ///    genuinely `.missing` (``NearFieldCardSession/isMissing``).
   ///    Releasing on any other non-`validCard` state tore a signature
   ///    down part way through a read.
-  /// 3. The signature reads NOTHING it could already know. Everything
-  ///    read here is public and unchanging, so it is read once, here,
-  ///    where the holder is deliberately holding the card still and the
-  ///    field is the app's own rather than a rationed signing field.
+  /// 3. Setup reads the public authentication metadata once. Personal
+  ///    travel data stays in memory and never enters a stored prime.
   ///
   /// `registerSmartCard` is called while the card is LIVE in the slot.
   /// Registering after the card has left finds nothing to register.
@@ -93,6 +91,7 @@
       internal let entry: SetupEntry
 
       internal let isRecovery: Bool
+      internal let travel: AntennaTravelCache.Read?
     }
 
     /// What the reads of one hold leave for its registration.
@@ -102,6 +101,9 @@
 
       /// The credential counters the hold read, when it read them.
       internal let credentialReport: CredentialProbeReport?
+
+      /// Only the Finnish citizen path can retain the exclusive session.
+      internal var travel: TravelRead?
     }
 
     /// Shown under Apple's own "Ready to Scan" title whenever the system
@@ -141,7 +143,8 @@
     internal static func prime(
       entry: SetupEntry,
       isRecovery: Bool,
-      travelLifetime: UUID
+      travelLifetime: UUID,
+      travel: AntennaTravelCache.Read?
     ) async -> SetupResult {
       guard entry.kind != .organization || OrganizationCardSupport.isEnabled else {
         #if DEBUG
@@ -189,7 +192,8 @@
         session: session,
         sheet: session.meter(.setup),
         entry: entry,
-        isRecovery: isRecovery)
+        isRecovery: isRecovery,
+        travel: travel)
       await CardPrimingFeedback.report(succeeded: outcome.stored && outcome.registered)
       return .identity(outcome)
     }
@@ -224,7 +228,8 @@
       session: NearFieldCardSession,
       sheet: NearFieldSheet,
       entry: SetupEntry,
-      isRecovery: Bool
+      isRecovery: Bool,
+      travel: AntennaTravelCache.Read?
     ) async -> Outcome {
       guard
         let lookup = PrimeLookupIdentifier(answerToReset: session.answerToReset)
@@ -238,7 +243,7 @@
         sheet: sheet,
         lookup: lookup,
         entry: entry,
-        isRecovery: isRecovery)
+        isRecovery: isRecovery, travel: travel)
       return await Self.readStoreRegister(execution: execution)
     }
 
@@ -304,13 +309,11 @@
         return Self.failure(error)
       }
 
+      defer { read.travel?.channel.session.end() }
       guard PrimeStore.approveRegistration(field) else {
         return Self.failure(Failure.primeNotStored)
       }
-      return await Self.finish(
-        instance: read.instance,
-        credentialReport: read.credentialReport,
-        execution: execution)
+      return await Self.finish(read, execution: execution)
     }
 
     /// Writes the access number and the prime while the card is still in
@@ -355,17 +358,17 @@
     /// with the card in the slot, which is why it takes the live session
     /// rather than being called after the hold.
     private static func finish(
-      instance: TokenInstanceID,
-      credentialReport: CredentialProbeReport?,
+      _ read: HoldRead,
       execution: HoldExecution
     ) async -> Outcome {
       OperationPhaseTrace.mark("priming-stored")
       execution.sheet.reach(.registered)
       let registered = await Self.register(
-        instance: instance,
+        instance: read.instance,
         session: execution.session)
       OperationPhaseTrace.mark(registered ? "priming-registered" : "priming-register-failed")
       if registered {
+        await read.travel?.capture(in: execution)
         execution.sheet.finish()
       } else {
         #if DEBUG
@@ -384,7 +387,7 @@
               The card details were stored, but Safari setup did not \
               finish. Try priming the card again.
               """),
-        credentialReport: credentialReport)
+        credentialReport: read.credentialReport)
     }
   }
 

@@ -150,6 +150,7 @@
           .navigationTitle(
             virtualCardLocalized("title", defaultValue: "Virtual ID Card")
           )
+          .navigationBarTitleDisplayMode(.inline)
           .accessibilityElement(children: .contain)
           .accessibilityIdentifier("virtualCardEditor")
           .toolbar {

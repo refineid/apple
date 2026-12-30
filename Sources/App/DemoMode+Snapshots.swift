@@ -36,7 +36,7 @@
       return CardMaintenance.Snapshot(
         report: report,
         activationNeeds: activationNeeds,
-        activation: .citizen(card.activationScheme),
+        activation: card.profile.isEstonian ? .estonian : .citizen(card.activationScheme),
         pinLengths: Self.pinLengths(for: card))
     }
 

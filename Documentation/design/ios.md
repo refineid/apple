@@ -51,34 +51,50 @@ All iOS/iPadOS build configurations share one Info.plist:
 
 ## The identity row
 
-The **Identity** section shows a person symbol followed by the holder's
-name. Tap the name to open the identity. The row itself never reads or
-displays the holder's photo.
+On iPhone and iPad, the home screen shows the verified portrait, handwritten
+signature when present, holder name and travel fields together. On a wide
+display, place the fields beside the portrait. The bottom actions stay
+available. There is no second details screen. An identity without travel
+data keeps the same centered name heading. Keep the certificate spelling
+when separate given names and surname are available, even if the travel
+document transliterates them. Only debug builds have a home toolbar item.
 
-- **Identity on the phone.** The row ends in a red `minus.circle` button,
-  "Remove identity from phone". It removes the identity at once, with no
-  confirmation, and setup returns. Removing the identity unregisters the
-  card's token, deletes stored certificates (`PrimeStore`), and revokes the
-  phone's RAPP pairings (`CardIdentityRemoval` → `CardStateReset`). The
-  stored CAN is removed too. Setup starts with an empty entry. The
-  token extension may keep PIN 1 in volatile memory until iOS terminates
-  it; with no token registered that memory serves nothing.
-- **Card in an attached reader.** Each card in the reader has the same row
-  with no remove button; the name comes directly from the reader card.
+Keep the name free of controls. **Remove identity** appears last under
+**Card**. Check the source again before removing the identity.
+
+- For a saved NFC identity, return to setup immediately. Unregister the
+  token, remove stored certificates and CAN, clear the preview and revoke
+  the phone's RAPP pairings (`CardIdentityRemoval` → `CardStateReset`).
+  The token extension may retain PIN 1 in volatile memory until iOS
+  terminates it. The unregistered token can no longer serve requests.
+- For a shared identity, revoke only the pairing that supplied it.
+  The identity on the other phone stays intact.
+- For a card in an attached reader, omit the button. Removing the card
+  ends that identity.
 
 ## Reading identity details and images
 
-For a registered citizen card on iPhone, tap **Read Identity Card**
-(**Lue henkilökortti**) and hold the card against the phone. A reader
-uses the selected card insertion. A card without a travel application
-shows only the name. Setup, web login and signing never start this read.
+On iPhone, a Finnish personal card can supply a preview at the end of
+setup. Registration finishes first. Use the same secure channel, chip
+serial and authentication leaf for the optional read. A missing image or
+interrupted read leaves the registration intact. The preview belongs to
+the selected registration in RAM. Leaving the foreground, changing
+source or forgetting the identity clears it. An existing name alone
+never starts a new NFC session. Use **Read Identity Card** on home to
+read the card again when the images are missing.
 
-The first read shows the parsed text from DG1. The signed inventory
-determines which image buttons appear. Tap **Load photo** (**Lataa kuva**)
-to read DG2 or **Load signature** (**Lataa allekirjoitus**) to read DG7.
-Each tap reads only the selected image alongside the document checks.
-The text and any previously loaded image stay visible while the next
-read runs and if it fails.
+An attached reader can fill the preview when it has a verified CAN for
+that insertion. Otherwise, show an optional CAN field on home under the
+eligible holder's name. Leave the keyboard closed until the holder taps
+the field. Signing and browser authentication remain available.
+Use the same secure glass field as personal card setup, including the
+reveal control and local QR scanner. Submit on the last digit. When a
+reader rejects a manually entered CAN, show **Incorrect CAN.** as a red
+footnote directly below the empty glass field. Announce the error and
+focus the field for correction. Hide the footnote as typing begins.
+Keep a rejected cached number silent. A connection loss has its own message. A single
+read includes DG1, DG2 and DG7 if listed. A card without DG7 has no
+signature control. Login and signing requests never fetch pictures.
 
 For a named identity, each read checks the live authentication certificate
 against the selected certificate on the same secure channel before
@@ -90,12 +106,23 @@ See [file progress](nfc-reads.md#travel-document-progress).
 
 The [details view](../../Sources/App/TravelDocumentDetails.swift) centers
 the portrait, handwritten signature and holder's name. Given names come
-first. Uppercase name words use title case on screen. The rows show birth
-date, personal number when present, nationality and issuer, the card or
-passport number and expiry date. Matching country codes share a row.
+first. Uppercase name words use title case on screen. The rows show
+nationality and issuer, the card or passport number and expiry date.
+Birth date and personal number stay out of the display in every language.
+Matching country codes share a row.
 Finnish omits a shared FIN row and uses day.month.year dates.
 
-The preview fades light paper connected to the portrait margins. The
+On iPhone Duo, opening the phone places the portrait, signature line and
+name in one pane and the document fields in the other. The panes scroll
+independently. The outer display uses a single list. Both layouts show
+the same document, whether read locally or received over RAPP. Changing
+the fold does not authorize another read. See Apple's
+[ArrangementView](https://developer.apple.com/documentation/swiftui/arrangementview).
+
+The portrait preview follows Core's eMRTD preview algorithm. Sample the
+upper margins, remove paper colour from mixed edge pixels and keep fine
+diagonal strands. Discard detached specks only when the margins agree
+and the centre is solid foreground. Only the display copy changes. The
 signature uses the current text color over a line. Tap or hold either
 image for **Copy** and **Save**. Both use the original encoded image from
 the selected group, without preview effects. The device-local pasteboard
@@ -106,51 +133,44 @@ names followed by ` - Portrait` or ` - Signature` and the image extension.
 
 A [passport alone](ui.md#when-the-document-tells-us-the-task) opens travel
 data directly. The reader must recognise a supported Finnish passport.
-Use a fresh CAN for it. Never try saved identity-card credentials. A
-travel-capable identity card keeps the card menu. When several documents
-qualify, choose a reader slot before entering the CAN.
+Ask for its CAN once per uninterrupted insertion. Never try saved
+identity-card credentials. Show a single eligible identity card on home.
+When several documents qualify, choose a reader slot before entering the CAN.
 
 The [reader view](../../Sources/App/ReaderTravelView.swift) belongs to one
-insertion. Removing or replacing the document or leaving the view clears
-input and results. The same applies when the app becomes inactive. A late
-result cannot populate a new view, even on a retap in the same slot.
-The successful CAN remains in memory for image reads during this
-presentation. Saving either image requires an explicit export.
+insertion. Dismissal clears input and view state. The live
+[reader attachment](pin-and-credentials.md#reader-insertion-controls)
+holds the verified CAN and images in RAM while that card remains inserted.
+A named view requires the authentication certificate from the same
+verified read. Removal cancels pending uses and drops the attachment.
+A late result cannot populate a new view, even on a retap in the same slot.
+Saving either image requires an explicit export.
 
 ## Paired travel reads on iPad
 
 The phone can offer a standalone NFC scan for a passport even when
 an organization identity is selected. Only a registered Finnish citizen
-card can offer an NFC read from its name. An occupied reader takes
+card can offer an NFC read for its registered identity. An occupied reader takes
 priority. A Finnish passport in the reader offers a standalone scan.
 A supported citizen card with a known authentication leaf offers a read
 bound to that card. An organization card in the reader offers neither.
 The phone checks the selected source before approval, before reading
 and before releasing any data.
 
-With no local card, open **Travel Document** (**Matkustustiedot**) in the
-toolbar when the paired device offers a standalone scan. Opening the sheet
-requests the parsed text once. Reopening it makes a new request. The
-result uses the same layout and image menus as a local read. Opening a
-paired identity binds the request to its authentication certificate
-fingerprint.
-
-The iPad and Mac show **Load signature** only when the paired reader
-reports DG7 in the EF.SOD inventory it used to check the text. Reading
-the text alone leaves both images on the document. **Load photo** and
-**Load signature** each start a separate RAPP request.
-An image request asks for that image, document number, issuing country
-and document type. All three identifiers must
-match the initial details before the iPad adds the image. A missing
-signature leaves the other results intact. The raw machine-readable zone
-and the CAN stay on the device reading the document.
+With no local card, **Card → Travel Document** can use a paired scanner.
+A scanner offer does not prove that a document is present. Opening the
+task requests the details, portrait and optional signature together in
+one RAPP operation. A named identity requires its authentication
+certificate fingerprint. The raw machine-readable zone and CAN stay
+on the reading device. The result appears on home. Opening the card menu
+and returning to the document reuse that result.
 
 An authenticated paired computer with the card-status grant can
 request travel fields while the phone is unlocked and active. If the
 phone has local access to that document, the request proceeds
 automatically. When a tap is needed, the system NFC sheet appears.
 If the CAN is missing, the phone shows the requesting device, selected
-fields and empty CAN boxes. The last digit starts the read. Swipe down
+fields and the local CAN field. The last digit starts the read. Swipe down
 to decline.
 
 A USB reader shows progress and a cancel action during the read.
@@ -172,15 +192,54 @@ Omit an ambiguous or invalid value. A German MRZ country code of `D`
 becomes `DEU` for display and transfer.
 
 A session change, a changed card status, a local insertion or cancellation
-invalidates a pending request. Canceling an image request keeps the
-existing details on screen. Closing the sheet or leaving the foreground
-clears the results.
+invalidates a pending request. Closing the document or leaving the foreground
+clears the paired result.
 
 ## Setting a card up
 
-On an iPhone with NFC, a fresh install offers "Sign document",
-"Verify document", and "Log in to website" in that order.
-The **…** menu opens Travel Document both here and after setup.
+Keep **Sign**, **Verify** and **Card** in the same order on iPhone and iPad.
+The [toolbar](https://developer.apple.com/design/human-interface-guidelines/toolbars)
+stays in place when an identity arrives. Each command has a short label
+and an SF Symbol. Dim commands that cannot start.
+
+- **Sign** requires a local identity or a current signing offer from the
+  paired phone. Keep a required PIN 2 change visible.
+- **Verify** opens Files even without a card.
+- **Card** opens setup directly on an NFC phone without an identity.
+  Ask for the personal CAN or the organization credential. A passport
+  opens its details during the same read. Websites start login in the browser.
+- With a known identity, **Card** shows centered glass controls.
+  **Remote Access** requires a phone that serves cards. **PINs** stays
+  on the device holding the card. Offer **Travel Document** only for
+  eligible reader choices or a paired scanner. Use the travelling person
+  symbol (`figure.walk.suitcase.rolling`, iOS 26). Tap **Card** again to return.
+- The plain card symbol breathes when it opens setup or resumes activation.
+  Respect Reduce Motion. The label stays **Card**.
+- **Activation** names the card type in the navigation title. Keep the
+  activation PIN in one glass field and group each new PIN with its
+  repeat under a single heading. Show only the groups the card needs.
+  The activation button scrolls with the fields above the keyboard.
+- **PINs** groups the available change and reset actions in two columns.
+  Use the system glass style and mark the selected action as prominent.
+  Keep the secure fields in the native form. The action below stays
+  disabled until all entries and the card state permit the operation.
+
+On a requester without NFC, center **Pair a phone** above the bar.
+An iPhone simulator without an NFC slot labels this action **RAPP (debug)**
+so the test route is clear. The iPad simulator keeps the iPad label.
+An attached reader takes the place of pairing. Show the insertion prompt
+when the reader is empty. A lone passport on its pad opens in place, even
+on a phone with built-in NFC. Verification stays available. Enable the
+card menu only when it has an action. Removal clears the view. A connected phone can offer a scanner
+before it has a document, so opening the travel task starts the read.
+
+The [setup actions](../../Sources/App/SetupActionsView.swift) share a
+Liquid Glass background in a bottom safe area bar. The labels stay visible
+when the system moves the navigation menu to the side. If the row no longer
+fits at the preferred text size, SwiftUI stacks the buttons. On iPhone Duo,
+keep the group on one side of an active vertical fold and center it again
+when the display opens flat. Use the [system's reserved regions](https://developer.apple.com/documentation/technologyoverviews/preparing-your-app-for-iphone-duo)
+and the space the scene gives the view. Keep the iOS 26 deployment target.
 
 For a travel read, the system sheet starts at 0% and points to the top
 edge of the iPhone. The first valid contact triggers a tap and click.
@@ -192,9 +251,13 @@ The percentage reaches 100% only after the document checks pass.
 
 When the phone recognises a Finnish passport during personal card setup,
 it reads travel details in the same NFC session with the entered CAN.
-The setup state machine returns home and opens Travel Document. Images
-load only on request. Closing the view or leaving the app clears the
-result and CAN. A passport never creates a login or signing identity.
+The setup state machine returns home with the document on screen.
+On iPhone a standalone read uses the home screen for both the local antenna
+and a paired reader. The portrait and optional signature appear with the
+name and the document fields. Close a
+standalone scan from **Card**. Leaving the app clears the standalone
+result and CAN. A passport never creates a
+login or signing identity.
 An organization PIN cannot enter this path.
 
 While verified passport details are open, the phone can answer a
@@ -206,8 +269,9 @@ document revokes pending access. The CAN stays on the phone.
 With no active document, the phone uses the same secure CAN entry as
 setup. Completing the six digits authorises the displayed request.
 
-Signing and logging in read the card over NFC. Verification needs no card. Sign opens Files for one or more
-documents and then shows the selection for review and explicit signing.
+Signing uses the selected reader, NFC or paired phone. Verification needs
+no card. Each action opens its own screen and presents Files. Sign accepts
+one or more documents for review and explicit signing.
 Verify opens Files for one signed document and starts verification on
 selection. Canceling the initial picker returns home. Canceling a later
 picker preserves the current selection or report.
@@ -239,7 +303,7 @@ identity exists, the regular sections take over.
   change and the PUK opens PACE for a reset. The form starts with FINEID
   bounds. The authenticated session checks the card's own limits before
   a change. Switching card families dismisses the previous management
-  form. The home screen and an open login prompt observe one selection.
+  form. The home screen and an open setup prompt observe one selection.
   They refresh on return to the app and when Settings delivers a later
   write through [key-value observation](https://developer.apple.com/documentation/foundation/userdefaults/didchangenotification).
   Changing the selection discards the previous input and scanner. Personal
@@ -252,8 +316,11 @@ identity exists, the regular sections take over.
   The prompt clears its text and passes one `CardPriming.SetupEntry`
   containing either a validated CAN or a PIN 1 entry. A change of card
   kind invalidates the submission. Only the personal case can provide
-  a number to the activation or recovery form. Dismissing that form
-  releases its setup number.
+  a number to the activation or recovery form. Back clears the draft
+  activation codes and PINs. The setup CAN remains in memory for the
+  same pending activation. Changing source, switching card kind or
+  backgrounding the app ends that NFC setup. Recovery releases its setup
+  number on Back.
 - **Card access number (CAN).** Personal setup binds the number to the
   chip identified on the secure channel. After upgrading from an unbound
   credential, repeat setup once. See [CAN custody](pin-and-credentials.md#card-access-number-can-and-card-families).
@@ -356,9 +423,13 @@ rewrite out of each exchange. Release builds omit the trace.
 
 ## Activation screen and Settings
 
-- **Activation navigation:** Activation is exited only through the custom
-  bar back button (the system back button and edge swipe are disabled so a
-  scroll gesture cannot dismiss half-entered codes).
+A newly identified unactivated card opens activation automatically.
+If another operation is open, wait until home is available. Open
+automatically only once for a given reader insertion.
+Use the custom Back button to return home. The edge swipe is disabled
+to protect a partially filled form. **Card** opens a fresh form for the
+same [pending activation](document-sources.md#activation-on-iphone-and-ipad).
+**Verify** remains available. Signing and PIN management stay unavailable.
 
 ### Settings on iPhone
 
@@ -375,8 +446,8 @@ After an in-place development update, Settings can keep showing old
 labels and a switch position that disagrees with the saved preference.
 If that happens, close Settings from the app switcher and reopen
 Settings → Apps → RefineID. Check the labels before changing the switch.
-To verify personal mode, turn Organization Card off and open Log in to
-website in RefineID. Check for an empty CAN field without entering any
+To verify personal mode, turn Organization Card off and tap **Card**
+in RefineID. Check for an empty CAN field without entering any
 digits or presenting a card.
 
 ## Electronic signatures and Remote Access

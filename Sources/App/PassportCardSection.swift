@@ -46,6 +46,12 @@
           Text(holderName)
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
+        } else if let registry = DocumentRegistry.readersForDisplay,
+          let passport = registry.singlePassport,
+          registry.attachment(for: passport)?.accessNumber != nil
+        {
+          Button("Travel Document") { travel.openLocal(openWindow) }
+            .buttonStyle(.plain)
         } else {
           canPrompt
         }
@@ -136,7 +142,9 @@
       guard current(token, document: passport.documentID) else { return }
       do {
         let result = try await TravelDocumentReader.read(
-          accessNumber: can, source: .readerSlot(passport.slotName, passport.documentID),
+          accessNumber: can,
+          target: .init(
+            source: .readerSlot(passport.slotName, passport.documentID), pairedRoute: nil),
           payload: .details, expectedCertificate: nil
         ) { event in
           Task { @MainActor in

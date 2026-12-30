@@ -73,16 +73,9 @@
 
     // MARK: Computed Properties
 
-    /// Whether an inserted reader card published the authoritative empty
-    /// token that means its factory credentials still require activation.
     internal var hasActivationRequiredCard: Bool {
-      if DemoMode.shared.isActive {
-        return DemoMode.shared.isReaderCardPresent
-          && DemoMode.shared.activationNeeds.any
-      }
-      return liveReaderTokenIdentifiers.contains(
-        where: ActivationTokenIdentity.recognizes(tokenID:)
-      )
+      if case .reader = DocumentRegistry.shared.activationTarget { return true }
+      return DocumentRegistry.shared.awaitingReaderPublication
     }
 
     /// Whether the setup form must be replaced by reader identity controls.

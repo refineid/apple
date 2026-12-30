@@ -153,8 +153,9 @@ internal struct Estonian2018CardTests {
     #expect(report.puk == .remaining(three))
     #expect(report.pristineAllowance == Self.estonianAllowance)
     #expect(operations.activationClassification() == .estonian)
+    #expect(operations.activationClassification()?.scheme == nil)
     #expect(
-      operations.activationNeeds(scheme: .presetActivationPin)
+      try operations.activationNeeds(for: .estonian)
         == CardActivationNeeds(pin1: false, pin2: false)
     )
     EstonianEidTestFixture.expectStandardEstonianPinLengths(try operations.readCardPinLengths())

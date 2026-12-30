@@ -42,7 +42,6 @@ internal struct CredentialRetryHealthKey: View {
   internal var body: some View {
     ZStack(alignment: .bottomTrailing) {
       Image(systemName: systemName)
-        .font(.system(size: PersonRowLabel.iconPointSize))
         .symbolRenderingMode(.monochrome)
         .replacingSymbol()
         .foregroundStyle(keyStyle)

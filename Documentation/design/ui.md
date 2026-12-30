@@ -21,6 +21,11 @@ changes the same line. Nothing to dismiss.
 Offer only tasks the person can start now. Apply the same rule to
 buttons, menus, drop areas and the words on them.
 
+Keep the [iPhone and iPad home commands](ios.md#setting-a-card-up) in
+the same order and dim temporarily unavailable actions. **Card** opens
+the next applicable task directly when setup or activation is needed.
+Websites initiate login. Verification is independent of the card.
+
 ### PIN management
 
 PINs belong to a card. With no reader or an empty reader, leave PIN
@@ -33,7 +38,7 @@ leaves the reader. A FINEID awaiting activation offers activation alone.
 
 ### Document signing
 
-With no card or paired phone available to sign, omit **Sign**, the format
+On the Mac, with no card or paired phone available to sign, omit **Sign**, the format
 selector and the signature PIN field. Leave out the invitation to sign, too.
 There is no need to explain that signing is unavailable.
 
@@ -58,17 +63,20 @@ the current offer.
 
 ## When the document tells us the task
 
-On iPhone, keep **Matkustustiedot** in the **…** menu during setup and
-after an identity is registered. Ask for the CAN only inside that task.
+On iPhone and iPad, home is **Matkustustiedot** once a document is open.
+Show the verified portrait, handwritten signature when available, holder
+name and fields together. Keep the action bar in place. Opening **Kortti**
+and returning must preserve the read. Offer **Matkustustiedot** in that
+menu only to start a standalone scan or choose a source.
 
-A passport on the iPad reader’s NFC pad answers the question “What do you want to do?”
-Open **Matkustustiedot** directly. Show **CAN** and six empty boxes. The
-sixth digit starts the read. The travel details replace the boxes. Lifting
-the passport clears the details.
+A passport alone on the reader's pad opens directly. Ask for the CAN on
+the device reading the document. Use the same secure field as setup.
+The last digit starts the read. Lifting the passport clears the result.
 
-A passport has no sign-in, signing or PIN management actions. An identity
-card can serve several purposes, so keep its travel data in the card menu.
-With several eligible documents, let the person choose the one to read.
+A passport has no sign-in, signing or PIN management actions. For an
+eligible identity card in the reader, offer the CAN field inline without
+opening the keyboard. Leave authentication and signing available. A card
+without a travel application shows its name alone.
 
 ## Pairing on Mac
 
@@ -138,7 +146,7 @@ no usable name, **Pair another phone** remains available.
 | --- | --- | --- |
 | iPad without a reader or phone | Pair a phone or verify a document | Offer both directly. Verification works without a card. |
 | iPad with a passport alone on the pad | Read travel data | Open **Matkustustiedot** and ask for the CAN. |
-| iPad with a travel-capable identity card | Choose to read travel data | Keep **Matkustustiedot** in the card menu. Ask for the CAN only inside that task when needed. |
+| iPad with a travel-capable identity card | Show travel data on home | Offer the CAN field inline when the insertion has no stored CAN. |
 | iPhone waiting for the card | Know where to hold it | Give the physical cue at the moment it helps. Remove it when the card responds. |
 | Mac with a usable card | Recognise the identity | Show the holder's name once. A “Person” caption adds nothing. |
 | FINEID awaiting activation | Activate the card | Offer activation alone for the identity. Withhold certificates and PIN operations. Reading a travel document remains independent. |
@@ -235,7 +243,8 @@ examples and screenshots.
   the card off the reader.". Buttons, menu items, titles, headers, field
   labels, row values and accessibility labels do not.
 - **Six-box code entry.** Use `CodeBoxesField` for pairing and for the
-  Mac and iPad reader CAN. Pairing uses three pairs. A CAN uses one row of
+  Mac and iPad reader CAN. On iPhone and iPad, center **Pairing code**
+  above one glass field containing three pairs. A CAN uses one row of
   six digits. Each field has one VoiceOver label and submits on completion.
 - **The iPhone's setup credential.** Personal cards use `"Card Access Number
   (CAN)"` (six digits, hidden unless revealed, with on-device QR scanning).
@@ -344,7 +353,9 @@ examples and screenshots.
   prompt, as information, since that reading sends no credential; no
   button is disabled by it. A button that is off while every entry is valid
   says why beside it, in the words the refusal itself uses.
-- **Development builds show errors.** Every failure path reports to
-  `DevErrorLog`: the Errors window on the Mac, the error pill and the
-  Diagnostics screen on iPhone and iPad. TestFlight and Release builds
-  compile none of it (AGENTS.md, Rule #5).
+- **Development tools stay out of the way.** On iPhone and iPad, the
+  ladybug in the top toolbar opens the diagnostics report with its build
+  number, card timing and live errors. Errors accumulate quietly until the
+  developer opens the list. The bottom safe area belongs to the app's
+  actions. The Mac uses its Errors window. TestFlight and Release builds
+  omit these tools.

@@ -239,10 +239,10 @@
       ZStack {
         RoundedRectangle(cornerRadius: Self.boxCorner)
           #if os(iOS)
-            .fill(Color(.secondarySystemGroupedBackground))
+            .fill(groupSize == nil ? Color(.secondarySystemGroupedBackground) : Color.clear)
             .strokeBorder(borderStyle(at: index), lineWidth: borderWidth(at: index))
             .frame(maxWidth: boxWidth)
-            .frame(height: boxHeight)
+            .frame(height: groupSize == nil ? boxHeight : boxWidth)
           #else
             .strokeBorder(borderStyle(at: index), lineWidth: borderWidth(at: index))
             .frame(width: boxWidth, height: groupSize == nil ? boxHeight : boxWidth)

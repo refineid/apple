@@ -2,62 +2,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
-  import SwiftUI
-  import UniformTypeIdentifiers
-
   extension CardCredentialsView {
-    @ViewBuilder internal var documentImportError: some View {
-      if let documentImportFailure {
-        CredentialOutcomeText(message: documentImportFailure, tone: .failure)
+    internal var canSignFromHome: Bool {
+      guard !DocumentRegistry.shared.awaitingReaderPublication else { return false }
+      if hasReaderIdentity, readerHolders.count != 1 { return false }
+      return displayedDocument == nil && !activationPending && signingAvailable
+        && !signingBlockedByInitialPin2
+    }
+
+    internal func openHomeCard() {
+      if activationPending {
+        transition(.openKnownActivation)
+      } else if mode == .setup {
+        clearEntries()
+        presentedRoute = .setupCard(correcting: false)
       }
     }
 
-    internal var documentTypes: [UTType] {
-      switch documentAction {
-      case .sign:
-        [.item]
-      #if FEATURE_DOCUMENT_VERIFICATION
-        case .verify:
-          VerifyDocumentView.supportedDocumentTypes
-      #endif
-      }
-    }
-
+    /// Each destination owns its file picker, selection and errors.
     internal func chooseDocument(_ action: DocumentAction) {
-      documentImportFailure = nil
-      if action == .sign, demoMode.isActive, demoMode.state.device.pendingSigningRequest {
-        openSigningReview([])
-        return
-      }
-      documentAction = action
-      choosingDocument = true
-    }
-
-    internal func selectedDocuments(_ result: Result<[URL], Error>) {
-      guard case .success(let urls) = result else {
-        documentImportFailure = String(
-          localized: "error.import", defaultValue: "The selected documents could not be read.",
-          table: "DocumentSigning")
-        return
-      }
-      guard let first = urls.first else { return }
-      switch documentAction {
+      switch action {
       case .sign:
-        openSigningReview(urls)
+        guard canSignFromHome else { return }
+        synchronizeIdentityState()
+        transition(.openDocumentSigning)
       #if FEATURE_DOCUMENT_VERIFICATION
         case .verify:
-          documentRoute = .verifyDocuments(first)
+          presentedRoute = .verifyDocuments
       #endif
-      }
-    }
-
-    private func openSigningReview(_ urls: [URL]) {
-      if mode == .setup {
-        documentRoute = .signDocuments(urls)
-      } else {
-        synchronizeIdentityState()
-        signingURLs = urls
-        transition(.openDocumentSigning)
       }
     }
   }

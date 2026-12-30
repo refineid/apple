@@ -15,8 +15,8 @@
     }
 
     @MainActor
-    internal init(registry: DocumentRegistry, offersNearField: Bool) {
-      guard !offersNearField, registry.hasReaderTravelDocument else {
+    internal init(registry: DocumentRegistry) {
+      guard registry.hasReaderTravelDocument else {
         self = .unavailable
         return
       }

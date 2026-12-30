@@ -58,7 +58,7 @@ internal struct TravelDocumentMrzTests {
   }
 
   /// Synthetic ICAO Doc 9303 Part 5 TD1 worked example assembled from parts.
-  private static func sampleTd1Mrz() -> String {
+  internal static func sampleTd1Mrz() -> String {
     let line1 = "I<UTOD231458907<<<<<<<<<<<<<<<"
     let birthField = "7408122"
     let sex = "F"

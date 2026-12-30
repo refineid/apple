@@ -35,13 +35,15 @@
     ) async -> ConnectionSnapshotResult {
       guard await route.isCurrent else { return .failed }
       if case .reader(let choice) = route {
-        await RappReaderSessionHolder.shared.yield()
-        guard await route.isCurrent,
-          let candidate = await DocumentRegistry.shared.candidate(for: choice.document)
-        else { return .failed }
-        let result = await readerConnectionSnapshot(
-          candidate, cardAccessNumber: cardAccessNumber, readsPinLengths: readsPinLengths)
-        return await route.isCurrent ? result : .failed
+        return await RappReaderSessionHolder.shared.withLocalReader { handoff in
+          guard await route.isCurrent,
+            let candidate = await DocumentRegistry.shared.candidate(for: choice.document),
+            !handoff.isCancelled
+          else { return .failed }
+          let result = await readerConnectionSnapshot(
+            candidate, cardAccessNumber: cardAccessNumber, readsPinLengths: readsPinLengths)
+          return await route.isCurrent ? result : .failed
+        } ?? .failed
       }
       guard let cardAccessNumber else { return .failed }
       guard SupportedCardTransports.offersNearField else { return .failed }
@@ -113,7 +115,7 @@
         guard let activation = operations.activationClassification() else {
           return .failed
         }
-        let needs = operations.activationNeeds(scheme: activation.scheme)
+        guard let needs = try operations.activationNeeds(for: activation) else { return .failed }
         let report = try? operations.probeCredentials()
         var pinLengths: CardPinLengths?
         if readsPinLengths {

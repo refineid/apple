@@ -70,14 +70,6 @@ internal final class CardManagementModel: ObservableObject {
   }
   internal let availableTransports = CardMaintenance.availableTransports
 
-  internal var unreadableCardMessage: String {
-    transport == .nearField
-      ? String(
-        localized:
-          "The card could not be read over NFC. Check its card access number and try again.")
-      : String(localized: "No readable card. Connect a reader and insert the card.")
-  }
-
   internal init(
     transport: CardMaintenance.Transport?,
     activationRequired: Bool,
@@ -104,13 +96,6 @@ internal final class CardManagementModel: ObservableObject {
       offersActivation = activationRequired
     }
     self.providedNumber = cardAccessNumber.map(AccessNumberOffer.init)
-    #if DEBUG
-      DebugConsole.emit(
-        "card-management: initialized activationRequired=\(activationRequired) "
-          + "needs=\(String(describing: activationNeeds)) "
-          + "offersActivation=\(offersActivation) transport=\(self.transport)"
-      )
-    #endif
   }
 
   internal func cardRemoved() {
@@ -129,19 +114,6 @@ internal final class CardManagementModel: ObservableObject {
     }
     failure = nil
     notice = nil
-  }
-
-  /// Reads only the activation classification and the PIN lengths the
-  /// activation form needs.
-  ///
-  /// No retry counter changes; the form is drawn once both are in.
-  internal func detectActivation() async {
-    guard activationRequired || offersActivation, transport == .reader else { return }
-    let detected = await CardMaintenance.readerActivation()
-    guard CardRequest.acceptsResult else { return }
-    guard activationRequired || offersActivation, transport == .reader else { return }
-    activation = detected?.activation
-    pinLengths = detected?.pinLengths
   }
 
   internal func refresh() async {
@@ -216,13 +188,16 @@ internal final class CardManagementModel: ObservableObject {
     newPin2: String?
   ) async -> Bool {
     guard beginCardOperation(.activate) else { return false }
-    guard let scheme = activation?.scheme else {
+    guard offersActivation, activationNeeds.any, let scheme = activation?.scheme else {
       failure = String(localized: "The card could not be classified for activation.")
       return false
     }
     working = true
     failure = nil
     notice = nil
+    #if os(iOS)
+      let pending = DocumentRegistry.shared.activationTarget
+    #endif
     let execution = await CardMaintenance.activate(
       request: CardMaintenance.ActivationRequest(
         entry: entry,
@@ -240,6 +215,13 @@ internal final class CardManagementModel: ObservableObject {
       failure = String(localized: "The card could not be classified for activation.")
       return false
     }
+    #if os(iOS)
+      if case .antenna(let original) = pending, transport == .nearField {
+        guard DocumentRegistry.shared.updateActivation(original, remaining: execution.remaining)
+        else { return false }
+      }
+    #endif
+    if transport == .reader { CardRequest.recordReaderActivation(execution.remaining) }
     _ = describe(execution.activation)
     activationNeeds = execution.remaining
     offersActivation = execution.remaining.any
@@ -256,21 +238,34 @@ internal final class CardManagementModel: ObservableObject {
       pinLengths = lengths
     }
     if let needs = snapshot.activationNeeds {
+      if transport == .reader { CardRequest.recordReaderActivation(needs) }
       activationNeeds = needs
       offersActivation = needs.any
     } else {
       offersActivation = false
     }
-    #if DEBUG
-      DebugConsole.emit(
-        "card-management: applied snapshot needs=\(String(describing: snapshot.activationNeeds)) "
-          + "offersActivation=\(offersActivation)"
-      )
-    #endif
     if !preservingOutcome {
       failure = nil
       notice = nil
     }
   }
 
+  /// Resolve the scheme, each outstanding PIN and its lengths before showing fields.
+  internal func detectActivation() async {
+    guard activationRequired || offersActivation, transport == .reader else { return }
+    let detected = await CardMaintenance.readerActivation()
+    guard CardRequest.acceptsResult else { return }
+    guard activationRequired || offersActivation, transport == .reader else { return }
+    guard let detected else {
+      activation = nil
+      pinLengths = nil
+      failure = unreadableCardMessage
+      return
+    }
+    failure = nil
+    CardRequest.recordReaderActivation(detected.needs)
+    activationNeeds = detected.needs
+    activation = detected.activation
+    pinLengths = detected.pinLengths
+  }
 }

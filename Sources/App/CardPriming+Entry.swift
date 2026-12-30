@@ -38,6 +38,10 @@
         Mirror(self, children: [])
       }
 
+      internal init(access: CardAccessNumber) {
+        credential = .personal(access)
+      }
+
       internal init?(digits: String, kind: ContactlessCardKind) {
         switch kind {
         case .personal:

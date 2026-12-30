@@ -11,6 +11,7 @@
     var queue: CustodianCardQueue<UUID> { get }
     var disclosure: TravelDisclosure { get }
     var available: Bool { get }
+    var attachment: ReaderAttachment? { get }
     func read(
       _ request: RappTravelRequest, via transfer: TravelTransfer, access: CardAccessNumber
     ) async throws -> RappTravelResult

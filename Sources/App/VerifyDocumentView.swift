@@ -27,7 +27,9 @@
 
     @StateObject private var model = VerifyDocumentModel()
     @ObservedObject private var trustedLists = TrustedListStore.shared
-    internal let initialURL: URL
+    @Environment(\.dismiss)
+    private var dismiss
+    @State private var startedSelection = false
     @State private var importing = false
     @State private var importingDetachedContent = false
 
@@ -35,7 +37,7 @@
       Form {
         switch model.phase {
         case .idle:
-          EmptyView()
+          chooseSection
 
         case .verifying:
           Section {
@@ -44,14 +46,7 @@
           }
 
         case .needsDetachedContent:
-          Section {
-            Text(VerifyDocumentModel.detachedContentRequiredMessage)
-              .foregroundStyle(.secondary)
-            Button(text("verify.chooseSignedContent", "Choose signed file…")) {
-              importingDetachedContent = true
-            }
-            .accessibilityIdentifier("verifyChooseDetachedContent")
-          }
+          detachedSection
           chooseSection
 
         case .report(let rows, _):
@@ -63,13 +58,20 @@
           }
           chooseSection
         }
-        VerifyTrustedListsSection(trustedLists: trustedLists)
+        if startedVerification {
+          VerifyTrustedListsSection(trustedLists: trustedLists)
+        }
       }
       .navigationTitle(text("verify.title", "Verify"))
+      .navigationBarTitleDisplayMode(.inline)
       .onAppear {
-        if case .idle = model.phase { model.verify(url: initialURL) }
+        guard !startedSelection else { return }
+        startedSelection = true
+        importing = true
       }
-      .task { await trustedLists.refreshIfNeeded() }
+      .task(id: startedVerification) {
+        if startedVerification { await trustedLists.refreshIfNeeded() }
+      }
       .fileImporter(
         isPresented: $importing,
         allowedContentTypes: Self.supportedDocumentTypes,
@@ -81,7 +83,8 @@
             model.reset()
             model.phase = .failed(text("verify.errorUnreadable", "The document could not be read."))
           }
-        }
+        },
+        onCancellation: { if !startedVerification { dismiss() } }
       )
       .fileImporter(
         isPresented: $importingDetachedContent,
@@ -93,11 +96,39 @@
       }
     }
 
+    private var startedVerification: Bool {
+      if case .idle = model.phase { return false }
+      return true
+    }
+
+    private var detachedSection: some View {
+      Section {
+        Text(VerifyDocumentModel.detachedContentRequiredMessage)
+          .foregroundStyle(.secondary)
+        Button(
+          text("verify.chooseSignedContent", "Choose signed file…"),
+          systemImage: CardCredentialsView.verificationSymbolName
+        ) {
+          importingDetachedContent = true
+        }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .listRowBackground(Color.clear)
+        .accessibilityIdentifier("verifyChooseDetachedContent")
+      }
+    }
+
     private var chooseSection: some View {
       Section {
-        Button(text("verify.choose", "Choose a signed document")) {
+        Button(
+          text("verify.choose", "Choose a signed document"),
+          systemImage: CardCredentialsView.verificationSymbolName
+        ) {
           importing = true
         }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .listRowBackground(Color.clear)
         .accessibilityIdentifier("verifyChooseDocument")
       }
     }
@@ -118,9 +149,15 @@
         VerifySignatureSection(entry: row.entry, checking: row.checking)
       }
       Section {
-        Button(text("verify.another", "Verify another document")) {
+        Button(
+          text("verify.another", "Verify another document"),
+          systemImage: CardCredentialsView.verificationSymbolName
+        ) {
           importing = true
         }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .listRowBackground(Color.clear)
         .accessibilityIdentifier("verifyAnotherDocument")
       }
     }

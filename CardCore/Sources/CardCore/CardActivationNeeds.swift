@@ -20,32 +20,20 @@ public struct CardActivationNeeds: Equatable, Sendable {
 }
 
 extension CardOperations {
-  /// Reads both PINs' activation state without changing either counter.
+  /// Use the same evidence for the activation form and certificate publication.
   ///
-  /// Estonian eID cards do not use FINEID issuance-letter activation, so they
-  /// report no pending activation here; PIN 2 first-use changes on EstEID 2025
-  /// go through standard PIN change instead.
-  public func activationNeeds(scheme: ActivationScheme) -> CardActivationNeeds {
-    if referenceMemo.resolved?.isEstonian == true {
+  /// An inconclusive read cannot establish that either PIN was already set.
+  /// EstEID has no activation step. Its first-use PIN 2 rule is signing-only.
+  public func activationNeeds(for classification: ActivationClassification) throws
+    -> CardActivationNeeds?
+  {
+    guard let scheme = classification.scheme else {
       return CardActivationNeeds(pin1: false, pin2: false)
     }
-    return CardActivationNeeds(
-      pin1: pinAwaitsActivation(scheme: scheme, role: .pin1),
-      pin2: pinAwaitsActivation(scheme: scheme, role: .pin2)
-    )
-  }
-
-  /// Reads one PIN through the scheme-specific, counter-safe preflight.
-  private func pinAwaitsActivation(
-    scheme: ActivationScheme,
-    role: CredentialRole
-  ) -> Bool {
-    let probe = try? probeRetryCounter(role: role)
-    let record = (try? readPinChangeRecord(role: role)) ?? .unreadable
-    return ActivationPreflight.evaluate(
-      scheme: scheme,
-      probe: probe,
-      changeRecord: record
-    ) == .ready
+    let first = try publicationState(for: .pin1, scheme: scheme)
+    guard first != .undecided else { return nil }
+    let second = try publicationState(for: .pin2, scheme: scheme)
+    guard second != .undecided else { return nil }
+    return CardActivationNeeds(pin1: first == .ready, pin2: second == .ready)
   }
 }

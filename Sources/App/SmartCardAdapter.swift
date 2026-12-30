@@ -96,6 +96,11 @@ internal struct SmartCardAdapter {
   private var slots: [String: SmartCardAdapterSlot<TKSmartCard>] = [:]
   private var suspended: [String: SmartCardAdapterSlot<TKSmartCard>] = [:]
 
+  /// Only the original, still-valid CTK handle can survive a programmatic reset.
+  internal var suspendedDocuments: Set<DocumentID> {
+    Set(suspended.values.compactMap { $0.anchor.isValid ? $0.insertion.documentID : nil })
+  }
+
   /// Captures the reported state and ATR of each attached slot.
   internal static func observations(manager: TKSmartCardSlotManager) async
     -> [ReaderSlotObservation]

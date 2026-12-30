@@ -70,7 +70,7 @@
     private static func registeredAccess(_ source: PhoneTravelPermission.Source)
       -> CardAccessNumber?
     {
-      guard let binding = source.registration,
+      guard !source.route.usesReader, let binding = source.registration,
         registration(on: source.route, matching: source.certificate) == binding,
         let number = CardCredentialStore.cardAccessNumber(),
         registration(on: source.route, matching: source.certificate) == binding
@@ -106,18 +106,26 @@
     @MainActor
     private static func resolve(
       _ decision: TravelDisclosure.Decision, for attempt: PhoneTravelPermission.Attempt
-    ) -> CardAccessNumber? {
+    ) -> (number: CardAccessNumber, borrowedFrom: ReaderAttachment.Borrow?)? {
       guard permitted(attempt) else { return nil }
       switch decision {
       case .entered(let number):
-        guard attempt.passport == nil, attempt.prior == nil else { return nil }
-        return number
-      case .useLocalAccess:
-        if let prior = attempt.prior { return prior.access }
-        if attempt.passport != nil {
-          return TravelDisclosure.shared.phone.passportAccess(for: attempt)
+        guard attempt.passport == nil else { return nil }
+        return (number, nil)
+      case .useLocalAccess(let borrow):
+        if attempt.source.route.usesReader {
+          guard let reader = attempt.source.reader, let borrow, borrow.attachment === reader,
+            borrow.lease.isCurrent, let number = reader.accessNumber
+          else {
+            return nil
+          }
+          return (number, borrow)
         }
-        return registeredAccess(attempt.source)
+        let number =
+          attempt.passport != nil
+          ? TravelDisclosure.shared.phone.passportAccess(for: attempt)
+          : registeredAccess(attempt.source)
+        return number.map { ($0, nil) }
       }
     }
 
@@ -195,9 +203,10 @@
           guard let access = await Self.resolve(grant.decision, for: attempt) else {
             throw CancellationError()
           }
-          let transfer = TravelTransfer(coordinator: coordinator, operation: operationID)
+          let transfer = TravelTransfer(
+            coordinator: coordinator, operation: operationID, borrowedFrom: access.borrowedFrom)
           let read = try await transfer.acquire(
-            request, source: source, access: access, leaf: leaf, approval: attempt)
+            request, source: source, access: access.number, leaf: leaf, approval: attempt)
           try Task.checkCancellation()
           guard await Self.permitted(attempt) else { throw CancellationError() }
           try await coordinator.completeTravel(
@@ -205,7 +214,7 @@
             onDelivery: {
               guard Self.permitted(attempt) else { return }
               TravelDisclosure.shared.phone.delivered(
-                attempt, evidence: .init(access: access, securityObject: read.securityObject))
+                attempt, evidence: .init(securityObject: read.securityObject))
             },
             isCurrent: { Self.permitted(attempt) })
         }

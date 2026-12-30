@@ -15,7 +15,7 @@ internal struct CardActivationHeader: View {
 
   internal var body: some View {
     VStack(alignment: .leading, spacing: Self.titleSpacing) {
-      title
+      Self.title(isOrganizationCard: isOrganizationCard)
         .font(.title.bold())
         .foregroundStyle(.primary)
         .accessibilityAddTraits(.isHeader)
@@ -24,7 +24,7 @@ internal struct CardActivationHeader: View {
     }
   }
 
-  private var title: Text {
+  internal static func title(isOrganizationCard: Bool) -> Text {
     isOrganizationCard
       ? Text("Organisation card activation")
       : Text("Identity card activation")

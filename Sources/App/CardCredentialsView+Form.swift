@@ -4,15 +4,24 @@
 import CardCore
 import SwiftUI
 
-extension CardCredentialsView {
-  #if os(iOS)
-    private enum SetupScreenLayout {
-      static let contentSpacing: CGFloat = 16
-      static let horizontalPadding: CGFloat = 16
-      static let maximumWidth: CGFloat = 460
+#if os(iOS)
+  extension View {
+    /// Explicit back avoids losing a partly entered activation to an edge swipe.
+    internal func activationBack(_ action: @escaping () -> Void) -> some View {
+      navigationBarBackButtonHidden(true)
+        .toolbar {
+          ToolbarItem(placement: .navigation) {
+            Button(action: action) {
+              Label("Back", systemImage: "chevron.backward")
+            }
+            .accessibilityIdentifier("activationBack")
+          }
+        }
     }
-  #endif
+  }
+#endif
 
+extension CardCredentialsView {
   /// The screen's identity area, by mode.
   @ViewBuilder internal var identityArea: some View {
     switch mode {
@@ -26,7 +35,13 @@ extension CardCredentialsView {
       remoteReaderSection
 
     case .identity(let holder):
-      CardIdentitySection(holder: holder, onRemove: forgetCurrentIdentity)
+      #if os(iOS)
+        TravelIdentityRow(name: holder, identifier: "identityStatus")
+      #else
+        CardIdentitySection(holder: holder) {
+          Task { await forgetCurrentIdentity() }
+        }
+      #endif
 
     case .setup:
       createIdentitySection
@@ -34,31 +49,10 @@ extension CardCredentialsView {
   }
 
   #if os(iOS)
-    /// Both device classes share the same setup actions and navigation.
-    internal var setupActionsScreen: some View {
-      GeometryReader { bounds in
-        ScrollView {
-          VStack(spacing: SetupScreenLayout.contentSpacing) {
-            if mode == .remoteOnly {
-              remoteSetupAction
-            }
-            SetupActionsView(offersNearField: offersNearField, choose: chooseDocument)
-            documentImportError
-            setupFailureContent
-          }
-          .frame(maxWidth: SetupScreenLayout.maximumWidth)
-          .padding(SetupScreenLayout.horizontalPadding)
-          .frame(maxWidth: .infinity, minHeight: bounds.size.height)
-        }
-        .scrollDismissesKeyboard(.interactively)
-      }
-      .background(Color(.systemGroupedBackground).ignoresSafeArea())
-    }
-
     /// The failures a setup hold can leave behind.
     @ViewBuilder internal var setupFailureContent: some View {
       #if REFINEID_LOCAL_CARD
-        if let failure = primingModel.failure {
+        if mode != .readerIdentity, let failure = primingModel.failure {
           CredentialOutcomeText(message: failure, tone: .failure)
             .accessibilityIdentifier("primeFailureMessage")
         }
@@ -67,38 +61,24 @@ extension CardCredentialsView {
         CredentialOutcomeText(message: failure, tone: .failure)
       }
     }
-
-    /// The screen's mode content: the regular sections.
-    @ViewBuilder internal var navigationModeContent: some View {
-      if showsSafariExtensionNotice {
-        safariExtensionSection
-      }
-      #if FEATURE_DOCUMENT_VERIFICATION
-        signingSection
-      #else
-        if signingAvailable || signingBlockedByInitialPin2 {
-          signingSection
-        }
-      #endif
-      documentImportError
-      if mode != .remoteOnly {
-        cardSection
-      }
-    }
   #endif
 
   /// The screen and its navigation chrome.
   internal var navigationChrome: some View {
     Group {
       #if os(iOS)
-        if mode == .setup {
-          setupActionsScreen
+        if let displayedDocument {
+          homeScreen(fullWidth: true) {
+            displayedDocument
+          }
+        } else if activationPending || DocumentRegistry.shared.awaitingReaderPublication {
+          homeScreen(fullWidth: false) { Color.clear }
         } else if mode == .remoteOnly {
           remoteReaderScreen
         } else if case .holding(let kind) = mode {
           NearFieldHoldInstructionView(kind: kind)
         } else {
-          modeForm
+          setupActionsScreen
         }
       #else
         modeForm
@@ -106,25 +86,16 @@ extension CardCredentialsView {
     }
     #if os(iOS)
       .toolbar {
-        if offersNearField, activeHoldKind == nil {
-          ToolbarItem(placement: .topBarTrailing) {
-            Menu("Card", systemImage: "ellipsis.circle") {
-              Button("Travel Document", systemImage: "person.text.rectangle") {
-                documentRoute = .travelDocument
-              }
-              .accessibilityIdentifier("phoneTravelDocument")
-            }
-            .accessibilityIdentifier("phoneCardMenu")
+        #if DEBUG
+          if !isDemonstration,
+            !ProcessInfo.processInfo.arguments.contains(DevErrorModel.hiddenArgument)
+          {
+            ToolbarItem(placement: .topBarTrailing) { DevErrorDisplay.Tools() }
           }
-        }
+        #endif
+
       }
-      .fileImporter(
-        isPresented: $choosingDocument,
-        allowedContentTypes: documentTypes,
-        allowsMultipleSelection: documentAction == .sign,
-        onCompletion: selectedDocuments
-      )
-      .navigationDestination(item: $documentRoute) { route in
+      .navigationDestination(item: $presentedRoute) { route in
         routeView(route)
       }
       .navigationDestination(item: flowDestination) { destination in
@@ -133,51 +104,35 @@ extension CardCredentialsView {
       .navigationDestination(for: Route.self) { route in
         routeView(route)
       }
-      .navigationDestination(isPresented: $isCorrectingCardAccessNumber) {
-        routeView(.authenticate)
-      }
     #endif
   }
 
-  /// The form for every mode but setup.
-  internal var modeForm: some View {
-    Form {
-      #if os(iOS)
-        navigationModeContent
-      #else
+  #if os(macOS)
+    private var modeForm: some View {
+      Form {
         if activeHoldKind == nil {
           managementSection
         }
-      #endif
-      identityArea
-      if let failure = model.failure, activeHoldKind == nil {
-        Section {
-          CredentialOutcomeText(message: failure, tone: .failure)
+        identityArea
+        if let failure = model.failure, activeHoldKind == nil {
+          Section {
+            CredentialOutcomeText(message: failure, tone: .failure)
+          }
         }
       }
     }
-    #if os(iOS)
-      .listSections(spacing: Self.sectionSpacing)
-      .scrollDismissesKeyboard(.interactively)
-    #endif
-  }
+  #endif
 
   internal var credentialsForm: some View {
     navigationChrome
-      .safeAreaInset(edge: .bottom) {
-        #if os(iOS)
-          let includesFooter = !demoMode.isEditorPresented
-        #else
-          let includesFooter = true
-        #endif
-        if includesFooter {
-          let hidesFooter = isCardAccessNumberFieldFocused
+      #if os(macOS)
+        .safeAreaInset(edge: .bottom) {
           CardSetupFooter(isDemonstration: isDemonstration)
-            .opacity(hidesFooter ? 0 : 1)
-            .allowsHitTesting(!hidesFooter)
-            .accessibilityHidden(hidesFooter)
+          .opacity(isCardAccessNumberFieldFocused ? 0 : 1)
+          .allowsHitTesting(!isCardAccessNumberFieldFocused)
+          .accessibilityHidden(isCardAccessNumberFieldFocused)
         }
-      }
+      #endif
       .onAppear {
         model.refresh()
         refreshRegistration()
@@ -189,11 +144,30 @@ extension CardCredentialsView {
         #endif
       }
       #if os(iOS)
+        .onChange(of: DocumentRegistry.shared.activationTarget, initial: true) {
+          previous, current in
+          if current == nil, flowState.destination == .activation {
+            flowDestination.wrappedValue = nil
+          }
+          if case .antenna = previous, current == nil { setupAccessNumber = nil }
+          if case .reader = current {
+            setupAccessNumber = nil
+            if case .setupCard = presentedRoute { presentedRoute = nil }
+          }
+        }
+        .onChange(of: automaticActivation, initial: true) { _, insertion in
+          if let insertion { startReaderActivation(insertion) }
+        }
         .onValueChange(of: cardSelection.kind) { _ in
           if !hasReaderIdentity {
             flowDestination.wrappedValue = nil
-            documentRoute = nil
+            if case .setupCard = presentedRoute {
+              presentedRoute = .setupCard(correcting: false)
+            } else {
+              presentedRoute = nil
+            }
           }
+          DocumentRegistry.shared.clearAntennaActivation()
           setupAccessNumber = nil
           entryKindChangePending = !cardAccessNumberEntry.isEmpty
           cardAccessNumberEntry = ""
@@ -247,10 +221,10 @@ extension CardCredentialsView {
           return
         }
         model.invalidateCardStatus()
-        activation = nil
-        activationNeeds = nil
-        activationPinLengths = nil
         if !entered.isEmpty {
+          #if os(iOS)
+            DocumentRegistry.shared.clearAntennaActivation()
+          #endif
           model.clearFailure()
         }
       }
@@ -261,15 +235,15 @@ extension CardCredentialsView {
         model.refresh()
         setupAccessNumber = nil
         cardAccessNumberEntry = ""
-        activation = nil
-        activationNeeds = nil
-        activationPinLengths = nil
+        #if os(iOS)
+          DocumentRegistry.shared.clearAntennaActivation()
+        #endif
         model.invalidateCardStatus()
         isCardAccessNumberFieldFocused = true
       }
   }
 
-  internal func forgetCurrentIdentity() {
+  internal func forgetCurrentIdentity() async {
     #if os(iOS)
       if isDemonstration {
         demoMode.forgetIdentity()
@@ -277,13 +251,15 @@ extension CardCredentialsView {
         return
       }
     #endif
-    Task {
-      await model.forgetEverything()
-      registrationReset.toggle()
-      isRegistered = false
-      synchronizeIdentityState()
-      clearEntries()
-    }
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      AntennaTravelCache.shared.clear()
+    #endif
+    // Leave the identity screen in the same main-actor turn as the local
+    // reset. Closing remote sessions can take longer.
+    isRegistered = false
+    synchronizeIdentityState()
+    clearEntries()
+    await model.forgetEverything()
   }
 
   #if os(iOS)
@@ -291,34 +267,44 @@ extension CardCredentialsView {
     internal func routeView(_ route: Route) -> some View {
       switch route {
       #if FEATURE_DOCUMENT_VERIFICATION
-        case .verifyDocuments(let url):
-          VerifyDocumentView(initialURL: url)
+        case .verifyDocuments:
+          VerifyDocumentView()
       #endif
 
       case .remoteAccess:
         RappPairingView()
 
-      case .authenticate:
+      case .setupCard(let correcting):
         #if REFINEID_LOCAL_CARD
           SetupAuthenticationView(
             isBusy: model.isConnecting || primingModel.isRunning,
+            correcting: correcting,
             onStart: connectIdentityCard
           )
-          .onAppear(perform: clearEntries)
         #else
           EmptyView()
         #endif
-
-      case .signDocuments(let urls):
-        DocumentSigningView(
-          initialURLs: urls,
-          transport: hasReaderIdentity ? .reader : .nearField,
-          cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber
-        )
-
-      case .travelDocument:
-        TravelDocumentView()
       }
+    }
+
+    private func activationForm(for target: DocumentRegistry.ActivationTarget) -> some View {
+      let evidence: DocumentRegistry.AntennaActivation?
+      switch target {
+      case .antenna(let pending):
+        evidence = pending
+      case .reader:
+        evidence = nil
+      }
+      return CardManagementView(
+        readerCardIsPresent: evidence == nil,
+        activationRequired: true,
+        cardAccessNumber: evidence == nil ? nil : managementNumber,
+        activation: evidence?.classification,
+        activationNeeds: DocumentRegistry.shared.pendingActivationNeeds,
+        pinLengths: evidence?.lengths,
+        onActivationSucceeded: activationSucceeded
+      )
+      .id(evidence == nil ? DocumentRegistry.shared.readerForm : nil)
     }
 
     @ViewBuilder
@@ -330,31 +316,9 @@ extension CardCredentialsView {
         #if DEBUG
           let _: Void = DebugConsole.emit("navigation-destination: activation")
         #endif
-        if let activation, let activationNeeds, let activationPinLengths {
-          CardManagementView(
-            readerCardIsPresent: false,
-            activationRequired: true,
-            cardAccessNumber: managementNumber,
-            activation: activation,
-            activationNeeds: activationNeeds,
-            pinLengths: activationPinLengths,
-            onActivationSucceeded: activationSucceeded
-          )
-          .id(CardSetupStateMachine.Destination.activation)
-          // Only the bar's back button leaves activation: hiding the
-          // system one also disables the edge swipe, which closed the
-          // screen by accident mid-entry.
-          .navigationBarBackButtonHidden(true)
-          .toolbar {
-            ToolbarItem(placement: .navigation) {
-              Button {
-                flowDestination.wrappedValue = nil
-              } label: {
-                Label("Back", systemImage: "chevron.backward")
-              }
-              .accessibilityIdentifier("activationBack")
-            }
-          }
+        if let target = DocumentRegistry.shared.activationTarget {
+          activationForm(for: target)
+            .activationBack { flowDestination.wrappedValue = nil }
         }
 
       case .pinManagement:
@@ -374,7 +338,6 @@ extension CardCredentialsView {
 
       case .signDocuments:
         DocumentSigningView(
-          initialURLs: signingURLs,
           transport: hasReaderIdentity ? .reader : .nearField,
           cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber
         )

@@ -46,7 +46,7 @@
     @ViewBuilder private var response: some View {
       #if os(iOS)
         if disclosure.ready, phase == .active {
-          SetupAuthenticationView.travelEntry(identifier: "travelDisclosureCAN") { access in
+          CardAccessEntry(identifier: "travelDisclosureCAN") { access in
             guard phase == .active else { return }
             disclosure.resolve(prompt.identifier, allow: true, entered: access)
           }

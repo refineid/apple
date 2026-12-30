@@ -31,20 +31,6 @@ import SwiftUI
       return registry.fetchBackoff.needsDriverRestart ? .restart : .pending
     }
 
-    @ViewBuilder internal var remoteReaderSection: some View {
-      if case .holder(let name, let pair) = remoteRow {
-        Section {
-          remoteIdentityRow(holder: name, pair: pair)
-        } header: {
-          CompactSectionHeader(title: String(localized: "Identity"))
-        }
-      }
-      if let request = PersistentTokenRegistry.shared.holderCardRequest {
-        PhoneCardRequestLine(request: request)
-      }
-      remoteFailures
-    }
-
     @ViewBuilder private var remoteFailures: some View {
       if case .failed(let failure) = pairingModel.phase {
         if failure.opensNetworkSettings {
@@ -62,36 +48,52 @@ import SwiftUI
       }
     }
 
-    @ViewBuilder internal var remoteSetupAction: some View {
+    @ViewBuilder internal var remoteReaderSection: some View {
       let registry = PersistentTokenRegistry.shared
-      switch pairingModel.phase {
-      case .codeEntry, .failed:
-        PairingCodeEntryField(model: pairingModel)
+      if case .holder(let name, _) = remoteRow {
+        remoteIdentityRow(holder: name)
+      } else {
+        switch pairingModel.phase {
+        case .codeEntry, .failed:
+          PairingCodeEntryField(model: pairingModel)
 
-      case .connecting:
-        phoneConnectionStatus
+        case .connecting:
+          phoneConnectionStatus
 
-      case .idle, .offer, .paired:
-        switch remoteRow {
-        case .waiting
-        where !registry.localNetworkDenied && registry.identityOffer.rejectedLeaf == nil:
-          EmptyView()
-        case .reopen:
-          Text("Close and reopen RefineID on this iPad.")
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("reopenForRemoteIdentity")
-        case .connected, .holder:
-          EmptyView()
-        case .replace:
-          pairingAction(String(localized: "Pair another phone"))
-        case .unnamed, .waiting:
-          pairingAction(String(localized: "Pair a phone"))
+        case .idle, .offer, .paired:
+          pairingControl
         }
       }
       if let request = registry.holderCardRequest {
         PhoneCardRequestLine(request: request)
       }
       remoteFailures
+    }
+
+    @ViewBuilder private var pairingControl: some View {
+      let registry = PersistentTokenRegistry.shared
+      switch remoteRow {
+      case .waiting
+      where !registry.localNetworkDenied && registry.identityOffer.rejectedLeaf == nil:
+        EmptyView()
+      case .reopen:
+        Text("Close and reopen RefineID on this iPad.")
+          .foregroundStyle(.secondary)
+          .accessibilityIdentifier("reopenForRemoteIdentity")
+      case .connected, .holder:
+        EmptyView()
+      case .replace:
+        pairingAction(String(localized: "Pair another phone"))
+      case .unnamed, .waiting:
+        pairingAction(pairingTitle)
+      }
+    }
+
+    private var pairingTitle: String {
+      #if targetEnvironment(simulator)
+        if UIDevice.current.userInterfaceIdiom == .phone { return "RAPP (debug)" }
+      #endif
+      return String(localized: "Pair a phone")
     }
 
     private var phoneConnectionStatus: some View {
@@ -103,81 +105,85 @@ import SwiftUI
     /// Keep a single observer across the handoff from setup to a paired identity.
     internal var remoteReaderScreen: some View {
       let reconnect = remoteModel.reconnectingPairID(connectedPairID: connectedPairID)
-      return ZStack {
-        if case .holder = remoteRow {
-          modeForm
-        } else {
-          setupActionsScreen
+      return
+        setupActionsScreen
+        .task(id: reconnect) {
+          expiredReconnect = nil
+          guard let reconnect else { return }
+          try? await Task.sleep(for: .seconds(RemoteReaderLayout.reconnectSeconds))
+          guard !Task.isCancelled else { return }
+          expiredReconnect = reconnect
         }
-      }
-      .task(id: reconnect) {
-        expiredReconnect = nil
-        guard let reconnect else { return }
-        try? await Task.sleep(for: .seconds(RemoteReaderLayout.reconnectSeconds))
-        guard !Task.isCancelled else { return }
-        expiredReconnect = reconnect
-      }
-      .onChange(of: PersistentTokenRegistry.shared.phoneThatForgot, initial: true) { _, phone in
-        if phone != nil, remoteModel.pairID == nil {
-          PersistentTokenRegistry.shared.phoneThatForgot = nil
-          pairingModel.startCodeEntry()
+        .onChange(of: PersistentTokenRegistry.shared.phoneThatForgot, initial: true) { _, phone in
+          if phone != nil, remoteModel.pairID == nil {
+            PersistentTokenRegistry.shared.phoneThatForgot = nil
+            pairingModel.startCodeEntry()
+          }
         }
-      }
-      .onReceive(
-        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
-      ) { _ in
-        // Back from the settings: the code is offered afresh.
-        if pairingModel.phase == .failed(.localNetworkDenied) {
-          pairingModel.startCodeEntry()
+        .onReceive(
+          NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+        ) { _ in
+          // Back from the settings: the code is offered afresh.
+          if pairingModel.phase == .failed(.localNetworkDenied) {
+            pairingModel.startCodeEntry()
+          }
         }
+    }
+
+    /// The phone behind the visible identity, never just a remembered pairing.
+    internal var displayedPhoneID: Data? {
+      guard mode == .remoteOnly, !isDemonstration, !readerPresence.blocksPhone,
+        case .holder(_, let pair) = remoteRow
+      else { return nil }
+      if let displayedDocument {
+        #if REFINEID_REMOTE_CARD
+          guard case .remote(let presentation) = displayedDocument.source,
+            presentation.scanner.isCurrent, presentation.scanner.name != nil
+          else { return nil }
+        #else
+          return nil
+        #endif
       }
+      return pair.pairID
     }
 
     private func pairingAction(_ title: String) -> some View {
       Button {
         pairingModel.startCodeEntry()
       } label: {
-        SetupActionLabel(title: title, systemImage: "iphone")
+        Label(title, systemImage: "iphone")
+          .labelStyle(SetupActionLabel())
+          .padding(.horizontal)
       }
+      .buttonStyle(.glass)
+      .buttonBorderShape(.roundedRectangle)
       .accessibilityIdentifier("connectRemoteReader")
     }
 
-    private func remoteIdentityRow(holder: String, pair: PersistentTokenPairing) -> some View {
-      HStack {
-        let scanner = RemoteTravelScanner(.identity(holder: holder))
-        // Keep the text, icon and trailing space fixed while the phone reconnects.
-        // The retained name is not a scanner and cannot start another read.
-        let label = MenuRow(holder, systemImage: "person.fill.checkmark", tint: .accentColor) {
-          DisclosureChevron().opacity(scanner == nil ? 0 : 1)
-        }
+    private func remoteIdentityRow(holder: String) -> some View {
+      let scanner = RemoteTravelScanner(.identity(holder: holder))
+      let title =
+        remoteModel.identity?.certificates?.auth.map { certificate in
+          TravelIdentity.displayName(certificate: certificate.leafDER, fallback: holder)
+        } ?? holder
+      let label = TravelIdentityRow(name: title, identifier: "remoteCardHolder")
+      return Group {
         if let scanner {
-          RemoteTravelLink(scanner: scanner) {
+          Button {
+            guard scanner.isCurrent else { return }
+            openTravelDocument(.remote(RemoteTravelPresentation(scanner: scanner)))
+          } label: {
             label
           }
+          .buttonStyle(.plain)
           .accessibilityIdentifier("remoteCardHolder")
         } else {
-          label
-            .textSelection(.enabled)
-            .accessibilityIdentifier("remoteCardHolder")
+          label.textSelection(.enabled)
         }
-        Button(role: .destructive) {
-          pairingModel.cancel()
-          Task { await pairingModel.forget(pairID: pair.pairID) }
-        } label: {
-          Image(systemName: "minus.circle")
-            .font(.title3)
-            .foregroundStyle(.red)
-        }
-        .buttonStyle(.borderless)
-        .frame(
-          width: RemoteReaderLayout.tapTargetSide,
-          height: RemoteReaderLayout.tapTargetSide
-        )
-        .contentShape(Rectangle())
-        .accessibilityLabel(Text("Forget identity"))
-        .accessibilityIdentifier("forgetRemoteIdentity")
       }
+      .frame(minHeight: RemoteReaderLayout.tapTargetSide)
     }
+
   }
 #else
   extension CardCredentialsView {

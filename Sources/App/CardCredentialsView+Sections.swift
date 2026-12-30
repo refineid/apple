@@ -6,38 +6,10 @@ import SwiftUI
 
 extension CardCredentialsView {
   #if os(iOS)
-    #if FEATURE_DOCUMENT_VERIFICATION
-      private var verifyRow: some View {
-        Button {
-          chooseDocument(.verify)
-        } label: {
-          MenuRow(
-            String(localized: "verify.title", defaultValue: "Verify", table: "DocumentSigning"),
-            systemImage: Self.verificationSymbolName,
-            tint: .accentColor
-          ) {
-            DisclosureChevron()
-          }
-        }
-        .tint(.primary)
-        .accessibilityIdentifier("verifyDocuments")
-      }
-    #endif
-
-    private var signRow: some View {
-      Button {
-        chooseDocument(.sign)
-      } label: {
-        MenuRow(
-          String(localized: "signing.title", defaultValue: "Sign", table: "DocumentSigning"),
-          systemImage: "signature",
-          tint: .accentColor
-        ) {
-          DisclosureChevron()
-        }
-      }
-      .tint(.primary)
-      .accessibilityIdentifier("signDocuments")
+    private enum Removal: Equatable {
+      case demonstration(UUID)
+      case registration(Data)
+      case phone(Data)
     }
 
     internal var safariExtensionStatus: SafariWebEidExtensionStatus {
@@ -54,7 +26,7 @@ extension CardCredentialsView {
     internal var isSafariExtensionGuideEligible: Bool {
       SafariWebEidExtensionStatus.isEligible(
         isDemoMode: isDemonstration,
-        hasLocalIdentity: hasIdentity || hasReaderIdentity,
+        hasLocalIdentity: hasLocalHomeIdentity,
         isEstonianCard: isEstonianLocalCard,
         pairedCard: mode == .remoteOnly ? remoteModel : nil
       )
@@ -63,7 +35,7 @@ extension CardCredentialsView {
     internal var showsSafariExtensionNotice: Bool {
       SafariWebEidExtensionStatus.shouldShowGuide(
         isDemoMode: isDemonstration,
-        hasLocalIdentity: hasIdentity || hasReaderIdentity,
+        hasLocalIdentity: hasLocalHomeIdentity,
         isEstonianCard: isEstonianLocalCard,
         pairedCard: mode == .remoteOnly ? remoteModel : nil,
         extensionState: safariExtensionStatus.state
@@ -71,107 +43,44 @@ extension CardCredentialsView {
     }
 
     internal var safariExtensionSection: some View {
-      Section {
-        Button("Enable Web eID in Safari…", systemImage: "safari") {
-          safariExtensionStatus.openPreferences()
-        }
-        .accessibilityIdentifier("openSafariExtensionSettings")
+      Button("Enable Web eID in Safari…", systemImage: "safari") {
+        safariExtensionStatus.openPreferences()
       }
-      .accessibilityIdentifier("safariExtensionDisabledNotice")
+      .buttonStyle(.glass)
+      .accessibilityIdentifier("openSafariExtensionSettings")
     }
 
-    internal var signingSection: some View {
-      Section {
-        if signingBlockedByInitialPin2 {
-          Text("Change PIN 2 so you can sign documents.")
-            .foregroundStyle(.orange)
-            .accessibilityIdentifier("pin2ChangeRequiredNotice")
-        } else if signingAvailable {
-          signRow
-        }
-        #if FEATURE_DOCUMENT_VERIFICATION
-          verifyRow
-        #endif
-      } header: {
-        CompactSectionHeader(
-          title: String(
-            localized: "signing.document", defaultValue: "Document", table: "DocumentSigning"))
-      }
+    private var canServeCard: Bool {
+      SupportedCardTransports.servesRemoteCards || (isDemonstration && offersNearField)
     }
 
-    private var cardManagementRow: some View {
-      Button {
-        openCardManagement()
-      } label: {
-        MenuRow(String(localized: "Personal Identification Numbers (PINs)")) {
+    @ViewBuilder private var localActions: some View {
+      NavigationLink(value: Route.remoteAccess) {
+        Label {
+          Text("Remote Access")
+        } icon: {
+          Image(systemName: remoteAccessSymbolName)
+            .foregroundStyle(canServeCard ? remoteAccessTint : .secondary)
+        }
+      }
+      .disabled(!canServeCard)
+      .accessibilityValue(isActivelyConnected ? Text("Connected") : Text(""))
+      .accessibilityIdentifier("RappPairingRow")
+
+      Button(action: openCardManagement) {
+        Label {
+          Text("Personal Identification Numbers (PINs)")
+        } icon: {
           CredentialRetryHealthKey(
             level: retryHealth.level,
             systemName: "key.2.on.ring.fill",
             routeAvailable: managementAvailable,
             pin2RequiresChange: retryHealth.pin2RequiresChangeBeforeSigning)
-        } trailing: {
-          DisclosureChevron()
         }
       }
-      .tint(.primary)
       .accessibilityIdentifier("pinCodesButton")
       .disabled(!managementAvailable)
-    }
 
-    internal var cardSection: some View {
-      Section {
-        switch mode {
-        case .setup:
-          // Setup renders the three setup actions instead of this section.
-          EmptyView()
-
-        case .identity, .readerIdentity:
-          if SupportedCardTransports.servesRemoteCards {
-            remoteAccessRow
-          }
-          cardManagementRow
-
-        case .holding, .remoteOnly:
-          EmptyView()
-        }
-        #if REFINEID_LOCAL_CARD
-          if mode != .readerIdentity, let failure = primingModel.failure {
-            CredentialOutcomeText(message: failure, tone: .failure)
-              .accessibilityIdentifier("primeFailureMessage")
-          }
-        #endif
-      } header: {
-        CompactSectionHeader(title: String(localized: "Card"))
-      }
-      .onAppear {
-        syncRemoteAccessToggle()
-        pairingModel.refresh()
-      }
-      .onReceive(pairingModel.$phase) { _ in
-        syncRemoteAccessToggle()
-      }
-      .onReceive(
-        NotificationCenter.default.publisher(
-          for: RappPairingModel.pairingsDidChangeNotification)
-      ) { _ in
-        pairingModel.refresh()
-        syncRemoteAccessToggle()
-      }
-    }
-
-    private var remoteAccessRow: some View {
-      NavigationLink(value: Route.remoteAccess) {
-        MenuRow(
-          String(localized: "Remote Access"),
-          systemImage: remoteAccessSymbolName,
-          tint: remoteAccessTint
-        ) {
-          if isActivelyConnected {
-            connectedBadge
-          }
-        }
-      }
-      .accessibilityIdentifier("RappPairingRow")
     }
 
     /// The Mac switch's symbol, slashed while remote use is off.
@@ -185,23 +94,14 @@ extension CardCredentialsView {
       } else if remoteAccessEnabled {
         .accentColor
       } else {
-        .secondary
+        .primary
       }
-    }
-
-    private var connectedBadge: some View {
-      Text(String(localized: "Connected"))
-        .font(.caption.weight(.semibold))
-        .foregroundStyle(.green)
-        .padding(.horizontal, Layout.connectedBadgeHorizontalPadding)
-        .padding(.vertical, Layout.connectedBadgeVerticalPadding)
-        .background(Color.green.opacity(Layout.connectedBadgeOpacity))
-        .clipShape(Capsule())
     }
 
     internal var readerIdentitySection: some View {
       CardReaderIdentitySection(holders: readerHolders)
     }
+
   #endif
 
   #if os(macOS)
@@ -232,4 +132,79 @@ extension CardCredentialsView {
       }
     #endif
   }
+
+  #if os(iOS)
+    private var removal: Removal? {
+      if let pairID = displayedPhoneID { return .phone(pairID) }
+      guard displayedDocument == nil, case .identity = mode else { return nil }
+      if isDemonstration { return .demonstration(demoMode.sourceID) }
+      #if REFINEID_LOCAL_CARD
+        guard !readerPresence.isReaderCardPresent,
+          let certificate = PhoneCardPrime.current?.authenticationCertificate
+        else { return nil }
+        return .registration(certificate)
+      #else
+        return nil
+      #endif
+    }
+
+    /// Recheck the selection in the task that performs the removal.
+    private func remove(_ target: Removal) async {
+      guard removal == target else { return }
+      switch target {
+      case .phone(let pairID):
+        pairingModel.cancel()
+        await pairingModel.forget(pairID: pairID)
+      case .demonstration, .registration:
+        await forgetCurrentIdentity()
+      }
+    }
+
+    internal func cardActions(panel: Binding<HomePanel>) -> some View {
+      GlassEffectContainer {
+        VStack(spacing: Self.sectionSpacing) {
+          if hasLocalHomeIdentity, displayedDocument == nil { localActions }
+          if let travelChoice {
+            TravelAction(choice: travelChoice, open: openTravelDocument)
+          }
+          if let displayedDocument, displayedDocument.canClose {
+            Button(role: .close) {
+              panel.wrappedValue = .identity
+              displayedDocument.close(displayedDocument.source)
+            }
+            .accessibilityIdentifier("closeHomeDocument")
+          }
+          if let removal {
+            Button(role: .destructive) {
+              panel.wrappedValue = .identity
+              Task { await remove(removal) }
+            } label: {
+              Label("Remove identity", systemImage: "trash")
+            }
+            .accessibilityIdentifier("forgetCardIdentityButton")
+          }
+        }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+        .labelStyle(.titleAndIcon)
+      }
+      .onChange(of: removal) { panel.wrappedValue = .identity }
+      .onAppear {
+        syncRemoteAccessToggle()
+        pairingModel.refresh()
+      }
+      .onReceive(pairingModel.$phase) { _ in
+        syncRemoteAccessToggle()
+      }
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: RappPairingModel.pairingsDidChangeNotification)
+      ) { _ in
+        pairingModel.refresh()
+        syncRemoteAccessToggle()
+      }
+    }
+
+  #endif
 }

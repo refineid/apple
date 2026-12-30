@@ -25,17 +25,17 @@ internal struct TravelDocumentView: View {
   @ObservedObject private var model = TravelDocumentModel.shared
   @ObservedObject private var cardPresence = CardPresence.shared
   #if os(macOS)
+    #if REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD
+      @StateObject private var server = MacTravelServer()
+    #endif
     private let selection = CardSelection.shared
     private let identityModel = LoginIdentityModel.shared
   #endif
-  @State private var canRefused = false
   @Environment(\.scenePhase)
   private var scenePhase
 
   #if os(macOS)
-    private var preferredSlotName: String? {
-      selection.selectedCard?.slotName
-    }
+    private var preferredSlotName: String? { selection.selectedCard?.slotName }
   #endif
 
   internal var body: some View {
@@ -43,7 +43,6 @@ internal struct TravelDocumentView: View {
       .task { await syncSlotsAndAutoRead() }
       .onChange(of: cardPresence.isReaderCardPresent) { wasPresent, isPresent in
         if wasPresent, !isPresent {
-          canRefused = false
           model.clearAll()
         }
       }
@@ -55,12 +54,10 @@ internal struct TravelDocumentView: View {
           model.refreshSlots(preferredSlotName: preferredSlotName)
         }
         .onChange(of: model.selectedSlotName) { _, _ in
-          canRefused = false
           scheduleAutoRead(refresh: false)
         }
       #else
         .onChange(of: DocumentRegistry.shared.bindings) { _, _ in
-          canRefused = false
           model.clearAll()
           if scenePhase == .active { scheduleAutoRead() }
         }
@@ -74,11 +71,7 @@ internal struct TravelDocumentView: View {
         if phase != .active {
           model.clearAll()
         } else {
-          #if os(iOS)
-            scheduleAutoRead()
-          #else
-            model.refreshSlots(preferredSlotName: preferredSlotName)
-          #endif
+          scheduleAutoRead()
         }
       }
   }
@@ -89,35 +82,38 @@ internal struct TravelDocumentView: View {
         if model.slots.count > 1 {
           cardTabBar
         }
-      #endif
-      Form {
-        #if os(macOS) && REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD
-          if let passport = MacTravelServer.Passport.current {
-            MacTravelOffer(passport: passport).id(passport.document)
-          }
-        #endif
-        #if os(iOS) && REFINEID_LOCAL_CARD
-          if demo.isActive {
-            if scenePhase == .active {
-              TravelIdentityView.VirtualTravel(card: demo.state.card).id(demo.sourceID)
+        Form {
+          #if REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD
+            if let passport = MacTravelServer.Passport.current {
+              MacTravelOffer(passport: passport, server: server).id(passport.document)
             }
-          } else {
+            // A paired read can supply the CAN while this window is open.
+            // Starting a competing local read here would withdraw the offer.
+            if server.device == nil || model.document != nil {
+              documentContent
+            }
+          #else
             documentContent
-          }
-        #else
-          documentContent
-        #endif
-      }
-      .formStyle(.grouped)
-      #if os(macOS)
+          #endif
+        }
+        .formStyle(.grouped)
         .scrollDisabled(true)
+      #elseif REFINEID_LOCAL_CARD
+        if demo.isActive {
+          if scenePhase == .active {
+            TravelIdentityView.VirtualTravel(card: demo.state.card).id(demo.sourceID)
+          }
+        } else {
+          documentContent
+        }
+      #else
+        documentContent
       #endif
     }
     #if os(macOS)
       .fixedSize(horizontal: false, vertical: true)
       .frame(width: Layout.macWidth)
     #else
-      .navigationTitle(String(localized: "Travel Document"))
       .navigationBarTitleDisplayMode(.inline)
     #endif
   }
@@ -125,7 +121,17 @@ internal struct TravelDocumentView: View {
   @ViewBuilder private var documentContent: some View {
     if let document = model.document {
       TravelDocumentResultSection(document: document, model: model)
-    } else if let selected = model.activeSlotName,
+    } else {
+      #if os(iOS)
+        Form { accessContent }
+      #else
+        accessContent
+      #endif
+    }
+  }
+
+  @ViewBuilder private var accessContent: some View {
+    if let selected = model.activeSlotName,
       TravelDocumentReader.attachedCardAutoReadPolicy(slotName: selected, registry: .shared)
         == .blockedNotTravelDocument
     {
@@ -148,7 +154,6 @@ internal struct TravelDocumentView: View {
         selection: Binding(
           get: { model.activeSlotName ?? "" },
           set: { newSlot in
-            canRefused = false
             model.selectedSlotName = newSlot
           }
         )
@@ -167,11 +172,15 @@ internal struct TravelDocumentView: View {
 
   @ViewBuilder private var accessSection: some View {
     Section {
-      #if os(macOS)
-        macCanEntry
-      #else
-        iosCanEntry
-      #endif
+      if scenePhase == .active, !model.isReading, model.hasReaderAccess {
+        TravelDocumentResultSection.ReaderRetry(model: model)
+      } else {
+        #if os(macOS)
+          macCanEntry
+        #else
+          iosCanEntry
+        #endif
+      }
     }
   }
 
@@ -188,7 +197,7 @@ internal struct TravelDocumentView: View {
           groupSize: nil,
           concealed: true,
           text: accessText(for: target),
-          refused: $canRefused,
+          refused: .constant(false),
           filter: LimitedDigits.cardAccessNumber,
           onComplete: { _ in model.read(for: target) },
           onSubmit: { model.read(for: target) }
@@ -201,53 +210,26 @@ internal struct TravelDocumentView: View {
       if model.isReading {
         TravelDocumentMeter(percentage: model.percentage)
       } else if scenePhase == .active, let target = model.accessTarget {
-        #if REFINEID_LOCAL_CARD
-          if target.slot == nil {
-            SetupAuthenticationView.travelEntry(identifier: "travelDocumentCanField") { number in
-              guard scenePhase == .active, model.accessTarget == target else { return }
-              model.read(access: number)
-            }
-            .id(target)
-            .listRowInsets(EdgeInsets())
-          } else {
-            readerEntry(for: target)
-          }
-        #else
-          readerEntry(for: target)
-        #endif
+        CardAccessEntry(identifier: "travelDocumentCanField") { number in
+          guard scenePhase == .active, model.accessTarget == target else { return }
+          model.read(access: number)
+        }
+        .id(target)
       }
-    }
-
-    private func readerEntry(for target: TravelDocumentModel.AccessTarget) -> some View {
-      CodeBoxesField(
-        label: String(localized: "Card Access Number (CAN)"),
-        identifier: "travelDocumentCanField",
-        caption: "CAN",
-        length: CardAccessNumber.digitCount,
-        groupSize: nil,
-        concealed: true,
-        text: accessText(for: target),
-        refused: $canRefused,
-        filter: LimitedDigits.travelAccessNumber,
-        onComplete: { _ in
-          canRefused = false
-          model.read(for: target)
-        },
-        keyboardType: .numberPad
-      )
-      .textContentType(.none)
-      .id(target)
     }
   #endif
 
-  private func accessText(for target: TravelDocumentModel.AccessTarget) -> Binding<String> {
-    Binding(
-      get: { model.accessTarget == target ? model.cardAccessNumber : "" },
-      set: { value in
-        guard scenePhase == .active, model.accessTarget == target else { return }
-        model.cardAccessNumber = value
-      })
-  }
+  #if os(macOS)
+    private func accessText(for target: TravelDocumentModel.AccessTarget) -> Binding<String> {
+      Binding(
+        get: { model.accessTarget == target ? model.cardAccessNumber : "" },
+        set: { value in
+          guard scenePhase == .active, model.accessTarget == target else { return }
+          model.cardAccessNumber = value
+        })
+    }
+
+  #endif
 
   private func scheduleAutoRead(refresh: Bool = true) {
     let session = model.lifetime
@@ -266,7 +248,9 @@ internal struct TravelDocumentView: View {
     #if os(macOS)
       model.refreshSlots(preferredSlotName: preferredSlotName)
     #else
-      model.refreshSlots(preferredSlotName: nil)
+      // Standalone iOS travel belongs to the antenna. Reader tabs have
+      // their own presentation selected from the card menu.
+      guard DocumentRegistry.shared.bindings.isEmpty else { return }
     #endif
     await model.readWithStoredCanIfAvailable()
   }

@@ -15,6 +15,7 @@
 
     internal let coordinator: RappConnectionCoordinator
     internal let operation: RappOperationIdentifier
+    internal var borrowedFrom: ReaderAttachment.Borrow?
 
     internal static func project(_ document: TravelDocumentData, for request: RappTravelRequest)
       throws
@@ -67,6 +68,18 @@
         let result = try? project(read.document, for: request)
       else { return nil }
       return (Capture(result: result, securityObject: securityObject), progress)
+    }
+
+    private static func payload(
+      for request: RappTravelRequest, approval: PhoneTravelPermission.Attempt?
+    ) -> TravelDocumentReader.Payload {
+      if let image = approval?.payload { return image }
+      var selection: TravelDocumentSelection = []
+      if request.fields.contains(.portrait) { selection.insert(.portrait) }
+      if request.fields.contains(.signature) { selection.insert(.signature) }
+      return .requested(
+        selection, passport: approval?.passport, storedAccess: approval?.source.registration?.reader
+      )
     }
 
     #if os(iOS)
@@ -126,9 +139,6 @@
         guard let leaf, RappCertificateFingerprint(certificate: leaf) == expected
         else { throw CancellationError() }
       }
-      var selection: TravelDocumentSelection = []
-      if request.fields.contains(.portrait) { selection.insert(.portrait) }
-      if request.fields.contains(.signature) { selection.insert(.signature) }
       let (events, sink) = AsyncStream<TravelDocumentProgress>.makeStream(
         bufferingPolicy: .bufferingNewest(1))
       let forwarding = Task {
@@ -151,13 +161,12 @@
         sink.finish()
         forwarding.cancel()
       }
-      let payload =
-        approval?.payload
-        ?? .requested(
-          selection, passport: approval?.passport,
-          storedAccess: approval?.source.registration?.reader)
+      let payload = Self.payload(for: request, approval: approval)
       let read = try await TravelDocumentReader.read(
-        accessNumber: access, source: source, payload: payload,
+        accessNumber: access,
+        target: .init(
+          source: source, pairedRoute: approval?.source.route, borrowedFrom: borrowedFrom),
+        payload: payload,
         expectedCertificate: request.certificate == nil ? nil : leaf,
         progress: { sink.yield($0) })
       sink.finish()

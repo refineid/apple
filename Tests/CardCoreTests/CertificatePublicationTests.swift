@@ -77,6 +77,12 @@ internal struct CertificatePublicationTests {
             .citizen(.presetActivationPin),
             CardActivationNeeds(pin1: first == .unchanged, pin2: true)))
     }
+    let onlySecondSet = try Self.citizen(
+      key: key, leaf: leaf, first: (full, .unchanged), second: (full, .changed))
+    #expect(
+      onlySecondSet
+        == .activationRequired(
+          .citizen(.presetActivationPin), CardActivationNeeds(pin1: true, pin2: false)))
     let unknown = try Self.citizen(
       key: key, leaf: leaf, first: (full, .changed), second: (full, .unreadable))
     #expect(unknown == .unavailable)

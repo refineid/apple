@@ -8,7 +8,6 @@ extension CardManagementView {
 
   private enum TaskSelectorLayout {
     static let buttonSpacing: CGFloat = 8
-    static let buttonVerticalPadding: CGFloat = 8
     static let listRowPadding: CGFloat = 4
     static let minimumTextScale: CGFloat = 0.75
   }
@@ -22,17 +21,19 @@ extension CardManagementView {
   ) -> some View {
     #if os(iOS)
       Section {
-        VStack(spacing: TaskSelectorLayout.buttonSpacing) {
-          if tasks.contains(.changePin1) || tasks.contains(.changePin2) {
-            HStack(spacing: TaskSelectorLayout.buttonSpacing) {
-              taskButton(for: .changePin1, in: tasks, selection: selection)
-              taskButton(for: .changePin2, in: tasks, selection: selection)
+        GlassEffectContainer(spacing: TaskSelectorLayout.buttonSpacing) {
+          VStack(spacing: TaskSelectorLayout.buttonSpacing) {
+            if tasks.contains(.changePin1) || tasks.contains(.changePin2) {
+              HStack(spacing: TaskSelectorLayout.buttonSpacing) {
+                taskButton(for: .changePin1, in: tasks, selection: selection)
+                taskButton(for: .changePin2, in: tasks, selection: selection)
+              }
             }
-          }
-          if tasks.contains(.resetPin1) || tasks.contains(.resetPin2) {
-            HStack(spacing: TaskSelectorLayout.buttonSpacing) {
-              taskButton(for: .resetPin1, in: tasks, selection: selection)
-              taskButton(for: .resetPin2, in: tasks, selection: selection)
+            if tasks.contains(.resetPin1) || tasks.contains(.resetPin2) {
+              HStack(spacing: TaskSelectorLayout.buttonSpacing) {
+                taskButton(for: .resetPin1, in: tasks, selection: selection)
+                taskButton(for: .resetPin2, in: tasks, selection: selection)
+              }
             }
           }
         }
@@ -72,19 +73,18 @@ extension CardManagementView {
           .lineLimit(1)
           .minimumScaleFactor(TaskSelectorLayout.minimumTextScale)
           .frame(maxWidth: .infinity)
-          .padding(.vertical, TaskSelectorLayout.buttonVerticalPadding)
       }
+      .controlSize(.large)
       .disabled(!isAvailable)
+      .accessibilityAddTraits(isSelected ? .isSelected : [])
       .accessibilityIdentifier(candidate.accessibilityIdentifier)
 
       if isSelected {
         button
-          .buttonStyle(.borderedProminent)
-          .tint(Color.accentColor)
+          .buttonStyle(.glassProminent)
       } else {
         button
-          .buttonStyle(.bordered)
-          .tint(Color.secondary)
+          .buttonStyle(.glass)
       }
     }
   #endif

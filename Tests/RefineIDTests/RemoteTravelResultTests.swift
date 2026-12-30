@@ -16,7 +16,7 @@
 
   @Suite
   internal struct RemoteTravelResultTests {
-    private static func jpeg(width: Int) throws -> Data {
+    internal static func jpeg(width: Int) throws -> Data {
       let context = try #require(
         CGContext(
           data: nil, width: width, height: 1, bitsPerComponent: 8, bytesPerRow: 0,

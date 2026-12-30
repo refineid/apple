@@ -12,6 +12,9 @@ import XCTest
 /// device nobody is watching.
 @MainActor
 internal enum UITestApp {
+  /// Access number for the synthetic citizen card.
+  internal static let virtualCardNumber = "123456"
+
   /// How long a control may take to appear before the run fails it.
   ///
   /// Card journeys wait on the antenna, the reader and the network, so
@@ -29,10 +32,34 @@ internal enum UITestApp {
     /// The Files picker uses a close icon or a Cancel button depending on the OS.
     internal static func cancelDocumentPicker(in app: XCUIApplication) {
       let cancel = app.buttons.matching(
-        NSPredicate(format: "label IN %@", ["Cancel", "Close"])
+        NSPredicate(format: "label IN %@", ["Cancel", "Close", "Kumoa", "Peruuta", "Sulje"])
       ).firstMatch
-      XCTAssertTrue(cancel.waitForExistence(timeout: appearTimeout), "Files did not open")
+      // A cold launch of Files can use the entire appearance timeout.
+      guard cancel.waitForExistence(timeout: appearTimeout) else {
+        XCTFail("Files did not open")
+        return
+      }
+      // On Duo, Files exposes Cancel while moving it into the sheet.
+      // Let the system settle before sending the single tap.
+      var previous: CGRect?
+      let ready = XCTNSPredicateExpectation(
+        predicate: NSPredicate { _, _ in
+          MainActor.assumeIsolated {
+            guard cancel.exists, cancel.isHittable else {
+              previous = nil
+              return false
+            }
+            let frame = cancel.frame
+            defer { previous = frame }
+            return !frame.isEmpty && frame == previous
+          }
+        }, object: cancel)
+      guard XCTWaiter.wait(for: [ready], timeout: appearTimeout) == .completed else {
+        XCTFail("Files did not settle")
+        return
+      }
       cancel.tap()
+      XCTAssertTrue(cancel.waitForNonExistence(timeout: appearTimeout), "Files did not close")
     }
   #endif
 

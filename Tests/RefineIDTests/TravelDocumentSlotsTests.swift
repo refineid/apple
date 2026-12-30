@@ -11,10 +11,15 @@ import Testing
 @MainActor
 internal struct TravelDocumentSlotsTests {
   @Test
-  internal func localReadsRequestOneImageAfterDetails() {
+  internal func localReadsUseThePlatformImagePolicy() {
     let identity = Data("synthetic signed inventory".utf8)
     let details = TravelDocumentReader.Payload.details
-    #expect(details.selection.isEmpty && details.expectedSecurityObject == nil)
+    #if os(iOS)
+      #expect(details.selection == .images)
+    #else
+      #expect(details.selection.isEmpty)
+    #endif
+    #expect(details.expectedSecurityObject == nil)
     let portrait = TravelDocumentReader.Payload.image(.portrait, securityObject: identity)
     let signature = TravelDocumentReader.Payload.image(.signature, securityObject: identity)
     #expect(portrait.selection == .portrait && portrait.expectedSecurityObject == identity)
@@ -102,33 +107,21 @@ internal struct TravelDocumentSlotsTests {
   }
 
   #if os(iOS)
-    @Test("the last digit submits a travel request once, rejecting malformed pastes")
+    @Test("the shared access field accepts a complete entry and rejects malformed pastes")
     internal func readerAccessEntry() {
       let length = CardAccessNumber.digitCount
       let complete = String(repeating: "0", count: length)
-      func submits(_ text: String) -> Bool {
-        CodeBoxesField.edit(
-          from: "", to: text, length: length, filter: LimitedDigits.travelAccessNumber
-        ).completes
-      }
-      #expect(submits(complete))
-      let last = CodeBoxesField.edit(
-        from: String(complete.dropLast()), to: complete, length: length,
-        filter: LimitedDigits.travelAccessNumber)
-      #expect(last.completes)
-      let repeated = CodeBoxesField.edit(
-        from: complete, to: complete, length: length, filter: LimitedDigits.travelAccessNumber)
-      #expect(!repeated.completes)
-      #expect(!submits(String(complete.dropLast())))
-      #expect(!submits(complete + "0"))
-      #expect(!submits("A" + complete))
+      #expect(CardAccessEntry.completed(complete) != nil)
+      #expect(CardAccessEntry.completed(String(complete.dropLast())) == nil)
+      #expect(CardAccessEntry.completed(complete + "0") == nil)
+      #expect(CardAccessEntry.completed("A" + complete) == nil)
     }
 
     @Test("a lone passport opens travel data and a retap gets a new prompt")
     internal func passportPresentation() throws {
       let registry = DocumentRegistry()
       func route() -> ReaderTravelRoute {
-        ReaderTravelRoute(registry: registry, offersNearField: false)
+        ReaderTravelRoute(registry: registry)
       }
       #expect(route() == .unavailable)
       let observed = ReaderSlotObservation(
@@ -141,7 +134,6 @@ internal struct TravelDocumentSlotsTests {
       #expect(
         TravelDocumentReader.attachedCardAutoReadPolicy(
           slotName: first.slotName, registry: registry) == .requireManualCan)
-      #expect(ReaderTravelRoute(registry: registry, offersNearField: true) == .unavailable)
       registry.replace([])
       #expect(route() == .unavailable)
       let replacement = LocalInsertion(observation: observed)
@@ -164,14 +156,14 @@ internal struct TravelDocumentSlotsTests {
           name: "Pad", state: .validCard, answerToReset: CardAnswers.passport))
       registry.replace([citizen])
       func options() -> [DocumentID] {
-        ReaderTravelRoute(registry: registry, offersNearField: false).menuDocuments.map(
+        ReaderTravelRoute(registry: registry).menuDocuments.map(
           \.documentID)
       }
       #expect(options() == [citizen.documentID])
       registry.replace([citizen, passport])
       #expect(Set(options()) == [citizen.documentID, passport.documentID])
       registry.replace([DocumentRegistryTests.antenna("Pad")])
-      #expect(ReaderTravelRoute(registry: registry, offersNearField: false) == .unavailable)
+      #expect(ReaderTravelRoute(registry: registry) == .unavailable)
     }
   #endif
 

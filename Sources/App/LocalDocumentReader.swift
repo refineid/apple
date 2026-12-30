@@ -13,6 +13,8 @@ internal final class LocalDocumentReader {
   private var states: [DocumentID: LocalRetryState] = [:]
   @ObservationIgnored private var adapter = SmartCardAdapter()
 
+  internal var suspendedDocuments: Set<DocumentID> { adapter.suspendedDocuments }
+
   internal func retries(for document: DocumentID) -> LocalRetryState? {
     states[document]
   }

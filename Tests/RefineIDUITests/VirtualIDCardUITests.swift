@@ -36,6 +36,132 @@
       assertScenario("partial-activation-nfc", destination: .setupActions)
     }
 
+    private func checkPhoneActions(
+      in app: XCUIApplication, cardEnabled: Bool, signing: Bool = false
+    ) {
+      let sign = app.buttons[UITestIdentifiers.signDocuments]
+      let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+      let card = app.buttons[UITestIdentifiers.cardActions]
+      XCTAssertTrue(sign.exists && verify.exists && card.exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
+      XCTAssertEqual(card.isEnabled, cardEnabled)
+      XCTAssertEqual(sign.isEnabled, signing)
+      XCTAssertTrue(verify.isEnabled)
+      XCTAssertLessThan(sign.frame.midX, verify.frame.midX)
+      XCTAssertLessThan(verify.frame.midX, card.frame.midX)
+    }
+
+    #if targetEnvironment(simulator) && REFINEID_REMOTE_CARD
+      internal func testPhoneWithoutNFCKeepsActionsBelowPairingWhenRotated() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        checkPairingRotation { app in checkPhoneActions(in: app, cardEnabled: false) }
+      }
+
+      internal func testPhoneWithoutNFCVerifiesFiles() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = UITestApp.launch(arguments: ["--hide-diagnostics"])
+        let pair = app.buttons[UITestIdentifiers.connectRemoteReader]
+        XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
+        app.buttons[UITestIdentifiers.verifyDocuments].tap()
+        UITestApp.cancelDocumentPicker(in: app)
+        XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
+        checkPhoneActions(in: app, cardEnabled: false)
+      }
+
+      internal func testPhoneWithoutNFCShowsPairingAboveVerification() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = UITestApp.launch(
+          language: "fi",
+          arguments: [
+            "--hide-diagnostics", "-AppleLocale", "fi_FI",
+          ])
+        let pair = app.buttons[UITestIdentifiers.connectRemoteReader]
+        let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+        XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertEqual(pair.label, "RAPP (debug)")
+        XCTAssertTrue(verify.exists)
+        XCTAssertLessThan(pair.frame.maxY, verify.frame.minY)
+        checkPhoneActions(in: app, cardEnabled: false)
+        attachScreenshot(app.screenshot(), named: "Travel-pair")
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+          let start = hinge.angle
+          defer { hinge.angle = start }
+          let halfOpen: CGFloat = 0.5
+          hinge.angle = .pi * halfOpen
+          let besideFold = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+              MainActor.assumeIsolated {
+                // The application frame can stay in portrait coordinates on the inner display.
+                let window = app.windows.firstMatch.frame
+                let card = app.buttons[UITestIdentifiers.cardActions]
+                return window.width > window.height && pair.frame.maxX < window.midX
+                  && card.frame.maxX < window.midX
+              }
+            }, object: nil)
+          XCTAssertEqual(
+            XCTWaiter.wait(for: [besideFold], timeout: UITestApp.appearTimeout), .completed)
+          attachScreenshot(app.screenshot(), named: "Travel-bent")
+        }
+        pair.tap()
+        let field = app.textFields[UITestIdentifiers.pairingCodeEntry]
+        XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertFalse(pair.exists)
+        let heading = app.staticTexts["Yhdistämiskoodi"]
+        XCTAssertTrue(heading.exists)
+        XCTAssertLessThan(heading.frame.maxY, field.frame.minY)
+        XCTAssertEqual(heading.frame.midX, field.frame.midX, accuracy: 1)
+        XCTAssertEqual(field.value as? String ?? "", "")
+        field.typeText("2345")
+        XCTAssertEqual(field.value as? String, "2345")
+        attachScreenshot(app.screenshot(), named: "Pairing-code")
+      }
+    #endif
+
+    internal func testNFCTravelOpensOnHomeAndCloses() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+      let app = UITestApp.launch(
+        language: "fi",
+        arguments: [
+          "--virtual-card", "activated-nfc", "--hide-diagnostics", "-AppleLocale", "fi_FI",
+        ])
+      let menu = app.buttons[UITestIdentifiers.cardActions]
+      XCTAssertTrue(menu.waitForExistence(timeout: UITestApp.appearTimeout))
+      let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+      checkPhoneActions(in: app, cardEnabled: true)
+      XCTAssertGreaterThan(verify.frame.minY, app.frame.midY)
+      attachScreenshot(app.screenshot(), named: "Travel-actions")
+      menu.tap()
+      let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+      XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(app.buttons["phoneTravelDocument"].exists)
+      correctRejectedAccessNumber(field, in: app)
+      let name = app.staticTexts[UITestIdentifiers.identityStatus]
+      XCTAssertTrue(name.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(
+        app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch.waitForExistence(
+          timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(app.descendants(matching: .any)["travelDetaildateOfBirth"].firstMatch.exists)
+      XCTAssertFalse(
+        app.descendants(matching: .any)["travelDetailpersonalNumber"].firstMatch.exists)
+      checkPhoneActions(in: app, cardEnabled: true, signing: true)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.connectRemoteReader].exists)
+      attachScreenshot(app.screenshot(), named: "Travel-home")
+      #if targetEnvironment(simulator)
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+          checkTravelLayout(
+            app, hinge: hinge, expectedName: "Erja Esimerkki", prefix: "Home-",
+            nameIdentifier: UITestIdentifiers.identityStatus)
+          XCTAssertTrue(verify.exists)
+        }
+      #endif
+      showCardActions(in: app)
+      app.buttons[UITestIdentifiers.forgetCardIdentityButton].tap()
+      XCTAssertTrue(name.waitForNonExistence(timeout: UITestApp.appearTimeout))
+      checkPhoneActions(in: app, cardEnabled: true)
+      XCTAssertFalse(name.exists)
+      XCTAssertFalse(field.exists)
+    }
+
     internal func testScenarioActivatedNFCRoutesThroughGUI() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       assertScenario("activated-nfc", destination: .setupActions)
@@ -55,30 +181,12 @@
       XCTAssertTrue(identity.waitForExistence(timeout: UITestApp.appearTimeout))
       openManagement(in: app)
 
-      let back = app.navigationBars.buttons.firstMatch
+      let back = app.buttons["BackButton"].firstMatch
       XCTAssertTrue(back.waitForExistence(timeout: UITestApp.appearTimeout))
       back.tap()
       XCTAssertTrue(
         identity.waitForExistence(timeout: UITestApp.appearTimeout),
         "dismissing PIN management lost the registered identity origin")
-    }
-
-    internal func testRegisteredNFCIdentityRowRemovesTheIdentityAtOnce() throws {
-      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
-      let app = UITestApp.launchVirtualCard()
-      applyScenario("registered-nfc", in: app)
-
-      let identity = app.staticTexts[UITestIdentifiers.identityStatus]
-      XCTAssertTrue(identity.waitForExistence(timeout: UITestApp.appearTimeout))
-      let removeButton = app.buttons[UITestIdentifiers.forgetCardIdentityButton]
-      XCTAssertTrue(removeButton.waitForExistence(timeout: UITestApp.appearTimeout))
-      removeButton.tap()
-
-      let setupActions = app.buttons[UITestIdentifiers.setupAuthenticate]
-      XCTAssertTrue(
-        setupActions.waitForExistence(timeout: UITestApp.appearTimeout),
-        "removing the identity did not return to card setup")
-      XCTAssertFalse(identity.exists)
     }
 
     internal func testScenarioFactoryFreshReaderRoutesThroughGUI() {

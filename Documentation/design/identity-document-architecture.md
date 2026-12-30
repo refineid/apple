@@ -24,14 +24,20 @@ flowchart LR
     DocumentRegistry --> LocalDocumentReader --> SmartCardAdapter
     DocumentRegistry --> CardSelection --> CardChoiceList
     CardSelection --> PinCodesWindow
+    DocumentRegistry -->|iOS reader form| CardRequest
+    CardManagementView --> CardRequest
+    CardRequest -->|same insertion and publication| LocalDocumentReader
     DocumentRegistry --> TravelDocumentModel --> TravelDocumentView
     DocumentRegistry -->|scoped prompts| StatusView
 ```
 
 The registry binds activation tokens to local insertions. The Mac uses
 these bindings for the activation form and the reader selection.
-Per-insertion retry health, remote sources and browser routing remain
-separate steps.
+On iPhone and iPad, the PIN form captures the sole reader insertion and
+its publication. [Local card work](document-sources.md#local-reader-implementation)
+shares a queue with the holder lookup and remote requests. The local reader
+opens a fresh session for PIN management after the previous session ends.
+The registry tracks eligibility. Credentials stay in the local operation.
 
 ---
 

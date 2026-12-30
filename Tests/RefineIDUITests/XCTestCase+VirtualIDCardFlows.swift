@@ -30,10 +30,12 @@
       switch signing {
       case .changePIN2:
         XCTAssertTrue(change.waitForExistence(timeout: UITestApp.appearTimeout))
-        XCTAssertFalse(sign.exists)
+        XCTAssertTrue(sign.exists)
+        XCTAssertFalse(sign.isEnabled)
 
       case .ready:
         XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertTrue(sign.isEnabled)
         XCTAssertFalse(change.exists)
       }
     }
@@ -81,7 +83,7 @@
       case .setupActions:
         let action =
           UIDevice.current.userInterfaceIdiom == .pad
-          ? UITestIdentifiers.connectRemoteReader : UITestIdentifiers.setupAuthenticate
+          ? UITestIdentifiers.connectRemoteReader : UITestIdentifiers.cardActions
         element = app.buttons[action]
 
       case .activation:
@@ -120,11 +122,11 @@
       let overlay = app.buttons[UITestIdentifiers.virtualCardOverlay]
       XCTAssertTrue(
         overlay.waitForExistence(timeout: UITestApp.appearTimeout),
-        "floating Virtual ID Card is missing in \(language)")
+        "Virtual ID Card control is missing in \(language)")
       XCTAssertFalse(overlay.label.isEmpty)
-      XCTAssertNotEqual(
-        overlay.label,
-        "Virtual ID Card",
+      XCTAssertFalse(overlay.label.contains("DEMO MODE"))
+      XCTAssertFalse(
+        overlay.label.contains("Virtual ID Card"),
         "Virtual ID Card kept its English accessibility label in \(language)")
 
       openEditor(in: app)

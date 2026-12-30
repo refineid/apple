@@ -56,7 +56,7 @@
       #expect(RappTravelRequest.Fields.details.rawValue == 4_092)
       #expect(portrait.rawValue == 1_793)
       #expect(signature.rawValue == 1_794)
-      let proof = try evidence()
+      let proof = evidence()
       try approveDetails(target)
       let photo = try begin(target, portrait)
       #expect(photo.image == .portrait)
@@ -67,7 +67,7 @@
       let mark = try begin(target, signature)
       #expect(mark.image == .signature)
       #expect(permission.approve(mark))
-      permission.delivered(mark, evidence: .init(access: proof.access, securityObject: Data([9])))
+      permission.delivered(mark, evidence: .init(securityObject: Data([9])))
       #expect(try begin(target, portrait).image == nil)
     }
 
@@ -123,7 +123,7 @@
       let initial = try begin(target, .details)
       #expect(!initial.includesImages)
       #expect(permission.approve(initial))
-      permission.delivered(initial, evidence: try evidence())
+      permission.delivered(initial, evidence: evidence())
       #expect(try begin(target, signature).image == nil)
     }
 
@@ -135,7 +135,7 @@
       let initial = try begin(target, .details)
       #expect(!initial.includesImages)
       #expect(permission.approve(initial))
-      permission.delivered(initial, evidence: try evidence())
+      permission.delivered(initial, evidence: evidence())
       #expect(try begin(target, portrait).image == nil)
     }
 
@@ -143,12 +143,12 @@
     internal func neitherAccessNorApprovalAloneGrantsImages() throws {
       let target = try source()
       let entered = try begin(target, .details)
-      permission.delivered(entered, evidence: try evidence())
+      permission.delivered(entered, evidence: evidence())
       #expect(try begin(target, portrait).image == nil)
       let approved = try begin(target, .details)
       #expect(permission.approve(approved))
       #expect(try begin(target, portrait).image == nil)
-      permission.delivered(approved, evidence: try evidence())
+      permission.delivered(approved, evidence: evidence())
       #expect(try begin(target, signature).image == nil)
     }
 
@@ -172,7 +172,7 @@
         #expect(permission.approve(action))
         permission.cancel(session: session, operation: action.operation)
         #expect(!permission.permits(action))
-        permission.delivered(action, evidence: try evidence())
+        permission.delivered(action, evidence: evidence())
         #expect(try begin(target, signature).image == nil)
       }
       try approveDetails(target)
@@ -185,7 +185,7 @@
       let photo = try begin(target, portrait)
       #expect(permission.approve(photo))
       permission.reset()
-      permission.delivered(photo, evidence: try evidence())
+      permission.delivered(photo, evidence: evidence())
       #expect(try begin(target, signature).image == nil)
     }
 
@@ -202,17 +202,15 @@
       permission.begin(permission.select(target), operation: try operation(), fields: fields)
     }
 
-    private func evidence() throws -> PhoneTravelPermission.Evidence {
-      let access = try #require(
-        CardAccessNumber(digits: String(repeating: "0", count: CardAccessNumber.digitCount)))
-      return .init(access: access, securityObject: Data([1, 2, 3]))
+    private func evidence() -> PhoneTravelPermission.Evidence {
+      .init(securityObject: Data([1, 2, 3]))
     }
 
     internal func approveDetails(_ target: Source) throws {
       let initial = try begin(target, .details)
       #expect(initial.includesImages)
       #expect(permission.approve(initial))
-      permission.delivered(initial, evidence: try evidence())
+      permission.delivered(initial, evidence: evidence())
       permission.cancel(session: session, operation: initial.operation)
     }
 
@@ -235,7 +233,7 @@
       #expect(first.prior == nil && !first.includesImages && !permission.permits(first))
       #expect(permission.approve(first))
       #expect(permission.passportAccess(for: first) != nil)
-      let proof = try evidence()
+      let proof = evidence()
       permission.delivered(first, evidence: proof)
       let next = try begin(target, portrait)
       #expect(next.image == nil && !permission.permits(next))
@@ -258,7 +256,7 @@
     }
 
     internal func primePassport(matched: Bool, terminal: TravelDocumentProgress?) throws {
-      let proof = try evidence()
+      let proof = evidence()
       let raw =
         "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<"
         + "L898902C36UTO7408122F1204159ZE184226B<<<<<10"
@@ -271,9 +269,11 @@
           mismatchedGroups: matched ? [] : [.dg1]),
         dataGroups: [.dg1], dg14Bytes: nil, dg15Bytes: nil,
         chipAuthentication: nil, activeAuthentication: nil)
+      let access = try #require(
+        CardAccessNumber(digits: String(repeating: "0", count: CardAccessNumber.digitCount)))
       model.recordSuccess(
         .init(document: passport, source: .nearField, storedAccess: nil, terminal: terminal),
-        access: proof.access, fallbackSlot: nil,
+        access: access, fallbackSlot: nil,
         antenna: DocumentRegistry.Antenna(in: model.registry))
     }
   }

@@ -16,6 +16,7 @@ extension CardMaintenance {
   /// is drawn.
   internal struct ReaderActivation: Equatable, Sendable {
     internal let activation: ActivationClassification
+    internal let needs: CardActivationNeeds
     internal let pinLengths: CardPinLengths
   }
 

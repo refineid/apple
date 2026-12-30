@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
+import Foundation
 
 extension CardManagementModel {
   /// A PIN or PUK opens this channel only for the selected organization card.
@@ -12,6 +13,18 @@ extension CardManagementModel {
     #else
       false
     #endif
+  }
+
+  internal var unreadableCardMessage: String {
+    if transport == .nearField {
+      return String(
+        localized:
+          "The card could not be read over NFC. Check its card access number and try again.")
+    }
+    #if os(iOS)
+      if request.isCurrent { return String(localized: "Could not read the card.") }
+    #endif
+    return String(localized: "No readable card. Connect a reader and insert the card.")
   }
 
   internal var canContactCard: Bool {

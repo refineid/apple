@@ -30,38 +30,105 @@
       super.tearDown()
     }
 
+    internal func testDevelopmentMenuPreservesTheBottomBar() {
+      let hidden = UITestApp.launch(arguments: ["--hide-diagnostics"])
+      let action = hidden.buttons[UITestIdentifiers.verifyDocuments]
+      XCTAssertTrue(action.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(hidden.buttons[UITestIdentifiers.developmentMenu].exists)
+      let bottom = action.frame.maxY
+      hidden.terminate()
+
+      let app = UITestApp.launch()
+      let menu = app.buttons[UITestIdentifiers.developmentMenu]
+      XCTAssertTrue(menu.waitForExistence(timeout: Self.appearTimeout))
+      let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+      XCTAssertTrue(verify.waitForExistence(timeout: Self.appearTimeout))
+      let window = app.windows.firstMatch
+      XCTAssertLessThan(menu.frame.maxY, window.frame.midY)
+      XCTAssertGreaterThan(verify.frame.minY, window.frame.midY)
+      XCTAssertEqual(verify.frame.maxY, bottom, accuracy: 1)
+      XCTAssertFalse(app.buttons["cardTimingButton"].exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.diagnosticsButton].exists)
+      attachScreenshot(app.screenshot(), named: "Tools-home")
+      menu.tap()
+      let timing = app.buttons["cardTimingButton"]
+      XCTAssertTrue(timing.waitForExistence(timeout: Self.appearTimeout))
+      attachScreenshot(app.screenshot(), named: "Tools-menu")
+      timing.tap()
+      let close = app.buttons["closeDevelopmentReport"]
+      XCTAssertTrue(close.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertTrue(app.buttons["Time the Card"].exists)
+      close.tap()
+      menu.tap()
+      app.buttons["developmentErrors"].tap()
+      let done = app.buttons["Done"]
+      XCTAssertTrue(done.waitForExistence(timeout: Self.appearTimeout))
+      done.tap()
+      let report = AppDiagnostics.text(from: app)
+      XCTAssertFalse(report.hasPrefix("diagnostics unavailable"))
+      XCTAssertFalse(report.isEmpty)
+      XCTAssertTrue(close.exists)
+      close.tap()
+      XCTAssertTrue(menu.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertEqual(verify.frame.maxY, bottom, accuracy: 1)
+    }
+
+    internal func testVirtualCardEditorLeavesBottomActionsClear() {
+      let app = UITestApp.launchVirtualCard()
+      let editor = app.buttons[UITestIdentifiers.virtualCardOverlay]
+      XCTAssertTrue(editor.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertEqual(editor.label, "DEMO MODE, Virtual ID Card")
+      XCTAssertLessThan(editor.frame.maxY, app.windows.firstMatch.frame.midY)
+      let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+      XCTAssertTrue(verify.isHittable)
+      XCTAssertGreaterThan(verify.frame.minY, app.windows.firstMatch.frame.midY)
+      attachScreenshot(app.screenshot(), named: "Tools-demo")
+      openEditor(in: app)
+      applyEditor(in: app)
+      XCTAssertTrue(verify.isHittable)
+    }
+
+    internal func testRegisteredNFCIdentityRemovedFromCardMenu() throws {
+      try XCTSkipUnless(offersNearField)
+      let app = UITestApp.launch(
+        language: "fi",
+        arguments: [
+          "--virtual-card", "registered-nfc", "--hide-diagnostics", "-AppleLocale", "fi_FI",
+        ])
+
+      let identity = app.staticTexts[UITestIdentifiers.identityStatus]
+      XCTAssertTrue(identity.waitForExistence(timeout: UITestApp.appearTimeout))
+      let removeButton = app.buttons[UITestIdentifiers.forgetCardIdentityButton]
+      XCTAssertFalse(removeButton.exists)
+      showCardActions(in: app)
+      XCTAssertTrue(removeButton.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertEqual(removeButton.label, "Poista identiteetti")
+      let pins = app.buttons[UITestIdentifiers.pinCodesButton]
+      XCTAssertTrue(pins.exists)
+      XCTAssertLessThan(pins.frame.maxY, removeButton.frame.minY)
+      XCTAssertLessThan(
+        removeButton.frame.maxY, app.buttons[UITestIdentifiers.cardActions].frame.minY)
+      attachScreenshot(app.screenshot(), named: "Card-remove")
+      removeButton.tap()
+
+      let setupActions = app.buttons[UITestIdentifiers.cardActions]
+      XCTAssertTrue(
+        setupActions.waitForExistence(timeout: UITestApp.appearTimeout),
+        "removing the identity did not return to card setup")
+      XCTAssertFalse(identity.exists || removeButton.exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.cardActions].isSelected)
+    }
+
     internal func testIdentityOffersOnlyItsOwnImages() {
-      let scenario = offersNearField ? "registered-nfc" : "activated-reader"
-      let app = UITestApp.launch(arguments: ["--virtual-card", scenario, "--hide-diagnostics"])
-      let name = app.staticTexts[
-        offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
-      XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
-      let images = app.buttons["readIdentityDetails"]
+      let app = openTravelImages()
       let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
-      XCTAssertFalse(images.exists)
-      XCTAssertFalse(portrait.exists)
-      name.tap()
-      let title = app.staticTexts["travelIdentityName"]
-      XCTAssertTrue(title.waitForExistence(timeout: Self.appearTimeout))
-      if offersNearField {
-        XCTAssertTrue(images.waitForExistence(timeout: Self.appearTimeout))
-        XCTAssertFalse(portrait.exists)
-        images.tap()
-      } else {
-        XCTAssertFalse(images.exists)
-      }
+      let title = app.staticTexts[
+        offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
       let photo = app.buttons["loadTravelDocumentPortrait"]
       let signature = app.buttons["loadTravelDocumentSignature"]
-      XCTAssertTrue(photo.waitForExistence(timeout: Self.appearTimeout))
-      XCTAssertTrue(signature.exists)
-      XCTAssertFalse(portrait.exists)
-      XCTAssertFalse(app.buttons["saveTravelDocumentSignature"].exists)
-      photo.tap()
       XCTAssertTrue(portrait.waitForExistence(timeout: Self.appearTimeout))
       XCTAssertFalse(app.buttons["saveTravelDocumentPortrait"].exists)
-      XCTAssertTrue(signature.exists)
       XCTAssertFalse(app.buttons["saveTravelDocumentSignature"].exists)
-      signature.tap()
       let mark = app.descendants(matching: .any)["showTravelDocumentSignature"].firstMatch
       XCTAssertTrue(mark.waitForExistence(timeout: Self.appearTimeout))
       XCTAssertFalse(photo.exists)
@@ -71,6 +138,20 @@
       XCTAssertEqual(portrait.frame.midX, mark.frame.midX, accuracy: 1)
       XCTAssertLessThan(portrait.frame.midY, mark.frame.midY)
       XCTAssertLessThan(mark.frame.midY, title.frame.midY)
+      XCTAssertEqual(mark.frame.midX, title.frame.midX, accuracy: 1)
+      let number = app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch
+      XCTAssertTrue(number.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(app.descendants(matching: .any)["travelDetaildateOfBirth"].firstMatch.exists)
+      XCTAssertFalse(
+        app.descendants(matching: .any)["travelDetailpersonalNumber"].firstMatch.exists)
+      XCTAssertFalse(app.staticTexts["travelDetailsurname"].exists)
+      #if targetEnvironment(simulator)
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+          checkTravelLayout(
+            app, hinge: hinge, expectedName: "Jane Doe", prefix: "Travel-",
+            nameIdentifier: title.identifier)
+        }
+      #endif
       portrait.tap()
       XCTAssertTrue(
         app.buttons["copyTravelDocumentPortrait"].waitForExistence(timeout: Self.appearTimeout))
@@ -79,22 +160,47 @@
       XCTAssertFalse(app.buttons["saveTravelDocumentSignature"].exists)
     }
 
+    private func openTravelImages() -> XCUIApplication {
+      let scenario = offersNearField ? "registered-nfc" : "activated-reader"
+      let app = UITestApp.launch(arguments: ["--virtual-card", scenario, "--hide-diagnostics"])
+      let name = app.staticTexts[
+        offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
+      XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
+      let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
+      let mark = app.descendants(matching: .any)["showTravelDocumentSignature"].firstMatch
+      XCTAssertTrue(portrait.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertTrue(mark.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(app.buttons["loadTravelDocumentPortrait"].exists)
+      XCTAssertFalse(app.buttons["loadTravelDocumentSignature"].exists)
+      XCTAssertTrue(
+        app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch.exists)
+      XCTAssertTrue(app.buttons[UITestIdentifiers.cardActions].exists)
+      XCTAssertFalse(app.buttons["closeTravelIdentity"].exists)
+      XCTAssertLessThan(portrait.frame.midY, mark.frame.midY)
+      XCTAssertLessThan(mark.frame.midY, name.frame.midY)
+      attachScreenshot(app.screenshot(), named: "Home-images")
+      return app
+    }
+
     internal func testIdentityWithoutTravelApplication() {
       let scenario = offersNearField ? "estonian-ready-nfc" : "estonian-ready-reader"
       let app = UITestApp.launch(arguments: ["--virtual-card", scenario, "--hide-diagnostics"])
       let name = app.staticTexts[
         offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
       XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
-      name.tap()
-      XCTAssertTrue(
-        app.staticTexts["travelIdentityName"].waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(app.buttons["closeTravelIdentity"].exists)
+      XCTAssertFalse(
+        app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch.exists)
       XCTAssertFalse(app.buttons["readIdentityDetails"].exists)
       XCTAssertFalse(app.buttons["loadTravelDocumentPortrait"].exists)
       XCTAssertFalse(app.buttons["loadTravelDocumentSignature"].exists)
       XCTAssertFalse(app.buttons["saveTravelDocumentPortrait"].exists)
       XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
-      app.buttons["closeTravelIdentity"].tap()
       XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
+      // Duo reserves part of the window for system controls.
+      let first = app.buttons[UITestIdentifiers.signDocuments]
+      let last = app.buttons[UITestIdentifiers.cardActions]
+      XCTAssertEqual(name.frame.midX, first.frame.union(last.frame).midX, accuracy: 1)
     }
 
     internal func testTransportControlsFollowDeviceClass() {

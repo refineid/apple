@@ -83,6 +83,9 @@
               : text("signing.add", "Add documents"),
             systemImage: "doc.badge.plus")
         }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .listRowBackground(Color.clear)
         .accessibilityIdentifier("signingChooseDocuments")
       }
     }
@@ -200,6 +203,9 @@
             Spacer()
           }
         }
+        .buttonStyle(.glassProminent)
+        .controlSize(.large)
+        .listRowBackground(Color.clear)
         .disabled(!canSign)
         .accessibilityIdentifier("signingCommit")
       }

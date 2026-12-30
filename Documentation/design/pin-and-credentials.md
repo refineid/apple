@@ -148,8 +148,30 @@ still probing or unable to respond, ends that selection. Returning to the
 same card requires a fresh form. The registry checks the original handle
 again before opening a session and before accepting results. The built-in
 NFC antenna is a separate transport and cannot take over a reader request.
+Use the [shared reader queue](document-sources.md#local-reader-implementation)
+even when the only other reader client is the home screen. A failed
+session on a current insertion cannot establish that the slot is empty.
+Keep the same-session retry check and the write together.
 
-A CAN prompt belongs to one empty driver token. Submission requires that
+On iPhone, iPad and Mac, travel reads from an external reader use one
+[reader attachment](../../Sources/App/ReaderAttachment.swift) per insertion.
+Only an accepted read on the original live handle can populate its CAN.
+The attachment holds a zeroizing card access number in RAM. Travel views
+and paired requests borrow it locally. Keep a complete local capture with
+its verified image inventory and the authentication leaf checked at that
+read. This cache serves local presentations only. A paired read cannot
+populate it or reuse it for disclosure. Closing the view clears its input.
+Refusing a number revokes its outstanding uses, even for queued card
+commands. A desktop reset can bridge a temporary gap only if the original
+handle settles with the same card. Removal, reader disconnection or a
+replacement retires the attachment and releases all images. A late
+result cannot restore it. Other occupied slots keep their own entries.
+
+Reader travel scans neither consult nor update Keychain. Personal setup
+on the built-in NFC antenna and the Mac token driver's separate
+contactless setup retain their own credential policies.
+
+A driver CAN prompt belongs to one empty driver token. Submission requires that
 request to remain current. The holder lifts and returns the card on that
 antenna. No other reader is reset. A refusal arrives as a new setup token,
 and a publication on another slot cannot complete the wait. Before PACE

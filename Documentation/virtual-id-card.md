@@ -182,6 +182,32 @@ selects NFC cases. The iPad adds `RequesterScreen`. Mac groups are
 `MacMvp`, `MacDemoModeJourney`, `MacActivationJourney`,
 `MacPinManagementJourney` and `MacSigningJourney`.
 
+On the iPhone Duo simulator, `VirtualIDCardDeviceClass` checks the portrait
+and signature together with the document fields on home. Check
+that opening, bending and closing the display preserve the images and
+fields without another read. On a phone without an identity, **Card**
+opens the CAN field directly. Check that a rejected number clears the
+field, restores focus and displays the correction below the field.
+After setup, check the travel details on home and remove the identity from
+**Card**. Birth date and personal number stay out of the accessibility
+tree. A separate
+launch without a virtual antenna checks that pairing opens the code field.
+On a closed Duo, rotate from portrait to both landscape orientations and
+back. With two characters entered, rotate on both the outer and inner
+displays. The heading and code stay visible above the three actions.
+The actions stay clear of the keyboard and the partial code survives.
+The commands stay in order. With no card source or with a standalone
+travel document open, only verification opens Files. With an activated
+reader card, open **Card** and check the centered controls, the stationary
+bar and the return to the same holder. Tap **Sign** and **Verify**,
+cancel Files each time and check the same details are still present.
+Check that **Sign** stays disabled without an identity. Cancel automatic
+activation for both a reader and NFC. Check that **Card** returns to
+an empty activation form without showing PIN management or a travel menu.
+PIN management works with the
+local reader on both device classes. Only the virtual phone can offer
+remote access. Screenshots use symbols and a synthetic record.
+
 Each group runs under the test supervisor. A missing, skipped or failing
 test fails the group. Result bundles stay in the guest's temporary build
 cache. Keep a test in its device group when changing a feature flag.
@@ -202,7 +228,7 @@ running process. A separate full accessibility audit covers the editor's
 labels, traits, hit regions, Dynamic Type, clipping, and contrast without
 multiplying the same audit by language.
 
-The floating card is a labeled button rather than an unlabeled visual overlay.
+The card editor opens from a labeled button.
 Its accessibility value summarizes transport, card presence, activation, and
 retry state. Every editor control has a stable language-independent identifier,
 while its VoiceOver label and value remain localized. Tests use identifiers,
@@ -244,6 +270,14 @@ the virtual card. Keep PIN entry on the phone for every signature.
 
 ### Physical-card tests
 
+The virtual identity supplies a prepared record for layout tests.
+`TravelReaderOpeningTests` also drives the application reader through
+file selection and PACE using a scripted contact card. A refusal must
+stop that read without prescribing another transport or sending a PIN.
+The CardCore test `readerOpensMatchesAndReadsBothImagesInOneSession`
+runs the successful exchange from EF.CardAccess to both image hashes,
+using one synthetic card session and the expected authentication certificate.
+
 Physical reader and NFC suites remain separate evidence. They verify Apple
 transport behavior and real APDU compatibility, which a virtual card cannot
 prove. They are not a pull-request prerequisite and never use repository
@@ -263,14 +297,15 @@ lifecycle.
 
 Entering the mode starts `DemoMode.defaultScenario`: a factory-fresh card when
 activation ships, an activated card when it is gated out; on an iPhone the
-card is on NFC, elsewhere it sits in a fictional contact reader. A red floating
-Virtual ID Card control opens the editor, as a full-screen cover on iOS and as
-a sheet on macOS, where the View menu's Edit Virtual Card... opens it too.
+card is on NFC, elsewhere it sits in a fictional contact reader. On iOS the
+red DEMO MODE button at the top opens the full-screen editor. The bottom
+action bar stays in place. On macOS the floating Virtual ID Card button
+and the View menu's Edit Virtual Card... both open the editor sheet.
 Reviewers can select named states, edit all UI-relevant card and device
 values, choose one deterministic fault, and apply it. A pending
 document-signing request supplies a fictional local PDF so reviewers can
-exercise the complete signing UI without the Files picker. The permanent DEMO
-MODE footer prevents fictional identity data or signing outcomes from being
+exercise the complete signing UI without the Files picker. The DEMO MODE
+notice prevents fictional identity data or signing outcomes from being
 mistaken for a real card result. The mode has no stored flag: quitting the
 process ends it, and on macOS so does turning it off in the View menu.
 

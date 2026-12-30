@@ -55,6 +55,11 @@
       return .readerSlot(passport.slot, passport.document)
     }
 
+    internal var attachment: ReaderAttachment? {
+      guard let source else { return nil }
+      return DocumentRegistry.shared.travelAttachment(for: source)
+    }
+
     internal var available: Bool {
       guard source != nil, let record = admission.records.first else { return false }
       return (try? pairing.vault.activePairIDs().contains(record.metadata().pairId)) == true

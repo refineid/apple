@@ -13,7 +13,7 @@ import SwiftUI
 /// the setup hold's PACE and is spent there.
 ///
 /// This is the screen that matters, so it is the one the app opens on.
-/// Development builds keep technical state behind the Diagnostics row.
+/// Development builds keep technical state in the Diagnostics menu.
 ///
 /// The access number and the action it enables form one operation;
 /// starting over is the explicit forget action below.
@@ -36,9 +36,6 @@ internal struct CardCredentialsView: View {
     internal static let cacheButtonHorizontalPadding: CGFloat = 12
     internal static let cacheButtonVerticalPadding: CGFloat = 6
     internal static let cacheButtonCornerRadius: CGFloat = 8
-    internal static let connectedBadgeHorizontalPadding: CGFloat = 8
-    internal static let connectedBadgeVerticalPadding: CGFloat = 3
-    internal static let connectedBadgeOpacity = 0.15
   }
 
   // MARK: Static Properties
@@ -65,23 +62,24 @@ internal struct CardCredentialsView: View {
 
   // MARK: SwiftUI Properties
 
+  #if os(iOS)
+    @State private var presentedActivation: UUID?
+  #endif
+
   // swiftlint:disable private_swiftui_state
   @StateObject internal var model = CardCredentialsModel()
   @ObservedObject internal var retryHealth = CredentialRetryHealth.shared
   #if os(iOS)
     @ObservedObject internal var demoMode = DemoMode.shared
+    @ObservedObject internal var readerPresence = CardPresence.shared
   #endif
   @State internal var cardAccessNumberEntry = ""
   /// Kept only for the follow-up activation or recovery of the same personal card.
   @State internal var setupAccessNumber: CardAccessNumber?
 
   @State internal var entryKindChangePending = false
-  @State internal var registrationReset = false
   @State internal var isRegistered = false
   @State internal var hasPrimedEstonianCard = false
-  @State internal var activation: ActivationClassification?
-  @State internal var activationNeeds: CardActivationNeeds?
-  @State internal var activationPinLengths: CardPinLengths?
   @State internal var flowState = CardSetupStateMachine.initialState
   @FocusState internal var isCardAccessNumberFieldFocused: Bool
 
@@ -92,12 +90,7 @@ internal struct CardCredentialsView: View {
   #endif
 
   #if os(iOS)
-    @State internal var documentAction = DocumentAction.sign
-    @State internal var choosingDocument = false
-    @State internal var documentRoute: Route?
-    @State internal var signingURLs: [URL] = []
-    @State internal var documentImportFailure: String?
-    @State internal var isCorrectingCardAccessNumber = false
+    @State internal var presentedRoute: Route?
 
     @EnvironmentObject internal var cardSelection: OrganizationCardStore.Selection
 
@@ -131,6 +124,8 @@ internal struct CardCredentialsView: View {
   #if os(iOS)
     /// Live reader identities, when an iOS root provides them.
     internal let readerModel: ReaderIdentityModeModel?
+    internal let displayedDocument: TravelHome?
+    internal let openTravelDocument: (TravelHome.Source) -> Void
 
     /// The requester's view of the selected remote card.
     internal var remoteModel: RemoteCardModel { .current }
@@ -253,12 +248,17 @@ internal struct CardCredentialsView: View {
   }
 
   #if os(iOS)
+    /// A phone pairing cannot supply a local credential-management route.
+    internal var hasLocalHomeIdentity: Bool {
+      hasReaderIdentity || (offersNearField && hasIdentity)
+    }
+
     /// Whether local card signing is blocked until EstEID 2025's initial
     /// PIN 2 is changed (`GED24035_015` sections 3.1, 7.8.1 and 8.3.4).
     internal var signingBlockedByInitialPin2: Bool {
       if DocumentSigner.remoteRequiresInitialPin2Change { return true }
       return Self.isSigningBlockedByInitialPin2(
-        hasLocalIdentity: hasIdentity || hasReaderIdentity,
+        hasLocalIdentity: hasLocalHomeIdentity,
         usesRemoteSigning: DocumentSigner.usesRappSigning,
         pin2RequiresChangeBeforeSigning: retryHealth.pin2RequiresChangeBeforeSigning
       )
@@ -267,7 +267,7 @@ internal struct CardCredentialsView: View {
     /// Whether a qualified signature can start right now.
     internal var signingAvailable: Bool {
       Self.isSigningAvailable(
-        hasLocalIdentity: hasIdentity || hasReaderIdentity,
+        hasLocalIdentity: hasLocalHomeIdentity,
         hasRemoteSigningIdentity: hasRemoteSigningIdentity,
         usesRemoteSigning: DocumentSigner.usesRappSigning,
         pin2RequiresChangeBeforeSigning: retryHealth.pin2RequiresChangeBeforeSigning
@@ -287,12 +287,6 @@ internal struct CardCredentialsView: View {
       return isCardAccessNumberEntryComplete || hasConfiguredCard
     }
 
-    /// Whether the remote card route can be taken right now.
-    internal var remoteCardAvailable: Bool {
-      if !offersNearField { return true }
-      return hasIdentity || hasReaderIdentity
-    }
-
     /// Changes whenever the identities rendered by the reader rows change.
     internal var readerHolderReadKey: ReaderIdentityModeModel.HolderReadKey {
       readerModel?.holderReadKey ?? .inactive
@@ -305,39 +299,40 @@ internal struct CardCredentialsView: View {
       get: { flowState.destination },
       set: { destination in
         guard destination == nil, flowState.destination != nil else { return }
-        #if os(iOS)
-          signingURLs = []
-        #endif
-        setupAccessNumber = nil
+        if flowState.destination != .activation { setupAccessNumber = nil }
         transition(.destinationDismissed)
       }
     )
   }
 
+  #if os(iOS)
+    internal var activationPending: Bool { DocumentRegistry.shared.activationTarget != nil }
+
+    /// Offer activation once per insertion when no other operation is open.
+    internal var automaticActivation: UUID? {
+      guard case .reader(let insertion) = DocumentRegistry.shared.activationTarget,
+        presentedActivation != insertion, presentedRoute == nil, displayedDocument == nil,
+        flowState == .home || flowState == .identityHome
+      else { return nil }
+      return insertion
+    }
+  #endif
+
   // MARK: Content Properties
 
-  internal var body: some View {
-    #if os(iOS)
-      if readerActivationRequired {
-        CardManagementView(
-          readerCardIsPresent: true,
-          activationRequired: true,
-          cardAccessNumber: nil
-        )
-        .id(demoMode.isActive ? demoMode.sourceID : DocumentRegistry.shared.readerForm?.publication)
-      } else {
-        credentialsForm
-      }
-    #else
-      credentialsForm
-    #endif
-  }
+  internal var body: some View { credentialsForm }
 
   // MARK: Lifecycle
 
   #if os(iOS)
-    internal init(readerModel: ReaderIdentityModeModel?) {
+    internal init(
+      readerModel: ReaderIdentityModeModel?,
+      document: TravelHome?,
+      openTravelDocument: @escaping (TravelHome.Source) -> Void
+    ) {
+      displayedDocument = document
       self.readerModel = readerModel
+      self.openTravelDocument = openTravelDocument
     }
 
     // MARK: Static Functions
@@ -363,6 +358,11 @@ internal struct CardCredentialsView: View {
         return !pin2RequiresChangeBeforeSigning
       }
       return hasRemoteSigningIdentity
+    }
+
+    internal func startReaderActivation(_ insertion: UUID) {
+      guard automaticActivation == insertion, transition(.openKnownActivation) else { return }
+      presentedActivation = insertion
     }
   #endif
 }

@@ -13,6 +13,7 @@ internal struct CardActivationSection: View {
   internal let model: CardManagementModel
   internal let lengths: CardPinLengths
   internal let onActivated: () -> Void
+  internal var scroll: ScrollViewProxy?
 
   @State private var request = CardRequest()
   @State private var entry = ""
@@ -50,7 +51,7 @@ internal struct CardActivationSection: View {
   internal var body: some View {
     sections(
       entryRow: activationEntryRow, firstRows: pin1Rows, secondRows: pin2Rows,
-      button: macButton, mobileButton: activationButton
+      button: activationButton
     )
     .task {
       // This form never placed focus at all, so its first field had
@@ -61,6 +62,14 @@ internal struct CardActivationSection: View {
       #endif
       focus = .entry
     }
+    #if os(iOS)
+      .onChange(of: focus) { _, field in
+        // Bring the repeat into view with its new PIN above the keyboard.
+        if let field, field == .pin1 || field == .pin2 {
+          scroll?.scrollTo(field, anchor: .center)
+        }
+      }
+    #endif
     #if os(macOS)
       .onChange(of: CardSelection.shared.revision, initial: true) { previous, current in
         guard !DemoMode.shared.isActive else { return }
@@ -78,13 +87,6 @@ internal struct CardActivationSection: View {
       reject: { _ in clearEntries() },
       confirm: { _ in activate() }
     )
-  }
-
-  /// The button where the Mac shows it: in a group's footer.
-  @ViewBuilder private var macButton: some View {
-    #if os(macOS)
-      activationButton
-    #endif
   }
 
   private var activationButton: some View {

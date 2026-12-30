@@ -96,8 +96,9 @@ extension Estonian2025CardTests {
     #expect(report.pin2ChangeRecord == .changed)
     #expect(!report.pin2RequiresChangeBeforeSigning)
     #expect(operations.activationClassification() == .estonian)
+    #expect(operations.activationClassification()?.scheme == nil)
     #expect(
-      operations.activationNeeds(scheme: .presetActivationPin)
+      try operations.activationNeeds(for: .estonian)
         == CardActivationNeeds(pin1: false, pin2: false)
     )
     #expect(channel.isExhausted)

@@ -22,7 +22,7 @@
         label
       }
       .buttonStyle(.plain)
-      .sheet(item: $selected) { opening in
+      .travelPresentation(item: $selected) { opening in
         #if os(macOS)
           VStack {
             RemoteTravelView(opening: opening) { close(opening) }

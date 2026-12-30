@@ -1961,6 +1961,62 @@
         }
       }
     },
+    "Card authentication failed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card authentication failed."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaardi autentimine ebaõnnestus."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kortin tunnistus epäonnistui."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kortautentiseringen misslyckades."
+          }
+        }
+      }
+    },
+    "Incorrect CAN.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incorrect CAN."
+          }
+        },
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vale CAN."
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Väärä CAN."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fel CAN."
+          }
+        }
+      }
+    },
     "Card activated: Basic PIN 1 and Signature PIN 2 are set.": {
       "localizations": {
         "en": {
@@ -4767,28 +4823,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Glöm"
-          }
-        }
-      }
-    },
-    "Forget identity": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unusta identiteet"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unohda identiteetti"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Glöm identiteten"
           }
         }
       }
@@ -8216,6 +8250,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ta bort %@"
+          }
+        }
+      }
+    },
+    "Remove identity": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eemalda identiteet"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poista identiteetti"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta bort identiteten"
           }
         }
       }
@@ -11961,6 +12017,28 @@
         }
       }
     },
+    "Verify": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrolli"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarkasta"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifiera"
+          }
+        }
+      }
+    },
     "Verify document": {
       "localizations": {
         "en": {
@@ -13668,62 +13746,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Detta kort saknar resedokumentuppgifter."
-          }
-        }
-      }
-    },
-    "Use the contactless (NFC) reader.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use the contactless (NFC) reader."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kasuta kontaktivaba (NFC) lugejat."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Käytä lähilukijaa (NFC)."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Använd den kontaktlösa läsaren (NFC)."
-          }
-        }
-      }
-    },
-    "Wrong CAN.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wrong CAN."
-          }
-        },
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vale CAN-kood."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Väärä CAN-koodi."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fel CAN-kod."
           }
         }
       }

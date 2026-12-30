@@ -159,6 +159,19 @@ saves only a long-term archival signature, so the gate requires:
 - **A failure** prints DSS's whole report for the document. Do not lower
   an expectation to make the gate pass; the signer is what is wrong.
 
+### Reader handoff on iPhone and iPad
+
+After changing reader ownership, run `SerialChainTests` and the
+`VirtualIDCardPINUITests` journeys. The virtual card exercises the form
+and its effects. It cannot reproduce CryptoTokenKit session contention.
+
+With one activated card in a USB reader, let the home screen resolve the
+holder, then open **Card → PINs** while the reader session is still held.
+Check that the PIN fields appear, go back and repeat. Also check after
+opening travel details. Leave all credential fields empty. Removal or
+replacement must invalidate the form. Never use a real PIN change to
+test whether a session opens.
+
 ## 3. TestFlight Tier (Staging on Physical Hardware)
 
 - **CLI**: `Scripts/apple-app-store-connect-release-manager.swift candidate [ios|macos|all] [--upload]`.

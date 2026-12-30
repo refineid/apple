@@ -98,11 +98,7 @@ extension CardOperations {
         numbering: numbering, authenticationCertificateDER: leaf)
     else { return .unavailable }
 
-    let first = try publicationState(for: .pin1, scheme: activation.scheme)
-    guard first != .undecided else { return .unavailable }
-    let second = try publicationState(for: .pin2, scheme: activation.scheme)
-    guard second != .undecided else { return .unavailable }
-    let needs = CardActivationNeeds(pin1: first == .ready, pin2: second == .ready)
+    guard let needs = try activationNeeds(for: activation) else { return .unavailable }
     if needs.any { return .activationRequired(activation, needs) }
     referenceMemo.activatedNumbering = numbering
     let role: CredentialRole = key == .authentication ? .pin1 : .pin2

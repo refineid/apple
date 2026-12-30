@@ -111,7 +111,7 @@ internal struct CardManagementView: View {
   /// that has never been set cannot be changed, and resetting one
   /// would be a second door to the same operation with a retry spent
   /// on getting there.
-  private var awaitsActivation: Bool {
+  internal var awaitsActivation: Bool {
     activationRequired || model.offersActivation
   }
 
@@ -140,6 +140,14 @@ internal struct CardManagementView: View {
     }
   }
 
+  #if os(iOS)
+    private var managementTitle: Text {
+      guard awaitsActivation else { return Text("Personal Identification Numbers") }
+      guard let activation = model.activation else { return Text(verbatim: "") }
+      return CardActivationHeader.title(isOrganizationCard: activation == .organization)
+    }
+  #endif
+
   // MARK: Content Properties
 
   internal var body: some View {
@@ -149,10 +157,7 @@ internal struct CardManagementView: View {
         .scrollBounceBehavior(.basedOnSize)
         .frame(minWidth: windowWidth)
       #else
-        .navigationTitle(
-          awaitsActivation
-            ? Text(verbatim: "") : Text("Personal Identification Numbers")
-        )
+        .navigationTitle(managementTitle)
         .navigationBarTitleDisplayMode(.inline)
       #endif
       #if os(macOS)
@@ -197,27 +202,19 @@ internal struct CardManagementView: View {
 
   /// One tab per task, and only the chosen one on screen.
   ///
-  /// The four tasks are a segmented control inside the form. The labels
+  /// iOS uses glass buttons and macOS uses a segmented control. The labels
   /// are short: the action and the PIN, once.
   @ViewBuilder private var taskSection: some View {
     if awaitsActivation {
       #if FEATURE_CARD_ACTIVATION
-        Form {
+        CardActivationPage(model: model, onActivated: activationCompleted) {
           connectionSection(
             model: model,
             readerCardIsPresent: readerCardIsPresent,
             usesProvidedCardAccessNumber: usesProvidedCardAccessNumber,
             isContactlessCardPresent: isContactlessReaderCardPresent
           )
-          // Drawn only once the card is classified and its PIN lengths
-          // are read, so the title and digit counts are final from the
-          // first frame.
-          if model.activation != nil, let lengths = model.pinLengths {
-            CardActivationSection(model: model, lengths: lengths, onActivated: activationCompleted)
-          }
-          CardOutcomeSection(model: model)
         }
-        .formStyle(.grouped)
       #else
         // The destination still exists; the build's answer differs. No
         // connection section either: a form that cannot act on the card
@@ -248,6 +245,9 @@ internal struct CardManagementView: View {
         CardOutcomeSection(model: model)
       }
       .formStyle(.grouped)
+      #if os(iOS)
+        .scrollContentBackground(.hidden)
+      #endif
       .disabled(model.working)
       .onValueChange(of: task) { _ in
         hasChosenTask = true

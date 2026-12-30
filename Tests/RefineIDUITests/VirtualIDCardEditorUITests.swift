@@ -27,7 +27,7 @@
       let app = UITestApp.launchVirtualCard()
       let overlay = app.buttons[UITestIdentifiers.virtualCardOverlay]
       XCTAssertTrue(overlay.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertEqual(overlay.label, "Virtual ID Card")
+      XCTAssertEqual(overlay.label, "DEMO MODE, Virtual ID Card")
       XCTAssertFalse((overlay.value as? String ?? "").isEmpty)
 
       let isPhone = UIDevice.current.userInterfaceIdiom == .phone

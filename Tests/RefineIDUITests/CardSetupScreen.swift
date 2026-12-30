@@ -48,7 +48,7 @@ internal enum CardSetupScreen {
 
   /// Opens the setup authentication prompt when the setup screen offers it.
   private static func openAuthenticationPrompt(in app: XCUIApplication) {
-    let auth = app.descendants(matching: .any)[UITestIdentifiers.setupAuthenticate]
+    let auth = app.descendants(matching: .any)[UITestIdentifiers.cardActions]
     guard
       auth.waitForExistence(timeout: Self.optionalTimeout),
       auth.isHittable

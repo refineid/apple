@@ -27,10 +27,18 @@
         element(UITestIdentifiers.connectRemoteReader, in: app)
           .waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertTrue(element(UITestIdentifiers.verifyDocuments, in: app).exists)
-      for absent in [
+      for disabled in [
         UITestIdentifiers.signDocuments,
+        UITestIdentifiers.cardActions,
+      ] {
+        let button = app.buttons[disabled]
+        XCTAssertTrue(button.exists)
+        XCTAssertFalse(button.isEnabled)
+      }
+      for absent in [
         UITestIdentifiers.setupAuthenticate,
         UITestIdentifiers.pinCodesButton,
+        UITestIdentifiers.forgetCardIdentityButton,
         UITestIdentifiers.remoteAccessToggle,
         UITestIdentifiers.cardAccessNumberField,
         UITestIdentifiers.pin1Field,
@@ -48,8 +56,9 @@
         element(UITestIdentifiers.verifyDocuments, in: app)
           .waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(element(UITestIdentifiers.connectingPairedPhone, in: app).exists)
-      XCTAssertFalse(element(UITestIdentifiers.signDocuments, in: app).exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].isEnabled)
       XCTAssertFalse(element(UITestIdentifiers.remoteCardHolder, in: app).exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.cardActions].isEnabled)
       XCTAssertFalse(element(UITestIdentifiers.pairingCodeEntry, in: app).exists)
       XCTAssertFalse(app.buttons["remoteTravelDocument"].exists)
       XCTAssertTrue(
@@ -67,7 +76,7 @@
       XCTAssertFalse(app.buttons["phoneCardMenu"].exists)
       XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
       XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
-      XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].isEnabled)
       pair.tap()
       let code = app.textFields[UITestIdentifiers.pairingCodeEntry]
       XCTAssertTrue(code.waitForExistence(timeout: UITestApp.appearTimeout))
@@ -76,7 +85,11 @@
         app.staticTexts["Enter the code shown on your other device to connect."].exists)
       XCTAssertEqual(code.value as? String ?? "", "")
       XCTAssertTrue(code.placeholderValue?.isEmpty ?? true)
+      let heading = app.staticTexts["Pairing code"]
+      XCTAssertTrue(heading.exists)
+      XCTAssertLessThan(heading.frame.maxY, code.frame.minY)
       let alignmentTolerance: CGFloat = 1
+      XCTAssertEqual(heading.frame.midX, code.frame.midX, accuracy: alignmentTolerance)
       XCTAssertEqual(code.frame.midX, app.frame.midX, accuracy: alignmentTolerance)
       code.typeText("2345")
       XCTAssertEqual(code.value as? String, "2345")

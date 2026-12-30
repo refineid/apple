@@ -6,6 +6,68 @@ import Foundation
 import os
 
 extension TravelDocumentReader {
+  /// A paired phone additionally requires its original route throughout the read.
+  internal struct Target: Sendable {
+    internal let source: ReadSource
+    internal let pairedRoute: CardSessionRoute?
+    internal var borrowedFrom: ReaderAttachment.Borrow?
+
+    /// A queued read can outlive a refusal on the same insertion.
+    @MainActor
+    internal func checkBorrowedAccess(
+      _ number: CardAccessNumber, on current: ReaderAttachment
+    ) throws(ReadError) {
+      guard let borrowedFrom else { return }
+      guard borrowedFrom.attachment === current, current.isCurrent else { throw .noCardPresent }
+      guard borrowedFrom.lease.isCurrent,
+        current.accessNumber?.refusalFingerprint == number.refusalFingerprint
+      else {
+        throw .accessKeyRejected
+      }
+    }
+  }
+
+  /// The reader connection that produced a document.
+  internal enum ReadSource: Sendable {
+    case nearField
+    case readerSlot(String, DocumentID)
+
+    internal var slotName: String? {
+      guard case .readerSlot(let name, _) = self else { return nil }
+      return name
+    }
+  }
+
+  /// Outcome of one travel-document read attempt.
+  internal struct ReadResult: Sendable {
+    /// Parsed travel document data and cryptographic verification results.
+    internal let document: TravelDocumentData
+
+    /// The source of this captured result.
+    internal let source: ReadSource
+
+    /// A later media request inherits the authorization of this read.
+    internal let storedAccess: StoredAccess?
+
+    /// The accepted count of this read only, excluding later image reads.
+    internal var terminal: TravelDocumentProgress?
+  }
+
+  /// The paired phone route can be withdrawn before cancellation reaches the worker.
+  internal struct ReaderGuard: Sendable {
+    private let monitor: CardSessionRoute.Monitor
+    private let route: CardSessionRoute
+
+    internal var isCurrent: Bool { monitor.permits(route) }
+
+    @MainActor
+    internal init?(_ selection: CardSessionRoute?, registry: DocumentRegistry) {
+      guard let selection, selection.usesReader else { return nil }
+      monitor = registry.routeMonitor
+      route = selection
+    }
+  }
+
   private struct ReadChannel: CardChannel {
     let source: any CardChannel
     let request: Request
@@ -34,15 +96,24 @@ extension TravelDocumentReader {
     internal let progress: @Sendable (TravelDocumentProgress) -> Void
     internal let cancelled = OSAllocatedUnfairLock(initialState: false)
     internal var antenna: DocumentRegistry.Antenna?
+    internal var readerGuard: ReaderGuard?
+    internal var lease: ReaderAttachment.AccessLease?
+    internal var isDisclosure = false
+
+    /// The original reader can still be reset after cancelling data reads.
+    internal var ownsReader: Bool {
+      storedAccess?.isCurrent != false && readerGuard?.isCurrent != false
+    }
 
     internal var isActive: Bool {
-      !cancelled.withLock { $0 } && storedAccess?.isCurrent != false && antenna?.isCurrent != false
+      !cancelled.withLock { $0 } && ownsReader && antenna?.isCurrent != false
+        && lease?.isCurrent != false
     }
 
     /// Check on the worker queue before the desktop reader can be reset.
     internal func prepareReader<Card>(_ prepare: () -> Card?) throws(ReadError) -> Card {
       guard !cancelled.withLock({ $0 }) else { throw .communicationInterrupted }
-      guard storedAccess?.isCurrent != false, let card = prepare() else { throw .noCardPresent }
+      guard isActive, let card = prepare(), isActive else { throw .noCardPresent }
       return card
     }
 
@@ -51,7 +122,11 @@ extension TravelDocumentReader {
     ///
     /// Stored access cannot fall back to manual.
     internal func checkAccess(answerToReset bytes: Data?) throws(ReadError) {
-      guard antenna?.isCurrent != false else { throw .noCardPresent }
+      guard antenna?.isCurrent != false, readerGuard?.isCurrent != false,
+        lease?.isCurrent != false
+      else {
+        throw .noCardPresent
+      }
       if let storedAccess {
         try storedAccess.check(answerToReset: bytes)
       } else if let bytes {

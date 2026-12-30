@@ -22,6 +22,7 @@ extension TravelDocumentModel {
   internal struct Read: Sendable {
     internal let identifier = UUID()
     internal let payload: TravelDocumentReader.Payload
+    internal var borrowedFrom: ReaderAttachment.Borrow?
     internal var isAutomatic: Bool {
       if case .storedDetails = payload { return true }
       return false
@@ -30,11 +31,37 @@ extension TravelDocumentModel {
 
   /// A later media read must enforce the same authorization as the details read.
   internal struct DocumentAccess {
-    internal let number: CardAccessNumber
+    internal let antennaNumber: CardAccessNumber?
+    internal let reader: ReaderAttachment?
+    @MainActor internal var number: CardAccessNumber? { reader?.accessNumber ?? antennaNumber }
     internal let storedAccess: TravelDocumentReader.StoredAccess?
 
+    @MainActor
     internal func image(_ item: TravelDocumentMedia.Item, securityObject: Data) -> Read {
-      Read(payload: .image(item, securityObject: securityObject, storedAccess: storedAccess))
+      Read(
+        payload: .image(item, securityObject: securityObject, storedAccess: storedAccess),
+        borrowedFrom: reader?.borrow)
+    }
+  }
+
+  /// Only a rejection of a number the holder just supplied calls for correction.
+  internal enum Failure: Equatable {
+    case incorrectCAN
+    case message(String)
+
+    internal var text: String {
+      switch self {
+      case .incorrectCAN:
+        String(localized: "Incorrect CAN.")
+
+      case .message(let text):
+        text
+      }
+    }
+
+    internal static func reader(_ error: TravelDocumentReader.ReadError, entered: Bool) -> Self {
+      if entered, error == .accessKeyRejected { return .incorrectCAN }
+      return .message(error.localizedDescription)
     }
   }
 
@@ -42,6 +69,7 @@ extension TravelDocumentModel {
   internal struct SlotState {
     internal var cardAccessNumber = ""
     internal var read: Read?
+    internal var resumeImage: Read?
     internal var isReading: Bool { read != nil }
     internal var media = TravelDocumentMedia(pending: [])
     internal var access: DocumentAccess?
@@ -50,7 +78,7 @@ extension TravelDocumentModel {
     internal var readingTask: Task<Void, Never>?
     internal var document: TravelDocumentData?
     internal var terminal: TravelDocumentProgress?
-    internal var failureMessage: String?
+    internal var failure: Failure?
     internal var hasAttemptedAutoRead = false
   }
 
@@ -88,7 +116,21 @@ extension TravelDocumentModel {
   /// Use the explicit reader selection even if other documents are attached.
   internal func read(access can: CardAccessNumber) {
     guard !isReading, document == nil else { return }
-    _ = beginRead([can], slot: activeSlotName, read: Read(payload: .details))
+    let slot = activeSlotName
+    discardExpiredRetry(for: slot)
+    let payload = state(for: slot).resumeImage?.payload ?? .details
+    _ = beginRead(can, slot: slot, read: Read(payload: payload))
+  }
+
+  /// Reopen details when a reader kept its ID through an unconfirmed reset.
+  internal func discardExpiredRetry(for slot: String?) {
+    let session = state(for: slot)
+    guard let retry = session.resumeImage else { return }
+    if retry.payload.storedAccess?.isCurrent == false || session.access?.reader?.isCurrent == false
+      || retry.borrowedFrom?.attachment.isCurrent == false
+    {
+      updateState(for: slot) { $0 = SlotState() }
+    }
   }
 
   internal func load(_ item: TravelDocumentMedia.Item) {
@@ -98,7 +140,11 @@ extension TravelDocumentModel {
     else { return }
     let slot = activeSlotName
     let read = access.image(item, securityObject: sod)
-    _ = beginRead([access.number], slot: slot, read: read)
+    guard let number = access.number else {
+      updateState(for: slot) { $0.resumeImage = read }
+      return
+    }
+    _ = beginRead(number, slot: slot, read: read)
   }
 
   #if os(iOS)
@@ -135,21 +181,14 @@ extension TravelDocumentModel {
     _ access: CardAccessNumber, slot: String?, document: DocumentID?, read: Read
   ) async throws -> TravelDocumentReader.ReadResult {
     let session = lifetime
-    let source: TravelDocumentReader.ReadSource
-    if let slot, let document {
-      source = .readerSlot(slot, document)
-    } else {
-      #if os(iOS)
-        guard slot == nil, document == nil, SupportedCardTransports.offersNearField else {
-          throw TravelDocumentReader.ReadError.noCardPresent
-        }
-        source = .nearField
-      #else
-        throw TravelDocumentReader.ReadError.noCardPresent
-      #endif
-    }
+    guard
+      let source = readSource(
+        slot: slot, document: document, in: registry.bindings,
+        nearField: SupportedCardTransports.offersNearField)
+    else { throw TravelDocumentReader.ReadError.noCardPresent }
     return try await TravelDocumentReader.read(
-      accessNumber: access, source: source,
+      accessNumber: access,
+      target: .init(source: source, pairedRoute: nil, borrowedFrom: read.borrowedFrom),
       payload: read.payload, expectedCertificate: expectedCertificate
     ) { [weak self] event in
       Task { @MainActor [weak self] in
@@ -163,25 +202,26 @@ extension TravelDocumentModel {
   }
 
   internal func beginRead(
-    _ candidates: [CardAccessNumber], slot: String?, read: Read
+    _ number: CardAccessNumber, slot: String?, read: Read
   ) -> Task<Void, Never> {
     let session = lifetime
     let identifier = binding(slot)
     let task = Task { [weak self] in
       guard let self else { return }
-      await execute(candidates, read: read, slot: slot, session: session, document: identifier)
+      await execute(number, read: read, slot: slot, session: session, document: identifier)
     }
     updateState(for: slot) { state in
       state.read = read
+      state.cardAccessNumber = ""
       state.percentage = nil
-      state.failureMessage = nil
+      state.failure = nil
       state.readingTask = task
     }
     return task
   }
 
   private func execute(
-    _ candidates: [CardAccessNumber],
+    _ number: CardAccessNumber,
     read: Read,
     slot: String?,
     session: UUID,
@@ -194,25 +234,28 @@ extension TravelDocumentModel {
         && state(for: slot).read?.identifier == read.identifier
         && (read.payload.storedAccess == nil || activeSlotName == slot)
     }
-    for number in candidates {
+    guard current() else { return }
+    do {
+      if read.isAutomatic {
+        updateState(for: slot) { $0.hasAttemptedAutoRead = true }
+      }
+      let antenna = slot == nil ? DocumentRegistry.Antenna(in: registry) : nil
+      let result = try await scan(number, slot: slot, document: identifier, read: read)
+      guard current(), antenna?.isCurrent != false else { return }
+      try accept(result, access: number, read: read, slot: slot, antenna: antenna)
+    } catch TravelDocumentReader.ReadError.accessKeyRejected where read.isAutomatic {
+      // The reader has withdrawn the refused value. Leave a fresh entry field.
+      return
+    } catch {
       guard current() else { return }
-      do {
-        if read.isAutomatic, !state(for: slot).hasAttemptedAutoRead {
-          updateState(for: slot) { $0.hasAttemptedAutoRead = true }
+      updateState(for: slot) { state in
+        if slot != nil, case .image = read.payload,
+          error as? TravelDocumentReader.ReadError == .accessKeyRejected
+        {
+          state.resumeImage = read
         }
-        let antenna = slot == nil ? DocumentRegistry.Antenna(in: registry) : nil
-        let result = try await scan(number, slot: slot, document: identifier, read: read)
-        guard current(), antenna?.isCurrent != false else { return }
-        try accept(result, access: number, read: read, slot: slot, antenna: antenna)
-        return
-      } catch TravelDocumentReader.ReadError.accessKeyRejected
-        where read.isAutomatic
-      {
-        continue
-      } catch {
-        guard current() else { return }
-        updateState(for: slot) { $0.failureMessage = error.localizedDescription }
-        return
+        let failure = error as? TravelDocumentReader.ReadError ?? .readFailed
+        state.failure = .reader(failure, entered: slot != nil && read.borrowedFrom == nil)
       }
     }
   }
@@ -243,6 +286,9 @@ extension TravelDocumentModel {
       let image = item.image(in: result.document),
       TravelDocumentImageRenderer.decode(image) != nil
     else { throw TravelDocumentReader.ReadError.readFailed }
-    updateState(for: slot) { $0.media.receive(image, for: item) }
+    updateState(for: slot) { state in
+      state.resumeImage = nil
+      state.media.receive(image, for: item)
+    }
   }
 }

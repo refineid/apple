@@ -55,7 +55,7 @@
       func add(_ field: TravelDocumentFields.Field, label: String? = nil) {
         guard let value = values[field] else { return }
         let text: String
-        if field == .dateOfBirth || field == .dateOfExpiry,
+        if field == .dateOfExpiry,
           let date = TravelDocumentFields.calendar.date(from: value)
         {
           text = dates.string(from: date)
@@ -65,8 +65,6 @@
         rows.append(
           Row(field: field, label: label ?? TravelDocumentDetails.label(field), value: text))
       }
-      add(.dateOfBirth)
-      add(.personalNumber)
       if let country = values[.nationality], country == values[.issuingCountry] {
         if !finnish || country != "FIN" {
           add(.nationality, label: String(localized: "Nationality & Issuing Country"))

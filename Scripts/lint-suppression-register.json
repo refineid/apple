@@ -28,8 +28,7 @@
       "file": "CardCore/Sources/RappEngine/API/RappBindingError.swift",
       "command": "disable",
       "rules": [
-        "identifier_name",
-        "sorted_enum_cases"
+        "identifier_name"
       ],
       "count": 1
     },
@@ -37,24 +36,7 @@
       "file": "CardCore/Sources/RappEngine/API/RappBindingError.swift",
       "command": "enable",
       "rules": [
-        "identifier_name",
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/API/RappBridgeAction.swift",
-      "command": "disable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/API/RappBridgeAction.swift",
-      "command": "enable",
-      "rules": [
-        "sorted_enum_cases"
+        "identifier_name"
       ],
       "count": 1
     },
@@ -110,8 +92,7 @@
       "file": "CardCore/Sources/RappEngine/API/RappVaultError.swift",
       "command": "disable",
       "rules": [
-        "identifier_name",
-        "sorted_enum_cases"
+        "identifier_name"
       ],
       "count": 1
     },
@@ -119,8 +100,7 @@
       "file": "CardCore/Sources/RappEngine/API/RappVaultError.swift",
       "command": "enable",
       "rules": [
-        "identifier_name",
-        "sorted_enum_cases"
+        "identifier_name"
       ],
       "count": 1
     },
@@ -149,54 +129,6 @@
       "count": 1
     },
     {
-      "file": "CardCore/Sources/RappEngine/Operation/AuthorizationStage.swift",
-      "command": "disable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/Operation/AuthorizationStage.swift",
-      "command": "enable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/Runtime/LivenessDecision.swift",
-      "command": "disable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/Runtime/LivenessDecision.swift",
-      "command": "enable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/State/EndpointRole.swift",
-      "command": "disable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/State/EndpointRole.swift",
-      "command": "enable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
       "file": "CardCore/Sources/RappEngine/State/OperationEvent.swift",
       "command": "disable",
       "rules": [
@@ -293,22 +225,6 @@
       "count": 1
     },
     {
-      "file": "CardCore/Sources/RappEngine/State/RuleRole.swift",
-      "command": "disable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/State/RuleRole.swift",
-      "command": "enable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
       "file": "CardCore/Sources/RappEngine/State/SessionEvent.swift",
       "command": "disable",
       "rules": [
@@ -334,22 +250,6 @@
     },
     {
       "file": "CardCore/Sources/RappEngine/State/SessionState.swift",
-      "command": "enable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/Storage/PairingOfferError.swift",
-      "command": "disable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/Storage/PairingOfferError.swift",
       "command": "enable",
       "rules": [
         "sorted_enum_cases"
@@ -406,14 +306,6 @@
     },
     {
       "file": "Sources/RappTokenExtension/PersistentTokenDriver.swift",
-      "command": "disable:this",
-      "rules": [
-        "unneeded_throws_rethrows"
-      ],
-      "count": 1
-    },
-    {
-      "file": "Sources/TokenExtension/ReaderStateToken.swift",
       "command": "disable:this",
       "rules": [
         "unneeded_throws_rethrows"

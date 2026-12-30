@@ -20,16 +20,18 @@ internal struct TravelDocumentImages: View {
   internal let media: TravelDocumentMedia
   #if os(iOS)
     internal let details: TravelDocumentPresentation
+    internal var includeName = true
   #else
     internal let mrz: TravelDocumentMrz?
+    internal let loading: Bool
+    internal let load: (TravelDocumentMedia.Item) -> Void
   #endif
-  internal let loading: Bool
-  internal let load: (TravelDocumentMedia.Item) -> Void
 
-  @State private var exportDocument: TravelDocumentImageExport?
-  @State private var exportFilename = ""
-  @State private var isExporting = false
-  @State private var exportNotice: String?
+  #if os(iOS)
+    @Binding internal var save: TravelDocumentSave
+  #else
+    @State private var save = TravelDocumentSave()
+  #endif
 
   internal var body: some View {
     Section {
@@ -37,66 +39,63 @@ internal struct TravelDocumentImages: View {
         HStack(alignment: .top, spacing: Layout.imageSpacing) { items }
           .frame(maxWidth: .infinity, alignment: .leading)
       #else
-        VStack(spacing: Layout.stackSpacing) {
-          items
-          let heading = details.heading
-          if !heading.isEmpty {
-            Text(verbatim: heading)
-              .font(.title2)
-              .multilineTextAlignment(.center)
-              .accessibilityAddTraits(.isHeader)
-              .accessibilityIdentifier("travelIdentityName")
-          }
-        }
-        .frame(maxWidth: .infinity)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-        .privacySensitive()
+        identity
       #endif
-      if let exportNotice {
-        Text(exportNotice)
+      if save.failed {
+        Text("Could not save the image.")
           .font(.footnote)
           .foregroundStyle(.red)
       }
     }
-    .fileExporter(
-      isPresented: $isExporting,
-      document: exportDocument,
-      contentType: exportDocument?.contentType ?? .jpeg,
-      defaultFilename: exportFilename
-    ) { result in
-      if case .failure = result {
-        exportNotice = String(localized: "Could not save the image.")
-      } else {
-        exportNotice = nil
-      }
-      exportDocument = nil
-      exportFilename = ""
-    }
+    #if os(macOS)
+      .travelImageExporter($save)
+    #endif
   }
 
-  @ViewBuilder private var items: some View {
-    if media.pending.contains(.portrait) {
-      Button("Load photo") { load(.portrait) }
-        .buttonStyle(.borderless)
-        .disabled(loading)
-        .accessibilityIdentifier("loadTravelDocumentPortrait")
-    } else if let portrait = media.loaded[.portrait] {
-      picture(portrait, item: .portrait)
+  #if os(iOS)
+    private var identity: some View {
+      VStack(spacing: Layout.stackSpacing) {
+        if let portrait = media.loaded[.portrait] {
+          picture(portrait, item: .portrait)
+        }
+        if let signature = media.loaded[.signature] {
+          picture(signature, item: .signature)
+        }
+        let heading = details.heading
+        if includeName, !heading.isEmpty {
+          TravelIdentityRow(name: heading, identifier: "travelIdentityName")
+        }
+      }
+      .frame(maxWidth: .infinity)
+      .privacySensitive()
     }
-    if media.pending.contains(.signature) {
-      Button("Load signature") { load(.signature) }
-        .buttonStyle(.borderless)
-        .disabled(loading)
-        .accessibilityIdentifier("loadTravelDocumentSignature")
-    } else if let signature = media.loaded[.signature] {
-      picture(signature, item: .signature)
+
+  #endif
+
+  #if os(macOS)
+    @ViewBuilder private var items: some View {
+      if media.pending.contains(.portrait) {
+        Button("Load photo") { load(.portrait) }
+          .buttonStyle(.borderless)
+          .disabled(loading)
+          .accessibilityIdentifier("loadTravelDocumentPortrait")
+      } else if let portrait = media.loaded[.portrait] {
+        picture(portrait, item: .portrait)
+      }
+      if media.pending.contains(.signature) {
+        Button("Load signature") { load(.signature) }
+          .buttonStyle(.borderless)
+          .disabled(loading)
+          .accessibilityIdentifier("loadTravelDocumentSignature")
+      } else if let signature = media.loaded[.signature] {
+        picture(signature, item: .signature)
+      }
+      if media.pending.isEmpty, media.loaded.isEmpty {
+        Text("No images available.")
+          .foregroundStyle(.secondary)
+      }
     }
-    if media.pending.isEmpty, media.loaded.isEmpty {
-      Text("No images available.")
-        .foregroundStyle(.secondary)
-    }
-  }
+  #endif
 
   @ViewBuilder
   private func picture(
@@ -153,17 +152,16 @@ internal struct TravelDocumentImages: View {
 
   private func startExport(_ image: TravelDocumentImage, target: TravelDocumentMedia.Item) {
     let wrapper = TravelDocumentImageExport(image: image)
-    exportDocument = wrapper
     #if os(iOS)
-      exportFilename = details.filename(for: target, fileExtension: wrapper.fileExtension)
+      let filename = details.filename(for: target, fileExtension: wrapper.fileExtension)
     #else
       let prefix =
         target == .portrait
         ? String(localized: "travelDocument.export.portrait", defaultValue: "portrait")
         : String(localized: "travelDocument.export.signature", defaultValue: "signature")
-      exportFilename = TravelDocumentImageExport.defaultFilename(
+      let filename = TravelDocumentImageExport.defaultFilename(
         prefix: prefix, mrz: mrz, fileExtension: wrapper.fileExtension)
     #endif
-    isExporting = true
+    save = TravelDocumentSave(document: wrapper, filename: filename, isPresented: true)
   }
 }

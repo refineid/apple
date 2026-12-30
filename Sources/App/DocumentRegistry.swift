@@ -20,12 +20,17 @@ internal final class DocumentRegistry {
 
   /// Empty activation tokens keyed by mint, each bound to its live insertion.
   internal private(set) var activations: [String: LocalInsertion] = [:]
+  internal var activationProgress: [String: CardActivationNeeds] = [:]
   internal let isCurrent: (LocalDocumentReader, LocalInsertion) -> Bool
   private let activationChanged: ([String: LocalInsertion]) -> Void
 
   @ObservationIgnored private var attachments: [DocumentID: ReaderAttachment] = [:]
   internal let routeMonitor = CardSessionRoute.Monitor()
   internal private(set) var sessionRoute = CardSessionRoute.unavailable
+  #if os(iOS)
+    internal var setupGeneration = UUID()
+    internal var antennaActivation: AntennaActivation?
+  #endif
   internal private(set) var soleReader: SoleReader?
   internal private(set) var readerPriority = SmartCardAdapter.ReaderPriority.pending
   internal private(set) var insertions: [String: LocalInsertion] = [:]
@@ -77,16 +82,20 @@ internal final class DocumentRegistry {
         retiredActivations.insert(mint)
       }
     }
-    replace(reader.observe(observations, slots: slots), inventory: inventory)
+    let current = reader.observe(observations, slots: slots)
+    replace(current, inventory: inventory)
   }
 
   /// A worker may retain this attachment during a reader reset.
   ///
   /// Once withdrawn it stays withdrawn even if the same slot becomes live again.
   internal func attachment(for insertion: LocalInsertion) -> ReaderAttachment? {
-    guard insertions[insertion.slotName] == insertion, isCurrent(reader, insertion)
-    else { return nil }
-    if let current = attachments[insertion.documentID] { return current }
+    guard insertions[insertion.slotName] == insertion else { return nil }
+    guard isCurrent(reader, insertion) else {
+      attachments.removeValue(forKey: insertion.documentID)?.retire()
+      return nil
+    }
+    if let current = attachments[insertion.documentID], current.isCurrent { return current }
     let attachment = ReaderAttachment(insertion)
     attachments[insertion.documentID] = attachment
     return attachment
@@ -111,14 +120,19 @@ internal final class DocumentRegistry {
     let priorRoute = routeMonitor.permits(sessionRoute) ? sessionRoute : .unavailable
     let route = priorRoute.resolving(priority: priority, choice: choice)
     routeMonitor.publish(route)
-    if route != sessionRoute { sessionRoute = route }
+    if route != sessionRoute {
+      #if os(iOS)
+        clearAntennaActivation()
+      #endif
+      sessionRoute = route
+    }
     retireDisplacedEvents(next)
+    ReaderAttachment.reconcile(&attachments, next: next, suspended: reader.suspendedDocuments)
     guard next != insertions || readerPriority != priority else { return }
     if priority != readerPriority { readerPriority = priority }
     vacantSlots.formUnion(insertions.keys)
     vacantSlots.subtract(next.keys)
     for (name, previous) in insertions where next[name] != previous {
-      attachments.removeValue(forKey: previous.documentID)?.retire()
       publications[name] = nil
       names[previous.documentID] = nil
     }
@@ -147,24 +161,6 @@ internal final class DocumentRegistry {
     events = updates
     retired.formIntersection(updates.map(\.insertionID))
     rebuild()
-  }
-
-  internal func accepts(_ prompt: ScopedDriverAsk) -> Bool {
-    prompts[prompt.slotName] == prompt && prompt.ask != .cardSlot
-  }
-
-  internal func activationDocument(in slot: String) -> DocumentID? {
-    guard activations.count == 1, let card = activations.values.first,
-      card.slotName == slot
-    else { return nil }
-    return card.documentID
-  }
-
-  internal func answered(_ prompt: ScopedDriverAsk) -> Bool {
-    if publications[prompt.slotName] != nil { return true }
-    if activationDocument(in: prompt.slotName) != nil { return true }
-    guard let next = prompts[prompt.slotName] else { return false }
-    return next.insertionID != prompt.insertionID
   }
 
   internal func publish(_ tokens: [PublishedCardSlot]) {
@@ -258,6 +254,10 @@ internal final class DocumentRegistry {
     var visible: [String: ScopedDriverAsk] = [:]
     let pending = pendingActivations
     let activationSlots = Set(pending.values.map(\.slotName))
+    let unfinished = Set(
+      pending.compactMap { mint, insertion in
+        activationProgress[mint]?.any == false ? nil : insertion.slotName
+      })
     var catalog: [DocumentID: IdentityDocument] = [:]
     for (name, insertion) in insertions {
       let observation = insertion.observation
@@ -269,7 +269,7 @@ internal final class DocumentRegistry {
         visible[name] = group.first
       }
       let lifecycle = lifecycle(
-        kind: kind, prompt: visible[name], activation: activationSlots.contains(name),
+        kind: kind, prompt: visible[name], activation: unfinished.contains(name),
         published: publication != nil)
       guard let source = reader.source(for: insertion, kind: kind, lifecycle: lifecycle)
       else { continue }
@@ -284,6 +284,7 @@ internal final class DocumentRegistry {
     if visible != prompts { prompts = visible }
     if catalog != documents { documents = catalog }
     if pending != activations {
+      activationProgress = activationProgress.filter { pending[$0.key] == activations[$0.key] }
       activations = pending
       catalogChanged?()
       activationChanged(pending)

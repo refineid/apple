@@ -351,6 +351,24 @@ tap time empty if those boundaries were not measured. Keep a fresh
 median and range over repeated fresh fields and count failures separately.
 Never export credentials, serials, retry counts or certificate contents.
 
+## Contact reader after login discovery
+
+A Finnish card in the iPhone USB contact slot corrected the length of
+the first plain READ BINARY of EF.CardAccess after the app read its
+authentication certificate. SELECT succeeded. The empty response with
+status 6Cxx asks for a different length at offset zero. Retry that read
+once using the suggested short Le (00 means 256). Count only accepted
+bytes. Reject a repeated correction, a response containing refused
+bytes or a reply exceeding the corrected length. This precedes PACE.
+It gives no evidence that the CAN is wrong or that NFC is required.
+
+Core handles this case in its [PC/SC transport](https://github.com/refineid/core/blob/main/crates/pcsc/src/transport.rs).
+Its [foreground NFC reader](https://github.com/refineid/core/blob/main/crates/emrtd/src/travel/foreground.rs)
+can request 4,096 image bytes when the channel supports extended APDUs.
+Swift currently uses short APDUs. The 223-byte protected limit comes from
+that framing. A larger read requires support from the card, reader,
+transport and secure channel.
+
 ## Travel document progress
 
 [Travel file reads](../../CardCore/Sources/CardCore/CardOperations+TravelFiles.swift)
@@ -359,12 +377,13 @@ shows **0 %** with placement guidance from the moment the sheet opens.
 It asks the holder to keep still while PACE opens the channel. The
 first byte count becomes available after DG1, EF.SOD
 and the headers of every selected and listed file have arrived. This
-includes DG14 and DG15 when listed. The initial identity read skips
-DG2 and DG7 entirely, including their headers. Opening the details
-page leaves both images unloaded. **Load photo** requests DG2 and
-**Load signature** requests DG7 if present. Each action starts a new
-read with its own progress count. A paired request includes only the
-images selected by the requester and approved by the holder.
+includes DG14 and DG15 when listed. An iPhone or iPad travel read includes DG2 and the listed DG7 in
+the same secure session. Protected READ BINARY requests carry up to
+223 plaintext bytes. A successful Finnish citizen setup may continue
+on its verified channel after token registration for the home preview.
+Failure of this optional read leaves authentication available. Mac
+travel views keep the individual image actions. Paired reads include
+only the images selected by the requester and approved by the holder.
 
 The first count includes the complete inventory, DG1 and retained
 headers. A READ BINARY with the short file identifier and the next
@@ -379,9 +398,10 @@ Only then does the phone show **100 %**. No timer advances it.
 A malformed MRZ, interruption or mismatch against a listed digest
 prevents publication.
 The checks establish consistency with EF.SOD. They do not establish
-trust in the issuing country’s certificate chain. The result belongs
-only to the active view and clears on dismissal, loss of activity or
-removal from a continuous reader.
+trust in the issuing country’s certificate chain. On an external reader the verified local
+capture belongs to one [continuous insertion](pin-and-credentials.md#reader-insertion-controls).
+The phone antenna preview lasts for the active registration in the
+foreground. Neither copy constitutes a RAPP grant.
 
 The image reader follows the DG2 biometric template to the first
 ISO/IEC 19794-5 facial image block and the DG7 template to its first

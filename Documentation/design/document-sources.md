@@ -108,6 +108,20 @@ replacement with the same ATR, slot name, or published token ID cannot
 reuse an earlier selection. Each local insertion currently has its own
 catalog entry. Joining sources needs stronger evidence than a holder name.
 
+On iOS the home lookup may leave an exclusive reader session open even
+when no computer is paired. The same queue in `RappReaderSessionHolder`
+serves that lookup, phone requests and local operations. The name describes
+the session holder. Local operations use CryptoTokenKit directly.
+
+PIN management, setup and travel reads use `withLocalReader`. Each waits
+for the current operation, ends the idle hold and keeps its turn through
+the end of the local session. Releasing a hold before joining the queue
+would allow a competing lookup to take the slot again. The PIN form
+captures its `CardRequest` before waiting and resolves the original
+insertion through `LocalDocumentReader` after the wait. Replacement or a
+new publication invalidates the form. A cancelled wait cannot start a
+credential operation. Never retry a write to recover from contention.
+
 CryptoTokenKit supplies the reader slot for each setup token. A fresh
 instance ID distinguishes one request from the next. The app samples
 the live slots before applying a watcher snapshot, retires old requests,
@@ -122,6 +136,37 @@ activation target. After a protocol reset only the same valid card handle
 can recover the binding. A different handle requires a fresh mint. The
 Mac replaces the activation form when bindings change and waits for a
 unique target before reading its setup state.
+
+### Activation on iPhone and iPad
+
+`DocumentRegistry.activationTarget` says which local document needs
+activation. A reader requires the activation event for the sole current
+insertion. An NFC setup read records the scheme, remaining steps and
+credential lengths against the antenna selection captured before the
+read. A change of source invalidates that evidence. The antenna selection
+identifies a route, so the card still has to be checked on the next tap.
+Credentials stay outside the registry.
+
+The FINEID activation event establishes that setup is incomplete. It
+does not identify the unfinished PIN. The reader probes the two change
+records under the same rules as certificate publication. The registry
+keeps the result against the live activation token. NFC supplies the
+same pair of flags from setup. An inconclusive read supplies no form.
+After a partial success the remaining flag survives dismissal. Neither
+login nor signing becomes available until **both** PINs are set and
+the document passes the normal publication checks.
+
+EstEID has no activation scheme. A first-use PIN 2 change on EstEID
+2025 belongs to signing readiness and uses the ordinary PIN change
+form. It leaves PIN 1 authentication available.
+
+The setup state machine decides whether the form is open. Both transports
+use its activation destination. Back dismisses the form and discards the
+draft. It leaves the registry decision intact. **Card** sends
+`activation.open.known` to reopen the form. A reader replacement requires
+a new event. A successful NFC activation retires the pending evidence.
+
+### Local maintenance on Mac
 
 The Mac captures the local registry binding when a PIN form opens.
 Activation requires a unique activation event. Changes and recovery

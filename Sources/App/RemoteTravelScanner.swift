@@ -24,7 +24,14 @@
     private let identity: RemoteDocumentReader.Selection?
 
     internal var name: String? {
-      identity.flatMap { DistinguishedName.holderLine(fromCertificate: $0.authentication.leafDER) }
+      guard let certificate = identity?.authentication.leafDER,
+        let holder = DistinguishedName.holderLine(fromCertificate: certificate)
+      else { return nil }
+      #if os(iOS)
+        return TravelIdentity.displayName(certificate: certificate, fallback: holder)
+      #else
+        return holder
+      #endif
     }
 
     @MainActor internal var isCurrent: Bool {
@@ -98,14 +105,14 @@
 
     @MainActor
     internal func read(
-      item: TravelDocumentMedia.Item?,
+      fields: RappTravelRequest.Fields,
       progress: @escaping @Sendable (RappTravelProgress) -> Void
     ) async throws -> RemoteTravelResult {
       let owner = PersistentTokenRegistry.shared
       try Task.checkCancellation()
       guard isSelected, let session = owner.holderSession,
         let request = RappTravelRequest(
-          fields: RemoteTravelResult.fields(for: item), certificate: identity?.binding.fingerprint),
+          fields: fields, certificate: identity?.binding.fingerprint),
         let lease = owner.sessionSlot.beginRequest()
       else { throw RappRequesterClientError.transport }
       defer {

@@ -61,10 +61,13 @@ internal enum UITestIdentifiers {
   /// The document drop area in the status window.
   internal static let documentDropArea = "documentDropArea"
 
-  /// The standing notice under a demonstration run.
+  /// The standing notice during a demonstration.
   internal static let demoModeNotice = "demoModeNotice"
 
-  /// The row that opens the diagnostics capture from setup.
+  /// The toolbar menu in development builds.
+  internal static let developmentMenu = "developmentMenu"
+
+  /// The command that opens the diagnostics capture from setup.
   internal static let diagnosticsButton = "diagnosticsButton"
 
   /// The PIN1 entry field, present until an identity is set.
@@ -83,6 +86,9 @@ internal enum UITestIdentifiers {
   internal static let primeStartButton = "primeStartButton"
 
   /// The minting action after its last attempt failed.
+
+  /// Toggles the two local card actions on the home screen.
+  internal static let cardActions = "cardActions"
 
   /// The main window's route into PIN management.
   internal static let pinCodesButton = "pinCodesButton"
@@ -157,7 +163,6 @@ internal enum UITestIdentifiers {
   internal static let remoteCardHolder = "remoteCardHolder"
 
   /// Drops that borrowed holder, and the pairing it arrived through.
-  internal static let forgetRemoteIdentity = "forgetRemoteIdentity"
 
   /// The holder's opt-in switch for serving the card over the network,
   /// absent where no card can be reached.
