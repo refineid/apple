@@ -193,8 +193,14 @@ VoiceOver names the full task. The buttons start operations, so none has a
 persistent selected state. The **…** menu opens Travel Document during
 NFC setup and after registration.
 
-On a requester without NFC, center **Pair a phone** above the bottom
-**Verify** button. An attached reader takes the place of pairing. Show
+Keep all three actions in place on iPhone during setup and standalone
+travel reads. Dim and disable **Sign** and **Log in** when no card
+can be read for those tasks. **Verify** still opens Files. A simulator
+without NFC can exercise the full bar with a virtual NFC card.
+
+On a requester without NFC, center **Pair a phone** above the bar.
+An iPad without a card offers verification only in that bar.
+An attached reader takes the place of pairing. Show
 the insertion prompt when the reader is empty. A lone passport on its
 pad opens travel details in place, even on a phone with built-in NFC.
 Keep verification available while the document is open. Removing the

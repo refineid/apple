@@ -12,7 +12,7 @@
     let choose: (CardCredentialsView.DocumentAction) -> Void
 
     @ViewBuilder var body: some View {
-      if canStartCardRead {
+      if canStartCardRead || UIDevice.current.userInterfaceIdiom == .phone {
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 0) {
             actions
@@ -44,6 +44,7 @@
       Button("Sign", systemImage: "signature") {
         choose(.sign)
       }
+      .disabled(!canStartCardRead)
       .accessibilityLabel("Sign document")
       .accessibilityIdentifier("signDocuments")
 
@@ -52,6 +53,7 @@
       NavigationLink(value: CardCredentialsView.Route.authenticate) {
         Label("Log in", systemImage: "person.badge.key.fill")
       }
+      .disabled(!canStartCardRead)
       .accessibilityLabel("Log in to website")
       .accessibilityIdentifier("setupAuthenticate")
     }
