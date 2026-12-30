@@ -5,7 +5,7 @@
 
   import SwiftUI
 
-  /// One sentence on accent: the label every setup action shares.
+  /// The pairing and verification buttons on a device without NFC.
   internal struct SetupActionLabel: View {
     private enum Layout {
       static let buttonMinimumHeight: CGFloat = 64

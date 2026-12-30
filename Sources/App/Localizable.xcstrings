@@ -11961,6 +11961,28 @@
         }
       }
     },
+    "Verify": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontrolli"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tarkasta"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verifiera"
+          }
+        }
+      }
+    },
     "Verify document": {
       "localizations": {
         "en": {

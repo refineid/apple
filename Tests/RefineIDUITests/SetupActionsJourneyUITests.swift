@@ -213,6 +213,32 @@
       XCTAssertFalse(app.buttons["saveTravelDocumentPortrait"].exists)
     }
 
+    internal func testSetupActionsRemainDistinctWithLargeText() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+      let app = UITestApp.launch(
+        language: "fi",
+        arguments: [
+          "--virtual-card", "absent", "--hide-diagnostics",
+          "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+        ])
+      let actions = [
+        (UITestIdentifiers.signDocuments, "Allekirjoita asiakirja"),
+        (UITestIdentifiers.verifyDocuments, "Tarkasta asiakirja"),
+        (UITestIdentifiers.setupAuthenticate, "Kirjaudu verkkosivulle"),
+      ]
+      var frames: [CGRect] = []
+      for (identifier, name) in actions {
+        let button = app.buttons[identifier]
+        XCTAssertTrue(button.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertEqual(button.label, name)
+        XCTAssertTrue(button.isHittable)
+        let frame = button.frame
+        XCTAssertFalse(frames.contains { $0.intersects(frame) })
+        frames.append(frame)
+      }
+      attachScreenshot(app.screenshot(), named: "setup-actions-large-text")
+    }
+
     internal func testCancelVerificationReturnsToSetup() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()

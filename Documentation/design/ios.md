@@ -178,9 +178,19 @@ clears the results.
 
 ## Setting a card up
 
-On an iPhone with NFC, a fresh install offers "Sign document",
-"Verify document", and "Log in to website" in that order.
+On an iPhone with NFC, a fresh install offers **Sign**, **Verify**, and
+**Log in** in that order. Each button pairs a short verb with an SF Symbol.
+VoiceOver names the full task. The buttons start operations, so none has a
+persistent selected state. Without NFC, setup offers pairing and verification.
 The **…** menu opens Travel Document both here and after setup.
+
+The [setup actions](../../Sources/App/SetupActionsView.swift) share a
+Liquid Glass background in a bottom safe area bar. The labels stay visible
+when the system moves the navigation menu to the side. If the row no longer
+fits at the preferred text size, SwiftUI stacks the buttons. On iPhone Duo,
+keep the group on one side of an active vertical fold and center it again
+when the display opens flat. Use the [system's reserved regions](https://developer.apple.com/documentation/technologyoverviews/preparing-your-app-for-iphone-duo)
+and the space the scene gives the view. Keep the iOS 26 deployment target.
 
 For a travel read, the system sheet starts at 0% and points to the top
 edge of the iPhone. The first valid contact triggers a tap and click.

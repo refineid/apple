@@ -5,14 +5,6 @@ import CardCore
 import SwiftUI
 
 extension CardCredentialsView {
-  #if os(iOS)
-    private enum SetupScreenLayout {
-      static let contentSpacing: CGFloat = 16
-      static let horizontalPadding: CGFloat = 16
-      static let maximumWidth: CGFloat = 460
-    }
-  #endif
-
   /// The screen's identity area, by mode.
   @ViewBuilder internal var identityArea: some View {
     switch mode {
@@ -34,27 +26,6 @@ extension CardCredentialsView {
   }
 
   #if os(iOS)
-    /// Both device classes share the same setup actions and navigation.
-    internal var setupActionsScreen: some View {
-      GeometryReader { bounds in
-        ScrollView {
-          VStack(spacing: SetupScreenLayout.contentSpacing) {
-            if mode == .remoteOnly {
-              remoteSetupAction
-            }
-            SetupActionsView(offersNearField: offersNearField, choose: chooseDocument)
-            documentImportError
-            setupFailureContent
-          }
-          .frame(maxWidth: SetupScreenLayout.maximumWidth)
-          .padding(SetupScreenLayout.horizontalPadding)
-          .frame(maxWidth: .infinity, minHeight: bounds.size.height)
-        }
-        .scrollDismissesKeyboard(.interactively)
-      }
-      .background(Color(.systemGroupedBackground).ignoresSafeArea())
-    }
-
     /// The failures a setup hold can leave behind.
     @ViewBuilder internal var setupFailureContent: some View {
       #if REFINEID_LOCAL_CARD
