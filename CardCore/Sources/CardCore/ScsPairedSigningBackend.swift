@@ -175,12 +175,12 @@
       }
       switch request.operation {
       case .authenticationChallenge(let key):
-        let prefix = Data((origin + ";").utf8)
-        let suffix = Data((key.map { ";" + $0 } ?? "").utf8)
-        guard request.data.starts(with: prefix), request.data.suffix(suffix.count) == suffix,
-          request.data.count > prefix.count + suffix.count
+        guard
+          let bytes = try? ScsAuthenticationChallenge.nonce(
+            in: request.data, origin: origin, serverKey: key
+          )
         else { throw ScsRemoteSignature.refused }
-        let nonce = Data(request.data.dropFirst(prefix.count).dropLast(suffix.count))
+        let nonce = Data(bytes)
         if let key { return .executeChallenge(nonce: nonce, agreement: try agreement(key)) }
         return .challenge(nonce: nonce)
       case .beginHandshake(_, let service):

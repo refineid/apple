@@ -19,15 +19,31 @@ public final class ScsPromptRateLimiter: Sendable {
   private struct Bucket {
     var timestamps: [Date]
     var cooldownUntil: Date?
-    var lastTouched: Date
   }
 
-  private static let missingOriginKey = "(no-origin)"
+  private enum Key: Hashable, Sendable {
+    case absent
+    case site(ScsWebOrigin.Site)
+
+    init?(_ origin: String?) {
+      guard let origin else {
+        self = .absent
+        return
+      }
+      guard let validated = try? ScsWebOrigin(origin) else { return nil }
+      self = .site(validated.site)
+    }
+  }
+
+  private struct State {
+    var sites: [Key: Bucket] = [:]
+    var admissionAfter: Date?
+  }
 
   private let windowSeconds: Double
   private let maximumPerWindow: Int
   private let refusalCooldownSeconds: Double
-  private let buckets = OSAllocatedUnfairLock<[String: Bucket]>(initialState: [:])
+  private let buckets = OSAllocatedUnfairLock(initialState: State())
 
   /// Creates a rate limiter with explicit window and cooldown bounds.
   public init(
@@ -51,22 +67,26 @@ public final class ScsPromptRateLimiter: Sendable {
 
   /// Evaluates `origin` at `now` and records the prompt when allowed.
   public func checkAndRecordPrompt(origin: String?, at now: Date) -> Decision {
-    let key = origin ?? Self.missingOriginKey
+    guard let key = Key(origin) else { return .throttled("invalid signing origin") }
     return buckets.withLock { state in
-      prune(state: &state, now: now)
-      var bucket = state[key] ?? Bucket(timestamps: [], cooldownUntil: nil, lastTouched: now)
+      prune(state: &state.sites, now: now)
+      guard
+        state.sites[key] != nil
+          || (state.sites.count < ScsValues.promptMaxTrackedOrigins
+            && (state.admissionAfter.map { now >= $0 } ?? true))
+      else {
+        return .throttled("too many active signing origins; wait before retrying")
+      }
+      var bucket = state.sites[key] ?? Bucket(timestamps: [], cooldownUntil: nil)
       if let cooldownUntil = bucket.cooldownUntil, now < cooldownUntil {
         return .throttled("signature prompt is cooling down after a cancelled or refused PIN")
       }
-      let cutoff = now.addingTimeInterval(-windowSeconds)
-      bucket.timestamps.removeAll { timestamp in timestamp <= cutoff }
       guard bucket.timestamps.count < maximumPerWindow else {
         return .throttled("too many signature prompts from this origin; wait before retrying")
       }
       bucket.timestamps.append(now)
       bucket.cooldownUntil = nil
-      bucket.lastTouched = now
-      state[key] = bucket
+      state.sites[key] = bucket
       return .allow
     }
   }
@@ -74,25 +94,30 @@ public final class ScsPromptRateLimiter: Sendable {
   /// Imposes the post-refusal cooldown on `origin` after a cancelled or
   /// rejected PIN entry.
   public func recordRefusal(origin: String?, at now: Date) {
-    let key = origin ?? Self.missingOriginKey
+    guard let key = Key(origin) else { return }
     let until = now.addingTimeInterval(refusalCooldownSeconds)
     buckets.withLock { state in
-      prune(state: &state, now: now)
-      var bucket = state[key] ?? Bucket(timestamps: [], cooldownUntil: nil, lastTouched: now)
+      prune(state: &state.sites, now: now)
+      var bucket = state.sites[key] ?? Bucket(timestamps: [], cooldownUntil: nil)
+      // A prompt can outlive its own window. If every slot is now in
+      // use, defer new admissions through the outstanding cooldown.
+      guard state.sites[key] != nil || state.sites.count < ScsValues.promptMaxTrackedOrigins else {
+        state.admissionAfter = max(state.admissionAfter ?? until, until)
+        return
+      }
       bucket.cooldownUntil = until
-      bucket.lastTouched = now
-      state[key] = bucket
+      state.sites[key] = bucket
     }
   }
 
   /// Clears all recorded prompt history and cooldowns.
   public func reset() {
     buckets.withLock { state in
-      state.removeAll()
+      state = State()
     }
   }
 
-  private func prune(state: inout [String: Bucket], now: Date) {
+  private func prune(state: inout [Key: Bucket], now: Date) {
     let cutoff = now.addingTimeInterval(-windowSeconds)
     for (key, var bucket) in state {
       bucket.timestamps.removeAll { timestamp in timestamp <= cutoff }
@@ -102,11 +127,6 @@ public final class ScsPromptRateLimiter: Sendable {
       } else {
         state[key] = bucket
       }
-    }
-    while state.count >= ScsValues.promptMaxTrackedOrigins,
-      let oldest = state.min(by: { $0.value.lastTouched < $1.value.lastTouched })?.key
-    {
-      state.removeValue(forKey: oldest)
     }
   }
 }

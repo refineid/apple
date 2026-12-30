@@ -206,28 +206,21 @@ internal enum ScsTransactionExecution {
     serverKey: String,
     origin: String
   ) -> ScsTransactionError? {
-    guard
-      let challenge = String(data: content, encoding: .utf8)
-    else {
-      return .badRequest("authentication challenge must be UTF-8")
+    do {
+      _ = try ScsAuthenticationChallenge.nonce(in: content, origin: origin, serverKey: serverKey)
+      return nil
+    } catch {
+      switch error {
+      case .encoding:
+        return .badRequest("authentication challenge must be UTF-8")
+      case .binding, .separator:
+        return .forbidden(
+          "transaction authentication challenge is not bound to Origin and serverKey")
+      case .extraField:
+        return .badRequest("authentication challenge nonce must not contain ;")
+      case .shortNonce:
+        return .badRequest("authentication challenge nonce is shorter than 64 octets")
+      }
     }
-    let prefix = origin + ";"
-    let suffix = ";" + serverKey
-    guard
-      challenge.utf8.count >= prefix.utf8.count + suffix.utf8.count,
-      challenge.hasPrefix(prefix),
-      challenge.hasSuffix(suffix)
-    else {
-      return .forbidden(
-        "transaction authentication challenge is not bound to Origin and serverKey")
-    }
-    let nonce = challenge.dropFirst(prefix.count).dropLast(suffix.count)
-    guard !nonce.contains(";") else {
-      return .badRequest("authentication challenge nonce must not contain ;")
-    }
-    guard nonce.utf8.count >= ScsValues.nonceMinimumLength else {
-      return .badRequest("authentication challenge nonce is shorter than 64 octets")
-    }
-    return nil
   }
 }

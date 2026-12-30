@@ -54,9 +54,8 @@ public final class ScsTransactionManager: Sendable {
     at now: Date,
     backend: any ScsSigningBackend
   ) -> Result<String, ScsTransactionError> {
-    guard case .success(let requestOrigin) = ScsTransactionCodec.validatedOrigin(origin) else {
-      return ScsTransactionCodec.validatedOrigin(origin)
-    }
+    let validated = ScsTransactionCodec.validatedOrigin(origin)
+    guard case .success(let requestOrigin) = validated else { return validated }
     let segments: [String]
     switch Self.compactJwsSegments(compactJws) {
     case .success(let parsed):

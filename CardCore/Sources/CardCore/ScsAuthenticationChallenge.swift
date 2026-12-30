@@ -14,6 +14,14 @@ import Foundation
 /// `/sign` path from forging a three-field `origin;nonce;serverKey`
 /// transaction challenge.
 public enum ScsAuthenticationChallenge {
+  internal enum Invalid: Error {
+    case binding
+    case encoding
+    case extraField
+    case separator
+    case shortNonce
+  }
+
   /// Why `content` is not an acceptable challenge, or nil when it is.
   public static func refusal(content: Data, origin: String?) -> String? {
     guard let origin else {
@@ -22,23 +30,43 @@ public enum ScsAuthenticationChallenge {
     if let originRefusal = ScsOriginPolicy.refusal(forPresentOrigin: origin) {
       return originRefusal
     }
-    guard let text = String(data: content, encoding: .utf8) else {
-      return "challenge must be UTF-8 (origin;nonce)"
+    do {
+      _ = try nonce(in: content, origin: origin, serverKey: nil)
+      return nil
+    } catch {
+      switch error {
+      case .encoding:
+        return "challenge must be UTF-8 (origin;nonce)"
+      case .separator:
+        return "challenge missing ; separator (expected origin;nonce)"
+      case .binding:
+        return "challenge origin does not match request Origin"
+      case .extraField:
+        return "challenge nonce must not contain ;"
+      case .shortNonce:
+        return "challenge nonce too short (minimum 64 octets)"
+      }
     }
-    guard let separator = text.firstIndex(of: ";") else {
-      return "challenge missing ; separator (expected origin;nonce)"
+  }
+
+  /// Parse the original UTF-8 bytes so that a BOM, a Unicode equivalent
+  /// spelling or a combining mark cannot change a protocol field boundary.
+  internal static func nonce(
+    in content: Data, origin: String, serverKey: String?
+  ) throws(Invalid) -> Data {
+    guard String(validating: content, as: UTF8.self) != nil else { throw .encoding }
+    let delimiter = UInt8(ascii: ";")
+    guard let separator = content.firstIndex(of: delimiter) else { throw .separator }
+    guard content[..<separator].elementsEqual(origin.utf8) else { throw .binding }
+    var nonce = content[content.index(after: separator)...]
+    if let serverKey {
+      guard let last = nonce.lastIndex(of: delimiter),
+        nonce[nonce.index(after: last)...].elementsEqual(serverKey.utf8)
+      else { throw .binding }
+      nonce = nonce[..<last]
     }
-    let challengeOrigin = String(text[text.startIndex..<separator])
-    let nonce = text[text.index(after: separator)...]
-    guard challengeOrigin == origin else {
-      return "challenge origin does not match request Origin"
-    }
-    guard !nonce.contains(";") else {
-      return "challenge nonce must not contain ;"
-    }
-    guard nonce.utf8.count >= ScsValues.nonceMinimumLength else {
-      return "challenge nonce too short (minimum 64 octets)"
-    }
-    return nil
+    guard !nonce.contains(delimiter) else { throw .extraField }
+    guard nonce.count >= ScsValues.nonceMinimumLength else { throw .shortNonce }
+    return nonce
   }
 }

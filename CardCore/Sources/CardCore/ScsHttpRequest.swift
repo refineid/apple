@@ -86,7 +86,11 @@ public struct ScsHttpRequest: Equatable, Sendable {
   public static func parse(head: Data) -> Self? {
     guard let text = String(data: head, encoding: .utf8) else { return nil }
     var lines = text.components(separatedBy: "\r\n")
-    guard !lines.isEmpty else { return nil }
+    guard !lines.isEmpty,
+      lines.allSatisfy({ line in
+        !line.utf8.contains(UInt8(ascii: "\r")) && !line.utf8.contains(UInt8(ascii: "\n"))
+      })
+    else { return nil }
     let requestLine = lines.removeFirst()
     let requestParts = requestLine.split(separator: " ")
     guard requestParts.count >= Self.requestLineMinimumParts else { return nil }
@@ -108,8 +112,18 @@ public struct ScsHttpRequest: Equatable, Sendable {
     var headers = ParsedHeaders()
     for line in lines where !line.isEmpty {
       guard let separator = line.firstIndex(of: ":") else { return nil }
-      let name = line[line.startIndex..<separator].trimmingCharacters(in: .whitespaces)
-      let value = line[line.index(after: separator)...].trimmingCharacters(in: .whitespaces)
+      // RFC 9110 sections 5.1 and 5.5. Only SP and HTAB are optional
+      // whitespace. Do not repair a non-ASCII Origin or Host for the policy.
+      let name = String(line[..<separator])
+      guard !name.isEmpty,
+        name.allSatisfy({ character in
+          character.isASCII
+            && (character.isLetter || character.isNumber
+              || "!#$%&'*+-.^_`|~".contains(character))
+        })
+      else { return nil }
+      let value = line[line.index(after: separator)...]
+        .trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
       guard applyHeader(name: name, value: value, into: &headers) else {
         return nil
       }

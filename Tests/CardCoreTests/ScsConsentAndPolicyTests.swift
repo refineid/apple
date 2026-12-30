@@ -35,19 +35,95 @@ internal struct ScsConsentAndPolicyTests {
   }
 
   @Test
-  internal func displaySanitizationStripsBidiControlsAndTruncatesLongOrigins() throws {
-    let spoof = "https://evil.\u{202E}if.dienif.vvd\r\nAction: Safe"
-    let sanitized = try #require(ScsOriginPolicy.sanitizedForDisplay(spoof))
-    #expect(!sanitized.contains("\u{202E}"))
-    #expect(!sanitized.contains("\n"))
-    #expect(!sanitized.contains("\r"))
+  internal func promptAndCorsKeepOnlyCompleteValidatedOrigins() {
+    let repeatedLabel = String(repeating: "a", count: 63)
+    let prefix = "https://" + repeatedLabel + "."
+    let suffix = "." + repeatedLabel + ".example:65535"
+    for host in ["alpha", "bravo"] {
+      let origin = prefix + host + suffix
+      #expect(ScsOriginPolicy.refusal(forPresentOrigin: origin) == nil)
+      #expect(ScsOriginPolicy.sanitizedForDisplay(origin) == origin)
+      #expect(ScsOriginPolicy.reflectedCorsOrigin(origin) == origin)
+    }
+    #expect(ScsOriginPolicy.sanitizedForDisplay(nil) == nil)
+    #expect(ScsOriginPolicy.reflectedCorsOrigin(nil) == "*")
+    for invalid in [
+      "https://evil.\u{202E}example", "https://evil.example\r\nAction: safe",
+      "https://[bad]", "https://[::::]", "https://[::1%25en0]", "https://[::1]extra",
+      "https://example:01", "https://example:+2", "https://example:65536",
+      "https://0x7f000001", "https://127.0.0.0X1", "https://127.1", "https://0177.0.0.1",
+      "https://service.example.", "https://-invalid.example", "https://invalid-.example",
+      "https://256.0.0.1",
+      prefix + "a" + repeatedLabel,
+      prefix + repeatedLabel + "." + repeatedLabel + "." + repeatedLabel,
+    ] {
+      #expect(ScsOriginPolicy.refusal(forPresentOrigin: invalid) != nil)
+      #expect(ScsOriginPolicy.sanitizedForDisplay(invalid) == "(invalid Origin)")
+      #expect(ScsOriginPolicy.reflectedCorsOrigin(invalid) == "null")
+    }
+  }
 
-    let huge = "https://" + String(repeating: "a", count: 200) + ".example"
-    let truncated = try #require(ScsOriginPolicy.sanitizedForDisplay(huge))
-    #expect(truncated.hasPrefix("https://"))
-    #expect(truncated.hasSuffix(".example"))
-    #expect(truncated.contains("…"))
-    #expect(truncated.count == ScsValues.originDisplayMaximumCharacters)
+  @Test
+  internal func signerNamesExcludeFormatControlsAndDefaultIgnorables() {
+    let controls =
+      "\u{0}\u{1F}\u{7F}\u{85}\u{9F}\u{061C}\u{200B}\u{200F}\u{2028}\u{2029}"
+      + "\u{202E}\u{2060}\u{2065}\u{2069}\u{FEFF}\u{00AD}\u{034F}\u{E0001}"
+    #expect(ScsOriginPolicy.sanitizedSignerName(controls) == nil)
+    let signer = "A" + controls + "a\u{308}"
+    #expect(
+      ScsOriginPolicy.sanitizedSignerName(signer)?.utf8.elementsEqual("Aa\u{308}".utf8) == true)
+  }
+
+  @Test
+  internal func equivalentOriginsShareRefusalCooldown() {
+    let limiter = ScsPromptRateLimiter()
+    let now = Date()
+    for (first, same) in [
+      ("https://EXAMPLE.org", "https://example.org:443"),
+      ("https://[::1]", "https://[0:0:0:0:0:0:0:1]"),
+    ] {
+      #expect(limiter.checkAndRecordPrompt(origin: first, at: now) == .allow)
+      limiter.recordRefusal(origin: first, at: now)
+      #expect(limiter.checkAndRecordPrompt(origin: same, at: now) != .allow)
+    }
+    #expect(limiter.checkAndRecordPrompt(origin: "https://example.org:8443", at: now) == .allow)
+    #expect(limiter.checkAndRecordPrompt(origin: nil, at: now) == .allow)
+    #expect(limiter.checkAndRecordPrompt(origin: "https://[bad]", at: now) != .allow)
+  }
+
+  @Test
+  internal func fullLimiterKeepsExistingRefusalsUntilExpiry() {
+    let limiter = ScsPromptRateLimiter()
+    let start = Date()
+    let first = "https://first.example"
+    limiter.recordRefusal(origin: first, at: start)
+    let now = start.addingTimeInterval(1)
+    for index in 1..<ScsValues.promptMaxTrackedOrigins {
+      let origin = "https://service-\(index).example"
+      #expect(limiter.checkAndRecordPrompt(origin: origin, at: now) == .allow)
+    }
+    #expect(limiter.checkAndRecordPrompt(origin: first, at: now) != .allow)
+    let next = "https://new.example"
+    #expect(limiter.checkAndRecordPrompt(origin: next, at: now) != .allow)
+    let later = now.addingTimeInterval(ScsValues.promptWindowSeconds)
+    #expect(limiter.checkAndRecordPrompt(origin: next, at: later) == .allow)
+  }
+
+  @Test
+  internal func lateRefusalSurvivesCapacityAndExpiryOfAnotherSite() {
+    let limiter = ScsPromptRateLimiter(
+      windowSeconds: 1, maximumPerWindow: 1, refusalCooldownSeconds: 10)
+    let start = Date()
+    let origin = "https://first.example"
+    #expect(limiter.checkAndRecordPrompt(origin: origin, at: start) == .allow)
+    let full = start.addingTimeInterval(1)
+    for index in 0..<ScsValues.promptMaxTrackedOrigins {
+      let site = "https://site-\(index).example"
+      #expect(limiter.checkAndRecordPrompt(origin: site, at: full) == .allow)
+    }
+    limiter.recordRefusal(origin: origin, at: full)
+    #expect(limiter.checkAndRecordPrompt(origin: origin, at: full.addingTimeInterval(1)) != .allow)
+    #expect(limiter.checkAndRecordPrompt(origin: origin, at: full.addingTimeInterval(10)) == .allow)
   }
 
   @Test

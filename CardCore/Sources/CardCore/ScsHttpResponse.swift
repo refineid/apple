@@ -37,6 +37,14 @@ public enum ScsHttpResponse {
     )
   }
 
+  /// A backend restricted to a specific origin grants no cross-origin
+  /// access to a caller outside that policy.
+  internal static func refusedOrigin() -> Data {
+    build(
+      status: ScsValues.httpForbidden, headers: [("Vary", "Origin")],
+      body: Data("Forbidden".utf8))
+  }
+
   /// The CORS preflight acknowledgement for served routes.
   public static func preflight(origin: String?) -> Data {
     build(status: ScsValues.httpOk, headers: corsHeaders(origin: origin), body: Data())
