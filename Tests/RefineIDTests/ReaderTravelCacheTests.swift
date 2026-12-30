@@ -12,7 +12,8 @@ import Testing
   import os
 #endif
 
-@Suite
+/// Travel cache lookups are unavailable while another suite runs the virtual card.
+@Suite(.serialized, SharedDemoStateScope())
 @MainActor
 internal struct ReaderTravelCacheTests {
   private typealias Reader = TravelDocumentReader

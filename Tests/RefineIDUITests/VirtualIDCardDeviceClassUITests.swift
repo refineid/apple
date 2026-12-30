@@ -88,23 +88,29 @@
       XCTAssertTrue(verify.isHittable)
     }
 
-    internal func testRegisteredNFCIdentityRemovedFromCardMenu() throws {
-      try XCTSkipUnless(offersNearField)
+    internal func testOnlySavedIdentityCanBeRemovedFromCardMenu() {
+      let scenario = offersNearField ? "registered-nfc" : "activated-reader"
       let app = UITestApp.launch(
         language: "fi",
-        arguments: [
-          "--virtual-card", "registered-nfc", "--hide-diagnostics", "-AppleLocale", "fi_FI",
-        ])
+        arguments: ["--virtual-card", scenario, "--hide-diagnostics", "-AppleLocale", "fi_FI"])
 
-      let identity = app.staticTexts[UITestIdentifiers.identityStatus]
+      let identity = app.staticTexts[
+        offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
       XCTAssertTrue(identity.waitForExistence(timeout: UITestApp.appearTimeout))
       let removeButton = app.buttons[UITestIdentifiers.forgetCardIdentityButton]
       XCTAssertFalse(removeButton.exists)
       showCardActions(in: app)
+      let pins = app.buttons[UITestIdentifiers.pinCodesButton]
+      XCTAssertTrue(pins.waitForExistence(timeout: UITestApp.appearTimeout))
+      guard offersNearField else {
+        XCTAssertFalse(removeButton.exists)
+        app.buttons[UITestIdentifiers.cardActions].tap()
+        XCTAssertTrue(identity.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertFalse(pins.exists || removeButton.exists)
+        return
+      }
       XCTAssertTrue(removeButton.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertEqual(removeButton.label, "Poista identiteetti")
-      let pins = app.buttons[UITestIdentifiers.pinCodesButton]
-      XCTAssertTrue(pins.exists)
       XCTAssertLessThan(pins.frame.maxY, removeButton.frame.minY)
       XCTAssertLessThan(
         removeButton.frame.maxY, app.buttons[UITestIdentifiers.cardActions].frame.minY)

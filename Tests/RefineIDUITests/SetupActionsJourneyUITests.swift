@@ -34,6 +34,9 @@
           language: "fi", arguments: ["--virtual-card", "activated-nfc", "--hide-diagnostics"])
         let card = app.buttons[UITestIdentifiers.cardActions]
         XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
+        card.tap()
+        let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+        XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.launchArguments = ["-AppleLanguages", "(en)"]
         settings.launch()
@@ -50,22 +53,20 @@
         }
         if original == .organization { setOrganizationCard(.personal, toggle: toggle) }
         app.activate()
-        card.tap()
-        let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
-        XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
-        assertSetupPrompt(in: app, field: field, organization: false)
+        checkPrompt(in: app, field: field, organization: false)
         attachScreenshot(app.screenshot(), named: "01-personal-setup")
         let reveal = app.buttons["cardAccessNumberReveal"]
         func switchKind(_ selection: CardSetting, withDraft: Bool) {
           if withDraft {
-            focusAndType(field, value: String(UITestApp.virtualCardNumber.dropLast()), in: app)
+            field.tap()
+            field.typeText(String(UITestApp.virtualCardNumber.dropLast()))
             XCTAssertTrue(reveal.isEnabled)
           }
           settings.activate()
           XCTAssertTrue(toggle.waitForExistence(timeout: UITestApp.appearTimeout))
           setOrganizationCard(selection, toggle: toggle)
           app.activate()
-          assertSetupPrompt(in: app, field: field, organization: selection == .organization)
+          checkPrompt(in: app, field: field, organization: selection == .organization)
           XCTAssertFalse(reveal.isEnabled)
         }
         switchKind(.organization, withDraft: false)
@@ -73,15 +74,14 @@
         switchKind(.personal, withDraft: true)
         switchKind(.organization, withDraft: true)
         switchKind(.personal, withDraft: true)
-        focusAndType(field, value: UITestApp.virtualCardNumber, in: app)
+        field.tap()
+        field.typeText(UITestApp.virtualCardNumber)
         XCTAssertTrue(
           app.staticTexts[UITestIdentifiers.identityStatus]
             .waitForExistence(timeout: UITestApp.appearTimeout))
       }
 
-      private func assertSetupPrompt(
-        in app: XCUIApplication, field: XCUIElement, organization: Bool
-      ) {
+      private func checkPrompt(in app: XCUIApplication, field: XCUIElement, organization: Bool) {
         let expected = organization ? "Perustunnusluku 1" : "Kortin pääsykoodi (CAN)"
         XCTAssertTrue(
           field.wait(for: \.placeholderValue, toEqual: expected, timeout: UITestApp.appearTimeout))
