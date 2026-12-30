@@ -120,5 +120,86 @@
       let source = Data(bytes: try #require(alpha.data), count: width * width)
       #expect(source[middle + 5] > 0)
     }
+
+    // Core's emrtd/preview vectors use the same premultiplied BGRA bytes.
+    @Test
+    internal func whiteSpillIsRemovedFromFineHair() {
+      let white = UInt32.max
+      let mixed: UInt32 = 0xFF91_9191
+      let hair: UInt32 = 0xFF23_2323
+      let tint: UInt32 = 0xFFFF_EEE6
+      let row = [white, mixed, hair, hair, hair, hair, tint, white]
+      let middle = [white, mixed, hair, white, hair, white, tint, white]
+      var scan = row + middle + row
+      scan.withUnsafeMutableBufferPointer { TravelPortraitPreview.mask($0, width: row.count) }
+      let result = Array(scan.dropFirst(row.count).prefix(row.count))
+      #expect(result == [0, 0x7F11_1111, hair, white, hair, 0, 0, 0])
+    }
+
+    @Test
+    internal func greyPaperGivesSymmetricPremultipliedEdges() {
+      let width = 40
+      let center = width / 2
+      let paper: UInt32 = 0xFFCD_CDCD
+      let edge: UInt32 = 0xFFA0_9182
+      let hair: UInt32 = 0xFF73_5537
+      var row = [UInt32](repeating: paper, count: width)
+      row[(center - 1)...(center + 1)] = [edge, hair, edge]
+      var scan = Array(Array(repeating: row, count: width).joined())
+      scan.withUnsafeMutableBufferPointer { TravelPortraitPreview.mask($0, width: width) }
+      let blended: UInt32 = 0x7F39_2A1B
+      for start in stride(from: 0, to: scan.count, by: width) {
+        let middle = start + center
+        #expect(scan[(middle - 1)...(middle + 1)] == [blended, hair, blended])
+      }
+    }
+
+    @Test
+    internal func detachedSpecksDisappearButDiagonalStrandsAndSkinRemain() {
+      let side = 160
+      let middle = side / 2
+      let outline = side / 4
+      let gap = middle * side + outline + 3
+      let strand = middle * side + outline - 1
+      let tip = strand - side - 1
+      let speck = strand + side - 2
+      let white = UInt32.max
+      let hair: UInt32 = 0xFF20_2020
+      let skin: UInt32 = 0xFFFC_D9C6
+      var scan = [UInt32](repeating: white, count: side * side)
+      for row in 0..<side {
+        for column in outline..<(side - outline) { scan[row * side + column] = hair }
+      }
+      scan[gap] = white
+      scan[gap + side] = skin
+      scan[strand] = hair
+      scan[tip] = hair
+      scan[speck] = hair
+      scan[middle * side + middle] = white
+      let patch = outline / 2
+      for row in patch..<(patch * 2) {
+        for column in patch..<(outline - 1) { scan[row * side + column] = hair }
+      }
+      scan.withUnsafeMutableBufferPointer { TravelPortraitPreview.mask($0, width: side) }
+      #expect(scan[gap] == 0 && scan[speck] == 0)
+      #expect(scan[gap + side] == skin && scan[middle * side + middle] == white)
+      #expect(scan[tip] == hair && scan[strand] == hair)
+      #expect(scan[gap - 1] == hair && scan[gap + 1] == hair)
+      for row in patch..<(patch * 2) {
+        #expect(scan[(row * side)..<(row * side + outline)].allSatisfy { $0 == 0 })
+      }
+    }
+
+    @Test
+    internal func uncertainBackdropAndPreexistingTransparencyPreserveDetachedDetails() {
+      let black: UInt32 = 0xFF00_0000
+      let white = UInt32.max
+      var tiny = [black, white, black]
+      tiny.withUnsafeMutableBufferPointer { TravelPortraitPreview.mask($0, width: 3) }
+      #expect(tiny == [black, 0, black])
+      var transparent = [white, black, 0]
+      transparent.withUnsafeMutableBufferPointer { TravelPortraitPreview.mask($0, width: 3) }
+      #expect(transparent == [white, black, 0])
+    }
   }
 #endif

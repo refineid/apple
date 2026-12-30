@@ -4,27 +4,36 @@
 #if os(iOS)
   import CoreGraphics
 
-  /// Fade light paper connected to the margins of the display bitmap.
+  /// Swift counterpart of Core's emrtd/preview.rs.
+  ///
+  /// Only the bounded display bitmap is writable. The source remains
+  /// available for copy and export.
   internal struct TravelPortraitPreview {
     private enum Limits {
       // A three-times display scale fits the 192-point portrait within this bound.
       static let maximumSide = 640
-      static let white = 246
-      static let fade = 24
       static let minimumPaper = 175
       static let maximumTint = 20
       static let marginDivisor = 20
       static let upperQuarter = 4
       static let tolerance = 12
       static let minimumRun = 4
-      static let medianDivisor = 2
-      static let edgeRange = 56
-      static let shadowLimit = 155
+      static let halfDivisor = 2
+      // Reach past a subsampled chroma block and cap gain in bright areas.
+      static let edgeRadius = 2
+      static let maximumGain = 4
       static let opaque = Int(UInt8.max)
-      static let halfOpacity = 128
       static let alphaShift = 24
       static let redShift = 16
       static let greenShift = 8
+    }
+
+    private enum Region {
+      case interior, edge, fringe, paper
+    }
+
+    private struct Matte {
+      var opacity: [UInt8]
     }
 
     private let width: Int
@@ -53,22 +62,34 @@
       context.draw(original, in: CGRect(x: 0, y: 0, width: columns, height: rows))
       let buffer = UnsafeMutableBufferPointer(
         start: storage.bindMemory(to: UInt32.self, capacity: columns * rows), count: columns * rows)
-      Self(width: columns, pixels: buffer).fadePaper()
+      mask(buffer, width: columns)
       return context.makeImage() ?? original
+    }
+
+    /// The little-endian bitmap stores each word as 0xAARRGGBB.
+    internal static func mask(_ pixels: UnsafeMutableBufferPointer<UInt32>, width: Int) {
+      guard width > 0, !pixels.isEmpty, pixels.count.isMultiple(of: width),
+        pixels.allSatisfy({ component($0, shift: Limits.alphaShift) == Limits.opaque })
+      else { return }
+      Self(width: width, pixels: pixels).fadePaper()
     }
 
     private static func component(_ color: UInt32, shift: Int) -> Int {
       Int(UInt8(truncatingIfNeeded: color >> shift))
     }
 
-    private func neutralLight(at index: Int) -> Int {
+    private func tone(at index: Int) -> (darkest: Int, chroma: Int) {
       let color = pixels[index]
-      guard Self.component(color, shift: Limits.alphaShift) == Limits.opaque else { return 0 }
       let red = Self.component(color, shift: Limits.redShift)
       let green = Self.component(color, shift: Limits.greenShift)
       let blue = Self.component(color, shift: 0)
-      let light = min(red, green, blue)
-      return max(red, green, blue) - light <= Limits.maximumTint ? light : 0
+      let darkest = min(red, green, blue)
+      return (darkest, max(red, green, blue) - darkest)
+    }
+
+    private func neutralLight(at index: Int) -> Int {
+      let sample = tone(at: index)
+      return sample.chroma <= Limits.maximumTint ? sample.darkest : 0
     }
 
     /// A grey backdrop needs matching median tones in both upper margins.
@@ -82,18 +103,18 @@
           }
         }
         samples.sort()
-        return samples[samples.count / Limits.medianDivisor]
+        return samples[samples.count / Limits.halfDivisor]
       }
       let left = side(inset)
       let right = side(width - 1 - inset)
       let light = min(left, right)
       guard light >= Limits.minimumPaper, abs(left - right) <= Limits.tolerance else { return nil }
-      return min(light - Limits.tolerance, Limits.white)
+      return light
     }
 
     /// A scanned border can separate the paper from the edge of the bitmap.
     private func marginSeed(column: Int, paper: Int) -> Int? {
-      let required = max(Limits.minimumRun, margins.count / Limits.medianDivisor + 1)
+      let required = max(Limits.minimumRun, margins.count / Limits.halfDivisor + 1)
       var run = 0
       for row in margins {
         let index = row * width + column
@@ -103,52 +124,140 @@
       return nil
     }
 
-    private func premultiplied(_ color: UInt32, alpha: Int) -> UInt32 {
+    /// Include diagonal neighbours so a one-pixel strand stays attached.
+    private func neighbors(of index: Int, radius: Int = 1, visit: (Int) -> Void) {
+      let columnIndex = index % width
+      let rowIndex = index / width
+      let columns = max(0, columnIndex - radius)...min(width - 1, columnIndex + radius)
+      for row in max(0, rowIndex - radius)...min(height - 1, rowIndex + radius) {
+        for column in columns { visit(row * width + column) }
+      }
+    }
+
+    /// Flood from the top and sides, leaving a light shirt at the bottom alone.
+    private func regions(sampled: Int?) -> [Region] {
+      let threshold = (sampled ?? Limits.opaque) - Limits.tolerance
+      var map = [Region](repeating: .interior, count: pixels.count)
+      var queue = [Int]()
+      func seed(_ index: Int) {
+        if map[index] == .interior, neutralLight(at: index) >= threshold {
+          map[index] = .paper
+          queue.append(index)
+        }
+      }
+      for column in 0..<width { seed(column) }
+      for row in 1..<height {
+        seed(row * width)
+        seed((row + 1) * width - 1)
+      }
+      if sampled != nil {
+        for column in [inset, width - 1 - inset] {
+          if let index = marginSeed(column: column, paper: threshold) { seed(index) }
+        }
+      }
+      var next = 0
+      while next < queue.count {
+        neighbors(of: queue[next]) { index in
+          guard map[index] == .interior else { return }
+          if neutralLight(at: index) >= threshold {
+            map[index] = .paper
+            queue.append(index)
+          } else {
+            map[index] = .edge
+          }
+        }
+        next += 1
+      }
+      expandFringe(&map, threshold: threshold, measured: sampled != nil)
+      return map
+    }
+
+    private func expandFringe(_ map: inout [Region], threshold: Int, measured: Bool) {
+      // Freeze the outer contour before looking for flecks behind it. A
+      // pale gap must never become another seed inside the face.
+      var queue = [Int]()
+      let pale = threshold - threshold / Limits.maximumGain
+      for index in map.indices where map[index] == .edge {
+        if measured || tone(at: index).darkest >= pale { queue.append(index) }
+      }
+      let reach = measured ? max(1, inset / Limits.halfDivisor) : 1
+      var next = 0
+      for _ in 0..<reach {
+        let end = queue.count
+        while next < end {
+          neighbors(of: queue[next]) { index in
+            if map[index] == .interior {
+              map[index] = .fringe
+              queue.append(index)
+            }
+          }
+          next += 1
+        }
+      }
+    }
+
+    private func coverage(at index: Int, region: Region, paper: Int) -> Int {
+      if region == .paper { return 0 }
+      if region == .interior { return Limits.opaque }
+      let sample = tone(at: index)
+      let fade = paper / Limits.maximumGain
+      let pale = max(paper - fade, Limits.minimumPaper)
+      let shade = max(0, sample.darkest - sample.chroma)
+      let matte = min(fade, max(0, pale - shade)) * Limits.opaque / fade
+      if region == .fringe {
+        return sample.chroma <= Limits.maximumTint ? matte : Limits.opaque
+      }
+      // Estimate coverage from the strongest local contrast, preserving colour.
+      var darkest = paper
+      neighbors(of: index, radius: Limits.edgeRadius) { neighbor in
+        darkest = min(darkest, tone(at: neighbor).darkest)
+      }
+      let contrast = max(paper - darkest, fade)
+      let amount = max(0, paper - sample.darkest) * Limits.opaque / contrast
+      return min(matte, max(amount, sample.chroma))
+    }
+
+    /// Discard isolated patches only when the centre is solid foreground.
+    private func retainConnected(_ matte: inout Matte, center: Int) {
+      var connected = [Bool](repeating: false, count: pixels.count)
+      connected[center] = true
+      var stack = [center]
+      while let index = stack.popLast() {
+        neighbors(of: index) { neighbor in
+          if !connected[neighbor], matte.opacity[neighbor] != 0 {
+            connected[neighbor] = true
+            stack.append(neighbor)
+          }
+        }
+      }
+      for index in matte.opacity.indices where !connected[index] { matte.opacity[index] = 0 }
+    }
+
+    /// Subtract the scanned paper colour to recover premultiplied foreground.
+    private func removePaper(_ paper: Int, from color: UInt32, alpha: Int) -> UInt32 {
+      let spill = paper - paper * alpha / Limits.opaque
       func channel(_ shift: Int) -> UInt32 {
-        UInt32(Self.component(color, shift: shift) * alpha / Limits.opaque) << shift
+        let value = Self.component(color, shift: shift) - spill
+        return UInt32(min(alpha, max(0, value))) << shift
       }
       return (UInt32(alpha) << Limits.alphaShift) | channel(Limits.redShift)
         | channel(Limits.greenShift) | channel(0)
     }
 
-    // As on Android, avoid seeding the bottom center where a light shirt meets the crop.
-    private func visitEdges(_ visit: (Int) -> Void) {
-      for column in 0..<width { visit(column) }
-      for row in 1..<height {
-        visit(row * width)
-        visit((row + 1) * width - 1)
-      }
-    }
-
     private func fadePaper() {
       let sampled = paperLevel()
-      let paper = sampled ?? Limits.white
-      let fade = sampled == nil ? Limits.fade : min(Limits.edgeRange, paper - Limits.shadowLimit)
-      var queue = [Int]()
-      func visit(_ index: Int) {
-        let light = neutralLight(at: index)
-        guard light > paper - fade else { return }
-        let linear = max(0, paper - light) * Limits.opaque / fade
-        let alpha = sampled == nil ? linear : linear * linear / Limits.opaque
-        // Changing alpha marks this pixel as visited. Stop at darker contours.
-        pixels[index] = premultiplied(pixels[index], alpha: alpha)
-        if sampled == nil || alpha < Limits.halfOpacity { queue.append(index) }
+      let paper = sampled ?? Limits.opaque
+      let map = regions(sampled: sampled)
+      guard !Task.isCancelled else { return }
+      var matte = Matte(
+        opacity: map.indices.map { UInt8(coverage(at: $0, region: map[$0], paper: paper)) })
+      let center = height / Limits.halfDivisor * width + width / Limits.halfDivisor
+      if sampled != nil, map[center] == .interior {
+        retainConnected(&matte, center: center)
       }
-      visitEdges(visit)
-      if queue.isEmpty, let sampled {
-        for column in [inset, width - 1 - inset] {
-          if let index = marginSeed(column: column, paper: sampled) { visit(index) }
-        }
-      }
-      var next = 0
-      while next < queue.count {
-        if next.isMultiple(of: width), Task.isCancelled { return }
-        let index = queue[next]
-        next += 1
-        if index >= width { visit(index - width) }
-        if index + width < pixels.count { visit(index + width) }
-        if !index.isMultiple(of: width) { visit(index - 1) }
-        if !(index + 1).isMultiple(of: width) { visit(index + 1) }
+      guard !Task.isCancelled else { return }
+      for index in pixels.indices where matte.opacity[index] != UInt8.max {
+        pixels[index] = removePaper(paper, from: pixels[index], alpha: Int(matte.opacity[index]))
       }
     }
   }

@@ -115,7 +115,10 @@ the same document, whether read locally or received over RAPP. Changing
 the fold does not authorize another read. See Apple's
 [ArrangementView](https://developer.apple.com/documentation/swiftui/arrangementview).
 
-The preview fades light paper connected to the portrait margins. The
+The portrait preview follows Core's eMRTD preview algorithm. Sample the
+upper margins, remove paper colour from mixed edge pixels and keep fine
+diagonal strands. Discard detached specks only when the margins agree
+and the centre is solid foreground. Only the display copy changes. The
 signature uses the current text color over a line. Tap or hold either
 image for **Copy** and **Save**. Both use the original encoded image from
 the selected group, without preview effects. The device-local pasteboard
