@@ -65,16 +65,15 @@ internal struct TravelDocumentSecurityInfosTests {
     }
   }
 
-  private static let idEcPublicKeyOid = Data([0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01])
-  private static let idPkEcdhOid = Data([
-    0x04, 0x00, 0x7F, 0x00, 0x07, 0x02, 0x02, 0x01, 0x02,
-  ])
-  private static let idCaEcdh3DesOid = Data([
-    0x04, 0x00, 0x7F, 0x00, 0x07, 0x02, 0x02, 0x03, 0x02, 0x01,
-  ])
-  private static let idCaEcdhAes256Oid = Data([
-    0x04, 0x00, 0x7F, 0x00, 0x07, 0x02, 0x02, 0x03, 0x02, 0x04,
-  ])
+  // BSI TR-03110-3 A.1.1.2-3, independently encoded identifier octets.
+  private static let idEcPublicKeyOid = WireHex.data("2A8648CE3D0201")
+  internal static let idPkEcdhOid = WireHex.data("04007F000702020102")
+  internal static let idCaEcdh3DesOid = WireHex.data("04007F00070202030201")
+  internal static let idCaEcdhAes256Oid = WireHex.data("04007F00070202030204")
+
+  internal static var sampleEcSpki: Data {
+    explicitEcSpki(version: 1, unusedBits: 0, extraParam: false)
+  }
 
   private static func explicitEcSpki(
     version: UInt8,
@@ -109,7 +108,7 @@ internal struct TravelDocumentSecurityInfosTests {
 
   @Test
   internal func dg14AcceptsExplicitEcParametersAndRejectsMalformedKeys() throws {
-    let caValid = DerEncoder.sequence([DerEncoder.tlv(0x06, Self.idCaEcdhAes256Oid)])
+    let caValid = Self.chipInfo(DerEncoder.integer(1))
     let pkExplicitOk = DerEncoder.sequence([
       DerEncoder.tlv(0x06, Self.idPkEcdhOid),
       Self.explicitEcSpki(version: 1, unusedBits: 0, extraParam: false),

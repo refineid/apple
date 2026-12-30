@@ -9,6 +9,7 @@ Usage:
 Gate:
     - swift-format owns Swift layout
     - SwiftLint owns Swift defects (strict, baseline)
+    - no_magic_numbers also runs across the entire tree without exemptions
     - ruff format owns Python layout
     - ruff check and mypy --strict own Python defects and static typing
     - swiftc typechecks standalone scripts under Scripts/ with -warnings-as-errors
@@ -24,6 +25,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 from typing import NoReturn
 
 FORMAT_PATHS = [
@@ -115,6 +117,63 @@ def check_swiftlint(root: Path) -> None:
     res = subprocess.run(cmd, cwd=root, capture_output=True, text=True, check=False)
     if res.returncode != 0:
         fail("swiftlint", res.stdout + res.stderr)
+
+
+def swift_sources(root: Path) -> list[Path]:
+    # The hooks export the exact Git tree without .git. A developer checkout
+    # can also contain generated files, build products and other worktrees.
+    if (root / ".git").exists():
+        tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "*.swift"], cwd=root)
+        return [root / os.fsdecode(name) for name in tracked.split(b"\0") if name]
+    return sorted(p for p in root.rglob("*.swift") if p.is_symlink() or not p.is_dir())
+
+
+def check_magic_numbers(root: Path) -> None:
+    # A nested configuration once hid hundreds of findings. Give SwiftLint
+    # only source, without project configuration, baseline or inline controls.
+    # Flat filenames also include files under hidden directories.
+    root = root.resolve()
+    sources = swift_sources(root)
+    if not sources:
+        fail("no_magic_numbers", "No Swift sources found")
+    with tempfile.TemporaryDirectory(prefix="swift-literals-") as directory:
+        audit = Path(directory)
+        names: dict[str, Path] = {}
+        for index, source in enumerate(sources):
+            if source.resolve() != source or not source.is_file():
+                fail("no_magic_numbers", f"Expected a regular file at {source.relative_to(root)}")
+            name = f"{index}.swift"
+            names[name] = source.relative_to(root)
+            (audit / name).write_bytes(source.read_bytes().replace(b"swiftlint:", b"swiftlin_:"))
+        result = subprocess.run(
+            [
+                "swiftlint",
+                "lint",
+                "--only-rule",
+                "no_magic_numbers",
+                "--no-cache",
+                "--quiet",
+                "--reporter",
+                "json",
+            ],
+            cwd=audit,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode or result.stderr:
+            fail("no_magic_numbers", result.stderr or result.stdout)
+        findings = json.loads(result.stdout)
+        if not isinstance(findings, list):
+            fail("no_magic_numbers", "Invalid SwiftLint report")
+        for finding in findings:
+            path = names[Path(finding["file"]).name]
+            print(
+                f"{path}:{finding['line']}: error: {finding['reason']} (no_magic_numbers)",
+                file=sys.stderr,
+            )
+        if findings:
+            fail("no_magic_numbers")
 
 
 def check_python_scripts(root: Path) -> None:
@@ -300,6 +359,7 @@ def main() -> None:
 
     check_swift_format(root)
     check_swiftlint(root)
+    check_magic_numbers(root)
     check_python_scripts(root)
     check_script_typechecks(root)
     check_suppression_locks(root, mode)

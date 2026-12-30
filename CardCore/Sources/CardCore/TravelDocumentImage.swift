@@ -14,10 +14,9 @@ public struct TravelDocumentImage: Equatable, Sendable {
     case jpeg2000
   }
 
-  private static let jp2HeaderSize = MemoryLayout<UInt32>.size + codeBox.count
-  private static let codeBox = Data("jp2c".utf8)
-  /// ITU-T T.81 B.1.1.3 defines a marker as two octets.
-  private static let markerSize = 2
+  /// ITU-T T.81 and T.800 markers consist of an introducer and a code.
+  internal static let markerSize = MemoryLayout<UInt16>.size
+  private static let segmentLengthSize = MemoryLayout<UInt16>.size
 
   /// Detected image format.
   public let format: Format
@@ -38,7 +37,7 @@ public struct TravelDocumentImage: Equatable, Sendable {
   /// This prevents a second group from being interpreted as an image.
   internal static func encoded(_ bytes: Data) -> Self? {
     let payload = Data(bytes)
-    if payload.starts(with: TravelDocumentValues.jpegMagic), completeJpeg(payload) {
+    if completeJpeg(payload) {
       return Self(format: .jpeg, bytes: payload)
     }
     if completeCodestream(payload) || completeJp2(payload) {
@@ -52,49 +51,65 @@ public struct TravelDocumentImage: Equatable, Sendable {
   ///
   /// Stuffed bytes and restart markers have no length.
   private static func completeJpeg(_ bytes: Data) -> Bool {
-    var cursor = markerSize
-    while cursor < bytes.endIndex {
-      guard let marker = bytes[cursor...].firstIndex(of: ImageValues.markerIntroducer),
-        marker + 1 < bytes.endIndex
+    guard bytes.starts(with: [ImageValues.markerIntroducer, ImageValues.startOfImage]) else {
+      return false
+    }
+    var rest = bytes.dropFirst(markerSize)
+    var sawScan = false
+    while rest.count >= markerSize {
+      guard rest.first == ImageValues.markerIntroducer else { return false }
+      rest = rest.dropFirst()
+      guard let code = rest.first else { return false }
+      if code == ImageValues.markerIntroducer { continue }
+      rest = rest.dropFirst()
+      if code == ImageValues.endMarker { return sawScan && rest.isEmpty }
+      guard code != ImageValues.startOfImage, code != ImageValues.stuffedZero,
+        !ImageValues.restartMarkers.contains(code),
+        let segment = readSegment(from: &rest)
       else { return false }
-      let code = bytes[marker + 1]
-      cursor = marker + markerSize
+      if code == ImageValues.startOfScan {
+        guard let count = segment.first.map(Int.init), ImageValues.scanComponents.contains(count),
+          segment.count == ImageValues.scanFixedBytes + count * ImageValues.scanBytesPerComponent,
+          let next = afterScan(rest)
+        else { return false }
+        sawScan = true
+        rest = next
+      }
+    }
+    return false
+  }
+
+  /// A scan must contain entropy-coded data.
+  ///
+  /// FF 00 encodes a data byte,
+  /// while fill bytes and restart markers do not contribute data.
+  private static func afterScan(_ bytes: Data) -> Data? {
+    var rest = bytes
+    var hasData = false
+    while let marker = rest.firstIndex(of: ImageValues.markerIntroducer) {
+      if marker > rest.startIndex { hasData = true }
+      rest = rest[marker...]
+      guard let code = rest.dropFirst().first else { return nil }
       if code == ImageValues.markerIntroducer {
-        cursor -= 1
-        continue
+        rest = rest.dropFirst()
+      } else if code == ImageValues.stuffedZero || ImageValues.restartMarkers.contains(code) {
+        if code == ImageValues.stuffedZero { hasData = true }
+        rest = rest.dropFirst(markerSize)
+      } else {
+        return hasData ? rest : nil
       }
-      if code == 0 || ImageValues.restartMarkers.contains(code) { continue }
-      if code == ImageValues.endMarker { return cursor == bytes.endIndex }
-      guard code != ImageValues.startOfImage, cursor + markerSize <= bytes.endIndex else {
-        return false
-      }
-      let length = number(bytes[cursor..<(cursor + markerSize)])
-      guard length >= markerSize else { return false }
-      cursor += length
     }
-    return false
+    return nil
   }
 
-  private static func completeCodestream(_ bytes: Data) -> Bool {
-    bytes.starts(with: TravelDocumentValues.jpeg2000CodestreamMagic)
-      && bytes.range(of: Data([ImageValues.markerIntroducer, ImageValues.endMarker]))?.upperBound
-        == bytes.endIndex
-  }
-
-  private static func completeJp2(_ bytes: Data) -> Bool {
-    guard bytes.starts(with: TravelDocumentValues.jpeg2000FileMagic) else { return false }
-    var cursor = bytes.startIndex
-    while cursor + jp2HeaderSize <= bytes.endIndex {
-      let payload = cursor + jp2HeaderSize
-      let length = number(bytes[cursor..<(cursor + MemoryLayout<UInt32>.size)])
-      let end = length == 0 ? bytes.endIndex : cursor + length
-      guard payload <= end, end <= bytes.endIndex else { return false }
-      if bytes[(payload - codeBox.count)..<payload] == codeBox {
-        return end == bytes.endIndex && completeCodestream(bytes[payload..<end])
-      }
-      cursor = end
-    }
-    return false
+  /// Length includes its own two octets but excludes the marker.
+  internal static func readSegment(from bytes: inout Data) -> Data? {
+    guard bytes.count >= segmentLengthSize else { return nil }
+    let size = number(bytes.prefix(segmentLengthSize))
+    guard size >= segmentLengthSize, size <= bytes.count else { return nil }
+    let value = bytes.prefix(size).dropFirst(segmentLengthSize)
+    bytes = bytes.dropFirst(size)
+    return value
   }
 
   internal static func number(_ bytes: Data) -> Int {

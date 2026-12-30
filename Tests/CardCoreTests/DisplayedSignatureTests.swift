@@ -11,11 +11,11 @@ import Testing
 @Suite
 internal struct DisplayedSignatureTests {
   /// A framed JPEG scan with a stuffed octet and an end marker.
-  private static let jpeg = WireHex.data("FFD8FFDA000201FF0002FFD9")
+  private static let jpeg = WireHex.data("FFD8FFDA0008010100003F0001FF0002FFD9")
 
   /// A JPEG 2000 codestream, which the specification permits and this
   /// does not carry.
-  private static let jpeg2000 = WireHex.data("FF4FFF510002FFD9")
+  private static let jpeg2000 = TravelDocumentImageTests.stream
 
   /// Use independent short-form BER vectors for the card reader.
   private static func element(_ tag: String, _ content: Data) -> Data {

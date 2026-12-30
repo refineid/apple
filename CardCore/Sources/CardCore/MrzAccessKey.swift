@@ -46,33 +46,28 @@ public struct MrzAccessKey: CustomReflectable, Sendable {
     else {
       return nil
     }
-    var mrzInfo = Data(
-      capacity: normalizedDoc.count + birthData.count + expiryData.count
-        + TravelDocumentValues.mrzCheckWeights.count
-    )
-    mrzInfo.append(normalizedDoc)
-    mrzInfo.append(Self.checkDigitByte(for: normalizedDoc))
-    mrzInfo.append(birthData)
-    mrzInfo.append(Self.checkDigitByte(for: birthData))
-    mrzInfo.append(expiryData)
-    mrzInfo.append(Self.checkDigitByte(for: expiryData))
-
+    let fields = [normalizedDoc, birthData, expiryData]
+    var mrzInfo = Data(capacity: fields.reduce(0) { $0 + $1.count + 1 })
+    defer { mrzInfo.resetBytes(in: mrzInfo.indices) }
+    for field in fields {
+      guard let digit = Self.checkDigitByte(for: field) else { return nil }
+      mrzInfo.append(field)
+      mrzInfo.append(digit)
+    }
     let digest = Array(Insecure.SHA1.hash(data: mrzInfo))
-    mrzInfo.resetBytes(in: 0..<mrzInfo.count)
     self.store = ZeroizingDigitStore(bytes: digest)
   }
 
-  /// Computes the ICAO Doc 9303 Part 3 weighted mod-10 check digit (`0...9`)
-  /// as an ASCII byte over `data`.
-  internal static func checkDigitByte(for data: Data) -> UInt8 {
-    var sum = 0
-    let weights = TravelDocumentValues.mrzCheckWeights
-    for (index, byte) in data.enumerated() {
-      let value = Self.characterValue(byte) ?? 0
-      sum += value * weights[index % weights.count]
+  /// Compute the ASCII check digit only for a valid ICAO 9303-3 field.
+  internal static func checkDigitByte(for data: Data) -> UInt8? {
+    var weight = TravelDocumentValues.CheckWeight.first
+    var remainder = 0
+    for byte in data {
+      guard let value = characterValue(byte) else { return nil }
+      remainder = (remainder + value * weight.rawValue) % TravelDocumentValues.mrzCheckModulus
+      weight = weight.next
     }
-    let digit = UInt8(sum % TravelDocumentValues.mrzCheckModulus)
-    return TravelDocumentValues.asciiDigitZero + digit
+    return TravelDocumentValues.asciiDigitZero + UInt8(remainder)
   }
 
   /// Computes the ICAO Doc 9303 Part 3 character value (`0...35`) or nil for

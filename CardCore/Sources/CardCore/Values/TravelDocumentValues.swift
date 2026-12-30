@@ -10,6 +10,52 @@
 /// short-file-identifier addressing). Values are cross-checked against the
 /// Rust reference implementation (`refineid-emrtd`, `refineid-pace`).
 internal enum TravelDocumentValues {
+  /// BSI TR-03110-3 Annex A protocol families under bsi-de.protocols.smartcard.
+  internal enum Family: UInt {
+    case publicKey = 1
+    case terminalAuthentication = 2
+    case chipAuthentication = 3
+
+    internal var identifier: DerObjectIdentifier {
+      CardAccessValues.smartcard.appending(rawValue)
+    }
+  }
+
+  /// BSI TR-03110-3 section A.1.1.2 assigns the same key agreement
+  /// arc under both id-PK and id-CA.
+  internal enum Agreement: UInt {
+    case diffieHellman = 1
+    case ecdh = 2
+
+    internal var name: String {
+      switch self {
+      case .diffieHellman:
+        "DH"
+      case .ecdh:
+        "ECDH"
+      }
+    }
+  }
+
+  /// ICAO Doc 9303 Part 3 section 4.9 restarts the 7, 3, 1 cycle
+  /// at the first character of each checked field.
+  internal enum CheckWeight: Int {
+    case first = 7
+    case second = 3
+    case third = 1
+
+    internal var next: Self {
+      switch self {
+      case .first:
+        .second
+      case .second:
+        .third
+      case .third:
+        .first
+      }
+    }
+  }
+
   // MARK: Files (ICAO Doc 9303 Part 10 section 4.6)
 
   /// EF.DG1: machine readable zone.
@@ -179,9 +225,6 @@ internal enum TravelDocumentValues {
   /// TD3 composite check-digit offset.
   internal static let mrzTd3CompositeOffset: Int = 87
 
-  /// ICAO Doc 9303 Part 3 check-digit weights (repeating 7, 3, 1).
-  internal static let mrzCheckWeights: [Int] = [7, 3, 1]
-
   /// ICAO Doc 9303 Part 3 check-digit modulus.
   internal static let mrzCheckModulus: Int = 10
 
@@ -245,43 +288,22 @@ internal enum TravelDocumentValues {
   /// `id-ldsSecurityObject` (ICAO Doc 9303 Part 10 section 4.6.2.1).
   internal static let ldsSecurityObjectOid = "2.23.136.1.1.1"
 
-  // MARK: SecurityInfos OIDs (BSI TR-03110-3 section A.1)
+  // MARK: SecurityInfos (BSI TR-03110-3 sections A.1.1.2 and A.1.1.3)
 
-  /// `bsi-de protocols smartcard` prefix every TR-03110 protocol OID shares.
-  internal static let protocolOidPrefix: [UInt8] = [0x04, 0x00, 0x7F, 0x00, 0x07, 0x02, 0x02]
+  /// Only the v1 APDU exchange is implemented by ChipAuthentication.
+  internal static let chipAuthenticationVersion: UInt32 = 1
 
-  /// The arc after the prefix naming `id-PK`.
-  internal static let publicKeyArc: UInt8 = 0x01
+  /// dhpublicnumber in a DH SubjectPublicKeyInfo (BSI TR-03110-3 A.2.1.2).
+  internal static let dhPublicNumber = DerObjectIdentifier(registered: "1.2.840.10046.2.1")
 
-  /// The arc after the prefix naming `id-TA`.
-  internal static let terminalAuthenticationArc: UInt8 = 0x02
-
-  /// The arc after the prefix naming `id-CA`.
-  internal static let chipAuthenticationArc: UInt8 = 0x03
-
-  /// `id-CA-DH-*` key-agreement arc.
-  internal static let chipAuthenticationDhArc: UInt8 = 0x01
-
-  /// `id-CA-ECDH-*` key-agreement arc.
-  internal static let chipAuthenticationEcdhArc: UInt8 = 0x02
-
-  /// Cipher arcs under `id-CA-DH` and `id-CA-ECDH`.
-  internal static let chipAuthenticationCipher3Des: UInt8 = 0x01
-  internal static let chipAuthenticationCipherAes128: UInt8 = 0x02
-  internal static let chipAuthenticationCipherAes192: UInt8 = 0x03
-  internal static let chipAuthenticationCipherAes256: UInt8 = 0x04
-
-  /// `id-PK-ECDH` content bytes.
-  internal static let publicKeyEcdhOid: [UInt8] = protocolOidPrefix + [publicKeyArc, 0x02]
-
-  /// `id-CA-ECDH-AES-CBC-CMAC-256` content bytes.
-  internal static let chipAuthenticationEcdhAes256Oid: [UInt8] =
-    protocolOidPrefix + [
-      chipAuthenticationArc, chipAuthenticationEcdhArc, chipAuthenticationCipherAes256,
-    ]
-
-  /// Readable name of the one supported Chip Authentication suite.
-  internal static let chipAuthenticationEcdhAes256Label = "id-CA-ECDH-AES-CBC-CMAC-256"
+  /// id-PK, id-TA and id-CA are siblings below bsi-de.protocols.smartcard.
+  internal static let publicKey = Family.publicKey.identifier
+  internal static let terminalAuthentication = Family.terminalAuthentication.identifier
+  internal static let chipAuthentication = Family.chipAuthentication.identifier
+  internal static let ecdhPublicKey = publicKey.appending(Agreement.ecdh.rawValue)
+  internal static let dhPublicKey = publicKey.appending(Agreement.diffieHellman.rawValue)
+  internal static let supportedChipProtocol = chipAuthentication.appending(
+    Agreement.ecdh.rawValue, CardAccessValues.Cipher.aes256.rawValue)
 
   /// Least-significant-bit mask checking that an RSA modulus is odd.
   internal static let rsaOddModulusBitMask: UInt8 = 0x01
@@ -294,14 +316,6 @@ internal enum TravelDocumentValues {
 
   /// Maximum RSA modulus size in bytes for Active Authentication (4096 bits).
   internal static let rsaMaximumModulusByteCount: Int = 512
-
-  /// `id-ecPublicKey` content bytes (RFC 5480 section 2.1.1).
-  internal static let ecPublicKeyOid: [UInt8] = [0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01]
-
-  /// `rsaEncryption` content bytes (RFC 8017 appendix A.1).
-  internal static let rsaEncryptionOid: [UInt8] = [
-    0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01,
-  ]
 
   /// Explicit `ECParameters.version` value `ecpVer1` (SEC 1 section C.2).
   internal static let explicitCurveVersion: UInt8 = 0x01
@@ -345,19 +359,4 @@ internal enum TravelDocumentValues {
 
   /// ISO/IEC 10118-3 hash-function identifier for SHA-512.
   internal static let hashIdentifierSha512: UInt8 = 0x35
-
-  // MARK: Status words
-
-  // MARK: Image magic
-
-  /// JPEG start-of-image marker.
-  internal static let jpegMagic: [UInt8] = [0xFF, 0xD8, 0xFF]
-
-  /// JPEG 2000 codestream marker.
-  internal static let jpeg2000CodestreamMagic: [UInt8] = [0xFF, 0x4F, 0xFF, 0x51]
-
-  /// JPEG 2000 file-format signature box.
-  internal static let jpeg2000FileMagic: [UInt8] = [
-    0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A,
-  ]
 }

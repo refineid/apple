@@ -57,7 +57,7 @@ extension Iso9796Ds1 {
       guard
         let oidElement = algReader.next(),
         oidElement.tag == DerValues.tagObjectIdentifier,
-        algReader.contentData(of: oidElement) == Data(TravelDocumentValues.rsaEncryptionOid)
+        algReader.contentData(of: oidElement) == SignOids.rsaEncryption.content
       else {
         return nil
       }

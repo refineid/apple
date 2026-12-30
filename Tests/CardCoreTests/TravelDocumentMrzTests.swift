@@ -1,10 +1,11 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import CryptoKit
 import Foundation
 import Testing
+
+@testable import CardCore
 
 /// Tests for TD1/TD3 MRZ parsing, `MrzAccessKey` validation, and `EF.SOD`
 /// data-group hash verification.
@@ -92,20 +93,12 @@ internal struct TravelDocumentMrzTests {
   }
 
   private static func mrzCheckDigit(_ text: String) -> String {
-    let weights = [7, 3, 1]
-    var sum = 0
-    for (index, byte) in text.utf8.enumerated() {
-      let value: Int
-      if byte == 0x3C {
-        value = 0
-      } else if byte >= 0x30, byte <= 0x39 {
-        value = Int(byte - 0x30)
-      } else {
-        value = Int(byte - 0x41) + 10
-      }
-      sum += value * weights[index % 3]
+    // Dynamic fixtures use the field encoder. The worked TD1/TD3 records
+    // above and the per-position tests supply independent check digits.
+    guard let digit = MrzAccessKey.checkDigitByte(for: Data(text.utf8)) else {
+      preconditionFailure("Invalid fixture alphabet")
     }
-    return String(sum % 10)
+    return String(Unicode.Scalar(digit))
   }
 
   @Test
@@ -152,6 +145,22 @@ internal struct TravelDocumentMrzTests {
     #expect(TravelDocumentMrz(rawMrz: String(corruptedTd1)) == nil)
 
     #expect(TravelDocumentMrz(rawMrz: "SHORT") == nil)
+  }
+
+  @Test
+  internal func checkDigitUsesTheFieldStartAndRejectsNonMrzCharacters() {
+    // ICAO 9303 Part 3 section 4.9. Synthetic fields isolate each phase.
+    for (field, digit) in [
+      ("1", "7"), ("01", "3"), ("001", "1"), ("0001", "7"),
+      ("<A1", "1"), ("Z", "5"),
+    ] {
+      let slice = Data(("!" + field).utf8).dropFirst()
+      #expect(MrzAccessKey.checkDigitByte(for: slice) == digit.utf8.first)
+    }
+    for text in ["!", "0_0", "a", "1 2"] {
+      let digit: UInt8? = MrzAccessKey.checkDigitByte(for: Data(text.utf8))
+      #expect(digit == nil)
+    }
   }
 
   @Test

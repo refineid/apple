@@ -109,7 +109,7 @@ internal enum SignOids {
   internal static let rsaPss = "1.2.840.113549.1.1.10"
 
   /// rsaEncryption (RFC 8017 appendix A.2.1).
-  internal static let rsaEncryption = "1.2.840.113549.1.1.1"
+  internal static let rsaEncryption = DerObjectIdentifier(registered: "1.2.840.113549.1.1.1")
 
   /// id-mgf1 (RFC 8017 appendix A.2.1).
   internal static let maskGenerationFunction1 = "1.2.840.113549.1.1.8"
@@ -177,8 +177,8 @@ internal enum SignOids {
   /// Extended key usage: Microsoft document signing (`szOID_KP_DOCUMENT_SIGNING`).
   internal static let microsoftDocumentSigning = "1.3.6.1.4.1.311.10.3.12"
 
-  /// Elliptic-curve public key (SPKI algorithm).
-  internal static let ecPublicKey = "1.2.840.10045.2.1"
+  /// Elliptic-curve public key (RFC 5480 section 2.1.1).
+  internal static let ecPublicKey = DerObjectIdentifier(registered: "1.2.840.10045.2.1")
 
   /// The P-256 named curve.
   internal static let prime256v1 = "1.2.840.10045.3.1.7"
