@@ -107,6 +107,14 @@
         let field = app.textFields[UITestIdentifiers.pairingCodeEntry]
         XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
         XCTAssertFalse(pair.exists)
+        let heading = app.staticTexts["Yhdistämiskoodi"]
+        XCTAssertTrue(heading.exists)
+        XCTAssertLessThan(heading.frame.maxY, field.frame.minY)
+        XCTAssertEqual(heading.frame.midX, field.frame.midX, accuracy: 1)
+        XCTAssertEqual(field.value as? String ?? "", "")
+        field.typeText("2345")
+        XCTAssertEqual(field.value as? String, "2345")
+        attachScreenshot(app.screenshot(), named: "Pairing-code")
       }
     #endif
 

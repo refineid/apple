@@ -243,7 +243,8 @@ examples and screenshots.
   the card off the reader.". Buttons, menu items, titles, headers, field
   labels, row values and accessibility labels do not.
 - **Six-box code entry.** Use `CodeBoxesField` for pairing and for the
-  Mac and iPad reader CAN. Pairing uses three pairs. A CAN uses one row of
+  Mac and iPad reader CAN. On iPhone and iPad, center **Pairing code**
+  above one glass field containing three pairs. A CAN uses one row of
   six digits. Each field has one VoiceOver label and submits on completion.
 - **The iPhone's setup credential.** Personal cards use `"Card Access Number
   (CAN)"` (six digits, hidden unless revealed, with on-device QR scanning).

@@ -84,7 +84,11 @@
         app.staticTexts["Enter the code shown on your other device to connect."].exists)
       XCTAssertEqual(code.value as? String ?? "", "")
       XCTAssertTrue(code.placeholderValue?.isEmpty ?? true)
+      let heading = app.staticTexts["Pairing code"]
+      XCTAssertTrue(heading.exists)
+      XCTAssertLessThan(heading.frame.maxY, code.frame.minY)
       let alignmentTolerance: CGFloat = 1
+      XCTAssertEqual(heading.frame.midX, code.frame.midX, accuracy: alignmentTolerance)
       XCTAssertEqual(code.frame.midX, app.frame.midX, accuracy: alignmentTolerance)
       code.typeText("2345")
       XCTAssertEqual(code.value as? String, "2345")

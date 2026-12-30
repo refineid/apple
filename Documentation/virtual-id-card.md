@@ -191,7 +191,9 @@ document from the card menu. Birth date and personal number stay out
 of the accessibility tree. A separate
 launch without a virtual antenna checks that pairing opens the code field.
 On a closed Duo, rotate from portrait to both landscape orientations and
-back. The pairing control stays above the four actions in the live window.
+back. With two characters entered, rotate on both the outer and inner
+displays. The heading and code stay visible above the four actions.
+The actions stay clear of the keyboard and the partial code survives.
 The commands stay in order. With no card source or with a standalone
 travel document open, only verification opens Files. With an activated
 reader card, open **Card** and check the centered controls, the stationary

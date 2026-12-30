@@ -82,6 +82,51 @@ extension XCTestCase {
             XCUIScreen.main.screenshot(), named: orientation.isLandscape ? "Home-wide" : "Home-tall"
           )
         }
+        pair.tap()
+        checkFocusedPairing(in: app, controls: controls)
+      }
+
+      @MainActor
+      private func checkFocusedPairing(in app: XCUIApplication, controls: [XCUIElement]) {
+        let device = XCUIDevice.shared
+        let field = app.textFields[UITestIdentifiers.pairingCodeEntry]
+        XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
+        field.typeText("23")
+        checkCodeRotation(in: app, field: field, controls: controls, display: "Outer")
+        if #available(iOS 27.1, *), let hinge = device.hinge {
+          hinge.angle = .pi
+          checkCodeRotation(in: app, field: field, controls: controls, display: "Inner")
+        }
+      }
+
+      @MainActor
+      private func checkCodeRotation(
+        in app: XCUIApplication, field: XCUIElement, controls: [XCUIElement], display: String
+      ) {
+        let heading = app.staticTexts["Yhdistämiskoodi"]
+        let keyboard = app.keyboards.firstMatch
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight] {
+          XCUIDevice.shared.orientation = orientation
+          let arranged = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+              MainActor.assumeIsolated {
+                let window = app.windows.firstMatch.frame
+                let bottom = keyboard.exists ? keyboard.frame.minY : window.maxY
+                return (window.width > window.height) == orientation.isLandscape
+                  && field.isHittable && heading.exists && window.contains(heading.frame)
+                  && heading.frame.maxY < field.frame.minY && window.contains(field.frame)
+                  && controls.allSatisfy { button in
+                    button.exists && window.contains(button.frame)
+                      && button.frame.minY > field.frame.maxY && button.frame.maxY <= bottom
+                  }
+              }
+            }, object: nil)
+          let result = XCTWaiter.wait(for: [arranged], timeout: UITestApp.appearTimeout)
+          attachScreenshot(
+            app.screenshot(), named: "Code-\(display)-\(orientation.rawValue)")
+          XCTAssertEqual(result, .completed)
+          XCTAssertEqual(field.value as? String, "23")
+        }
       }
     #endif
 
