@@ -5,12 +5,7 @@
 
   import XCTest
 
-  /// The setup actions in one journey: signing opens and closes, then
-  /// authentication prompts, starts its own hold, and registers.
-  ///
-  /// The signing leg guards the navigation, not the signature: leaving
-  /// the signing screen must return to setup, never re-present signing
-  /// over whatever opens next.
+  /// The card controls and document actions share the same home screen.
   @MainActor
   internal final class SetupActionsJourneyUITests: XCTestCase {
     /// Accessibility values reported by the Organization Card switch in Settings.
@@ -18,9 +13,6 @@
       case personal = "0"
       case organization = "1"
     }
-
-    /// Fixed input for the activated NFC scenario on the virtual citizen card.
-    private static let virtualCardNumber = "123456"
 
     override internal func setUp() {
       super.setUp()
@@ -36,12 +28,12 @@
     }
 
     #if targetEnvironment(simulator) && FEATURE_ORGANIZATION_CARD
-      internal func testSwitchCardKindBothWaysWithLoginOpen() throws {
+      internal func testSwitchCardKindBothWaysWithSetupOpen() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
         let app = UITestApp.launch(
           language: "fi", arguments: ["--virtual-card", "activated-nfc", "--hide-diagnostics"])
-        let login = app.buttons[UITestIdentifiers.setupAuthenticate]
-        XCTAssertTrue(login.waitForExistence(timeout: UITestApp.appearTimeout))
+        let card = app.buttons[UITestIdentifiers.cardActions]
+        XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.launchArguments = ["-AppleLanguages", "(en)"]
         settings.launch()
@@ -58,7 +50,7 @@
         }
         if original == .organization { setOrganizationCard(.personal, toggle: toggle) }
         app.activate()
-        login.tap()
+        card.tap()
         let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
         XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
         assertSetupPrompt(in: app, field: field, organization: false)
@@ -66,7 +58,7 @@
         let reveal = app.buttons["cardAccessNumberReveal"]
         func switchKind(_ selection: CardSetting, withDraft: Bool) {
           if withDraft {
-            focusAndType(field, value: String(Self.virtualCardNumber.dropLast()), in: app)
+            focusAndType(field, value: String(UITestApp.virtualCardNumber.dropLast()), in: app)
             XCTAssertTrue(reveal.isEnabled)
           }
           settings.activate()
@@ -81,7 +73,7 @@
         switchKind(.personal, withDraft: true)
         switchKind(.organization, withDraft: true)
         switchKind(.personal, withDraft: true)
-        focusAndType(field, value: Self.virtualCardNumber, in: app)
+        focusAndType(field, value: UITestApp.virtualCardNumber, in: app)
         XCTAssertTrue(
           app.staticTexts[UITestIdentifiers.identityStatus]
             .waitForExistence(timeout: UITestApp.appearTimeout))
@@ -116,7 +108,7 @@
       let app = UITestApp.launch(
         arguments: ["--virtual-card", "absent", "-organizationCardEnabled", "YES"])
       applyScenario("activated-nfc", in: app)
-      let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
+      let auth = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
       auth.tap()
       let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
@@ -126,6 +118,7 @@
         XCTAssertTrue(app.staticTexts["Organization Card"].exists)
         XCTAssertTrue(field.label.contains("PIN 1"))
         app.buttons["Back"].firstMatch.tap()
+        applyScenario("registered-nfc", in: app)
         openEditor(in: app)
         let pending = app.buttons["virtualCardSigningPending"]
         scrollTo(pending, in: app)
@@ -167,7 +160,7 @@
       #endif
     }
 
-    internal func testPhoneTravelDocumentOpensOnlyFromCardMenu() throws {
+    internal func testPhoneCardOpensSetupAndDisplaysTravelImages() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
@@ -177,27 +170,27 @@
       XCTAssertFalse(app.buttons["travelDocumentRow"].exists)
       let travel = app.buttons["phoneTravelDocument"]
       XCTAssertFalse(travel.exists)
-      let can = app.secureTextFields["travelDocumentCanField"]
+      let can = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertFalse(can.exists)
       menu.tap()
-      XCTAssertTrue(travel.waitForExistence(timeout: UITestApp.appearTimeout))
-      travel.tap()
+      XCTAssertFalse(travel.exists)
       XCTAssertTrue(can.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.buttons["primeStartButton"].exists)
       XCTAssertTrue(app.buttons["cardAccessNumberReveal"].exists)
       attachScreenshot(app.screenshot(), named: "Travel-access")
       can.tap()
-      can.typeText(String(Self.virtualCardNumber.prefix(1)))
+      can.typeText(String(UITestApp.virtualCardNumber.prefix(1)))
       let reveal = app.buttons["cardAccessNumberReveal"]
       XCTAssertTrue(reveal.waitForExistence(timeout: UITestApp.appearTimeout))
       reveal.tap()
       XCTAssertTrue(
-        app.textFields["travelDocumentCanField"].waitForExistence(timeout: UITestApp.appearTimeout))
+        app.textFields[UITestIdentifiers.cardAccessNumberField].waitForExistence(
+          timeout: UITestApp.appearTimeout))
       reveal.tap()
       XCTAssertTrue(can.waitForExistence(timeout: UITestApp.appearTimeout))
       can.tap()
       can.typeText(XCUIKeyboardKey.delete.rawValue)
-      can.typeText(Self.virtualCardNumber)
+      can.typeText(UITestApp.virtualCardNumber)
       let photo = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
       XCTAssertTrue(photo.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.buttons["loadTravelDocumentSignature"].exists)
@@ -223,7 +216,6 @@
       let actions = [
         (UITestIdentifiers.signDocuments, "Allekirjoita asiakirja"),
         (UITestIdentifiers.verifyDocuments, "Tarkasta asiakirja"),
-        (UITestIdentifiers.setupAuthenticate, "Kirjaudu verkkosivulle"),
         (UITestIdentifiers.cardActions, "Kortti"),
       ]
       var frames: [CGRect] = []
@@ -250,7 +242,7 @@
       XCTAssertTrue(verify.waitForExistence(timeout: UITestApp.appearTimeout))
     }
 
-    internal func testCancelSigningThenAuthenticateReachesIdentityThroughGUI() throws {
+    internal func testSigningRequiresIdentityAndCancelReturnsToIt() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launch(arguments: [
         "--virtual-card", "absent", "-organizationCardEnabled", "NO",
@@ -259,19 +251,13 @@
 
       let sign = app.buttons[UITestIdentifiers.signDocuments]
       XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
-      sign.tap()
-      UITestApp.cancelDocumentPicker(in: app)
-
-      let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
-      XCTAssertTrue(
-        auth.waitForExistence(timeout: UITestApp.appearTimeout),
-        "leaving signing did not return to the setup actions")
-      auth.tap()
+      XCTAssertFalse(sign.isEnabled)
+      app.buttons[UITestIdentifiers.cardActions].tap()
       let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(
         field.waitForExistence(timeout: UITestApp.appearTimeout),
         "authentication did not prompt for the CAN")
-      focusAndType(field, value: Self.virtualCardNumber, in: app)
+      focusAndType(field, value: UITestApp.virtualCardNumber, in: app)
       XCTAssertTrue(
         app.staticTexts[UITestIdentifiers.identityStatus]
           .waitForExistence(timeout: UITestApp.appearTimeout),
@@ -281,6 +267,12 @@
           timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.buttons["travelDocumentRow"].exists)
       XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
+      XCTAssertTrue(sign.isEnabled)
+      sign.tap()
+      UITestApp.cancelDocumentPicker(in: app)
+      XCTAssertTrue(
+        app.staticTexts[UITestIdentifiers.identityStatus]
+          .waitForExistence(timeout: UITestApp.appearTimeout))
     }
   }
 

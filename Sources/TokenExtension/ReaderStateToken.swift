@@ -26,12 +26,9 @@ internal final class ReaderStateToken: TKSmartCardToken, TKTokenDelegate {
   /// CryptoTokenKit asks every token for sessions while discovering its
   /// metadata, even when it has no keychain items.
   ///
-  /// A benign empty session answers that query without pretending the
-  /// card vanished. The @objc delegate requirement fixes the throwing
-  /// signature even though this implementation cannot fail.
-  internal func createSession(
-    _: TKToken
-  ) throws -> TKTokenSession {  // swiftlint:disable:this unneeded_throws_rethrows
-    TKSmartCardTokenSession(token: self)
+  /// Keep the empty session bound to the exact setup token that requested it.
+  internal func createSession(_ token: TKToken) throws -> TKTokenSession {
+    guard token === self else { throw TKError(.tokenNotFound) }
+    return TKSmartCardTokenSession(token: self)
   }
 }

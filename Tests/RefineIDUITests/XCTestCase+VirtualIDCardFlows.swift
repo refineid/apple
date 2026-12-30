@@ -83,7 +83,7 @@
       case .setupActions:
         let action =
           UIDevice.current.userInterfaceIdiom == .pad
-          ? UITestIdentifiers.connectRemoteReader : UITestIdentifiers.setupAuthenticate
+          ? UITestIdentifiers.connectRemoteReader : UITestIdentifiers.cardActions
         element = app.buttons[action]
 
       case .activation:

@@ -35,7 +35,7 @@ internal struct CardActivationPage<Connection: View>: View {
   private func content(proxy: ScrollViewProxy?) -> some View {
     connection()
     // The classification determines which fields and limits apply.
-    if model.activation != nil, let lengths = model.pinLengths {
+    if model.offersActivation, model.activation?.scheme != nil, let lengths = model.pinLengths {
       CardActivationSection(model: model, lengths: lengths, onActivated: onActivated, scroll: proxy)
     }
     CardOutcomeSection(model: model)

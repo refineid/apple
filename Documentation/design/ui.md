@@ -22,9 +22,9 @@ Offer only tasks the person can start now. Apply the same rule to
 buttons, menus, drop areas and the words on them.
 
 Keep the [iPhone and iPad home commands](ios.md#setting-a-card-up) in
-the same order and dim temporarily unavailable actions. Hide **Log in**
-while a local reader holds a card. It starts NFC registration, which
-does not apply to a card in the reader.
+the same order and dim temporarily unavailable actions. **Card** opens
+the next applicable task directly when setup or activation is needed.
+Websites initiate login. Verification is independent of the card.
 
 ### PIN management
 

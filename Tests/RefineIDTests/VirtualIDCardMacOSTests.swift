@@ -118,7 +118,7 @@
 
     @Test
     @MainActor
-    internal func virtualCardActivationWatchStateMachine() async {
+    internal func virtualCardActivationWatchStateMachine() async throws {
       let demo = DemoMode.shared
       demo.activate(scenario: .factoryFreshReader)
       defer { demo.deactivate() }
@@ -134,7 +134,7 @@
           entry: "1234567",
           newPin1: "1234",
           newPin2: "123456",
-          scheme: demo.activation.scheme,
+          scheme: try #require(demo.activation.scheme),
           needs: demo.activationNeeds
         ),
         transport: .reader,

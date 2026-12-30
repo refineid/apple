@@ -82,11 +82,12 @@ extension CardMaintenance {
     return await onReader { operations in
       guard
         let activation = operations.activationClassification(),
+        let needs = try? operations.activationNeeds(for: activation), needs.any,
         let pinLengths = try? operations.readCardPinLengths()
       else {
         return nil
       }
-      return ReaderActivation(activation: activation, pinLengths: pinLengths)
+      return ReaderActivation(activation: activation, needs: needs, pinLengths: pinLengths)
     }
   }
 
@@ -389,8 +390,8 @@ extension CardMaintenance {
         pinLengths: pinLengths)
     }
     let activation = operations.activationClassification()
-    let needs = activation.map { classified in
-      operations.activationNeeds(scheme: classified.scheme)
+    let needs = activation.flatMap { classified in
+      try? operations.activationNeeds(for: classified)
     }
     let report = try? operations.probeCredentials()
     return Snapshot(

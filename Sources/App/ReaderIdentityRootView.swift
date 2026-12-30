@@ -96,7 +96,10 @@
           #if REFINEID_LOCAL_CARD
             AntennaTravelCache.shared.clear()
           #endif
-          if scenePhase == .background { webEidCoordinator.dismissCompletedIfNeeded() }
+          if scenePhase == .background {
+            DocumentRegistry.shared.clearAntennaActivation()
+            webEidCoordinator.dismissCompletedIfNeeded()
+          }
         }
       }
       .sheet(

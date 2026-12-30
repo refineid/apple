@@ -62,6 +62,10 @@ internal struct CardCredentialsView: View {
 
   // MARK: SwiftUI Properties
 
+  #if os(iOS)
+    @State private var presentedActivation: UUID?
+  #endif
+
   // swiftlint:disable private_swiftui_state
   @StateObject internal var model = CardCredentialsModel()
   @ObservedObject internal var retryHealth = CredentialRetryHealth.shared
@@ -76,9 +80,6 @@ internal struct CardCredentialsView: View {
   @State internal var entryKindChangePending = false
   @State internal var isRegistered = false
   @State internal var hasPrimedEstonianCard = false
-  @State internal var activation: ActivationClassification?
-  @State internal var activationNeeds: CardActivationNeeds?
-  @State internal var activationPinLengths: CardPinLengths?
   @State internal var flowState = CardSetupStateMachine.initialState
   @FocusState internal var isCardAccessNumberFieldFocused: Bool
 
@@ -89,8 +90,7 @@ internal struct CardCredentialsView: View {
   #endif
 
   #if os(iOS)
-    @State internal var documentRoute: Route?
-    @State internal var isCorrectingCardAccessNumber = false
+    @State internal var presentedRoute: Route?
 
     @EnvironmentObject internal var cardSelection: OrganizationCardStore.Selection
 
@@ -299,30 +299,28 @@ internal struct CardCredentialsView: View {
       get: { flowState.destination },
       set: { destination in
         guard destination == nil, flowState.destination != nil else { return }
-        setupAccessNumber = nil
+        if flowState.destination != .activation { setupAccessNumber = nil }
         transition(.destinationDismissed)
       }
     )
   }
 
+  #if os(iOS)
+    internal var activationPending: Bool { DocumentRegistry.shared.activationTarget != nil }
+
+    /// Offer activation once per insertion when no other operation is open.
+    internal var automaticActivation: UUID? {
+      guard case .reader(let insertion) = DocumentRegistry.shared.activationTarget,
+        presentedActivation != insertion, presentedRoute == nil, displayedDocument == nil,
+        flowState == .home || flowState == .identityHome
+      else { return nil }
+      return insertion
+    }
+  #endif
+
   // MARK: Content Properties
 
-  internal var body: some View {
-    #if os(iOS)
-      if readerActivationRequired {
-        CardManagementView(
-          readerCardIsPresent: true,
-          activationRequired: true,
-          cardAccessNumber: nil
-        )
-        .id(demoMode.isActive ? demoMode.sourceID : DocumentRegistry.shared.readerForm?.publication)
-      } else {
-        credentialsForm
-      }
-    #else
-      credentialsForm
-    #endif
-  }
+  internal var body: some View { credentialsForm }
 
   // MARK: Lifecycle
 
@@ -360,6 +358,11 @@ internal struct CardCredentialsView: View {
         return !pin2RequiresChangeBeforeSigning
       }
       return hasRemoteSigningIdentity
+    }
+
+    internal func startReaderActivation(_ insertion: UUID) {
+      guard automaticActivation == insertion, transition(.openKnownActivation) else { return }
+      presentedActivation = insertion
     }
   #endif
 }

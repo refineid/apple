@@ -23,6 +23,13 @@
       XCTAssertTrue(
         overlay.waitForExistence(timeout: UITestApp.appearTimeout),
         "Virtual ID Card control is missing")
+      let overlayReady = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "exists == true AND hittable == true"),
+        object: overlay)
+      XCTAssertEqual(
+        XCTWaiter.wait(for: [overlayReady], timeout: UITestApp.appearTimeout),
+        .completed,
+        "floating Virtual ID Card did not become ready")
       overlay.tap()
       XCTAssertTrue(
         app.descendants(matching: .any)[UITestIdentifiers.virtualCardEditor]
@@ -47,14 +54,7 @@
         XCTWaiter.wait(for: [editorDismissed], timeout: UITestApp.appearTimeout),
         .completed,
         "Virtual ID Card editor did not close")
-      let overlay = app.buttons[UITestIdentifiers.virtualCardOverlay]
-      let overlayReady = XCTNSPredicateExpectation(
-        predicate: NSPredicate(format: "exists == true AND hittable == true"),
-        object: overlay)
-      XCTAssertEqual(
-        XCTWaiter.wait(for: [overlayReady], timeout: UITestApp.appearTimeout),
-        .completed,
-        "floating Virtual ID Card did not become ready")
+
     }
 
     @MainActor
@@ -145,7 +145,7 @@
 
     @MainActor
     internal func connect(accessNumber: String, in app: XCUIApplication) {
-      let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
+      let auth = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
       auth.tap()
       let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
@@ -182,15 +182,41 @@
     }
 
     @MainActor
+    internal func checkActivationReturn(in app: XCUIApplication) {
+      let entry = app.secureTextFields["managementActivationEntry"]
+      XCTAssertTrue(entry.waitForExistence(timeout: UITestApp.appearTimeout))
+      entry.tap()
+      entry.typeText("1")
+      app.buttons["activationBack"].tap()
+      let card = app.buttons[UITestIdentifiers.cardActions]
+      XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(card.isEnabled)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].isEnabled)
+      XCTAssertTrue(app.buttons[UITestIdentifiers.verifyDocuments].isEnabled)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
+      XCTAssertFalse(app.buttons["phoneTravelDocument"].exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.pinCodesButton].exists)
+      XCTAssertFalse(entry.exists)
+      attachScreenshot(app.screenshot(), named: "Activation-home")
+      app.buttons[UITestIdentifiers.verifyDocuments].tap()
+      UITestApp.cancelDocumentPicker(in: app)
+      XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(entry.exists)
+      card.tap()
+      XCTAssertTrue(entry.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(
+        (entry.value as? String ?? "").isEmpty
+          || entry.value as? String == entry.placeholderValue)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.managementActivate].isEnabled)
+    }
+
+    @MainActor
     internal func correctRejectedAccessNumber(_ field: XCUIElement, in app: XCUIApplication) {
       field.tap()
       field.typeText("654321")
       let failure = app.descendants(matching: .any)["travelDocumentFailure"].firstMatch
       XCTAssertTrue(failure.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertEqual(failure.label, "Väärä CAN.")
-      XCTAssertTrue(failure.isHittable)
-      XCTAssertTrue(field.isHittable)
-      XCTAssertLessThanOrEqual(field.frame.maxY, failure.frame.minY)
       let focused = XCTNSPredicateExpectation(
         predicate: NSPredicate(
           format:
@@ -198,6 +224,10 @@
         ), object: field)
       XCTAssertEqual(XCTWaiter.wait(for: [focused], timeout: UITestApp.appearTimeout), .completed)
       attachScreenshot(app.screenshot(), named: "CAN-correction")
+      XCTAssertTrue(
+        failure.wait(for: \.isHittable, toEqual: true, timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(field.isHittable)
+      XCTAssertLessThanOrEqual(field.frame.maxY, failure.frame.minY)
       field.typeText("123456")
       XCTAssertTrue(failure.waitForNonExistence(timeout: UITestApp.appearTimeout))
     }

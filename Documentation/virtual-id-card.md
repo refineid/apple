@@ -185,22 +185,26 @@ selects NFC cases. The iPad adds `RequesterScreen`. Mac groups are
 On the iPhone Duo simulator, `VirtualIDCardDeviceClass` checks the portrait
 and signature together with the document fields on home. Check
 that opening, bending and closing the display preserve the images and
-fields without another read. The NFC travel scenario starts from the
-card menu, checks all visible details on home and closes the
-document from the card menu. Birth date and personal number stay out
-of the accessibility tree. A separate
+fields without another read. On a phone without an identity, **Card**
+opens the CAN field directly. Check that a rejected number clears the
+field, restores focus and displays the correction below the field.
+After setup, check the travel details on home and remove the identity from
+**Card**. Birth date and personal number stay out of the accessibility
+tree. A separate
 launch without a virtual antenna checks that pairing opens the code field.
 On a closed Duo, rotate from portrait to both landscape orientations and
 back. With two characters entered, rotate on both the outer and inner
-displays. The heading and code stay visible above the four actions.
+displays. The heading and code stay visible above the three actions.
 The actions stay clear of the keyboard and the partial code survives.
 The commands stay in order. With no card source or with a standalone
 travel document open, only verification opens Files. With an activated
 reader card, open **Card** and check the centered controls, the stationary
 bar and the return to the same holder. Tap **Sign** and **Verify**,
 cancel Files each time and check the same details are still present.
-Check that **Log in** disappears
-with the reader card and returns after removal. PIN management works with the
+Check that **Sign** stays disabled without an identity. Cancel automatic
+activation for both a reader and NFC. Check that **Card** returns to
+an empty activation form without showing PIN management or a travel menu.
+PIN management works with the
 local reader on both device classes. Only the virtual phone can offer
 remote access. Screenshots use symbols and a synthetic record.
 

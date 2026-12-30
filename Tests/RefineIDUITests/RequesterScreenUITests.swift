@@ -28,7 +28,7 @@
           .waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertTrue(element(UITestIdentifiers.verifyDocuments, in: app).exists)
       for disabled in [
-        UITestIdentifiers.signDocuments, UITestIdentifiers.setupAuthenticate,
+        UITestIdentifiers.signDocuments,
         UITestIdentifiers.cardActions,
       ] {
         let button = app.buttons[disabled]
@@ -36,6 +36,7 @@
         XCTAssertFalse(button.isEnabled)
       }
       for absent in [
+        UITestIdentifiers.setupAuthenticate,
         UITestIdentifiers.pinCodesButton,
         UITestIdentifiers.forgetCardIdentityButton,
         UITestIdentifiers.remoteAccessToggle,
@@ -74,7 +75,7 @@
       XCTAssertFalse(app.buttons["readerDocumentMenu"].exists)
       XCTAssertFalse(app.buttons["phoneCardMenu"].exists)
       XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
-      XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].isEnabled)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
       XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].isEnabled)
       pair.tap()
       let code = app.textFields[UITestIdentifiers.pairingCodeEntry]

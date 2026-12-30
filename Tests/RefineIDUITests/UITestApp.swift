@@ -12,6 +12,9 @@ import XCTest
 /// device nobody is watching.
 @MainActor
 internal enum UITestApp {
+  /// Access number for the synthetic citizen card.
+  internal static let virtualCardNumber = "123456"
+
   /// How long a control may take to appear before the run fails it.
   ///
   /// Card journeys wait on the antenna, the reader and the network, so
@@ -29,7 +32,7 @@ internal enum UITestApp {
     /// The Files picker uses a close icon or a Cancel button depending on the OS.
     internal static func cancelDocumentPicker(in app: XCUIApplication) {
       let cancel = app.buttons.matching(
-        NSPredicate(format: "label IN %@", ["Cancel", "Close"])
+        NSPredicate(format: "label IN %@", ["Cancel", "Close", "Kumoa", "Peruuta", "Sulje"])
       ).firstMatch
       XCTAssertTrue(cancel.waitForExistence(timeout: appearTimeout), "Files did not open")
       cancel.tap()

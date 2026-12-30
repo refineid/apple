@@ -103,7 +103,7 @@
     }
 
     internal var activation: ActivationClassification {
-      .citizen(state.card.activationScheme)
+      state.card.profile.isEstonian ? .estonian : .citizen(state.card.activationScheme)
     }
 
     // MARK: Functions
@@ -225,9 +225,9 @@
     }
 
     internal func readerActivation() -> CardMaintenance.ReaderActivation? {
-      guard isReaderCardPresent else { return nil }
+      guard isReaderCardPresent, activationNeeds.any else { return nil }
       return CardMaintenance.ReaderActivation(
-        activation: activation,
+        activation: activation, needs: activationNeeds,
         pinLengths: Self.pinLengths(for: state.card))
     }
 

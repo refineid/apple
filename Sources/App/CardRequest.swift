@@ -117,6 +117,17 @@ internal struct CardRequest {
     #endif
   }
 
+  /// Only the request holding this exact empty token can update its two flags.
+  internal static func recordReaderActivation(_ needs: CardActivationNeeds) {
+    guard let current, current.isCurrent, !current.virtual else { return }
+    #if os(macOS)
+      guard case .activation(_, let mint) = current.binding else { return }
+    #else
+      guard let mint = current.form?.activation else { return }
+    #endif
+    DocumentRegistry.shared.recordActivation(needs, for: mint)
+  }
+
   internal static func reportInitialPin2() {
     guard let current, !DemoMode.shared.isActive else { return }
     guard current.isCurrent else {

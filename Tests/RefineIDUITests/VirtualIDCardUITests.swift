@@ -36,20 +36,19 @@
       assertScenario("partial-activation-nfc", destination: .setupActions)
     }
 
-    private func checkPhoneActions(in app: XCUIApplication, cardEnabled: Bool, travel: Bool = false)
-    {
+    private func checkPhoneActions(
+      in app: XCUIApplication, cardEnabled: Bool, signing: Bool = false
+    ) {
       let sign = app.buttons[UITestIdentifiers.signDocuments]
       let verify = app.buttons[UITestIdentifiers.verifyDocuments]
-      let login = app.buttons[UITestIdentifiers.setupAuthenticate]
       let card = app.buttons[UITestIdentifiers.cardActions]
-      XCTAssertTrue(sign.exists && verify.exists && login.exists && card.exists)
-      XCTAssertEqual(card.isEnabled, travel)
-      XCTAssertLessThan(login.frame.midX, card.frame.midX)
-      XCTAssertEqual(sign.isEnabled, cardEnabled)
+      XCTAssertTrue(sign.exists && verify.exists && card.exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
+      XCTAssertEqual(card.isEnabled, cardEnabled)
+      XCTAssertEqual(sign.isEnabled, signing)
       XCTAssertTrue(verify.isEnabled)
-      XCTAssertEqual(login.isEnabled, cardEnabled)
       XCTAssertLessThan(sign.frame.midX, verify.frame.midX)
-      XCTAssertLessThan(verify.frame.midX, login.frame.midX)
+      XCTAssertLessThan(verify.frame.midX, card.frame.midX)
     }
 
     #if targetEnvironment(simulator) && REFINEID_REMOTE_CARD
@@ -128,18 +127,15 @@
       let menu = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(menu.waitForExistence(timeout: UITestApp.appearTimeout))
       let verify = app.buttons[UITestIdentifiers.verifyDocuments]
-      checkPhoneActions(in: app, cardEnabled: true, travel: true)
+      checkPhoneActions(in: app, cardEnabled: true)
       XCTAssertGreaterThan(verify.frame.minY, app.frame.midY)
       attachScreenshot(app.screenshot(), named: "Travel-actions")
       menu.tap()
-      app.buttons["phoneTravelDocument"].tap()
-      let field = app.secureTextFields["travelDocumentCanField"]
+      let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertTrue(menu.exists)
-      let close = app.buttons["closeHomeDocument"]
-      XCTAssertFalse(close.exists)
+      XCTAssertFalse(app.buttons["phoneTravelDocument"].exists)
       correctRejectedAccessNumber(field, in: app)
-      let name = app.staticTexts["travelIdentityName"]
+      let name = app.staticTexts[UITestIdentifiers.identityStatus]
       XCTAssertTrue(name.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertTrue(
         app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch.waitForExistence(
@@ -147,22 +143,21 @@
       XCTAssertFalse(app.descendants(matching: .any)["travelDetaildateOfBirth"].firstMatch.exists)
       XCTAssertFalse(
         app.descendants(matching: .any)["travelDetailpersonalNumber"].firstMatch.exists)
-      checkPhoneActions(in: app, cardEnabled: false, travel: true)
+      checkPhoneActions(in: app, cardEnabled: true, signing: true)
       XCTAssertFalse(app.buttons[UITestIdentifiers.connectRemoteReader].exists)
       attachScreenshot(app.screenshot(), named: "Travel-home")
       #if targetEnvironment(simulator)
         if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
           checkTravelLayout(
             app, hinge: hinge, expectedName: "Erja Esimerkki", prefix: "Home-",
-            nameIdentifier: "travelIdentityName")
+            nameIdentifier: UITestIdentifiers.identityStatus)
           XCTAssertTrue(verify.exists)
         }
       #endif
-      menu.tap()
-      if !close.exists { showCardActions(in: app) }
-      close.tap()
-      XCTAssertTrue(menu.waitForExistence(timeout: UITestApp.appearTimeout))
-      checkPhoneActions(in: app, cardEnabled: true, travel: true)
+      showCardActions(in: app)
+      app.buttons[UITestIdentifiers.forgetCardIdentityButton].tap()
+      XCTAssertTrue(name.waitForNonExistence(timeout: UITestApp.appearTimeout))
+      checkPhoneActions(in: app, cardEnabled: true)
       XCTAssertFalse(name.exists)
       XCTAssertFalse(field.exists)
     }

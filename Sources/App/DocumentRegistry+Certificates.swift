@@ -139,7 +139,8 @@ extension DocumentRegistry {
 
   #if os(iOS) && REFINEID_LOCAL_CARD
     internal func antennaRegistration(on route: CardSessionRoute) -> AntennaRegistration? {
-      AntennaRegistration(in: self, on: route)
+      guard activationTarget == nil else { return nil }
+      return AntennaRegistration(in: self, on: route)
     }
 
     internal func phoneSelection(on route: CardSessionRoute) -> PhoneSelection? {
@@ -156,6 +157,11 @@ extension DocumentRegistry {
       on route: CardSessionRoute, hasAntenna: Bool, selected: () -> PhoneCardPrime?
     ) -> PhoneSelection? {
       guard route.isCurrent(in: self) else { return nil }
+      guard activationTarget == nil, !awaitingReaderPublication else {
+        return PhoneSelection(
+          document: nil, standalone: hasAntenna && !route.usesReader ? .nearField : nil,
+          cardTravel: nil)
+      }
       switch route {
       case .antenna:
         let prime = selected()

@@ -137,6 +137,37 @@ can recover the binding. A different handle requires a fresh mint. The
 Mac replaces the activation form when bindings change and waits for a
 unique target before reading its setup state.
 
+### Activation on iPhone and iPad
+
+`DocumentRegistry.activationTarget` says which local document needs
+activation. A reader requires the activation event for the sole current
+insertion. An NFC setup read records the scheme, remaining steps and
+credential lengths against the antenna selection captured before the
+read. A change of source invalidates that evidence. The antenna selection
+identifies a route, so the card still has to be checked on the next tap.
+Credentials stay outside the registry.
+
+The FINEID activation event establishes that setup is incomplete. It
+does not identify the unfinished PIN. The reader probes the two change
+records under the same rules as certificate publication. The registry
+keeps the result against the live activation token. NFC supplies the
+same pair of flags from setup. An inconclusive read supplies no form.
+After a partial success the remaining flag survives dismissal. Neither
+login nor signing becomes available until **both** PINs are set and
+the document passes the normal publication checks.
+
+EstEID has no activation scheme. A first-use PIN 2 change on EstEID
+2025 belongs to signing readiness and uses the ordinary PIN change
+form. It leaves PIN 1 authentication available.
+
+The setup state machine decides whether the form is open. Both transports
+use its activation destination. Back dismisses the form and discards the
+draft. It leaves the registry decision intact. **Card** sends
+`activation.open.known` to reopen the form. A reader replacement requires
+a new event. A successful NFC activation retires the pending evidence.
+
+### Local maintenance on Mac
+
 The Mac captures the local registry binding when a PIN form opens.
 Activation requires a unique activation event. Changes and recovery
 require a published card or a recovered local handle. A new publication

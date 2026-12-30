@@ -59,6 +59,12 @@
         app.secureTextFields["managementActivationPin2Repeat"].frame.maxY, button.frame.minY)
     }
 
+    internal func testReaderActivationReopensFromCard() {
+      let app = UITestApp.launch(
+        language: "fi", arguments: ["--virtual-card", "factory-fresh-reader", "--hide-diagnostics"])
+      checkActivationReturn(in: app)
+    }
+
     internal func testCardActionsStayAboveTheSameBar() {
       let app = UITestApp.launch(
         language: "fi",
@@ -169,8 +175,9 @@
       applyEditor(in: app)
       let card = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertFalse(card.isEnabled || card.isSelected)
-      XCTAssertTrue(login.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(card.isSelected)
+      XCTAssertEqual(card.isEnabled, UIDevice.current.userInterfaceIdiom == .phone)
+      XCTAssertFalse(login.exists)
       XCTAssertFalse(pins.exists || app.buttons["RappPairingRow"].exists)
       XCTAssertTrue(app.buttons[UITestIdentifiers.verifyDocuments].isEnabled)
     }

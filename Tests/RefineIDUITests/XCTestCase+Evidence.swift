@@ -56,7 +56,7 @@ extension XCTestCase {
         let verify = app.buttons[UITestIdentifiers.verifyDocuments]
         let controls = [
           UITestIdentifiers.signDocuments, UITestIdentifiers.verifyDocuments,
-          UITestIdentifiers.setupAuthenticate, UITestIdentifiers.cardActions,
+          UITestIdentifiers.cardActions,
         ].map { app.buttons[$0] }
         for orientation in [
           UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight, .portrait,

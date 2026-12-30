@@ -19,21 +19,13 @@ extension CardCredentialsView {
     case setup
   }
 
-  /// Where a row leads when nothing has to happen first.
-  ///
-  /// PIN management is not a route: it classifies the card before it
-  /// opens, so the flow state carries its destination, and signing
-  /// from an identity travels that way too. Signing from setup is a
-  /// plain route instead: a flow-state destination re-presents itself
-  /// after the system back button, which would cover whatever opens
-  /// next.
+  /// Signing and management use the card flow state machine.
   internal enum Route: Hashable {
     #if FEATURE_DOCUMENT_VERIFICATION
       case verifyDocuments
     #endif
     case remoteAccess
-    case authenticate
-    case signDocuments
+    case setupCard(correcting: Bool)
   }
 
   #if os(iOS)

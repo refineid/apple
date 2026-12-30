@@ -25,7 +25,7 @@
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("factory-fresh-nfc", in: app)
-      connect(accessNumber: "123456", in: app)
+      connect(accessNumber: UITestApp.virtualCardNumber, in: app)
 
       fillSecure("managementActivationEntry", with: "1234567", in: app)
       fillSecure("managementActivationPin1", with: "4567", in: app)
@@ -34,7 +34,7 @@
       fillSecure("managementActivationPin2Repeat", with: "654321", in: app)
       commit(action: UITestIdentifiers.managementActivate, in: app)
 
-      let setupActions = app.buttons[UITestIdentifiers.setupAuthenticate]
+      let setupActions = app.buttons[UITestIdentifiers.cardActions]
       guard setupActions.waitForExistence(timeout: UITestApp.appearTimeout) else {
         let visibleFeedback = app.staticTexts.allElementsBoundByIndex
           .map(\.label)
@@ -55,10 +55,17 @@
       }
     }
 
+    internal func testNFCActivationReopensFromCard() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+      let app = UITestApp.launchVirtualCard(scenario: "factory-fresh-nfc")
+      connect(accessNumber: UITestApp.virtualCardNumber, in: app)
+      checkActivationReturn(in: app)
+    }
+
     internal func testCardAccessNumberAcceptsDirectGUIInput() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
-      let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
+      let auth = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
       auth.tap()
       let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
@@ -68,23 +75,25 @@
       XCTAssertTrue(masked, "the partial CAN must stay masked")
     }
 
-    internal func testWirelessSetupOffersFourActionsUpFront() throws {
+    internal func testWirelessSetupOffersOnlyCardAndVerification() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
 
+      XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
+      XCTAssertFalse(app.buttons["phoneTravelDocument"].exists)
+      attachScreenshot(app.screenshot(), named: "NFC-home")
       var previousButton: XCUIElement?
       for action in [
         UITestIdentifiers.signDocuments,
         UITestIdentifiers.verifyDocuments,
-        UITestIdentifiers.setupAuthenticate,
         UITestIdentifiers.cardActions,
       ] {
         let button = app.buttons[action]
         XCTAssertTrue(
           button.waitForExistence(timeout: UITestApp.appearTimeout),
           "wireless setup hid \(action)")
-        XCTAssertTrue(button.isEnabled)
+        XCTAssertEqual(button.isEnabled, action != UITestIdentifiers.signDocuments)
         if let previousButton {
           XCTAssertLessThanOrEqual(previousButton.frame.maxX, button.frame.minX)
         }
@@ -97,7 +106,7 @@
         app.secureTextFields[UITestIdentifiers.cardAccessNumberField].exists,
         "setup asks for the CAN before it is needed")
 
-      let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
+      let auth = app.buttons[UITestIdentifiers.cardActions]
       auth.tap()
       let can = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(can.waitForExistence(timeout: UITestApp.appearTimeout))
@@ -108,7 +117,7 @@
         app.buttons[UITestIdentifiers.primeStartButton].exists,
         "personal setup keeps a start button")
 
-      focusAndType(can, value: "123456", in: app)
+      focusAndType(can, value: UITestApp.virtualCardNumber, in: app)
       let dismissed = XCTNSPredicateExpectation(
         predicate: NSPredicate(format: "exists == false"),
         object: can)
@@ -124,10 +133,10 @@
       applyScenario("activated-nfc", in: app)
 
       XCTAssertTrue(
-        app.buttons[UITestIdentifiers.setupAuthenticate]
+        app.buttons[UITestIdentifiers.cardActions]
           .waitForExistence(timeout: UITestApp.appearTimeout),
         "initial setup did not offer authentication")
-      connect(accessNumber: "123456", in: app)
+      connect(accessNumber: UITestApp.virtualCardNumber, in: app)
 
       XCTAssertTrue(
         app.staticTexts[UITestIdentifiers.identityStatus]
@@ -144,12 +153,12 @@
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
 
-      let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
+      let auth = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
       auth.tap()
       let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
-      focusAndType(field, value: "123456", in: app)
+      focusAndType(field, value: UITestApp.virtualCardNumber, in: app)
 
       let dismissed = XCTNSPredicateExpectation(
         predicate: NSPredicate(format: "exists == false"),
@@ -168,7 +177,7 @@
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
-      let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
+      let auth = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
       auth.tap()
       let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
@@ -179,7 +188,7 @@
       assertEmptyAccessNumber(field)
       XCTAssertFalse(app.buttons[UITestIdentifiers.managementActivate].exists)
       XCTAssertFalse(app.staticTexts[UITestIdentifiers.identityStatus].exists)
-      focusAndType(field, value: "123456", in: app)
+      focusAndType(field, value: UITestApp.virtualCardNumber, in: app)
       XCTAssertTrue(
         app.staticTexts[UITestIdentifiers.identityStatus]
           .waitForExistence(timeout: UITestApp.appearTimeout))
@@ -202,9 +211,9 @@
           "virtualCardFaultOption.nfcDisconnectBeforeConnection",
         scrolling: true)
       applyEditor(in: app)
-      connect(accessNumber: "123456", in: app)
+      connect(accessNumber: UITestApp.virtualCardNumber, in: app)
 
-      let auth = app.buttons[UITestIdentifiers.setupAuthenticate]
+      let auth = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertTrue(
         app.staticTexts["The identity card could not be read. Try again."]
@@ -231,8 +240,13 @@
       let app = UITestApp.launchVirtualCard()
       applyScenario("partial-activation-nfc", in: app)
 
-      connect(accessNumber: "123456", in: app)
+      connect(accessNumber: UITestApp.virtualCardNumber, in: app)
 
+      XCTAssertTrue(
+        app.secureTextFields["managementActivationPin2"]
+          .waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(app.secureTextFields["managementActivationPin1"].exists)
+      checkActivationReturn(in: app)
       XCTAssertTrue(
         app.secureTextFields["managementActivationPin2"]
           .waitForExistence(timeout: UITestApp.appearTimeout))

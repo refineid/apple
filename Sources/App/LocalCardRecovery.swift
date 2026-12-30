@@ -106,7 +106,7 @@
           guard
             let classification = operations.activationClassification(
               authenticationCertificate: certificate),
-            !operations.activationNeeds(scheme: classification.scheme).any
+            try operations.activationNeeds(for: classification)?.any == false
           else { return nil }
           return DistinguishedName.holderLine(fromCertificate: certificate)
         }

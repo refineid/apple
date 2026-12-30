@@ -111,7 +111,7 @@
       attachScreenshot(app.screenshot(), named: "Card-remove")
       removeButton.tap()
 
-      let setupActions = app.buttons[UITestIdentifiers.setupAuthenticate]
+      let setupActions = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(
         setupActions.waitForExistence(timeout: UITestApp.appearTimeout),
         "removing the identity did not return to card setup")

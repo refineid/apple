@@ -115,7 +115,7 @@
         guard let activation = operations.activationClassification() else {
           return .failed
         }
-        let needs = operations.activationNeeds(scheme: activation.scheme)
+        guard let needs = try operations.activationNeeds(for: activation) else { return .failed }
         let report = try? operations.probeCredentials()
         var pinLengths: CardPinLengths?
         if readsPinLengths {

@@ -85,11 +85,10 @@
       }
     }
 
-    @Environment(\.dismiss)
-    private var dismiss
     @EnvironmentObject private var cardSelection: OrganizationCardStore.Selection
 
     internal let isBusy: Bool
+    internal let correcting: Bool
     internal let onStart: (CardPriming.SetupEntry) -> Void
 
     internal var body: some View {
@@ -103,7 +102,10 @@
               OrganizationEntry(isBusy: isBusy, onStart: start)
             } else {
               CardAccessNumberGuidanceView(containerWidth: cardWidth)
-              CardAccessEntry(identifier: "cardAccessNumberField") { number in
+              CardAccessEntry(
+                identifier: "cardAccessNumberField",
+                correction: correcting ? TravelDocumentModel.Failure.incorrectCAN.text : nil
+              ) { number in
                 start(CardPriming.SetupEntry(access: number))
               }
             }
@@ -113,10 +115,12 @@
           .frame(minHeight: geometry.size.height)
           .padding(.horizontal, Layout.horizontalPadding)
         }
+        .defaultScrollAnchor(correcting ? .bottom : .top, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .scrollBounceBehavior(.basedOnSize)
       }
       .background(Color(.systemGroupedBackground).ignoresSafeArea())
-      .navigationTitle(String(localized: "Log in to website"))
+      .navigationTitle("Card")
       .navigationBarTitleDisplayMode(.inline)
       .id(cardSelection.kind)
       .onAppear { cardSelection.refresh() }
@@ -124,7 +128,6 @@
 
     private func start(_ submitted: CardPriming.SetupEntry) {
       guard !isBusy, submitted.matches(OrganizationCardStore.kind()) else { return }
-      dismiss()
       onStart(submitted)
     }
   }

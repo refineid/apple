@@ -29,4 +29,22 @@ extension DocumentRegistry {
   internal var bindings: [String: DocumentID] {
     insertions.mapValues(\.documentID)
   }
+
+  internal func accepts(_ prompt: ScopedDriverAsk) -> Bool {
+    prompts[prompt.slotName] == prompt && prompt.ask != .cardSlot
+  }
+
+  internal func activationDocument(in slot: String) -> DocumentID? {
+    guard activations.count == 1, let card = activations.values.first,
+      card.slotName == slot
+    else { return nil }
+    return card.documentID
+  }
+
+  internal func answered(_ prompt: ScopedDriverAsk) -> Bool {
+    if publications[prompt.slotName] != nil { return true }
+    if activationDocument(in: prompt.slotName) != nil { return true }
+    guard let next = prompts[prompt.slotName] else { return false }
+    return next.insertionID != prompt.insertionID
+  }
 }

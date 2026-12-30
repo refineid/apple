@@ -4,6 +4,23 @@
 import CardCore
 import SwiftUI
 
+#if os(iOS)
+  extension View {
+    /// Explicit back avoids losing a partly entered activation to an edge swipe.
+    internal func activationBack(_ action: @escaping () -> Void) -> some View {
+      navigationBarBackButtonHidden(true)
+        .toolbar {
+          ToolbarItem(placement: .navigation) {
+            Button(action: action) {
+              Label("Back", systemImage: "chevron.backward")
+            }
+            .accessibilityIdentifier("activationBack")
+          }
+        }
+    }
+  }
+#endif
+
 extension CardCredentialsView {
   /// The screen's identity area, by mode.
   @ViewBuilder internal var identityArea: some View {
@@ -54,6 +71,8 @@ extension CardCredentialsView {
           homeScreen(fullWidth: true) {
             displayedDocument
           }
+        } else if activationPending || DocumentRegistry.shared.awaitingReaderPublication {
+          homeScreen(fullWidth: false) { Color.clear }
         } else if mode == .remoteOnly {
           remoteReaderScreen
         } else if case .holding(let kind) = mode {
@@ -76,7 +95,7 @@ extension CardCredentialsView {
         #endif
 
       }
-      .navigationDestination(item: $documentRoute) { route in
+      .navigationDestination(item: $presentedRoute) { route in
         routeView(route)
       }
       .navigationDestination(item: flowDestination) { destination in
@@ -84,9 +103,6 @@ extension CardCredentialsView {
       }
       .navigationDestination(for: Route.self) { route in
         routeView(route)
-      }
-      .navigationDestination(isPresented: $isCorrectingCardAccessNumber) {
-        routeView(.authenticate)
       }
     #endif
   }
@@ -128,11 +144,26 @@ extension CardCredentialsView {
         #endif
       }
       #if os(iOS)
+        .onChange(of: DocumentRegistry.shared.activationTarget, initial: true) {
+          previous, current in
+          if current == nil, flowState.destination == .activation {
+            flowDestination.wrappedValue = nil
+          }
+          if case .antenna = previous, current == nil { setupAccessNumber = nil }
+          if case .reader = current {
+            setupAccessNumber = nil
+            if case .setupCard = presentedRoute { presentedRoute = nil }
+          }
+        }
+        .onChange(of: automaticActivation, initial: true) { _, insertion in
+          if let insertion { startReaderActivation(insertion) }
+        }
         .onValueChange(of: cardSelection.kind) { _ in
           if !hasReaderIdentity {
             flowDestination.wrappedValue = nil
-            documentRoute = nil
+            presentedRoute = nil
           }
+          DocumentRegistry.shared.clearAntennaActivation()
           setupAccessNumber = nil
           entryKindChangePending = !cardAccessNumberEntry.isEmpty
           cardAccessNumberEntry = ""
@@ -186,10 +217,10 @@ extension CardCredentialsView {
           return
         }
         model.invalidateCardStatus()
-        activation = nil
-        activationNeeds = nil
-        activationPinLengths = nil
         if !entered.isEmpty {
+          #if os(iOS)
+            DocumentRegistry.shared.clearAntennaActivation()
+          #endif
           model.clearFailure()
         }
       }
@@ -200,9 +231,9 @@ extension CardCredentialsView {
         model.refresh()
         setupAccessNumber = nil
         cardAccessNumberEntry = ""
-        activation = nil
-        activationNeeds = nil
-        activationPinLengths = nil
+        #if os(iOS)
+          DocumentRegistry.shared.clearAntennaActivation()
+        #endif
         model.invalidateCardStatus()
         isCardAccessNumberFieldFocused = true
       }
@@ -239,23 +270,37 @@ extension CardCredentialsView {
       case .remoteAccess:
         RappPairingView()
 
-      case .authenticate:
+      case .setupCard(let correcting):
         #if REFINEID_LOCAL_CARD
           SetupAuthenticationView(
             isBusy: model.isConnecting || primingModel.isRunning,
+            correcting: correcting,
             onStart: connectIdentityCard
           )
-          .onAppear(perform: clearEntries)
         #else
           EmptyView()
         #endif
-
-      case .signDocuments:
-        DocumentSigningView(
-          transport: hasReaderIdentity ? .reader : .nearField,
-          cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber
-        )
       }
+    }
+
+    private func activationForm(for target: DocumentRegistry.ActivationTarget) -> some View {
+      let evidence: DocumentRegistry.AntennaActivation?
+      switch target {
+      case .antenna(let pending):
+        evidence = pending
+      case .reader:
+        evidence = nil
+      }
+      return CardManagementView(
+        readerCardIsPresent: evidence == nil,
+        activationRequired: true,
+        cardAccessNumber: evidence == nil ? nil : managementNumber,
+        activation: evidence?.classification,
+        activationNeeds: DocumentRegistry.shared.pendingActivationNeeds,
+        pinLengths: evidence?.lengths,
+        onActivationSucceeded: activationSucceeded
+      )
+      .id(evidence == nil ? DocumentRegistry.shared.readerForm : nil)
     }
 
     @ViewBuilder
@@ -267,31 +312,9 @@ extension CardCredentialsView {
         #if DEBUG
           let _: Void = DebugConsole.emit("navigation-destination: activation")
         #endif
-        if let activation, let activationNeeds, let activationPinLengths {
-          CardManagementView(
-            readerCardIsPresent: false,
-            activationRequired: true,
-            cardAccessNumber: managementNumber,
-            activation: activation,
-            activationNeeds: activationNeeds,
-            pinLengths: activationPinLengths,
-            onActivationSucceeded: activationSucceeded
-          )
-          .id(CardSetupStateMachine.Destination.activation)
-          // Only the bar's back button leaves activation: hiding the
-          // system one also disables the edge swipe, which closed the
-          // screen by accident mid-entry.
-          .navigationBarBackButtonHidden(true)
-          .toolbar {
-            ToolbarItem(placement: .navigation) {
-              Button {
-                flowDestination.wrappedValue = nil
-              } label: {
-                Label("Back", systemImage: "chevron.backward")
-              }
-              .accessibilityIdentifier("activationBack")
-            }
-          }
+        if let target = DocumentRegistry.shared.activationTarget {
+          activationForm(for: target)
+            .activationBack { flowDestination.wrappedValue = nil }
         }
 
       case .pinManagement:

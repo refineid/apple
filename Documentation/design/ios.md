@@ -197,24 +197,24 @@ clears the paired result.
 
 ## Setting a card up
 
-Keep **Sign**, **Verify**, **Log in** and **Card** in the same order on
-iPhone and iPad. Each command has a short label and an SF Symbol. VoiceOver
-names the full task. The [toolbar](https://developer.apple.com/design/human-interface-guidelines/toolbars)
-stays in place when an identity arrives. Dim commands that cannot start.
+Keep **Sign**, **Verify** and **Card** in the same order on iPhone and iPad.
+The [toolbar](https://developer.apple.com/design/human-interface-guidelines/toolbars)
+stays in place when an identity arrives. Each command has a short label
+and an SF Symbol. Dim commands that cannot start.
 
-- **Sign** starts a document with NFC setup, a local identity or a current
-  signing offer from the paired phone. Keep a required PIN 2 change visible.
+- **Sign** requires a local identity or a current signing offer from the
+  paired phone. Keep a required PIN 2 change visible.
 - **Verify** opens Files even without a card.
-- **Log in** starts NFC registration. Hide it while a local reader holds a
-  card. Restore it after removal. Once an identity is available, the
-  website starts the login in the browser. The app does not ask for a
-  second registration or for credentials belonging to the paired phone.
-- **Card** shows centered glass controls. **Remote Access**
-  requires a phone that serves cards. **PINs** stays on the device holding
-  the card. Offer **Travel Document** only to start a standalone read
-  or to choose a reader. Use the travelling person symbol
-  (`figure.walk.suitcase.rolling`, iOS 26). Tap **Card** again to return.
-  A card awaiting activation still opens activation directly.
+- **Card** opens setup directly on an NFC phone without an identity.
+  Ask for the personal CAN or the organization credential. A passport
+  opens its details during the same read. Websites start login in the browser.
+- With a known identity, **Card** shows centered glass controls.
+  **Remote Access** requires a phone that serves cards. **PINs** stays
+  on the device holding the card. Offer **Travel Document** only for
+  eligible reader choices or a paired scanner. Use the travelling person
+  symbol (`figure.walk.suitcase.rolling`, iOS 26). Tap **Card** again to return.
+- The plain card symbol breathes when it opens setup or resumes activation.
+  Respect Reduce Motion. The label stays **Card**.
 - **Activation** names the card type in the navigation title. Keep the
   activation PIN in one glass field and group each new PIN with its
   repeat under a single heading. Show only the groups the card needs.
@@ -303,7 +303,7 @@ identity exists, the regular sections take over.
   change and the PUK opens PACE for a reset. The form starts with FINEID
   bounds. The authenticated session checks the card's own limits before
   a change. Switching card families dismisses the previous management
-  form. The home screen and an open login prompt observe one selection.
+  form. The home screen and an open setup prompt observe one selection.
   They refresh on return to the app and when Settings delivers a later
   write through [key-value observation](https://developer.apple.com/documentation/foundation/userdefaults/didchangenotification).
   Changing the selection discards the previous input and scanner. Personal
@@ -316,8 +316,11 @@ identity exists, the regular sections take over.
   The prompt clears its text and passes one `CardPriming.SetupEntry`
   containing either a validated CAN or a PIN 1 entry. A change of card
   kind invalidates the submission. Only the personal case can provide
-  a number to the activation or recovery form. Dismissing that form
-  releases its setup number.
+  a number to the activation or recovery form. Back clears the draft
+  activation codes and PINs. The setup CAN remains in memory for the
+  same pending activation. Changing source, switching card kind or
+  backgrounding the app ends that NFC setup. Recovery releases its setup
+  number on Back.
 - **Card access number (CAN).** Personal setup binds the number to the
   chip identified on the secure channel. After upgrading from an unbound
   credential, repeat setup once. See [CAN custody](pin-and-credentials.md#card-access-number-can-and-card-families).
@@ -420,9 +423,13 @@ rewrite out of each exchange. Release builds omit the trace.
 
 ## Activation screen and Settings
 
-- **Activation navigation:** Activation is exited only through the custom
-  bar back button (the system back button and edge swipe are disabled so a
-  scroll gesture cannot dismiss half-entered codes).
+A newly identified unactivated card opens activation automatically.
+If another operation is open, wait until home is available. Open
+automatically only once for a given reader insertion.
+Use the custom Back button to return home. The edge swipe is disabled
+to protect a partially filled form. **Card** opens a fresh form for the
+same [pending activation](document-sources.md#activation-on-iphone-and-ipad).
+**Verify** remains available. Signing and PIN management stay unavailable.
 
 ### Settings on iPhone
 
@@ -439,8 +446,8 @@ After an in-place development update, Settings can keep showing old
 labels and a switch position that disagrees with the saved preference.
 If that happens, close Settings from the app switcher and reopen
 Settings → Apps → RefineID. Check the labels before changing the switch.
-To verify personal mode, turn Organization Card off and open Log in to
-website in RefineID. Check for an empty CAN field without entering any
+To verify personal mode, turn Organization Card off and tap **Card**
+in RefineID. Check for an empty CAN field without entering any
 digits or presenting a card.
 
 ## Electronic signatures and Remote Access

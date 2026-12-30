@@ -4,7 +4,7 @@
 #if os(iOS)
   import SwiftUI
 
-  /// NFC setup leaves the home bar while a local reader owns the card.
+  /// The same three commands stay in place as the selected document changes.
   private struct SetupActionsView<Center: View, Tools: View>: View {
     private typealias Layout = CardCredentialsView.SetupScreenLayout
 
@@ -13,14 +13,17 @@
     let mode: CardCredentialsView.ScreenMode
     let documentOpen: Bool
     let fullWidth: Bool
-    let readerOccupied: Bool
+    let cardAction: CardCredentialsView.CardAction
+    let openCard: () -> Void
     let canSign: Bool
-    let canManage: Bool
     let choose: (CardCredentialsView.DocumentAction) -> Void
     let center: Center
     @ViewBuilder let tools: (Binding<CardCredentialsView.HomePanel>) -> Tools
 
-    private var cardSelected: Bool { panel == .card && canManage }
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
+
+    private var cardSelected: Bool { panel == .card && cardAction == .menu }
 
     var body: some View {
       GeometryReader { bounds in
@@ -46,7 +49,7 @@
       .background(Color(.systemGroupedBackground).ignoresSafeArea())
       .onChange(of: documentOpen) { panel = .identity }
       .onChange(of: mode) { panel = .identity }
-      .onChange(of: canManage) { panel = .identity }
+      .onChange(of: cardAction) { panel = .identity }
     }
 
     private var actionBar: some View {
@@ -85,22 +88,22 @@
         .accessibilityIdentifier("verifyDocuments")
       #endif
 
-      if !readerOccupied {
-        NavigationLink(value: CardCredentialsView.Route.authenticate) {
-          Label("Log in", systemImage: "person.badge.key.fill")
+      Button {
+        if cardAction == .menu {
+          panel = cardSelected ? .identity : .card
+        } else {
+          openCard()
         }
-        .disabled(documentOpen || mode != .setup)
-        .accessibilityLabel("Log in to website")
-        .accessibilityIdentifier("setupAuthenticate")
-      }
-
-      Button(
-        "Card", systemImage: cardSelected ? "person.text.rectangle.fill" : "person.text.rectangle"
-      ) {
-        panel = panel == .identity ? .card : .identity
+      } label: {
+        Label {
+          Text("Card")
+        } icon: {
+          Image(systemName: cardSelected ? "person.text.rectangle.fill" : "person.text.rectangle")
+            .symbolEffect(.breathe, isActive: cardAction.invitesSetup && !reduceMotion)
+        }
       }
       .foregroundStyle(cardSelected ? Color.accentColor : Color.primary)
-      .disabled(!canManage)
+      .disabled(cardAction == .unavailable)
       .accessibilityAddTraits(cardSelected ? .isSelected : [])
       .accessibilityIdentifier("cardActions")
     }
@@ -119,6 +122,15 @@
   }
 
   extension CardCredentialsView {
+    internal enum CardAction {
+      case unavailable
+      case setup
+      case activation
+      case menu
+
+      internal var invitesSetup: Bool { self == .setup || self == .activation }
+    }
+
     internal enum HomePanel {
       case card
       case identity
@@ -129,6 +141,19 @@
       static let contentSpacing: CGFloat = 16
       static let horizontalPadding: CGFloat = 16
       static let maximumWidth: CGFloat = 460
+    }
+
+    private var cardAction: CardAction {
+      if let displayedDocument {
+        return displayedDocument.canClose || displayedPhoneID != nil ? .menu : .unavailable
+      }
+      if activationPending { return .activation }
+      if DocumentRegistry.shared.awaitingReaderPublication { return .unavailable }
+      if hasLocalHomeIdentity || travelChoice != nil || displayedPhoneID != nil { return .menu }
+      if mode == .setup, isDemonstration || !readerPresence.isReaderCardPresent {
+        return .setup
+      }
+      return .unavailable
     }
 
     internal var setupActionsScreen: some View {
@@ -186,12 +211,9 @@
         mode: mode,
         documentOpen: documentOpen,
         fullWidth: documentOpen || fullWidth,
-        readerOccupied: hasReaderIdentity
-          || (!isDemonstration && readerPresence.isReaderCardPresent),
-        canSign: !documentOpen
-          && (mode == .setup || (signingAvailable && !signingBlockedByInitialPin2)),
-        canManage: documentOpen || hasLocalHomeIdentity || travelChoice != nil
-          || displayedPhoneID != nil,
+        cardAction: cardAction,
+        openCard: openHomeCard,
+        canSign: canSignFromHome,
         choose: chooseDocument,
         center: content(),
         tools: { panel in

@@ -24,98 +24,96 @@ extension CardCredentialsView {
     #endif
   }
 
-  /// One side-effect-free NFC snapshot decides activation, recovery, and the
-  /// healthy path before PIN management opens.
-  internal func classifyIdentityCard(for purpose: CardConnectionPurpose) {
-    guard let entered = managementCardAccessNumber, !model.isConnecting else { return }
-    guard transition(.startManagementClassification) else { return }
-    activation = nil
-    activationNeeds = nil
-    activationPinLengths = nil
-    isCardAccessNumberFieldFocused = false
-    Task {
-      await processClassification(entered: entered, purpose: purpose)
-    }
-  }
-
-  private func processClassification(
-    entered: String,
-    purpose: CardConnectionPurpose
-  ) async {
-    guard let result = await model.connect(cardAccessNumber: entered) else {
-      transition(.classificationFailed)
-      return
-    }
-    guard entered == managementCardAccessNumber else {
-      model.invalidateCardStatus()
-      transition(.classificationFailed)
-      return
-    }
-    handleClassificationResult(result, purpose: purpose)
-  }
-
-  private func handleClassificationResult(
-    _ result: CardCredentialsModel.ConnectionResult,
-    purpose: CardConnectionPurpose
-  ) {
-    switch result {
-    case .activated:
-      handleActivated(purpose: purpose)
-
-    case .activationRequired(let activation, let needs, let pinLengths):
-      handleActivationRequired(
-        activation: activation,
-        needs: needs,
-        pinLengths: pinLengths)
-
-    case .wrongCardAccessNumber:
-      handleWrongCardAccessNumber()
-
-    case .failed:
-      transition(.classificationFailed)
-    }
-  }
-
-  private func handleActivated(purpose _: CardConnectionPurpose) {
-    if retryHealth.recovery != nil {
-      transition(.classificationRecoveryRequired)
-      return
-    }
-    transition(.classificationActivated)
-  }
-
-  private func handleActivationRequired(
-    activation: ActivationClassification,
-    needs: CardActivationNeeds,
-    pinLengths: CardPinLengths
-  ) {
-    self.activation = activation
-    activationNeeds = needs
-    activationPinLengths = pinLengths
-    transition(.classificationActivationRequired)
-  }
-
-  private func handleWrongCardAccessNumber() {
-    if !isDemonstration, cardAccessNumberEntry.isEmpty {
-      model.forgetCardAccessNumber()
-      if hasIdentity {
-        Task { await model.forgetEverythingAfterCardMismatch() }
+  #if os(iOS)
+    /// One side-effect-free NFC snapshot decides activation, recovery, and the
+    /// healthy path before PIN management opens.
+    internal func classifyIdentityCard(for purpose: CardConnectionPurpose) {
+      guard let entered = managementCardAccessNumber, !model.isConnecting else { return }
+      guard transition(.startManagementClassification) else { return }
+      DocumentRegistry.shared.clearAntennaActivation()
+      isCardAccessNumberFieldFocused = false
+      let source = DocumentRegistry.shared.setupSource
+      Task {
+        await processClassification(entered: entered, purpose: purpose, source: source)
       }
     }
-    cardAccessNumberEntry = ""
-    isCardAccessNumberFieldFocused = true
-    transition(.classificationWrongCardAccessNumber)
-  }
 
-  /// Activation succeeded on the card; updates state and dismisses the form.
-  internal func activationSucceeded() {
-    setupAccessNumber = nil
-    activation = nil
-    activationNeeds = nil
-    activationPinLengths = nil
-    model.refresh()
-    transition(.activationSucceeded)
-  }
+    private func processClassification(
+      entered: String,
+      purpose: CardConnectionPurpose,
+      source: DocumentRegistry.SetupSource?
+    ) async {
+      guard let result = await model.connect(cardAccessNumber: entered) else {
+        transition(.classificationFailed)
+        return
+      }
+      guard entered == managementCardAccessNumber else {
+        model.invalidateCardStatus()
+        transition(.classificationFailed)
+        return
+      }
+      switch result {
+      case .activated:
+        handleActivated(purpose: purpose)
+
+      case .activationRequired(let activation, let needs, let pinLengths):
+        handleActivationRequired(
+          activation: activation,
+          needs: needs, pinLengths: pinLengths, source: source)
+
+      case .wrongCardAccessNumber:
+        handleWrongCardAccessNumber()
+
+      case .failed:
+        transition(.classificationFailed)
+      }
+    }
+
+    private func handleActivated(purpose _: CardConnectionPurpose) {
+      if retryHealth.recovery != nil {
+        transition(.classificationRecoveryRequired)
+        return
+      }
+      transition(.classificationActivated)
+    }
+
+    private func handleActivationRequired(
+      activation: ActivationClassification,
+      needs: CardActivationNeeds,
+      pinLengths: CardPinLengths,
+      source: DocumentRegistry.SetupSource?
+    ) {
+      guard let source,
+        DocumentRegistry.shared.recordActivation(
+          .init(source: source, classification: activation, needs: needs, lengths: pinLengths))
+      else {
+        setupAccessNumber = nil
+        transition(.classificationFailed)
+        return
+      }
+      transition(.classificationActivationRequired)
+    }
+
+    private func handleWrongCardAccessNumber() {
+      if !isDemonstration, cardAccessNumberEntry.isEmpty {
+        model.forgetCardAccessNumber()
+        if hasIdentity {
+          Task { await model.forgetEverythingAfterCardMismatch() }
+        }
+      }
+      cardAccessNumberEntry = ""
+      isCardAccessNumberFieldFocused = true
+      transition(.classificationWrongCardAccessNumber)
+    }
+
+    /// Activation succeeded on the card; updates state and dismisses the form.
+    internal func activationSucceeded() {
+      setupAccessNumber = nil
+      model.refresh()
+      transition(.activationSucceeded)
+    }
+
+  #endif
 
   /// Persistent identity is an input event, never an alternate navigation
   /// branch outside the reducer.
@@ -155,6 +153,7 @@ extension CardCredentialsView {
       guard !model.isConnecting, !primingModel.isRunning,
         entry.matches(OrganizationCardStore.kind())
       else { return }
+      presentedRoute = nil
       clearEntries()
       if flowState != .home {
         flowState = .home
@@ -165,9 +164,7 @@ extension CardCredentialsView {
         #endif
         return
       }
-      activation = nil
-      activationNeeds = nil
-      activationPinLengths = nil
+      DocumentRegistry.shared.clearAntennaActivation()
       isCardAccessNumberFieldFocused = false
       model.clearFailure()
       model.invalidateCardStatus()
@@ -175,6 +172,7 @@ extension CardCredentialsView {
         let travel = TravelDocumentModel.shared
         let lifetime = travel.lifetime
         let antenna = DocumentRegistry.Antenna(in: travel.registry)
+        let source = DocumentRegistry.shared.setupSource
         let passport = await primingModel.prime(entry: entry)
         model.refresh()
         if let passport {
@@ -186,13 +184,15 @@ extension CardCredentialsView {
           else { return }
           openTravelDocument(.local)
         } else {
-          finishIdentitySetup(entry: entry)
+          finishIdentitySetup(entry: entry, source: source)
         }
       }
     }
 
     /// Only the typed personal credential can continue to activation or recovery.
-    private func finishIdentitySetup(entry: CardPriming.SetupEntry) {
+    private func finishIdentitySetup(
+      entry: CardPriming.SetupEntry, source: DocumentRegistry.SetupSource?
+    ) {
       guard entry.matches(OrganizationCardStore.kind()) else {
         transition(.classificationFailed)
         return
@@ -212,17 +212,17 @@ extension CardCredentialsView {
       }
       switch primingModel.refusal {
       case .wrongCardAccessNumber:
+        primingModel.clearFailure()
         cardAccessNumberEntry = ""
         isCardAccessNumberFieldFocused = true
         transition(.classificationWrongCardAccessNumber)
-        isCorrectingCardAccessNumber = true
+        presentedRoute = .setupCard(correcting: true)
 
       case .activationRequired(let activation, let needs, let pinLengths):
         setupAccessNumber = entry.personalAccessNumber()
-        self.activation = activation
-        activationNeeds = needs
-        activationPinLengths = pinLengths
-        transition(.classificationActivationRequired)
+        primingModel.clearFailure()
+        handleActivationRequired(
+          activation: activation, needs: needs, pinLengths: pinLengths, source: source)
 
       case .secureChannelTimedOut, nil:
         cardAccessNumberEntry = ""
@@ -231,23 +231,26 @@ extension CardCredentialsView {
     }
   #endif
 
-  /// A live reader identity opens management directly: its card is already present.
-  internal func openCardManagement() {
-    if hasReaderIdentity || managesOrganizationOverNFC {
+  #if os(iOS)
+    /// A live reader identity opens management directly: its card is already present.
+    internal func openCardManagement() {
+      if hasReaderIdentity || managesOrganizationOverNFC {
+        synchronizeIdentityState()
+        transition(.openVerifiedManagement)
+        return
+      }
+      guard managementCardAccessNumber != nil, !model.isConnecting else { return }
       synchronizeIdentityState()
-      transition(.openVerifiedManagement)
-      return
+      if activationPending {
+        transition(.openKnownActivation)
+      } else if model.hasVerifiedCardStatus {
+        transition(.openVerifiedManagement)
+      } else {
+        classifyIdentityCard(for: .pinManagement)
+      }
     }
-    guard managementCardAccessNumber != nil, !model.isConnecting else { return }
-    synchronizeIdentityState()
-    if let activationNeeds, activationNeeds.any {
-      transition(.openKnownActivation)
-    } else if model.hasVerifiedCardStatus {
-      transition(.openVerifiedManagement)
-    } else {
-      classifyIdentityCard(for: .pinManagement)
-    }
-  }
+
+  #endif
 
   /// Empties the field once it has nothing left to describe.
   internal func clearEntries() {

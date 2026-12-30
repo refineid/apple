@@ -36,8 +36,6 @@
 
     private func select() {
       switch choice {
-      case .local:
-        open(.local)
       case .readers(let tabs):
         if let tab = tabs.first { open(.reader(tab)) }
       #if REFINEID_REMOTE_CARD
@@ -50,7 +48,6 @@
 
   extension CardCredentialsView {
     internal enum TravelChoice {
-      case local
       case readers([TravelTab])
       #if REFINEID_REMOTE_CARD
         case remote(RemoteTravelScanner)
@@ -75,11 +72,7 @@
     /// Keep a way to start a standalone read when there is no document yet.
     internal var travelChoice: TravelChoice? {
       guard displayedDocument == nil else { return nil }
-      if isDemonstration {
-        let card = demoMode.state.card
-        guard card.transport == .nearField, card.cardPresent, card.profile == .finnishCitizen
-        else { return nil }
-      }
+      guard !isDemonstration else { return nil }
       let tabs = ReaderTravelRoute(registry: .shared).menuDocuments
       if !tabs.isEmpty {
         // A named card on home owns its own certificate-bound read. Keep
@@ -90,9 +83,7 @@
       guard !hasReaderIdentity, identityHolder == nil,
         DocumentRegistry.shared.bindings.isEmpty
       else { return nil }
-      if offersNearField {
-        return .local
-      }
+      guard !offersNearField else { return nil }
       #if REFINEID_REMOTE_CARD
         if let holder = remoteModel.holder,
           let named = RemoteTravelScanner(.identity(holder: holder))

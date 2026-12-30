@@ -21,14 +21,14 @@ public enum ActivationClassification: Hashable, Sendable {
   /// An organization card: §4.6.1 under the organization numbering.
   case organization
 
-  /// The scheme the activation runs.
-  public var scheme: ActivationScheme {
+  /// EstEID has no issuance-letter activation scheme.
+  public var scheme: ActivationScheme? {
     switch self {
     case .citizen(let scheme):
       scheme
 
     case .estonian:
-      .presetActivationPin
+      nil
 
     case .organization:
       .activationCodeIsPuk
