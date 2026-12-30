@@ -82,8 +82,11 @@
           let besideFold = XCTNSPredicateExpectation(
             predicate: NSPredicate { _, _ in
               MainActor.assumeIsolated {
+                // The application frame can stay in portrait coordinates on the inner display.
+                let window = app.windows.firstMatch.frame
                 let login = app.buttons[UITestIdentifiers.setupAuthenticate]
-                return pair.frame.maxX < app.frame.midX && login.frame.maxX < app.frame.midX
+                return window.width > window.height && pair.frame.maxX < window.midX
+                  && login.frame.maxX < window.midX
               }
             }, object: nil)
           XCTAssertEqual(
