@@ -12,7 +12,7 @@
     /// Approval of local access carries no credential.
     internal enum Decision: Sendable {
       case entered(CardAccessNumber)
-      case useLocalAccess
+      case useLocalAccess(ReaderAttachment.Borrow?)
     }
 
     internal final class Prompt: Identifiable, Sendable {
@@ -181,7 +181,8 @@
         }
       }
       let answer = decision
-      let access: Decision? = request.hasAccess ? .useLocalAccess : entered.map(Decision.entered)
+      let access: Decision? =
+        request.hasAccess ? .useLocalAccess(nil) : entered.map(Decision.entered)
       ready = false
       reporter = nil
       decision = nil

@@ -112,12 +112,14 @@
       case .entered(let number):
         guard attempt.passport == nil else { return nil }
         return (number, nil)
-      case .useLocalAccess:
+      case .useLocalAccess(let borrow):
         if attempt.source.route.usesReader {
-          guard let reader = attempt.source.reader, let number = reader.accessNumber else {
+          guard let reader = attempt.source.reader, let borrow, borrow.attachment === reader,
+            borrow.lease.isCurrent, let number = reader.accessNumber
+          else {
             return nil
           }
-          return (number, reader.borrow)
+          return (number, borrow)
         }
         let number =
           attempt.passport != nil

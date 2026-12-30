@@ -47,7 +47,9 @@ extension CardCredentialsView {
         transition(.classificationFailed)
         return
       }
-      guard entered == managementCardAccessNumber else {
+      guard entered == managementCardAccessNumber, !Task.isCancelled,
+        let source, source == DocumentRegistry.shared.setupSource
+      else {
         model.invalidateCardStatus()
         transition(.classificationFailed)
         return
@@ -168,12 +170,19 @@ extension CardCredentialsView {
       isCardAccessNumberFieldFocused = false
       model.clearFailure()
       model.invalidateCardStatus()
+      let source = DocumentRegistry.shared.setupSource
       Task { @MainActor in
         let travel = TravelDocumentModel.shared
         let lifetime = travel.lifetime
         let antenna = DocumentRegistry.Antenna(in: travel.registry)
-        let source = DocumentRegistry.shared.setupSource
         let passport = await primingModel.prime(entry: entry)
+        guard !Task.isCancelled, let source, source == DocumentRegistry.shared.setupSource,
+          UIApplication.shared.applicationState != .background,
+          UIApplication.shared.isProtectedDataAvailable
+        else {
+          transition(.classificationFailed)
+          return
+        }
         model.refresh()
         if let passport {
           guard transition(.classificationPassport), !Task.isCancelled,

@@ -129,12 +129,14 @@
         switch decision {
         case .entered(let number):
           await read(token, request: scan, number: number, borrowedFrom: nil)
-        case .useLocalAccess:
-          guard let number = attachment.accessNumber else {
+        case .useLocalAccess(let borrow):
+          guard let borrow, borrow.attachment === attachment, borrow.lease.isCurrent,
+            let number = attachment.accessNumber
+          else {
             try? await coordinator.cardError(operationID: token)
             return
           }
-          await read(token, request: scan, number: number, borrowedFrom: attachment.borrow)
+          await read(token, request: scan, number: number, borrowedFrom: borrow)
         }
       }
     }
@@ -190,8 +192,9 @@
         }
         let answer: TravelDisclosure.Decision?
         if selected.accessNumber != nil {
+          let borrow = selected.borrow
           try await coordinator.reportProgress(operationID: token, event: .consentShown)
-          answer = .useLocalAccess
+          answer = borrow.lease.isCurrent ? .useLocalAccess(borrow) : nil
         } else {
           let prompt = TravelDisclosure.Prompt(
             session: identifier, operation: token, device: device, fields: request.fields,

@@ -162,8 +162,11 @@
       let identity = homeTravelIdentity
       return homeScreen(fullWidth: identity != nil) {
         if let identity {
-          TravelIdentityView(identity: identity)
-            .id(identity.homeID)
+          VStack {
+            if showsSafariExtensionNotice { safariExtensionSection }
+            TravelIdentityView(identity: identity)
+              .id(identity.homeID)
+          }
         } else {
           setupContent
         }

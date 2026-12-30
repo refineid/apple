@@ -60,6 +60,10 @@
       switch mode {
       case .readerIdentity:
         guard readerHolders.count == 1, let holder = readerHolders.first else { return nil }
+        if case .reader(let tab, _) = holder.source {
+          let tabs = ReaderTravelRoute(registry: .shared).menuDocuments
+          guard tabs.count == 1, tabs.first?.documentID == tab.documentID else { return nil }
+        }
         selected = holder
       case .identity(let name):
         selected = TravelIdentity.saved(name: name)

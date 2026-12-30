@@ -17,8 +17,8 @@ extension DocumentRegistry {
 
   #if os(iOS)
     internal enum SetupSource: Equatable {
-      case antenna(Antenna)
-      case virtual(UUID)
+      case antenna(Antenna, UUID)
+      case virtual(UUID, UUID)
     }
 
     /// Classification evidence for one setup read, without any credentials.
@@ -42,8 +42,8 @@ extension DocumentRegistry {
     }
 
     internal var setupSource: SetupSource? {
-      if DemoMode.shared.isActive { return .virtual(DemoMode.shared.sourceID) }
-      return Antenna(in: self).map(SetupSource.antenna)
+      if DemoMode.shared.isActive { return .virtual(DemoMode.shared.sourceID, setupGeneration) }
+      return Antenna(in: self).map { .antenna($0, setupGeneration) }
     }
 
     /// The sole live reader insertion takes priority over an antenna observation.
@@ -113,7 +113,9 @@ extension DocumentRegistry {
       return true
     }
 
+    /// End pending setup even when the next operation uses the same antenna.
     internal func clearAntennaActivation() {
+      setupGeneration = UUID()
       antennaActivation = nil
     }
   #endif

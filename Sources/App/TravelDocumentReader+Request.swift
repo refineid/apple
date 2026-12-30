@@ -100,9 +100,14 @@ extension TravelDocumentReader {
     internal var lease: ReaderAttachment.AccessLease?
     internal var isDisclosure = false
 
+    /// The original reader can still be reset after cancelling data reads.
+    internal var ownsReader: Bool {
+      storedAccess?.isCurrent != false && readerGuard?.isCurrent != false
+    }
+
     internal var isActive: Bool {
-      !cancelled.withLock { $0 } && storedAccess?.isCurrent != false && antenna?.isCurrent != false
-        && readerGuard?.isCurrent != false && lease?.isCurrent != false
+      !cancelled.withLock { $0 } && ownsReader && antenna?.isCurrent != false
+        && lease?.isCurrent != false
     }
 
     /// Check on the worker queue before the desktop reader can be reset.

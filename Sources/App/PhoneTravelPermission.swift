@@ -138,8 +138,10 @@
       if attempt.passport != nil || attempt.source.reader?.accessNumber != nil
         || (!attempt.source.route.usesReader && attempt.source.registration != nil && savedAccess)
       {
+        let borrow = attempt.source.reader?.borrow
         try await automatic()
-        decision = .useLocalAccess
+        guard borrow?.lease.isCurrent != false else { return nil }
+        decision = .useLocalAccess(borrow)
       } else {
         decision = await enter()
       }

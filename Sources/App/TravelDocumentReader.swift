@@ -160,7 +160,7 @@ internal enum TravelDocumentReader {
           }
           defer {
             #if os(macOS)
-              if sessionCard.isValid, request.isActive,
+              if sessionCard.isValid, request.ownsReader,
                 SlotCardReset.resetCard(slotNamed: slotName)
               {
                 Thread.sleep(forTimeInterval: Self.postResetSettleSeconds)

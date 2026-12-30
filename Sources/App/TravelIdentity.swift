@@ -21,7 +21,7 @@
 
     /// Tie SwiftUI state to the actual insertion or saved registration.
     internal enum HomeID: Hashable {
-      case insertion(DocumentID)
+      case insertion(DocumentID, Data)
       case registration(UUID)
     }
 
@@ -35,8 +35,8 @@
         case .antenna(let selection):
           .registration(selection.registration.generation ?? identifier)
       #endif
-      case .reader(let tab, _):
-        .insertion(tab.documentID)
+      case .reader(let tab, let certificate):
+        .insertion(tab.documentID, certificate)
       case .demonstration(let sourceID, _):
         .registration(sourceID)
       case .nameOnly:

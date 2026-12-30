@@ -14,6 +14,19 @@
   internal struct CardIdentityViewTests {
     private static let maxPersonNameLength = 54
 
+    #if os(iOS)
+      @Test
+      @MainActor
+      internal func readerHomeChangesWhenOnlyTheAuthenticationLeafChanges() throws {
+        let insertion = DocumentRegistryTests.antenna("Reader")
+        let tab = try #require(
+          TravelTab.from(insertion: insertion, printedSerial: nil, documentNumber: nil))
+        let first = TravelIdentity(name: "Holder", source: .reader(tab, Data("one".utf8)))
+        let next = TravelIdentity(name: "Holder", source: .reader(tab, Data("two".utf8)))
+        #expect(first.homeID != next.homeID)
+      }
+    #endif
+
     @Test
     @MainActor
     internal func fiftyFourCharacterNameInCardIdentitySection() {

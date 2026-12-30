@@ -161,7 +161,11 @@ extension CardCredentialsView {
         .onValueChange(of: cardSelection.kind) { _ in
           if !hasReaderIdentity {
             flowDestination.wrappedValue = nil
-            presentedRoute = nil
+            if case .setupCard = presentedRoute {
+              presentedRoute = .setupCard(correcting: false)
+            } else {
+              presentedRoute = nil
+            }
           }
           DocumentRegistry.shared.clearAntennaActivation()
           setupAccessNumber = nil

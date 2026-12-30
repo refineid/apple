@@ -50,8 +50,8 @@
 
     internal var body: some View {
       ZStack {
-        if phase == .active, identity.isCurrent {
-          if let summary = identity.summary ?? model.document.map(TravelSummary.verified) {
+        if phase == .active, identity.isCurrent, model.expectedCertificate == identity.leaf {
+          if let summary = visibleSummary {
             TravelDocumentPage(details: summary.details, media: summary.media, includeName: false) {
               heading
             }
@@ -76,12 +76,12 @@
       }
       .privacySensitive()
       .task(id: phase) {
-        guard phase == .active, identity.isCurrent, identity.summary == nil,
+        guard phase == .active, identity.isCurrent, model.expectedCertificate == identity.leaf,
           case .reader(let tab, _) = identity.source
         else { return }
         let lifetime = model.lifetime
         model.applyAttachedSlots([tab], preferredSlotName: tab.slotName)
-        await model.readWithStoredCanIfAvailable()
+        if identity.summary == nil { await model.readWithStoredCanIfAvailable() }
         guard !Task.isCancelled, identity.isCurrent, lifetime == model.lifetime else { return }
         ready = true
       }
@@ -101,6 +101,12 @@
           }
         }
       #endif
+    }
+
+    private var visibleSummary: TravelSummary? {
+      if let summary = identity.summary { return summary }
+      if case .reader = identity.source, !model.hasReaderAccess { return nil }
+      return model.document.map(TravelSummary.verified)
     }
 
     private var heading: some View {

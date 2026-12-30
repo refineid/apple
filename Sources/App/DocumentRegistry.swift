@@ -28,6 +28,7 @@ internal final class DocumentRegistry {
   internal let routeMonitor = CardSessionRoute.Monitor()
   internal private(set) var sessionRoute = CardSessionRoute.unavailable
   #if os(iOS)
+    internal var setupGeneration = UUID()
     internal var antennaActivation: AntennaActivation?
   #endif
   internal private(set) var soleReader: SoleReader?
@@ -121,7 +122,7 @@ internal final class DocumentRegistry {
     routeMonitor.publish(route)
     if route != sessionRoute {
       #if os(iOS)
-        antennaActivation = nil
+        clearAntennaActivation()
       #endif
       sessionRoute = route
     }

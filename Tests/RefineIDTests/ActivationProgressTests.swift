@@ -52,6 +52,20 @@ internal struct ActivationProgressTests {
     }
 
     @Test
+    internal func clearingSetupRejectsLateActivationOnTheSameAntenna() throws {
+      let registry = DocumentRegistry()
+      registry.replace([])
+      let source = try #require(registry.setupSource)
+      let pending = DocumentRegistry.AntennaActivation(
+        source: source, classification: .citizen(.presetActivationPin),
+        needs: .init(pin1: true, pin2: true), lengths: .notListed(numbering: .citizen))
+      registry.clearAntennaActivation()
+      #expect(registry.setupSource != nil)
+      #expect(!registry.recordActivation(pending))
+      #expect(registry.activationTarget == nil)
+    }
+
+    @Test
     internal func activationTracksOneSourceAcrossDismissalAndReplacement() throws {
       let registry = DocumentRegistry()
       registry.replace([])

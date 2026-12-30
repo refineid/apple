@@ -229,8 +229,8 @@ An iPhone simulator without an NFC slot labels this action **RAPP (debug)**
 so the test route is clear. The iPad simulator keeps the iPad label.
 An attached reader takes the place of pairing. Show the insertion prompt
 when the reader is empty. A lone passport on its pad opens in place, even
-on a phone with built-in NFC. Verification and the card menu remain
-available. Removal clears the view. A connected phone can offer a scanner
+on a phone with built-in NFC. Verification stays available. Enable the
+card menu only when it has an action. Removal clears the view. A connected phone can offer a scanner
 before it has a document, so opening the travel task starts the read.
 
 The [setup actions](../../Sources/App/SetupActionsView.swift) share a

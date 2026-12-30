@@ -78,6 +78,23 @@
     }
 
     @Test
+    internal func automaticAccessCannotRenewItsBorrowDuringApproval() async throws {
+      let reader = try openedReader()
+      let request = try begin(reader, .details)
+      let owner = try #require(model.registry.travelAttachment(on: reader.route))
+      let number = try #require(owner.accessNumber)
+      let answer = try await permission.decide(
+        request, savedAccess: false,
+        automatic: {
+          owner.refused(number)
+          owner.remember(number)
+        },
+        enter: { nil })
+      #expect(answer == nil)
+      #expect(!permission.permits(request))
+    }
+
+    @Test
     internal func refusedReaderNumberRequiresFreshEntryForAnApprovedImage() async throws {
       let reader = try openedReader()
       try approveDetails(reader)
