@@ -14,14 +14,9 @@
     internal let holders: [TravelIdentity]
 
     internal var body: some View {
-      if !holders.isEmpty {
-        Section {
-          ForEach(holders, id: \.identifier) { holder in
-            TravelIdentityRow(name: holder.name, reader: holder)
-          }
-        } header: {
-          CompactSectionHeader(title: String(localized: "Identity"))
-        }
+      ForEach(holders, id: \.identifier) { holder in
+        TravelIdentityRow(name: holder.name, reader: holder)
+          .homeIdentity()
       }
     }
   }

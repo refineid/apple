@@ -86,6 +86,7 @@ internal final class LocalizationUITests: XCTestCase {
         arguments: ["--virtual-card", "absent"])
       app.activate()
       self.applyRegisteredVirtualCard(in: app)
+      showCardActions(in: app)
       XCTAssertTrue(
         app.buttons[UITestIdentifiers.pinCodesButton].waitForExistence(timeout: 10),
         "PIN Management is not exposed in \(language)"

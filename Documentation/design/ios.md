@@ -188,25 +188,31 @@ clears the results.
 
 ## Setting a card up
 
-On an iPhone with NFC, a fresh install offers **Sign**, **Verify**, and
-**Log in** in that order. Each button pairs a short verb with an SF Symbol.
-VoiceOver names the full task. The buttons start operations, so none has a
-persistent selected state. The **…** menu opens Travel Document during
-NFC setup and after registration.
+Keep **Sign**, **Verify**, **Log in** and **Card** in the same order on
+iPhone and iPad. Each command has a short label and an SF Symbol. VoiceOver
+names the full task. The [toolbar](https://developer.apple.com/design/human-interface-guidelines/toolbars)
+stays in place when an identity arrives. Dim commands that cannot start.
 
-Keep all three actions in place on iPhone during setup and standalone
-travel reads. Dim and disable **Sign** and **Log in** when no card
-can be read for those tasks. **Verify** still opens Files. A simulator
-without NFC can exercise the full bar with a virtual NFC card.
+- **Sign** starts a document with NFC setup, a local identity or a current
+  signing offer from the paired phone. Keep a required PIN 2 change visible.
+- **Verify** opens Files even without a card.
+- **Log in** starts NFC registration. Once an identity is available, the
+  website starts the login in the browser. The app does not ask for a
+  second registration or for credentials belonging to the paired phone.
+- **Card** replaces the local identity with two centered glass controls,
+  **Remote Access** and **PINs**. Tap **Card** again to return. Only a
+  phone that serves cards can enable remote access. PIN management stays
+  on the device holding the card. A card awaiting activation still opens
+  activation directly.
 
 On a requester without NFC, center **Pair a phone** above the bar.
-An iPad without a card offers verification only in that bar.
-An attached reader takes the place of pairing. Show
-the insertion prompt when the reader is empty. A lone passport on its
-pad opens travel details in place, even on a phone with built-in NFC.
-Keep verification available while the document is open. Removing the
+An attached reader takes the place of pairing. Show the insertion prompt
+when the reader is empty. A lone passport on its pad opens travel details
+in place, even on a phone with built-in NFC. Only verification remains
+available in the bar while a standalone document is open. Removing the
 passport clears the view. A connected phone can offer a scanner before
 it has a document, so its travel control starts the requested read.
+The **…** menu opens Travel Document during NFC setup and after registration.
 
 The [setup actions](../../Sources/App/SetupActionsView.swift) share a
 Liquid Glass background in a bottom safe area bar. The labels stay visible

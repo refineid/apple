@@ -87,6 +87,9 @@ internal enum UITestIdentifiers {
 
   /// The minting action after its last attempt failed.
 
+  /// Toggles the two local card actions on the home screen.
+  internal static let cardActions = "cardActions"
+
   /// The main window's route into PIN management.
   internal static let pinCodesButton = "pinCodesButton"
 

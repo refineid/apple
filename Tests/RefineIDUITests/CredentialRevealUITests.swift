@@ -26,6 +26,7 @@
 
     internal func testRevealSwapsToStandardFieldAndBack() {
       let app = UITestApp.launchVirtualCard(scenario: "activated-reader")
+      showCardActions(in: app)
       let key = app.buttons[UITestIdentifiers.pinCodesButton]
       XCTAssertTrue(key.waitForExistence(timeout: Self.appearTimeout))
       key.tap()

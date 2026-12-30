@@ -174,6 +174,7 @@
       if toggle.exists {
         return
       }
+      showCardActions(in: app)
       let row = element("RappPairingRow", in: app)
       if row.waitForExistence(timeout: Self.appearTimeout) {
         row.tap()

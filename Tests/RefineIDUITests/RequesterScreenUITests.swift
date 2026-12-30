@@ -27,9 +27,15 @@
         element(UITestIdentifiers.connectRemoteReader, in: app)
           .waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertTrue(element(UITestIdentifiers.verifyDocuments, in: app).exists)
+      for disabled in [
+        UITestIdentifiers.signDocuments, UITestIdentifiers.setupAuthenticate,
+        UITestIdentifiers.cardActions,
+      ] {
+        let button = app.buttons[disabled]
+        XCTAssertTrue(button.exists)
+        XCTAssertFalse(button.isEnabled)
+      }
       for absent in [
-        UITestIdentifiers.signDocuments,
-        UITestIdentifiers.setupAuthenticate,
         UITestIdentifiers.pinCodesButton,
         UITestIdentifiers.remoteAccessToggle,
         UITestIdentifiers.cardAccessNumberField,
@@ -48,7 +54,7 @@
         element(UITestIdentifiers.verifyDocuments, in: app)
           .waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(element(UITestIdentifiers.connectingPairedPhone, in: app).exists)
-      XCTAssertFalse(element(UITestIdentifiers.signDocuments, in: app).exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].isEnabled)
       XCTAssertFalse(element(UITestIdentifiers.remoteCardHolder, in: app).exists)
       XCTAssertFalse(element(UITestIdentifiers.pairingCodeEntry, in: app).exists)
       XCTAssertFalse(app.buttons["remoteTravelDocument"].exists)
@@ -66,8 +72,8 @@
       XCTAssertFalse(app.buttons["readerDocumentMenu"].exists)
       XCTAssertFalse(app.buttons["phoneCardMenu"].exists)
       XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
-      XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
-      XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].isEnabled)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].isEnabled)
       pair.tap()
       let code = app.textFields[UITestIdentifiers.pairingCodeEntry]
       XCTAssertTrue(code.waitForExistence(timeout: UITestApp.appearTimeout))

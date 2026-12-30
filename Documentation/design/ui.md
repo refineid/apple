@@ -21,6 +21,11 @@ changes the same line. Nothing to dismiss.
 Offer only tasks the person can start now. Apply the same rule to
 buttons, menus, drop areas and the words on them.
 
+Keep the four [iPhone and iPad home commands](ios.md#setting-a-card-up)
+in fixed positions as a reader, card or paired phone comes and goes.
+Dim unavailable commands so a change of state never moves a different
+action under the person's finger.
+
 ### PIN management
 
 PINs belong to a card. With no reader or an empty reader, leave PIN
@@ -33,7 +38,7 @@ leaves the reader. A FINEID awaiting activation offers activation alone.
 
 ### Document signing
 
-With no card or paired phone available to sign, omit **Sign**, the format
+On the Mac, with no card or paired phone available to sign, omit **Sign**, the format
 selector and the signature PIN field. Leave out the invitation to sign, too.
 There is no need to explain that signing is unavailable.
 

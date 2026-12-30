@@ -40,7 +40,10 @@
       let sign = app.buttons[UITestIdentifiers.signDocuments]
       let verify = app.buttons[UITestIdentifiers.verifyDocuments]
       let login = app.buttons[UITestIdentifiers.setupAuthenticate]
-      XCTAssertTrue(sign.exists && verify.exists && login.exists)
+      let card = app.buttons[UITestIdentifiers.cardActions]
+      XCTAssertTrue(sign.exists && verify.exists && login.exists && card.exists)
+      XCTAssertFalse(card.isEnabled)
+      XCTAssertLessThan(login.frame.midX, card.frame.midX)
       XCTAssertEqual(sign.isEnabled, cardEnabled)
       XCTAssertTrue(verify.isEnabled)
       XCTAssertEqual(login.isEnabled, cardEnabled)
@@ -84,9 +87,9 @@
               MainActor.assumeIsolated {
                 // The application frame can stay in portrait coordinates on the inner display.
                 let window = app.windows.firstMatch.frame
-                let login = app.buttons[UITestIdentifiers.setupAuthenticate]
+                let card = app.buttons[UITestIdentifiers.cardActions]
                 return window.width > window.height && pair.frame.maxX < window.midX
-                  && login.frame.maxX < window.midX
+                  && card.frame.maxX < window.midX
               }
             }, object: nil)
           XCTAssertEqual(

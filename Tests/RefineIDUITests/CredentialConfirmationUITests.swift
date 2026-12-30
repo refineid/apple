@@ -66,6 +66,11 @@ internal final class CredentialConfirmationUITests: XCTestCase {
   /// Opens the management window, or skips when no card is present.
   private func management() throws -> XCUIApplication {
     let app = UITestApp.launch()
+    #if os(iOS)
+      let card = app.buttons[UITestIdentifiers.cardActions]
+      try XCTSkipUnless(card.waitForExistence(timeout: 2) && card.isEnabled)
+      showCardActions(in: app)
+    #endif
     let button = app.buttons[UITestIdentifiers.pinCodesButton]
     try XCTSkipUnless(
       button.waitForExistence(timeout: 2) && button.isEnabled,

@@ -161,7 +161,16 @@
     }
 
     @MainActor
+    internal func showCardActions(in app: XCUIApplication) {
+      let card = app.buttons[UITestIdentifiers.cardActions]
+      XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(card.wait(for: \.isEnabled, toEqual: true, timeout: UITestApp.appearTimeout))
+      if !card.isSelected { card.tap() }
+    }
+
+    @MainActor
     internal func openManagement(in app: XCUIApplication) {
+      showCardActions(in: app)
       let key = app.buttons[UITestIdentifiers.pinCodesButton]
       XCTAssertTrue(key.waitForExistence(timeout: UITestApp.appearTimeout))
       key.tap()

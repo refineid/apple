@@ -190,9 +190,12 @@ on the home screen, checks the bottom actions and closes the document
 to restore the card menu. Both journeys check that the birth date and
 personal number are absent from the accessibility tree. A separate
 launch without a virtual antenna checks that pairing opens the code field.
-The three iPhone actions stay in order. With no antenna or with a travel
-document open, signing and login are disabled. The simulator still opens
-Files for verification. The screenshots use symbols and a synthetic record.
+The four commands stay in order. With no card source or with a standalone
+travel document open, only verification opens Files. With an activated
+reader card, open **Card** and check the centered controls, the stationary
+bar and the return to the same holder. PIN management works with the
+local reader on both device classes. Only the virtual phone can offer
+remote access. Screenshots use symbols and a synthetic record.
 
 Each group runs under the test supervisor. A missing, skipped or failing
 test fails the group. Result bundles stay in the guest's temporary build

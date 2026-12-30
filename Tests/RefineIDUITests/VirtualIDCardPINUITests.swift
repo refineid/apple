@@ -21,6 +21,59 @@
       super.tearDown()
     }
 
+    internal func testCardActionsStayAboveTheSameBar() {
+      let app = UITestApp.launch(
+        language: "fi",
+        arguments: [
+          "--virtual-card", "activated-reader", "--hide-diagnostics", "-AppleLocale", "fi_FI",
+        ])
+      let holder = app.staticTexts[UITestIdentifiers.readerCardHolder]
+      XCTAssertTrue(holder.waitForExistence(timeout: UITestApp.appearTimeout))
+      let card = app.buttons[UITestIdentifiers.cardActions]
+      let pins = app.buttons[UITestIdentifiers.pinCodesButton]
+      let remote = app.buttons["RappPairingRow"]
+      let sign = app.buttons[UITestIdentifiers.signDocuments]
+      let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+      let login = app.buttons[UITestIdentifiers.setupAuthenticate]
+      XCTAssertTrue(sign.isEnabled && verify.isEnabled && card.isEnabled)
+      XCTAssertTrue(login.exists && !login.isEnabled)
+      XCTAssertFalse(pins.exists || remote.exists)
+      XCTAssertFalse(card.isSelected)
+      let frame = card.frame
+      attachScreenshot(app.screenshot(), named: "Card-home")
+
+      showCardActions(in: app)
+      XCTAssertTrue(pins.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(card.isSelected && pins.isEnabled)
+      XCTAssertFalse(holder.exists)
+      XCTAssertEqual(pins.label, "Tunnusluvut")
+      XCTAssertEqual(remote.label, "Etäkäyttö")
+      XCTAssertEqual(remote.isEnabled, UIDevice.current.userInterfaceIdiom == .phone)
+      XCTAssertEqual(remote.frame.midX, pins.frame.midX, accuracy: 1)
+      XCTAssertLessThan(pins.frame.maxY, card.frame.minY)
+      XCTAssertEqual(card.frame, frame)
+      XCTAssertTrue(sign.isHittable && verify.isHittable && login.exists)
+      attachScreenshot(app.screenshot(), named: "Card-menu")
+
+      card.tap()
+      XCTAssertTrue(holder.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(pins.exists || remote.exists)
+      XCTAssertEqual(card.frame, frame)
+    }
+
+    internal func testRemovingReaderCardClosesCardActions() {
+      let app = UITestApp.launchVirtualCard(scenario: "activated-reader")
+      showCardActions(in: app)
+      let pins = app.buttons[UITestIdentifiers.pinCodesButton]
+      XCTAssertTrue(pins.waitForExistence(timeout: UITestApp.appearTimeout))
+      applyScenario("absent", in: app)
+      let card = app.buttons[UITestIdentifiers.cardActions]
+      XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(card.isEnabled || card.isSelected)
+      XCTAssertFalse(pins.exists || app.buttons["RappPairingRow"].exists)
+      XCTAssertTrue(app.buttons[UITestIdentifiers.verifyDocuments].isEnabled)
+    }
+
     internal func testChangePIN1RunsThroughGUI() {
       assertCredentialJourney(
         VirtualIDCardUITestSupport.CredentialJourney(

@@ -225,6 +225,7 @@
         (UITestIdentifiers.signDocuments, "Allekirjoita asiakirja"),
         (UITestIdentifiers.verifyDocuments, "Tarkasta asiakirja"),
         (UITestIdentifiers.setupAuthenticate, "Kirjaudu verkkosivulle"),
+        (UITestIdentifiers.cardActions, "Kortti"),
       ]
       var frames: [CGRect] = []
       for (identifier, name) in actions {

@@ -29,31 +29,13 @@ extension CardCredentialsView {
     /// The failures a setup hold can leave behind.
     @ViewBuilder internal var setupFailureContent: some View {
       #if REFINEID_LOCAL_CARD
-        if let failure = primingModel.failure {
+        if mode != .readerIdentity, let failure = primingModel.failure {
           CredentialOutcomeText(message: failure, tone: .failure)
             .accessibilityIdentifier("primeFailureMessage")
         }
       #endif
       if let failure = model.failure {
         CredentialOutcomeText(message: failure, tone: .failure)
-      }
-    }
-
-    /// The screen's mode content: the regular sections.
-    @ViewBuilder internal var navigationModeContent: some View {
-      if showsSafariExtensionNotice {
-        safariExtensionSection
-      }
-      #if FEATURE_DOCUMENT_VERIFICATION
-        signingSection
-      #else
-        if signingAvailable || signingBlockedByInitialPin2 {
-          signingSection
-        }
-      #endif
-      documentImportError
-      if mode != .remoteOnly {
-        cardSection
       }
     }
   #endif
@@ -66,14 +48,12 @@ extension CardCredentialsView {
           homeScreen {
             displayedDocument
           }
-        } else if mode == .setup {
-          setupActionsScreen
         } else if mode == .remoteOnly {
           remoteReaderScreen
         } else if case .holding(let kind) = mode {
           NearFieldHoldInstructionView(kind: kind)
         } else {
-          modeForm
+          setupActionsScreen
         }
       #else
         modeForm
@@ -96,6 +76,7 @@ extension CardCredentialsView {
               )
               .accessibilityIdentifier("phoneTravelDocument")
             }
+            .accessibilityLabel("Travel Document")
             .accessibilityIdentifier("phoneCardMenu")
           }
         }
@@ -121,28 +102,21 @@ extension CardCredentialsView {
     #endif
   }
 
-  /// The form for every mode but setup.
-  internal var modeForm: some View {
-    Form {
-      #if os(iOS)
-        navigationModeContent
-      #else
+  #if os(macOS)
+    private var modeForm: some View {
+      Form {
         if activeHoldKind == nil {
           managementSection
         }
-      #endif
-      identityArea
-      if let failure = model.failure, activeHoldKind == nil {
-        Section {
-          CredentialOutcomeText(message: failure, tone: .failure)
+        identityArea
+        if let failure = model.failure, activeHoldKind == nil {
+          Section {
+            CredentialOutcomeText(message: failure, tone: .failure)
+          }
         }
       }
     }
-    #if os(iOS)
-      .listSections(spacing: Self.sectionSpacing)
-      .scrollDismissesKeyboard(.interactively)
-    #endif
-  }
+  #endif
 
   internal var credentialsForm: some View {
     navigationChrome

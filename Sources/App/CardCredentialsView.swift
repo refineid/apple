@@ -36,9 +36,6 @@ internal struct CardCredentialsView: View {
     internal static let cacheButtonHorizontalPadding: CGFloat = 12
     internal static let cacheButtonVerticalPadding: CGFloat = 6
     internal static let cacheButtonCornerRadius: CGFloat = 8
-    internal static let connectedBadgeHorizontalPadding: CGFloat = 8
-    internal static let connectedBadgeVerticalPadding: CGFloat = 3
-    internal static let connectedBadgeOpacity = 0.15
   }
 
   // MARK: Static Properties
@@ -256,12 +253,17 @@ internal struct CardCredentialsView: View {
   }
 
   #if os(iOS)
+    /// A phone pairing cannot supply a local credential-management route.
+    internal var hasLocalHomeIdentity: Bool {
+      hasReaderIdentity || (offersNearField && hasIdentity)
+    }
+
     /// Whether local card signing is blocked until EstEID 2025's initial
     /// PIN 2 is changed (`GED24035_015` sections 3.1, 7.8.1 and 8.3.4).
     internal var signingBlockedByInitialPin2: Bool {
       if DocumentSigner.remoteRequiresInitialPin2Change { return true }
       return Self.isSigningBlockedByInitialPin2(
-        hasLocalIdentity: hasIdentity || hasReaderIdentity,
+        hasLocalIdentity: hasLocalHomeIdentity,
         usesRemoteSigning: DocumentSigner.usesRappSigning,
         pin2RequiresChangeBeforeSigning: retryHealth.pin2RequiresChangeBeforeSigning
       )
@@ -270,7 +272,7 @@ internal struct CardCredentialsView: View {
     /// Whether a qualified signature can start right now.
     internal var signingAvailable: Bool {
       Self.isSigningAvailable(
-        hasLocalIdentity: hasIdentity || hasReaderIdentity,
+        hasLocalIdentity: hasLocalHomeIdentity,
         hasRemoteSigningIdentity: hasRemoteSigningIdentity,
         usesRemoteSigning: DocumentSigner.usesRappSigning,
         pin2RequiresChangeBeforeSigning: retryHealth.pin2RequiresChangeBeforeSigning
@@ -288,12 +290,6 @@ internal struct CardCredentialsView: View {
       if hasReaderIdentity { return true }
       if effectiveOrganizationCardEnabled { return managesOrganizationOverNFC }
       return isCardAccessNumberEntryComplete || hasConfiguredCard
-    }
-
-    /// Whether the remote card route can be taken right now.
-    internal var remoteCardAvailable: Bool {
-      if !offersNearField { return true }
-      return hasIdentity || hasReaderIdentity
     }
 
     /// Changes whenever the identities rendered by the reader rows change.

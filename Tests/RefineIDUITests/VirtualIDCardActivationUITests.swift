@@ -68,7 +68,7 @@
       XCTAssertTrue(masked, "the partial CAN must stay masked")
     }
 
-    internal func testWirelessSetupOffersItsThreeActionsUpFront() throws {
+    internal func testWirelessSetupOffersFourActionsUpFront() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
@@ -78,14 +78,15 @@
         UITestIdentifiers.signDocuments,
         UITestIdentifiers.verifyDocuments,
         UITestIdentifiers.setupAuthenticate,
+        UITestIdentifiers.cardActions,
       ] {
         let button = app.buttons[action]
         XCTAssertTrue(
           button.waitForExistence(timeout: UITestApp.appearTimeout),
           "wireless setup hid \(action)")
-        XCTAssertTrue(button.isEnabled, "\(action) is not offered up front")
+        XCTAssertEqual(button.isEnabled, action != UITestIdentifiers.cardActions)
         if let previousButton {
-          XCTAssertLessThan(previousButton.frame.maxY, button.frame.minY)
+          XCTAssertLessThanOrEqual(previousButton.frame.maxX, button.frame.minX)
         }
         previousButton = button
       }
@@ -129,7 +130,7 @@
       connect(accessNumber: "123456", in: app)
 
       XCTAssertTrue(
-        app.staticTexts["Identity"]
+        app.staticTexts[UITestIdentifiers.identityStatus]
           .waitForExistence(timeout: UITestApp.appearTimeout),
         "activated card did not continue directly through authentication")
       XCTAssertTrue(

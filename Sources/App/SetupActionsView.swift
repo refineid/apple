@@ -4,61 +4,76 @@
 #if os(iOS)
   import SwiftUI
 
-  /// These buttons start tasks, so the group has no selected item.
-  private struct SetupActionsView: View {
-    private static let minimumStackRadius: CGFloat = 24
+  /// The four commands share a single home surface, including after a card arrives.
+  private struct SetupActionsView<Center: View, Tools: View>: View {
+    private typealias Layout = CardCredentialsView.SetupScreenLayout
 
-    let canStartCardRead: Bool
+    @State private var showingCard = false
+
+    let mode: CardCredentialsView.ScreenMode
+    let documentOpen: Bool
+    let canSign: Bool
+    let canManage: Bool
     let choose: (CardCredentialsView.DocumentAction) -> Void
+    let center: Center
+    let tools: Tools
 
-    @ViewBuilder var body: some View {
-      if canStartCardRead || UIDevice.current.userInterfaceIdiom == .phone {
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: 0) {
-            actions
-          }
-          .labelStyle(SetupActionLabel(fillsColumn: true))
-          .padding(.horizontal)
-          .glassEffect()
+    private var cardSelected: Bool { showingCard && canManage }
 
-          VStack(alignment: .leading) {
-            actions
+    var body: some View {
+      GeometryReader { bounds in
+        let controlsWidth = Self.actionRegionWidth(in: bounds)
+        Group {
+          if cardSelected {
+            tools
+          } else {
+            center
           }
-          .font(.caption.weight(.medium))
-          .labelStyle(.titleAndIcon)
-          .padding()
-          .glassEffect(in: .rect(corners: .concentric(minimum: .fixed(Self.minimumStackRadius))))
         }
-        .buttonStyle(.plain)
-      } else {
-        #if FEATURE_DOCUMENT_VERIFICATION
-          verify
-            .labelStyle(SetupActionLabel())
-            .buttonStyle(.glass)
-            .buttonBorderShape(.capsule)
-        #endif
+        .frame(width: documentOpen ? bounds.size.width : controlsWidth)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .safeAreaBar(edge: .bottom) {
+          actionBar
+            .frame(maxWidth: Layout.maximumWidth)
+            .padding(.horizontal)
+            .frame(width: controlsWidth)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
       }
+      .background(Color(.systemGroupedBackground).ignoresSafeArea())
+      .onDisappear { showingCard = false }
+      .onChange(of: mode) { showingCard = false }
+      .onChange(of: canManage) { showingCard = false }
+    }
+
+    private var actionBar: some View {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 0) {
+          actions
+        }
+        .labelStyle(SetupActionLabel(fillsColumn: true))
+        .padding(.horizontal)
+        .glassEffect()
+
+        VStack(alignment: .leading) {
+          actions
+        }
+        .font(.caption.weight(.medium))
+        .labelStyle(.titleAndIcon)
+        .padding()
+        .glassEffect(in: .rect(corners: .concentric(minimum: .fixed(Layout.minimumStackRadius))))
+      }
+      .buttonStyle(.plain)
     }
 
     @ViewBuilder private var actions: some View {
       Button("Sign", systemImage: "signature") {
         choose(.sign)
       }
-      .disabled(!canStartCardRead)
+      .disabled(!canSign)
       .accessibilityLabel("Sign document")
       .accessibilityIdentifier("signDocuments")
 
-      verify
-
-      NavigationLink(value: CardCredentialsView.Route.authenticate) {
-        Label("Log in", systemImage: "person.badge.key.fill")
-      }
-      .disabled(!canStartCardRead)
-      .accessibilityLabel("Log in to website")
-      .accessibilityIdentifier("setupAuthenticate")
-    }
-
-    @ViewBuilder private var verify: some View {
       #if FEATURE_DOCUMENT_VERIFICATION
         Button("Verify", systemImage: CardCredentialsView.verificationSymbolName) {
           choose(.verify)
@@ -66,38 +81,23 @@
         .accessibilityLabel("Verify document")
         .accessibilityIdentifier("verifyDocuments")
       #endif
-    }
-  }
 
-  extension CardCredentialsView {
-    private enum SetupScreenLayout {
-      static let contentSpacing: CGFloat = 16
-      static let horizontalPadding: CGFloat = 16
-      static let maximumWidth: CGFloat = 460
-    }
-
-    internal var setupActionsScreen: some View {
-      homeScreen {
-        ScrollView {
-          VStack(spacing: SetupScreenLayout.contentSpacing) {
-            if !isDemonstration, readerPresence.isReaderConnected {
-              if !readerPresence.isReaderCardPresent {
-                Text("Insert the card into the reader.")
-                  .accessibilityIdentifier("insertReaderCard")
-              }
-            } else if mode == .remoteOnly {
-              remoteSetupAction
-            }
-            documentImportError
-            setupFailureContent
-          }
-          .frame(maxWidth: SetupScreenLayout.maximumWidth)
-          .padding(SetupScreenLayout.horizontalPadding)
-          .frame(maxWidth: .infinity)
-        }
-        .defaultScrollAnchor(.center, for: .alignment)
-        .scrollDismissesKeyboard(.interactively)
+      NavigationLink(value: CardCredentialsView.Route.authenticate) {
+        Label("Log in", systemImage: "person.badge.key.fill")
       }
+      .disabled(documentOpen || mode != .setup)
+      .accessibilityLabel("Log in to website")
+      .accessibilityIdentifier("setupAuthenticate")
+
+      Button(
+        "Card", systemImage: cardSelected ? "person.text.rectangle.fill" : "person.text.rectangle"
+      ) {
+        showingCard.toggle()
+      }
+      .foregroundStyle(cardSelected ? Color.accentColor : Color.primary)
+      .disabled(!canManage)
+      .accessibilityAddTraits(cardSelected ? .isSelected : [])
+      .accessibilityIdentifier("cardActions")
     }
 
     /// Keep pairing and the buttons together on one side of a vertical fold.
@@ -111,25 +111,70 @@
       }
       return bounds.size.width
     }
+  }
+
+  extension CardCredentialsView {
+    fileprivate enum SetupScreenLayout {
+      static let minimumStackRadius: CGFloat = 24
+      static let contentSpacing: CGFloat = 16
+      static let horizontalPadding: CGFloat = 16
+      static let maximumWidth: CGFloat = 460
+    }
+
+    internal var setupActionsScreen: some View {
+      homeScreen {
+        centeredContent {
+          if showsSafariExtensionNotice {
+            safariExtensionSection
+          }
+          if !isDemonstration, readerPresence.isReaderConnected,
+            mode == .setup || (mode == .remoteOnly && remoteModel.holder == nil)
+          {
+            if !readerPresence.isReaderCardPresent {
+              Text("Insert the card into the reader.")
+                .accessibilityIdentifier("insertReaderCard")
+            }
+          } else {
+            identityArea
+          }
+          if mode != .setup, signingBlockedByInitialPin2 {
+            Text("Change PIN 2 so you can sign documents.")
+              .foregroundStyle(.orange)
+              .accessibilityIdentifier("pin2ChangeRequiredNotice")
+          }
+          documentImportError
+          setupFailureContent
+        }
+      }
+    }
+
+    private func centeredContent(@ViewBuilder _ content: () -> some View) -> some View {
+      ScrollView {
+        VStack(spacing: SetupScreenLayout.contentSpacing, content: content)
+          .frame(maxWidth: SetupScreenLayout.maximumWidth)
+          .padding(SetupScreenLayout.horizontalPadding)
+          .frame(maxWidth: .infinity)
+      }
+      .defaultScrollAnchor(.center, for: .alignment)
+      .scrollDismissesKeyboard(.interactively)
+    }
 
     internal func homeScreen(@ViewBuilder content: () -> some View) -> some View {
-      let center = content()
-      return GeometryReader { bounds in
-        let controlsWidth = Self.actionRegionWidth(in: bounds)
-        center
-          .frame(width: displayedDocument == nil ? controlsWidth : bounds.size.width)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .safeAreaBar(edge: .bottom) {
-            SetupActionsView(
-              canStartCardRead: displayedDocument == nil && mode == .setup, choose: chooseDocument
-            )
-            .frame(maxWidth: SetupScreenLayout.maximumWidth)
-            .padding(.horizontal)
-            .frame(width: controlsWidth)
-            .frame(maxWidth: .infinity, alignment: .leading)
-          }
-      }
-      .background(Color(.systemGroupedBackground).ignoresSafeArea())
+      let documentOpen = displayedDocument != nil
+      return SetupActionsView(
+        mode: mode,
+        documentOpen: documentOpen,
+        canSign: !documentOpen
+          && (mode == .setup || (signingAvailable && !signingBlockedByInitialPin2)),
+        canManage: !documentOpen && hasLocalHomeIdentity,
+        choose: chooseDocument,
+        center: content(),
+        tools: centeredContent {
+          cardActions
+          documentImportError
+          setupFailureContent
+        }
+      )
     }
   }
 #endif

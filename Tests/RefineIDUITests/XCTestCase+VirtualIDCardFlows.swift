@@ -30,10 +30,12 @@
       switch signing {
       case .changePIN2:
         XCTAssertTrue(change.waitForExistence(timeout: UITestApp.appearTimeout))
-        XCTAssertFalse(sign.exists)
+        XCTAssertTrue(sign.exists)
+        XCTAssertFalse(sign.isEnabled)
 
       case .ready:
         XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertTrue(sign.isEnabled)
         XCTAssertFalse(change.exists)
       }
     }
