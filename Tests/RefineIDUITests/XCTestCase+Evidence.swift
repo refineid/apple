@@ -96,7 +96,7 @@ extension XCTestCase {
         if #available(iOS 27.1, *), let hinge = device.hinge {
           let outerWidth = app.windows.firstMatch.frame.width
           hinge.angle = .pi
-          // The display handoff restores portrait and can swallow a rotation.
+          // Wait for the inner window before measuring the new display.
           let opened = XCTNSPredicateExpectation(
             predicate: NSPredicate { _, _ in
               MainActor.assumeIsolated {
@@ -117,6 +117,9 @@ extension XCTestCase {
       ) {
         let heading = app.staticTexts["Yhdistämiskoodi"]
         let keyboard = app.keyboards.firstMatch
+        // The unfolded Duo is wider in the same physical upright pose.
+        let upright = app.windows.firstMatch.frame
+        let wideWhenUpright = upright.width > upright.height
         for orientation in [
           UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight, .portrait,
         ] {
@@ -127,7 +130,8 @@ extension XCTestCase {
                 let window = app.windows.firstMatch.frame
                 guard keyboard.exists else { return false }
                 let bottom = keyboard.frame.minY
-                return (window.width > window.height) == orientation.isLandscape
+                let wide = orientation.isLandscape != wideWhenUpright
+                return (window.width > window.height) == wide
                   && field.isHittable && heading.exists && window.contains(heading.frame)
                   && heading.frame.maxY < field.frame.minY && window.contains(field.frame)
                   && controls.allSatisfy { button in
