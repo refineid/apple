@@ -34,17 +34,10 @@
         guard let entered = execution.entry.personalAccessNumber() else {
           throw Failure.wrongCardAccessNumber
         }
-        let opened = try execution.session.openCardSession(waits: waitBudget)
-        do {
-          let result = try execution.sheet.tracking {
-            try Self.readPersonal(
-              opened: opened, entered: entered, execution: execution, store: store)
-          }
-          if result.travel == nil { opened.end() }
-          return result
-        } catch {
-          opened.end()
-          throw error
+        return try execution.session.withCardSession(waits: waitBudget, sheet: execution.sheet) {
+          transport in
+          try Self.readPersonal(
+            underlying: transport, entered: entered, execution: execution, store: store)
         }
 
       case .organization:
@@ -65,12 +58,11 @@
     /// was open, so it is named as itself rather than folded into
     /// the generic unread-card sentence.
     private static func readPersonal(
-      opened: SmartCardChannel.OpenSession,
+      underlying: SmartCardChannel,
       entered: CardAccessNumber,
       execution: HoldExecution,
       store: @escaping StorePersonalIdentity
     ) throws -> HoldRead {
-      let underlying = opened.channel
       #if DEBUG
         let timing = DebugLaunchModes.selected() == .prime ? DebugNfcReadCheck(underlying) : nil
         let channel: any CardChannel = timing ?? underlying
@@ -110,10 +102,7 @@
       #endif
       return HoldRead(
         instance: payload.identity.instance,
-        credentialReport: payload.credentialReport,
-        travel: TravelRead(
-          opened: opened, operations: session.operations, identity: payload.identity,
-          request: execution.travel))
+        credentialReport: payload.credentialReport)
     }
 
     /// Runs PACE against the card, managing recovery feedback and error translation.

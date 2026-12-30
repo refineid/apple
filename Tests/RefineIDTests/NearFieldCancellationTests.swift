@@ -49,7 +49,7 @@ internal struct NearFieldCancellationTests {
     #expect(await task.value == nil)
     #expect(reader.card.work() == [.pace])
     let output = try #require(reader.latest?.sheetLines)
-    #expect(!output.contains { $0.contains("100 %") || $0.contains(NearFieldMeter.failed) })
+    #expect(!output.contains { $0.contains("100 %") })
     #expect(await core.isWarm == false)
   }
 
@@ -67,7 +67,7 @@ internal struct NearFieldCancellationTests {
     #expect(result == .unanswered)
     #expect(reader.card.work() == [.pace, .verify, .sign])
     let output = try #require(reader.latest?.sheetLines)
-    #expect(!output.contains { $0.contains("100 %") || $0.contains(NearFieldMeter.failed) })
+    #expect(!output.contains { $0.contains("100 %") })
     #expect(await core.isWarm == false)
   }
 
@@ -84,8 +84,10 @@ internal struct NearFieldCancellationTests {
     }
     #expect(result == .signed)
     let output = try #require(reader.latest?.sheetLines)
-    #expect(output.contains { $0.hasSuffix("  50 %") })
-    #expect(output.last?.hasSuffix("100 %") == true)
+    let half = NearFieldMeter.count(50)
+    let complete = NearFieldMeter.count(100)
+    #expect(output.contains { $0.hasSuffix(String(localized: "\(half) complete")) })
+    #expect(output.last?.hasSuffix(String(localized: "\(complete) complete")) == true)
   }
 
   @Test

@@ -86,6 +86,7 @@ internal struct FieldSignature {
         prefersEstonian2018: token.cardNumbering == .estonian2018
       )
       defer { _ = lease.channel }
+      TokenLog.trace("field: secure channel ready")
       let operations = CardOperations(
         channel: lease.channel,
         numbering: lease.cardNumbering ?? token.cardNumbering
@@ -125,6 +126,7 @@ internal struct FieldSignature {
       throw TokenError.pinAlreadyRejected
     }
     let probe = try admit(operations, origin: origin)
+    TokenLog.trace("field: retry check passed")
     let acceptance: Pin1Memory.Acceptance? =
       policy.allowCachedPin1
       ? Pin1Memory.shared.acceptance(
@@ -148,8 +150,13 @@ internal struct FieldSignature {
     if origin == .candidate {
       Pin1Memory.shared.clearCandidate(serial: serial)
     }
+    TokenLog.trace("field: credential accepted")
     try policy.beforeSignCommand()
+    #if DEBUG
+      TokenLog.trace("field: signature requested " + token.measurement.report)
+    #endif
     let raw = try computeSignature(using: operations, request: request)
+    TokenLog.trace("field: signature received")
     guard
       let signature = request.wireSignature(from: raw),
       request.isSatisfied(by: signature, from: token.leafPublicKey)
@@ -172,12 +179,16 @@ internal struct FieldSignature {
         expectedSignatureLength: request.expectedSignatureLength
       )
     } catch let error as SecureMessagingChannel.Failure {
+      TokenLog.trace("field: signature channel failure")
       throw error
     } catch CardOperationError.sessionUnavailable {
+      TokenLog.trace("field: signature session unavailable")
       throw TokenError.cardCommandOutcomeUncertain
     } catch let error as CardOperationError {
+      TokenLog.trace("field: signature command failed")
       throw error
     } catch {
+      TokenLog.trace("field: signature transport interrupted")
       // PSO:CDS was dispatched; any transport loss has an uncertain card
       // outcome, so fail closed instead of recording a retap.
       throw TokenError.cardCommandOutcomeUncertain

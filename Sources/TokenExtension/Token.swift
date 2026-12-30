@@ -121,6 +121,9 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
   ///
   /// Empty on the contact path, which opens a session per operation.
   internal let heldSession = HeldCardSession(diagnostic: { TokenLog.trace($0) })
+  #if DEBUG
+    internal let measurement = ExtensionTrace.NFCMeasurement()
+  #endif
 
   /// Releases the held session when the card leaves the slot.
   internal var slotStateObservation: NSKeyValueObservation?
@@ -200,8 +203,8 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
   /// identity ever reached Safari. Everything needed is already in the
   /// prime the app stored - certificate, chain, serial and card access
   /// number, all read from this same card and none of them able to have
-  /// changed since - so this mint does NO card I/O whatsoever and
-  /// publishes exactly the items the contact path would.
+  /// changed since. Publishing the items needs no new card read.
+  /// A signing hold can prepare the secure channel before returning.
   ///
   /// `material` is validated from a personal card's prime or an
   /// organization card's (``validated(primed:chipSerial:)``,
@@ -238,7 +241,7 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
       tokenDriver: tokenDriver
     )
     delegate = self
-    TokenLog.info("Token.init(primed): id=\(tokenID)")
+    TokenLog.trace("Token.init(primed): id=\(tokenID)")
     if fieldPlan.shouldHoldSession {
       observeSlotState(of: smartCard)
       holdSession(on: smartCard, isPendingSign: fieldPlan.isPendingSign)

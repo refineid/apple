@@ -82,15 +82,9 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
   internal static let evenInstructionRemainder: UInt8 = 2
   internal static let instructionByteIndex = 1
 
-  /// Chunked reads over this channel ask for the secure-messaged chunk,
-  /// never the plain one.
+  /// Keep certificate and unknown-length reads within one short response.
   ///
-  /// Everything above this decorator is unchanged by the transport
-  /// choice except for this one number, and it cannot be left out: a
-  /// chunk whose DO'87' cryptogram, DO'99' and DO'8E' overran one
-  /// short-form response would come back short on every read, and a read
-  /// to end of file would take the first short chunk for the end of the
-  /// file and return a truncated certificate with no error at all.
+  /// Only explicitly bounded eMRTD image bodies can use the extended route.
   public var readChunkLength: ReadChunkLength {
     .secureMessaged
   }
@@ -113,6 +107,8 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
   /// Set once a protected exchange has thrown: from then on the counter
   /// cannot be trusted to match the card's, and the channel fail-stops.
   internal var failed = false
+  /// Only the travel image reader may opt in to an extended body.
+  internal var extendedTravelImages = false
 
   /// Only a confirmed selection followed by known reads can preserve this.
   ///
@@ -140,7 +136,7 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
   /// travels in the clear, so a response without a verified DO'99' has no
   /// status at all.
   private static func responseObjects(in body: Data) throws -> ResponseObjects {
-    guard let records = try? DerTlvRecord.sequence(in: body) else {
+    guard let records = try? DerTlvRecord.sequence(in: body, limit: .protectedResponse) else {
       throw Failure.malformedResponse
     }
     var cryptogram: CryptogramObject?
@@ -198,15 +194,24 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
 
   /// Protects and exchanges one single short-form command APDU.
   internal func transmitSingle(_ payload: Data) throws -> Data {
+    try exchange(payload, imageLength: nil)
+  }
+
+  /// Short commands and explicit extended image reads share a single
+  /// sequence counter, response verification and transport failure policy.
+  internal func exchange(_ payload: Data, imageLength: UInt16?) throws -> Data {
     freshCanSelection = false
     pkcs15Selected = false
     guard !failed else { throw Failure.desynchronized }
     do {
       let outer = try ContinuedResponse.transmitting(
-        try wrap(payload),
+        try wrap(payload, imageLength: imageLength),
         over: plainChannel
       )
-      guard !outer.payload.isEmpty else { return outer.encoded }
+      guard !outer.payload.isEmpty else {
+        guard imageLength == nil else { throw Failure.malformedResponse }
+        return outer.encoded
+      }
       let unwrapped = try unwrap(outer.payload)
       var response = unwrapped.payload
       response.append(unwrapped.status)
@@ -254,14 +259,14 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
   }
 
   /// Builds the protected form of a plain command.
-  private func wrap(_ plain: Data) throws -> Data {
+  private func wrap(_ plain: Data, imageLength: UInt16?) throws -> Data {
     let parts = try Self.commandParts(of: plain)
     incrementSendSequenceCounter()
     let cryptogramObject = try cryptogramObject(
       for: parts.data,
       hasOddInstruction: parts.hasOddInstruction
     )
-    let expectedLengthObject = try expectedLengthObject(for: parts.expectedLength)
+    let expectedLengthObject = try lengthObject(parts, imageLength: imageLength)
 
     var macInput = sendSequenceCounter
     macInput.append(Self.padded(parts.header))
@@ -294,11 +299,7 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
     guard body.count <= Self.maximumBodyLength else {
       throw Failure.oversizedCommand
     }
-    var wrapped = parts.header
-    wrapped.append(UInt8(body.count))
-    wrapped.append(body)
-    wrapped.append(Iso7816Values.expectedLengthMaximumEncoding)
-    return wrapped
+    return Self.frame(header: parts.header, body: body, imageLength: imageLength)
   }
 
   /// Verifies and decrypts a protected response body.
@@ -325,7 +326,7 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
       guard
         let object = DerTlvRecord.encoded(
           tag: cryptogram.tag,
-          value: cryptogram.value
+          value: cryptogram.value, limit: .protectedResponse
         )
       else {
         throw Failure.malformedResponse

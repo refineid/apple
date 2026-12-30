@@ -114,8 +114,7 @@ internal final class NearFieldSheet: @unchecked Sendable {
   /// The operation broke at `step`, or at the step running now when
   /// `step` is nil.
   internal func fail(at step: NearFieldStep?) {
-    stopRecovery()
-    change { $0.fail(at: step) }
+    fail(at: step, saying: NearFieldMeter.cardNotRead)
   }
 
   /// The operation broke at `step`, or at the step running now when
@@ -125,8 +124,17 @@ internal final class NearFieldSheet: @unchecked Sendable {
   /// replaces it, because the panel truncates anything past its line and
   /// a meter and a reason together cost the reason.
   internal func fail(at step: NearFieldStep?, saying sentence: String) {
-    fail(at: step)
-    lock.withLock { draw(sentence) }
+    lock.withLock {
+      let previous = meter
+      meter.fail(at: step)
+      guard previous != meter else { return }
+      recoveryTimer?.cancel()
+      recoveryTimer = nil
+      recoveryGeneration += 1
+      recoverySecondsLeft = 0
+      draw(meter.text)
+      draw(sentence)
+    }
   }
 
   /// Counts down the estimated length of a card's anti-tamper delay
@@ -137,13 +145,19 @@ internal final class NearFieldSheet: @unchecked Sendable {
     let timer = DispatchSource.makeTimerSource(
       queue: DispatchQueue(label: "fi.refineid.nearfield.recovery"))
     timer.schedule(deadline: .now() + Self.recoveryTick, repeating: Self.recoveryTick)
-    let generation: Int = lock.withLock {
+    let generation: Int? = lock.withLock {
+      guard !meter.isTerminal else { return nil }
       recoveryTimer?.cancel()
       recoveryTimer = timer
       recoveryGeneration += 1
       recoverySecondsLeft = estimatedSeconds
       draw(meter.recoveryText(remainingSeconds: estimatedSeconds))
       return recoveryGeneration
+    }
+    guard let generation else {
+      timer.cancel()
+      timer.resume()
+      return
     }
     timer.setEventHandler { [weak self] in
       self?.tick(of: generation)

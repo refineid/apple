@@ -6,13 +6,12 @@ import CryptoTokenKit
 
 /// Creates signing sessions and retains a time-limited contactless card field.
 extension Token {
-  // The @objc requirement is throwing; keep `throws` for the bridge.
-  // swiftlint:disable:next unneeded_throws_rethrows
   internal func createSession(_: TKToken) throws -> TKTokenSession {
+    guard !isRevoked else { throw TKError(.tokenNotFound) }
     // Which interface this card is on is the useful half: it says which
     // sign path is about to run. `TKToken` publishes no instance
     // identifier to name it with.
-    TokenLog.info(
+    TokenLog.trace(
       "createSession: session requested, token=\(tokenID) interface=\(interface)")
     return TokenSession(token: self)
   }
@@ -32,7 +31,11 @@ extension Token {
   /// failure here is swallowed rather than failing the mint.
   internal func holdSession(on smartCard: TKSmartCard, isPendingSign: Bool) {
     guard heldSession.current == nil else { return }
-    let channel = SmartCardChannel(smartCard, waits: .nearField)
+    #if DEBUG
+      let channel = SmartCardChannel(smartCard, waits: .nearField, received: measurement.received)
+    #else
+      let channel = SmartCardChannel(smartCard, waits: .nearField)
+    #endif
     do {
       try channel.beginSession()
     } catch {

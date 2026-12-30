@@ -61,7 +61,7 @@
       }
     }
 
-    /// Optional diagnostic hooks invoked only in `DEBUG` builds.
+    /// Optional diagnostic hooks supplied by development builds.
     public struct TraceSink: Sendable {
       /// A sink that records nothing.
       public static let silent = Self(exchange: nil, trace: nil, error: nil)
@@ -74,6 +74,9 @@
 
       /// Receives transport error lines when a callback fails without a response.
       public let error: (@Sendable (String) -> Void)?
+
+      /// Report reply size and wait time to a development app even with an optimized library.
+      public var received: (@Sendable (Int, Duration) -> Void)?
 
       /// Creates a diagnostic trace sink.
       @preconcurrency
@@ -207,6 +210,7 @@
     /// Sends one command APDU and waits synchronously for the card's response.
     public func transmit(_ payload: Data) throws -> Data {
       let pending = PendingTransmit()
+      let measureFrom = trace.received == nil ? nil : ContinuousClock.now
       #if DEBUG
         let started = ContinuousClock.now
       #endif
@@ -228,6 +232,9 @@
           recordTrace("apdu: response timed out")
         #endif
         throw TransportError.responseTimedOut
+      }
+      if let measureFrom, let response = pending.reply.value {
+        trace.received?(response.count, measureFrom.duration(to: .now))
       }
       #if DEBUG
         recordExchange(

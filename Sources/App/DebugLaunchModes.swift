@@ -100,7 +100,8 @@
     internal static func report(for mode: DebugLaunchMode) -> DebugModeReport {
       switch mode {
       case .activationProbe, .bleOfferRemoteReader, .blePairWithOffer, .bleSpike, .browseProbe,
-        .ctkSignProbe, .listenProbe, .managementProbe, .nfcReadCheck, .nfcRecognition,
+        .ctkSignProbe, .listenProbe, .managementProbe, .nfcImageCheck,
+        .nfcReadCheck, .nfcRecognition,
         .signDocument,
         .offerRemoteReader, .openSafari, .pairWithOffer, .prime, .remoteSignProbe:
         DebugModeReport(

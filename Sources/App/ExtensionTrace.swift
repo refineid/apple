@@ -4,6 +4,7 @@
 #if DEBUG
   import CardCore
   import Foundation
+  import os
   import Security
 
   /// A rolling record of what the extensions did, kept where the containing
@@ -40,6 +41,44 @@
   /// ``PrimeStore``, and non-synchronizable, so it is never backed up,
   /// restored elsewhere, or sent to iCloud.
   internal enum ExtensionTrace {
+    internal struct NFCTotals: Sendable {
+      internal var replies = 0
+      internal var bytes = 0
+      internal var waiting = Duration.zero
+      internal var longest = Duration.zero
+
+      internal func report(elapsed: Duration) -> String {
+        "replies=\(replies) received=\(bytes) ms=\(TraceTiming.milliseconds(elapsed))"
+          + " waitMs=\(TraceTiming.milliseconds(waiting)) maxMs=\(TraceTiming.milliseconds(longest))"
+      }
+
+      internal func display(elapsed: Duration) -> String {
+        let seconds = String(format: "%.1f", elapsed / .seconds(1))
+        return "\(bytes) B  \(seconds) s"
+      }
+    }
+
+    /// One NFC field.
+    ///
+    /// The transport reports reply sizes, never request lengths.
+    internal final class NFCMeasurement: Sendable {
+      private let start = ContinuousClock.now
+      private let totals = OSAllocatedUnfairLock(initialState: NFCTotals())
+
+      internal var snapshot: NFCTotals { totals.withLock { $0 } }
+      internal var elapsed: Duration { start.duration(to: .now) }
+      internal var report: String { snapshot.report(elapsed: elapsed) }
+
+      internal func received(_ bytes: Int, after wait: Duration) {
+        totals.withLock { value in
+          value.replies += 1
+          value.bytes += bytes
+          value.waiting += wait
+          value.longest = max(value.longest, wait)
+        }
+      }
+    }
+
     /// Lines recorded in memory but not yet written to the shared item.
     ///
     /// `@unchecked Sendable` is sound because every access holds the lock:

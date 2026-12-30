@@ -21,17 +21,26 @@
       await MainActor.run { HolderCardServing.availabilityChanged() }
       let manager = TKSmartCardTokenRegistrationManager.default
       let tokenID = await Self.tokenID(for: instance, session: session)
+      guard !Task.isCancelled, PrimeStore.registrationApproved(session.fieldID) else {
+        return false
+      }
       if manager.registeredSmartCardTokens.contains(tokenID) {
         return true
       }
       for _ in 1...Self.registrationAttemptLimit {
-        guard session.holdsValidCard else {
+        guard session.holdsValidCard, !Task.isCancelled,
+          PrimeStore.registrationApproved(session.fieldID)
+        else {
           return false
         }
         do {
-          try manager.registerSmartCard(
-            tokenID: tokenID, promptMessage: Self.registrationPrompt)
-          return true
+          return try CardStateReset.registrationLock.withLockUnchecked { owner in
+            guard owner == session.fieldID, PrimeStore.registrationApproved(session.fieldID)
+            else { return false }
+            try manager.registerSmartCard(
+              tokenID: tokenID, promptMessage: Self.registrationPrompt)
+            return true
+          }
         } catch {
           // CryptoTokenKit may publish while the throwing call unwinds;
           // already registered is also success for this idempotent action.

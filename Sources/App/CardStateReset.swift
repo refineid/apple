@@ -4,7 +4,11 @@
 import CardCore
 import CryptoTokenKit
 import Foundation
-import Security
+import os
+
+#if DEBUG
+  import Security
+#endif
 
 /// Removes only the Safari identity state published by this app.
 ///
@@ -27,12 +31,18 @@ internal enum CardStateReset {
     }
   }
 
+  /// Serialize removal with the final ownership check and its side effect.
+  internal static let registrationLock = OSAllocatedUnfairLock(initialState: UUID?.none)
+
   /// Whether this device has any card or identity state to forget.
   ///
   /// Every lookup is passive. In particular, this does not enumerate
   /// token keychain items or wake the built-in NFC slot merely to decide
   /// whether a destructive button should be visible.
   internal static func hasForgettableState() -> Bool {
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      if AntennaTravelCache.hasPreview { return true }
+    #endif
     let credentials = CardCredentialStore.contents()
     return credentials.hasCardAccessNumber
       || PrimeStore.storedCount() > 0
@@ -42,9 +52,19 @@ internal enum CardStateReset {
       || !ChainMaterialCache.shared.allCertificates.isEmpty
   }
 
+  private static func clearRegistrations() -> Bool {
+    registrationLock.withLock { owner in
+      owner = nil
+      let personal = PrimeStore.forgetAll()
+      let organization = OrganizationPrimeStore.forgetAll()
+      return personal && organization
+    }
+  }
+
   /// Clears registrations, identity configurations, primes, and, in a
   /// development build, the extension trace.
   internal static func perform() -> Outcome {
+    let cleared = clearRegistrations()
     var lines = ["=== reset RefineID Safari identities ==="]
     let registration = Self.unregisterOurTokens()
     lines += registration.lines
@@ -52,13 +72,16 @@ internal enum CardStateReset {
     let dropped = DriverConfiguredCredentials.dropIdentityTokenConfigurations()
     lines.append("RefineID identity configurations removed: \(dropped)")
 
-    PrimeStore.forgetAll()
-    OrganizationPrimeStore.forgetAll()
-    lines.append("RefineID prime store: cleared")
+    lines.append(cleared ? "RefineID prime store: cleared" : "Cleanup failure: prime store")
 
     Pin1Memory.shared.clearAll()
     #if os(iOS) && REFINEID_LOCAL_CARD
       HeldPin1.shared.clear()
+      let removedPreview = AntennaTravelCache.discardPreview()
+      if !removedPreview { lines.append("Cleanup failure: personal card preview") }
+      Task { @MainActor in AntennaTravelCache.shared.clear() }
+    #else
+      let removedPreview = true
     #endif
 
     ChainMaterialCache.shared.forgetAll()
@@ -96,7 +119,7 @@ internal enum CardStateReset {
     lines.append("=== end ===")
     return Outcome(
       lines: lines,
-      succeeded: registration.succeeded && traceCleared)
+      succeeded: cleared && registration.succeeded && traceCleared && removedPreview)
   }
 
   #if REFINEID_REMOTE_CARD

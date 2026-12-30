@@ -30,11 +30,17 @@ extension SmartCardChannel {
   /// Reader response budget accommodating progressive CAN-PACE delays and on-card crypto.
   internal static let readerResponseSeconds = 60
 
-  internal init(nearField card: TKSmartCard, waits: ResponseWait) {
+  internal init(
+    nearField card: TKSmartCard,
+    waits: ResponseWait,
+    received: (@Sendable (Int, Duration) -> Void)?
+  ) {
+    var sink = Self.appTraceSink(inField: true)
+    sink.received = received
     self.init(
       card,
       policy: Self.waitPolicy(for: waits),
-      trace: Self.appTraceSink(inField: true)
+      trace: sink
     )
   }
 

@@ -206,11 +206,16 @@
       let backing = MockSmartCardBacking()
       let recordedExchanges = SmartCardChannel.Box(0)
       let recordedErrors = SmartCardChannel.Box(0)
-      let sink = SmartCardChannel.TraceSink(
+      let received = SmartCardChannel.Box<[Int]>([])
+      var sink = SmartCardChannel.TraceSink(
         exchange: { _ in recordedExchanges.value += 1 },
         trace: nil,
         error: { _ in recordedErrors.value += 1 }
       )
+      sink.received = { bytes, elapsed in
+        #expect(elapsed >= .zero)
+        received.value.append(bytes)
+      }
       let channel = SmartCardChannel(backing: backing, policy: Self.defaultPolicy, trace: sink)
       let command = CommandApdu.selectApplication(.fineidApplication).encoded
 
@@ -227,6 +232,10 @@
         #expect(recordedExchanges.value == 2)
         #expect(recordedErrors.value == 1)
       #endif
+      let response = WireHex.data("9000")
+      backing.transmitHandler = { _, _, reply in reply(response, nil) }
+      #expect(try channel.transmit(command) == response)
+      #expect(received.value == [response.count])
     }
 
     @Test("transmit delivers response and throws responseTimedOut when callback stalls")

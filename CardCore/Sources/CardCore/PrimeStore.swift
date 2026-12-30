@@ -44,33 +44,8 @@ public enum PrimeStore {
     internal let identity: PrimedIdentity?
   }
 
-  /// The dated marker naming the app's own registration field.
-  private struct RegistrationFieldMark: Codable {
-    let markedAt: Date
-    let fieldID: UUID
-    var approved = false
-  }
-
   /// Keychain service the primed identities live under.
   internal static let service: String = "fi.refineid.prime"
-
-  /// Names the app's registration hold for the extension's mint.
-  private static let registrationMarkAccount = "registration-field-mark"
-
-  /// A mark exists only to bridge one registration hold.
-  private static let maximumMarkAge: TimeInterval = 90
-
-  /// Tolerates a small wall-clock adjustment between app and extension.
-  private static let allowedFutureSkew: TimeInterval = 5
-
-  /// Whether the app's registration hold is running right now, for a
-  /// mint that publishes from a prime outside this store.
-  public static var isRegistrationFieldMarked: Bool {
-    registrationFieldMarked()
-  }
-
-  /// A fresh field waits for the app to validate and store this insertion.
-  public static var registrationID: UUID? { registrationMark()?.fieldID }
 
   @discardableResult
   internal static func store(
@@ -105,73 +80,6 @@ public enum PrimeStore {
     return SecItemUpdate(coordinates as CFDictionary, replacement as CFDictionary)
   }
 
-  /// Marks the next NFC field as the app's own registration hold.
-  ///
-  /// Written BEFORE the app opens its slot: `ctkd` asks the extension
-  /// for a token the moment the card arrives, so anything written after
-  /// that races the mint. While the mark is fresh the extension
-  /// publishes metadata without taking a card session, leaving the card
-  /// to the app for PACE, the reads, and `registerSmartCard`. Returns the
-  /// keychain's own status.
-  @discardableResult
-  public static func markRegistrationField() -> OSStatus {
-    let fieldID = UUID()
-    guard
-      let payload = try? JSONEncoder().encode(
-        RegistrationFieldMark(markedAt: Date(), fieldID: fieldID))
-    else {
-      return errSecParam
-    }
-    var attributes = query(account: Self.registrationMarkAccount)
-    attributes[kSecAttrGeneric as String] = Data(fieldID.uuidString.utf8)
-    attributes[kSecValueData as String] = payload
-    if KeychainPlatform.usesDataProtection {
-      attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-    }
-    delete(account: Self.registrationMarkAccount)
-    return SecItemAdd(attributes as CFDictionary, nil)
-  }
-
-  /// Removes the registration mark when the hold ends, however it ends.
-  public static func clearRegistrationField() {
-    delete(account: Self.registrationMarkAccount)
-  }
-
-  /// Whether the app's registration hold is running right now.
-  ///
-  /// Bounded by age rather than trusted forever: the app clears the mark
-  /// when its hold ends, and the age limit covers a run that never got
-  /// to. A stale mark would make a signing field publish without a card
-  /// session, which fails the signature that follows.
-  private static func registrationFieldMarked() -> Bool {
-    registrationID != nil
-  }
-
-  /// Approves only the registration that completed the live read.
-  public static func approveRegistration(_ fieldID: UUID) -> Bool {
-    guard var mark = registrationMark(), mark.fieldID == fieldID else { return false }
-    mark.approved = true
-    guard let data = try? JSONEncoder().encode(mark) else { return false }
-    var coordinates = query(account: registrationMarkAccount)
-    coordinates[kSecAttrGeneric as String] = Data(fieldID.uuidString.utf8)
-    let change = [kSecValueData as String: data]
-    return SecItemUpdate(coordinates as CFDictionary, change as CFDictionary) == errSecSuccess
-  }
-
-  /// A delayed mint never switches to signing when its registration ends.
-  public static func registrationApproved(_ fieldID: UUID) -> Bool {
-    guard let mark = registrationMark(), mark.fieldID == fieldID else { return false }
-    return mark.approved
-  }
-
-  private static func registrationMark() -> RegistrationFieldMark? {
-    guard let data = readData(account: registrationMarkAccount),
-      let mark = try? JSONDecoder().decode(RegistrationFieldMark.self, from: data)
-    else { return nil }
-    let age = Date().timeIntervalSince(mark.markedAt)
-    return age >= -Self.allowedFutureSkew && age <= Self.maximumMarkAge ? mark : nil
-  }
-
   /// The primed identity for one card, or nil when there is none.
   ///
   /// A stored record is re-validated through `PrimedIdentity`'s own
@@ -193,7 +101,7 @@ public enum PrimeStore {
     guard let exact = read(lookupID: lookupID) else { return nil }
     return ContactlessMatch(
       identity: exact,
-      isRegistrationField: registrationFieldMarked())
+      isRegistrationField: isRegistrationFieldMarked)
   }
 
   /// Decodes and validates one record by keychain account.
@@ -277,13 +185,15 @@ public enum PrimeStore {
   /// The holder revoking their consent to a stored card access number
   /// must be able to revoke it for all their cards at once, without
   /// having to present each card again to name it.
-  public static func forgetAll() {
+  @discardableResult
+  public static func forgetAll() -> Bool {
     #if DEBUG
       if TestCredentialEnvironment.isTestMode {
         TestCredentialEnvironment.forgetAllPrimes()
-        return
+        return true
       }
     #endif
+    let cleared = clearRegistrationField()
     var query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service,
@@ -292,7 +202,8 @@ public enum PrimeStore {
       query[kSecUseDataProtectionKeychain as String] = true
       query[kSecAttrSynchronizable as String] = false
     }
-    SecItemDelete(query as CFDictionary)
+    let status = SecItemDelete(query as CFDictionary)
+    return cleared && (status == errSecSuccess || status == errSecItemNotFound)
   }
 
   /// How many cards this device currently holds a prime for.

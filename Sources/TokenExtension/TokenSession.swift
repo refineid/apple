@@ -54,7 +54,7 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     super.init(token: token)
     delegate = self
     let tokenDesc = (token as? Token)?.tokenID ?? "unknown"
-    TokenLog.info("TokenSession.init: session=\(sessionID) token=\(tokenDesc)")
+    TokenLog.trace("TokenSession.init: session=\(sessionID) token=\(tokenDesc)")
   }
 
   private static func profile(
@@ -115,7 +115,7 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     let supported =
       operation == .signData
       && SigningAlgorithmResolver.advertises(algorithm, profile: profile)
-    TokenLog.notice(
+    TokenLog.trace(
       "supports: op=\(operation.rawValue) algo=\(SigningAlgorithmResolver.describe(algorithm)) "
         + "profile=\(String(describing: profile)) -> \(supported ? "YES" : "NO")"
     )
@@ -129,7 +129,7 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
     algorithm: TKTokenKeyAlgorithm
   ) throws -> Data {
     let started = ContinuousClock.now
-    TokenLog.notice(
+    TokenLog.trace(
       "sign: entry session=\(sessionID) input=\(dataToSign.count)B "
         + "algo=\(SigningAlgorithmResolver.describe(algorithm))"
     )
@@ -196,6 +196,9 @@ internal final class TokenSession: TKSmartCardTokenSession, TKTokenSessionDelega
       )
 
     case .fieldWithDeadline:
+      #if DEBUG
+        defer { TokenLog.trace("nfc-token " + cardToken.measurement.report) }
+      #endif
       return try signInField(
         token: cardToken,
         dataToSign: dataToSign,

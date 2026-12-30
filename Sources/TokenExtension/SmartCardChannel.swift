@@ -41,10 +41,20 @@ extension SmartCardChannel {
   }
 
   internal init(_ smartCard: TKSmartCard, waits: ResponseWait) {
+    self.init(smartCard, waits: waits, received: nil)
+  }
+
+  internal init(
+    _ smartCard: TKSmartCard,
+    waits: ResponseWait,
+    received: (@Sendable (Int, Duration) -> Void)?
+  ) {
+    var sink = Self.extensionTraceSink
+    sink.received = received
     self.init(
       smartCard,
       policy: Self.waitPolicy(for: waits),
-      trace: Self.extensionTraceSink
+      trace: sink
     )
   }
 

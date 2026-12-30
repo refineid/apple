@@ -8,7 +8,7 @@ import Foundation
 /// ``TravelDocumentReader``.
 extension TravelDocumentReader {
   /// User-facing failure cases for reading a travel document.
-  internal enum ReadError: LocalizedError, Sendable {
+  internal enum ReadError: LocalizedError, Sendable, Equatable {
     /// Mutual authentication failed. Discard the access number without assigning blame.
     case accessKeyRejected
 
@@ -17,6 +17,10 @@ extension TravelDocumentReader {
 
     /// Communication broke off while reading the chip.
     case communicationInterrupted
+
+    #if REFINEID_LOCAL_CARD && os(iOS)
+      case nearField(NearFieldCardSession.Failure)
+    #endif
 
     /// No smart card or passport was detected in any attached reader.
     case noCardPresent
@@ -38,6 +42,11 @@ extension TravelDocumentReader {
 
       case .communicationInterrupted:
         String(localized: "Connection interrupted.")
+
+      #if REFINEID_LOCAL_CARD && os(iOS)
+        case .nearField(let failure):
+          CardPriming.summary(for: failure)
+      #endif
 
       case .noCardPresent:
         String(localized: "No card or passport on the reader.")

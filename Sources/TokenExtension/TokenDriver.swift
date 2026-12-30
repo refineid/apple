@@ -13,10 +13,10 @@ import Foundation
 /// The two transports are minted differently, and the slot name is the
 /// only thing there is to tell them apart before any card I/O. A contact
 /// slot is read: the token reads the card's authentication certificate
-/// and publishes the identity. A contactless slot is NOT read - it is
-/// materialized from what the app stored while priming the card, because
-/// that interface answers nothing before PACE and the system owns the
-/// slot for barely two seconds. A card without the FINEID application,
+/// and publishes the identity. A contactless token publishes saved
+/// certificates. A signing hold can start PACE before the sign callback
+/// because the system may allow only two seconds to sign.
+/// A card without the FINEID application,
 /// without a readable auth certificate, without a prime, or with an
 /// unsupported key profile is refused with a typed error - refusal is
 /// safe: the system treats the card as not handled by this driver.
@@ -93,8 +93,8 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
   private static func awaitPrime(
     lookupID: PrimeLookupIdentifier,
     answerToReset: Data
-  ) -> FieldPrime? {
-    let registration = PrimeStore.registrationID
+  ) throws -> FieldPrime? {
+    let registration = try PrimeStore.checkedRegistrationID()
     for attempt in 1...primeWaitAttempts {
       if let registration {
         guard PrimeStore.registrationID == registration else { return nil }
@@ -127,7 +127,9 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
           ?? organizationPrime
       #endif
       if let found {
-        guard PrimeStore.registrationID == registration else { return nil }
+        guard try PrimeStore.checkedRegistrationID() == registration,
+          found.isRegistrationField == (registration != nil)
+        else { return nil }
         if attempt > 1 {
           TokenLog.trace("mintFromPrime: prime arrived on attempt \(attempt)")
         }
@@ -219,7 +221,7 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     // The slot name is all there is to classify by before any card I/O.
     let transport = CardTransport.transport(forSlotNamed: smartCard.slot.name)
     let started = ContinuousClock.now
-    TokenLog.info("createToken called: aid=\(aid?.count ?? -1) B via \(transport.rawValue)")
+    TokenLog.trace("createToken called: aid=\(aid?.count ?? -1) B via \(transport.rawValue)")
     do {
       // Transport selection is automatic. CryptoTokenKit calls this
       // driver only for a slot that exists, so an attached reader or the
@@ -249,17 +251,13 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     }
   }
 
-  /// Materializes the contactless token from the prime store without
-  /// touching the card.
+  /// Materializes the contactless token from the prime store.
   ///
-  /// Both halves were bought with measured failures. The mint does NO
-  /// card I/O: the system owns this slot, and a read here disrupts the
-  /// session it manages - the slot goes missing about a second later and
-  /// the identity never reaches Safari. The one-time registration field
+  /// The one-time registration field
   /// publishes metadata and deliberately does not take a card session.
-  /// A later signing field takes the session at the end: the minting slot
-  /// ends about two seconds from there, and a `beginSession` issued when
-  /// the signature arrives fails with `TKError -7`.
+  /// A later signing field takes the session and can prepare its CAN
+  /// channel here. Waiting for the signature request before opening
+  /// a session can fail with `TKError -7`.
   ///
   /// The card is live in the slot for all of this, which is the app's
   /// side of the contract: `registerSmartCard` accepts only a token
@@ -282,7 +280,8 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
       TokenLog.error("mintFromPrime: atr=\(answerToReset.count)B names no card")
       throw TokenError.primeMissing
     }
-    guard let match = Self.awaitPrime(lookupID: lookupID, answerToReset: answerToReset) else {
+    guard let match = try? Self.awaitPrime(lookupID: lookupID, answerToReset: answerToReset)
+    else {
       #if DEBUG
         DevErrorLog.report(
           "field mint: no personal or organization prime for this card", source: .tokenExtension)
@@ -331,13 +330,14 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
       activeLeaseIDs: leaseSnapshot.activeLeaseIDs,
       allowUnleased: !leaseSnapshot.suppressesCachedPin1
     )
-    let needsSigningField = resolveSigningNeed(
-      serial: match.chipSerial,
-      contactlessEpoch: contactlessEpoch,
+    let pinAvailable =
+      !leaseSnapshot.suppressesCachedPin1
+      && Pin1Memory.shared.holdsAccepted(
+        serial: match.chipSerial, forContactlessEpoch: contactlessEpoch)
+    let needsSigningField = PrimeStore.ContactlessMatch.permitsSigningHold(
       isRegistrationField: match.isRegistrationField,
-      isPendingSign: isPendingSign,
-      suppressCachedPin: leaseSnapshot.suppressesCachedPin1
-    )
+      pending: isPendingSign,
+      hasAcceptedPin: pinAvailable)
     return Token.FieldMintPlan(
       shouldHoldSession: needsSigningField,
       isPendingSign: isPendingSign,
@@ -363,21 +363,5 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     #else
       .empty
     #endif
-  }
-
-  private func resolveSigningNeed(
-    serial: ChipSerial,
-    contactlessEpoch: Pin1Memory.LifecycleEpoch,
-    isRegistrationField: Bool,
-    isPendingSign: Bool,
-    suppressCachedPin: Bool
-  ) -> Bool {
-    // A field is held for signing only once PIN1 is in memory for this
-    // card (outside any active or unreadable Web eID fresh-PIN lease), or a
-    // signature waits for the next field; a registration field stays the app's.
-    let pinAvailable =
-      !suppressCachedPin
-      && Pin1Memory.shared.holdsAccepted(serial: serial, forContactlessEpoch: contactlessEpoch)
-    return isPendingSign || (!isRegistrationField && pinAvailable)
   }
 }

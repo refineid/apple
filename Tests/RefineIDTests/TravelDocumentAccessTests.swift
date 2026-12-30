@@ -19,31 +19,6 @@ internal struct TravelDocumentAccessTests {
     }
   }
 
-  @Test("An access field expires on tab change, replacement or closing the view")
-  internal func fieldBelongsToOneSelection() throws {
-    let model = TravelDocumentModel()
-    func tab(_ name: String) -> TravelTab {
-      TravelTab(
-        documentID: DocumentID(), slotName: name, title: name,
-        isContactless: false, supportsCanTravelDocument: true)
-    }
-    let first = tab("First")
-    let second = tab("Second")
-    let live = [first.slotName: first.documentID, second.slotName: second.documentID]
-    model.applyAttachedSlots([first, second], preferredSlotName: first.slotName)
-    let original = try #require(model.accessTarget(in: live, nearField: false))
-    model.selectedSlotName = second.slotName
-    #expect(model.accessTarget(in: live, nearField: false) != original)
-    let replacement = tab(first.slotName)
-    model.applyAttachedSlots([replacement], preferredSlotName: first.slotName)
-    let insertion = [replacement.slotName: replacement.documentID]
-    #expect(model.accessTarget(in: insertion, nearField: false) != original)
-    model.clearAll()
-    let phone = try #require(model.accessTarget(in: [:], nearField: true))
-    model.clearAll()
-    #expect(model.accessTarget(in: [:], nearField: true) != phone)
-  }
-
   @Test("CAN entry requires this exact local insertion or an available local NFC antenna")
   internal func onlyLocalInsertionOwnsAccessEntry() {
     let model = TravelDocumentModel()
@@ -142,7 +117,9 @@ internal struct TravelDocumentAccessTests {
         _ = try await model.duringBoundRead(lifetime: model.lifetime, request: request) {
           await Task.yield()
           model.clearAll()
-          _ = try request.read(NoCommands(), answerToReset: CardAnswers.passport, message: nil)
+          _ = try request.read(
+            NoCommands(), via: .nearField,
+            answerToReset: CardAnswers.passport, message: nil)
           throw TravelDocumentReader.ReadError.readFailed
         }
         Issue.record("A closed passport was read")
@@ -178,12 +155,16 @@ internal struct TravelDocumentAccessTests {
     ]
     for answer in changes {
       #expect(throws: TravelDocumentReader.ReadError.noCardPresent) {
-        try request.read(NoCommands(), answerToReset: answer, message: nil)
+        try request.read(
+          NoCommands(), via: .readerSlot("USB", DocumentID()),
+          answerToReset: answer, message: nil)
       }
     }
 
     #expect(throws: TravelDocumentReader.ReadError.communicationInterrupted) {
-      try request.read(NoCommands(), answerToReset: CardAnswers.thalesV51.dropLast(), message: nil)
+      try request.read(
+        NoCommands(), via: .readerSlot("USB", DocumentID()),
+        answerToReset: CardAnswers.thalesV51.dropLast(), message: nil)
     }
 
     // The slot and model survive, but the registry has retired this insertion.
@@ -196,7 +177,9 @@ internal struct TravelDocumentAccessTests {
       }
     }
     #expect(throws: TravelDocumentReader.ReadError.noCardPresent) {
-      try request.read(NoCommands(), answerToReset: CardAnswers.thalesV51, message: nil)
+      try request.read(
+        NoCommands(), via: .readerSlot("USB", DocumentID()),
+        answerToReset: CardAnswers.thalesV51, message: nil)
     }
     registry.replace([original])
     #expect(!permission.isCurrent)

@@ -148,6 +148,18 @@ extension TravelDocumentModel {
   }
 
   #if os(iOS)
+    /// Only a named card being read on the built-in antenna can have a
+    /// system scan sheet covering its home view.
+    internal func resignIdentity(backgrounded: Bool) {
+      if !backgrounded, isReading, slots.isEmpty, expectedCertificate != nil {
+        #if DEBUG
+          ExtensionTrace.record("travel: retaining foreground scan")
+        #endif
+        return
+      }
+      clearAll()
+    }
+
     /// Keep a local setup read only for the lifetime of the travel view.
     internal func presentPassport(
       _ result: TravelDocumentReader.ReadResult,

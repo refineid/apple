@@ -141,15 +141,31 @@ extension TravelDocumentReader {
       }
     }
 
+    private func diagnosticChannel(_ source: any CardChannel) -> any CardChannel {
+      #if DEBUG && REFINEID_LOCAL_CARD && os(iOS)
+        if DebugLaunchModes.selected() == .nfcImageCheck { return DebugNfcReadCheck(source) }
+      #endif
+      return source
+    }
+
     internal func read(
-      _ source: any CardChannel, answerToReset: Data?, message: ((String) -> Void)?
+      _ source: any CardChannel,
+      via route: ReadSource,
+      answerToReset: Data?,
+      message: ((String) -> Void)?
     ) throws -> Capture {
       try checkAccess(answerToReset: answerToReset)
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
-      let channel = ReadChannel(source: source, request: self)
+      let channel = diagnosticChannel(ReadChannel(source: source, request: self))
       try? CardOperations(channel: channel).selectMainFile()
       let secure = try CardOperations.openTravelDocumentChannel(
         over: channel, password: PacePassword(cardAccessNumber: access))
+      #if DEBUG
+        if message != nil { ExtensionTrace.record("travel: secure channel ready") }
+      #endif
+      #if REFINEID_LOCAL_CARD && os(iOS)
+        if case .nearField = route { secure.enableExtendedTravelImages() }
+      #endif
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
       let status = NearFieldMeter.Document(answerToReset).title
       var lastPercentage: Int?

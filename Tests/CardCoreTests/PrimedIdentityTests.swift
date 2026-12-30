@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import Security
 import Testing
 
 @testable import CardCore
@@ -33,6 +34,19 @@ internal struct PrimedIdentityTests {
 
   /// Marker carried only by a prime whose live activation check passed.
   private static let activationCheck = PrimedIdentity.ActivationCheck.passed
+
+  @Test
+  internal func aLateFieldCleanupCannotSelectTheNextHold() {
+    let first = UUID()
+    let next = UUID()
+    let prior = PrimeStore.registrationQuery(first)
+    let replacement = PrimeStore.registrationQuery(next)
+    let service = kSecAttrService as String
+    #expect(prior[service] as? String != PrimeStore.service)
+    let owner = kSecAttrGeneric as String
+    #expect(prior[owner] as? Data == Data(first.uuidString.utf8))
+    #expect(replacement[owner] as? Data == Data(next.uuidString.utf8))
+  }
 
   @Test
   internal func legacyPermissiveActivationCheckCannotPublish() {
@@ -184,5 +198,16 @@ internal struct PrimedIdentityTests {
     let decoded = try JSONDecoder().decode(PrimedIdentity.self, from: payload)
     #expect(decoded == identity)
     #expect(decoded.signatureCertDER == signatureCert)
+  }
+
+  @Test(arguments: [false, true], [false, true])
+  internal func foregroundRegistrationAlwaysOwnsTheCard(pending: Bool, accepted: Bool) {
+    #expect(
+      !PrimeStore.ContactlessMatch.permitsSigningHold(
+        isRegistrationField: true, pending: pending, hasAcceptedPin: accepted))
+    #expect(
+      PrimeStore.ContactlessMatch.permitsSigningHold(
+        isRegistrationField: false, pending: pending, hasAcceptedPin: accepted)
+        == (pending || accepted))
   }
 }

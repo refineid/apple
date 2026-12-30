@@ -59,7 +59,7 @@
       switch source {
       #if REFINEID_LOCAL_CARD
         case .antenna(let selection):
-          return AntennaTravelCache.shared.document(for: selection).map(TravelSummary.verified)
+          return AntennaTravelCache.shared.summary(for: selection)
       #endif
       case .demonstration:
         return .sample

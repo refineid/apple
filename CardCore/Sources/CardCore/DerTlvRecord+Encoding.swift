@@ -41,7 +41,11 @@ extension DerTlvRecord {
   /// an object this module then refuses to parse would be a trap for the
   /// caller rather than a service.
   public static func encoded(tag: UInt8, value: Data) -> Data? {
-    guard let lengthOctets = Self.lengthOctets(for: value.count) else {
+    encoded(tag: tag, value: value, limit: .file)
+  }
+
+  internal static func encoded(tag: UInt8, value: Data, limit: Limit) -> Data? {
+    guard let lengthOctets = lengthOctets(for: value.count, maximum: limit.maximum(for: tag)) else {
       return nil
     }
     return Data([tag]) + lengthOctets + value
@@ -49,8 +53,8 @@ extension DerTlvRecord {
 
   /// The length octets for `length`, short form or bounded long form, or
   /// nil when the length exceeds the aggregate cap.
-  private static func lengthOctets(for length: Int) -> Data? {
-    guard length <= BinaryReadAssembler.maximumTotalLength else {
+  private static func lengthOctets(for length: Int, maximum: Int) -> Data? {
+    guard length <= maximum else {
       return nil
     }
     if length < Int(Iso7816Values.derLongFormMask) {

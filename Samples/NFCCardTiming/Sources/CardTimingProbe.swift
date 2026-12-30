@@ -16,10 +16,39 @@
   internal final class CardTimingProbe: ObservableObject {
     // MARK: Nested Types
 
+    /// Shared with the standalone timing sample, which has no app dependencies.
+    @MainActor
+    internal final class CardTimingProgress {
+      private static let refreshMilliseconds = 250
+      private static let interval = Duration.milliseconds(refreshMilliseconds)
+      private static let complete = 100
+      private let start = ContinuousClock.now
+      internal var completed = 0
+      internal var received = 0
+      internal var title = CardTimingProbe.holdMessage
+
+      internal var message: String {
+        let percent = completed * Self.complete / PaceTimingCommand.sequence.count
+        let seconds = String(format: "%.1f", start.duration(to: .now) / .seconds(1))
+        return "\(title)\n\(percent) %  \(received) B  \(seconds) s"
+      }
+
+      internal func ticker(for session: TKSmartCardSlotNFCSession) -> Task<Void, Never> {
+        Task {
+          while !Task.isCancelled {
+            try? await Task.sleep(for: Self.interval)
+            guard !Task.isCancelled else { return }
+            try? session.update(message: message)
+          }
+        }
+      }
+    }
+
     internal struct Exchange: Sendable {
       internal let identifier = UUID()
       internal let name: String
       internal let statusWord: String
+      internal let received: Int
       internal let milliseconds: Double
     }
 
@@ -44,8 +73,6 @@
     private static let arrivalPollMilliseconds = 50
     private static let arrivalBudget: Duration = .seconds(arrivalBudgetSeconds)
     private static let arrivalPoll: Duration = .milliseconds(arrivalPollMilliseconds)
-    private static let millisecondsPerSecond: Double = 1_000
-    private static let attosecondsPerSecond: Double = 1e18
 
     /// What this phone is, for the report: model identifier and OS build.
     internal static let device: String = {
@@ -57,9 +84,7 @@
       return "\(model) iOS \(UIDevice.current.systemVersion)"
     }()
 
-    /// The phone's thermal and power state the moment a run starts,
-    /// because the NFC controller lowers field power under thermal
-    /// pressure and the card computes slower on less power.
+    /// Record the phone's power and thermal conditions at the start of each run.
     private static var conditions: String {
       let thermal: String
       switch ProcessInfo.processInfo.thermalState {
@@ -95,34 +120,13 @@
     @Published internal private(set) var runs: [Run] = []
     @Published internal private(set) var isRunning = false
 
-    // MARK: Computed Properties
-
-    /// Every run as text, newest last, ready to paste into a report.
-    internal var report: String {
-      var lines = ["NFC card timing, \(Self.device)"]
-      for run in runs {
-        lines.append("")
-        lines.append(
-          "run \(run.started.formatted(date: .omitted, time: .standard)) [\(run.conditions)]: "
-            + "card after \(Self.text(run.cardArrivalMilliseconds)) ms, "
-            + "field \(Self.text(run.fieldMilliseconds)) ms, \(run.outcome)")
-        for exchange in run.exchanges {
-          lines.append(
-            "  \(exchange.name): \(Self.text(exchange.milliseconds)) ms, SW \(exchange.statusWord)")
-        }
-      }
-      return lines.joined(separator: "\n")
-    }
-
     // MARK: Functions
 
     private static func measure() async -> Run {
       let started = Date()
       let state = conditions
       let opened = ContinuousClock.now
-      func finished(
-        arrival: Double, exchanges: [Exchange], outcome: String
-      ) -> Run {
+      func finished(arrival: Double, exchanges: [Exchange], outcome: String) -> Run {
         Run(
           started: started,
           conditions: state,
@@ -140,7 +144,12 @@
       } catch {
         return finished(arrival: 0, exchanges: [], outcome: "slot refused: \(error)")
       }
-      defer { session.end() }
+      let progress = CardTimingProgress()
+      let timer = progress.ticker(for: session)
+      defer {
+        timer.cancel()
+        session.end()
+      }
       guard let name = session.slotName, let slot = manager.slotNamed(name) else {
         return finished(arrival: 0, exchanges: [], outcome: "slot not listed")
       }
@@ -148,41 +157,58 @@
         return finished(arrival: 0, exchanges: [], outcome: "card never arrived")
       }
       let arrival = milliseconds(since: opened)
-      try? session.update(message: foundMessage)
+      progress.title = foundMessage
+      try? session.update(message: progress.message)
       do {
         try await beginSession(card)
       } catch {
         return finished(arrival: arrival, exchanges: [], outcome: "session refused: \(error)")
       }
-      let (exchanges, outcome) = await exchange(with: card, in: slot, telling: session)
+      let (exchanges, outcome) = await exchange(
+        with: card, in: slot, telling: session, progress: progress)
       card.endSession()
-      try? session.update(message: doneMessage)
+      if progress.completed == PaceTimingCommand.sequence.count {
+        progress.title = doneMessage
+        try? session.update(message: progress.message)
+      }
       return finished(arrival: arrival, exchanges: exchanges, outcome: outcome)
     }
 
     /// Sends the sequence and times each answer, stopping at the first
     /// command the field does not carry.
     private static func exchange(
-      with card: TKSmartCard, in slot: TKSmartCardSlot, telling session: TKSmartCardSlotNFCSession
+      with card: TKSmartCard,
+      in slot: TKSmartCardSlot,
+      telling session: TKSmartCardSlotNFCSession,
+      progress: CardTimingProgress
     ) async -> ([Exchange], String) {
       var exchanges: [Exchange] = []
-      for (index, command) in PaceTimingCommand.sequence.enumerated() {
-        try? session.update(
-          message:
-            "\(foundMessage) \(command.name), \(index + 1) of \(PaceTimingCommand.sequence.count)")
+      for command in PaceTimingCommand.sequence {
+        progress.title = command.name
+        try? session.update(message: progress.message)
         let sent = ContinuousClock.now
         do {
           let response = try await transmit(card, command.apdu)
+          let elapsed = milliseconds(since: sent)
+          let status = statusWord(of: response)
           exchanges.append(
             Exchange(
               name: command.name,
-              statusWord: statusWord(of: response),
-              milliseconds: milliseconds(since: sent)))
+              statusWord: status,
+              received: response.count,
+              milliseconds: elapsed))
+          progress.received += response.count
+          guard status == "9000" else {
+            try? session.update(message: progress.message)
+            return (exchanges, "card refused \(command.name)")
+          }
+          progress.completed += 1
         } catch {
           exchanges.append(
             Exchange(
               name: command.name,
               statusWord: "error \((error as NSError).code)",
+              received: 0,
               milliseconds: milliseconds(since: sent)))
           return (exchanges, "field lost during \(command.name), slot state \(slot.state.rawValue)")
         }
@@ -194,7 +220,7 @@
       _ manager: TKSmartCardSlotManager
     ) async throws -> TKSmartCardSlotNFCSession {
       try await withCheckedThrowingContinuation { continuation in
-        manager.createNFCSlot(message: holdMessage) { session, error in
+        manager.createNFCSlot(message: CardTimingProgress().message) { session, error in
           if let session {
             continuation.resume(returning: session)
           } else {
@@ -254,14 +280,7 @@
     }
 
     private static func milliseconds(since instant: ContinuousClock.Instant) -> Double {
-      let elapsed = instant.duration(to: ContinuousClock.now)
-      let seconds = Double(elapsed.components.seconds)
-      let attoseconds = Double(elapsed.components.attoseconds) / attosecondsPerSecond
-      return (seconds + attoseconds) * millisecondsPerSecond
-    }
-
-    private static func text(_ milliseconds: Double) -> String {
-      String(format: "%.1f", milliseconds)
+      instant.duration(to: .now) / .milliseconds(1)
     }
 
     internal func run() async {
