@@ -152,15 +152,13 @@ internal struct RefineIDApp: App {
         .windowResizability(.contentSize)
       #endif
     #else
-      WindowGroup {
-        rootContent
-      }
-      #if REFINEID_REMOTE_CARD
-        .onChange(of: appPhase, initial: true) { _, phase in
-          guard phase != .inactive, PersistentTokenRegistry.dialsPhones else { return }
-          PersistentTokenRegistry.shared.setRequesterBackgrounded(phase == .background)
-        }
-      #endif
+      Self.windows(showing: rootContent)
+        #if REFINEID_REMOTE_CARD
+          .onChange(of: appPhase, initial: true) { _, phase in
+            guard phase != .inactive, PersistentTokenRegistry.dialsPhones else { return }
+            PersistentTokenRegistry.shared.setRequesterBackgrounded(phase == .background)
+          }
+        #endif
     #endif
   }
 
@@ -367,4 +365,13 @@ internal struct RefineIDApp: App {
       }
     #endif
   }
+
+  #if os(iOS)
+    /// SwiftUI can invoke the lazy window builder on its asynchronous renderer.
+    ///
+    /// Read app state on the main actor and let the builder return only the view value.
+    nonisolated private static func windows<Root: View>(showing root: Root) -> some Scene {
+      WindowGroup { root }
+    }
+  #endif
 }
