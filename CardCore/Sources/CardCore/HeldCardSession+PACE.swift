@@ -16,15 +16,6 @@ extension HeldCardSession {
     let shouldStartHere: Bool
   }
 
-  // MARK: Computed Properties
-
-  /// A definitive CAN rejection survives loss of this field until replacement.
-  public var accessNumberRejected: Bool {
-    condition.lock()
-    defer { condition.unlock() }
-    return preparation.rejectedAccess
-  }
-
   // MARK: Functions
 
   /// Starts PACE immediately on a worker, ahead of Safari's sign call.
@@ -59,21 +50,6 @@ extension HeldCardSession {
         generation: preparingGeneration
       )
     }
-  }
-
-  /// Give an already requested signature a head start before the system
-  /// calls sign.
-  ///
-  /// Never start, claim or retry preparation from this wait.
-  public func waitForEarlyPreparation(upTo seconds: TimeInterval) {
-    let deadline = Date().addingTimeInterval(seconds)
-    condition.lock()
-    defer { condition.unlock() }
-    let expected = generation
-    while !ended, generation == expected, case .running = preparation {
-      guard condition.wait(until: deadline) else { break }
-    }
-    recordLifecycle("preparation handoff")
   }
 
   /// Leases the exact secure channel prepared for this field.
@@ -257,7 +233,7 @@ extension HeldCardSession {
     condition.unlock()
 
     if shouldReleaseAfterFailure {
-      invalidate(reason: .preparationFailed, unclaimedGeneration: expectedGeneration)
+      release(reason: .preparationFailed)
     }
   }
 

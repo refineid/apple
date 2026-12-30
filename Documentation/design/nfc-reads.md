@@ -365,9 +365,26 @@ It gives no evidence that the CAN is wrong or that NFC is required.
 Core handles this case in its [PC/SC transport](https://github.com/refineid/core/blob/main/crates/pcsc/src/transport.rs).
 Its [foreground NFC reader](https://github.com/refineid/core/blob/main/crates/emrtd/src/travel/foreground.rs)
 can request 4,096 image bytes when the channel supports extended APDUs.
-Swift currently uses short APDUs. The 223-byte protected limit comes from
-that framing. A larger read requires support from the card, reader,
-transport and secure channel.
+On iPhone, the built-in NFC path reads the four-byte header of each
+listed image first. For a Finnish document, a body larger than 256
+bytes uses one extended READ BINARY with the short file identifier
+and offset four. The request names the exact remaining length. Each
+image is a separate file. Direct offsets have 15 bits, so RefineID
+bounds the file at 32,768 bytes and the body at 32,764 bytes. This
+file bound says nothing about a particular adapter's response limit.
+
+The secure channel authenticates a two-byte DO97 and sends a case 4E
+APDU. The response parser allows room for padding and the DO87
+indicator only on protected responses. Require the exact requested
+length and verify the completed file against EF.SOD. Only a protected
+wrong-length status without data permits short reads from that offset.
+Transport loss, a missing envelope, a truncated success or a bad MAC
+ends the read. FINEID certificates and attached readers keep short reads.
+
+Measure the real route with `--nfc-image-check` after registering a
+personal Finnish card. The development probe logs exchange sizes and
+timings. Add `--preview-only` to check restoration and image dimensions
+without opening NFC. Keep all document content on the device.
 
 ## Travel document progress
 
@@ -378,10 +395,10 @@ It asks the holder to keep still while PACE opens the channel. The
 first byte count becomes available after DG1, EF.SOD
 and the headers of every selected and listed file have arrived. This
 includes DG14 and DG15 when listed. An iPhone or iPad travel read includes DG2 and the listed DG7 in
-the same secure session. Protected READ BINARY requests carry up to
-223 plaintext bytes. A successful Finnish citizen setup may continue
-on its verified channel after token registration for the home preview.
-Failure of this optional read leaves authentication available. Mac
+the same secure session. The short form carries up to 223 plaintext
+bytes. Personal setup ends at registration. The holder starts the first
+home preview read separately and a missing preview leaves authentication
+available. Mac
 travel views keep the individual image actions. Paired reads include
 only the images selected by the requester and approved by the holder.
 

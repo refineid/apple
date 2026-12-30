@@ -121,11 +121,6 @@ extension TokenSession {
   ) throws {
     let slotState = token.smartCard.slot.state
     guard slotState == .validCard, token.heldSession.isAvailable else {
-      if token.heldSession.accessNumberRejected {
-        clearPendingSign(for: token.chipSerial, disposition: disposition)
-        token.revokeCurrentInstance()
-        throw TKError(.communicationError)
-      }
       try promotePromptForPendingField(
         token: token,
         disposition: disposition,

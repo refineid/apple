@@ -2,12 +2,9 @@
 
 The token extension retains one powered field per hold. PACE keys and secure
 messaging counters never cross field loss. A replacement field establishes PACE
-again. Registration and ordinary discovery stay passive. With a pending
-signature or a live PIN 1 authorization, a personal card can prepare its
-CAN channel before the system calls sign. Token creation waits up to 1.5
-seconds for that same worker. Signing claims its result and still checks
-the live card and authorization before any PIN command. An unclaimed
-discovery hold expires promptly. Organization cards never use this CAN path.
+again. Registration and ordinary discovery stay passive. A pending
+signature can start CAN preparation while the system creates a token.
+A discovery hold starts preparation only when claimed for signing.
 
 Run `Scripts/test.py nfc-signing` for the deterministic retained-field and PACE
 suite. The tests cover slot loss during early and sign-triggered preparation,
