@@ -85,8 +85,15 @@ import SwiftUI
       case .replace:
         pairingAction(String(localized: "Pair another phone"))
       case .unnamed, .waiting:
-        pairingAction(String(localized: "Pair a phone"))
+        pairingAction(pairingTitle)
       }
+    }
+
+    private var pairingTitle: String {
+      #if targetEnvironment(simulator)
+        if UIDevice.current.userInterfaceIdiom == .phone { return "RAPP (debug)" }
+      #endif
+      return String(localized: "Pair a phone")
     }
 
     private var phoneConnectionStatus: some View {

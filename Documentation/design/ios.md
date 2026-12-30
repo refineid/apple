@@ -212,6 +212,8 @@ stays in place when an identity arrives. Dim commands that cannot start.
   disabled until all entries and the card state permit the operation.
 
 On a requester without NFC, center **Pair a phone** above the bar.
+An iPhone simulator without an NFC slot labels this action **RAPP (debug)**
+so the test route is clear. The iPad simulator keeps the iPad label.
 An attached reader takes the place of pairing. Show the insertion prompt
 when the reader is empty. A lone passport on its pad opens in place, even
 on a phone with built-in NFC. Verification and the card menu remain

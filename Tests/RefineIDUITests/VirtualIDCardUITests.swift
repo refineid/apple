@@ -79,6 +79,7 @@
         let pair = app.buttons[UITestIdentifiers.connectRemoteReader]
         let verify = app.buttons[UITestIdentifiers.verifyDocuments]
         XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertEqual(pair.label, "RAPP (debug)")
         XCTAssertTrue(verify.exists)
         XCTAssertLessThan(pair.frame.maxY, verify.frame.minY)
         checkPhoneActions(in: app, cardEnabled: false)
