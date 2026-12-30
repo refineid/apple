@@ -197,12 +197,16 @@
       /// An incomplete code never reaches the network, so no phone is
       /// needed. This audit uses the live requester without a reader.
       internal func testThePhoneCodeFieldPassesTheAudit() throws {
-        let app = UITestApp.launch(arguments: [UITestApp.remoteUseOnArgument])
-        let field = app.windows["status"].textFields[UITestIdentifiers.pairingCodeField]
-        try XCTSkipUnless(
-          field.waitForExistence(timeout: UITestApp.appearTimeout),
-          "a card is in the reader; the window shows its holder, not a phone code"
-        )
+        let app = UITestApp.launch(arguments: [
+          UITestApp.remoteUseOnArgument, "--hide-diagnostics",
+        ])
+        defer { app.terminate() }
+        let window = openStatusWindow(app)
+        let field = window.textFields[UITestIdentifiers.pairingCodeField]
+        guard field.waitForExistence(timeout: UITestApp.appearTimeout) else {
+          XCTFail("The pairing field is missing from the status window")
+          return
+        }
         XCTAssertEqual(field.label, "Phone pairing code", "the field must match its caption")
         field.click()
         field.typeText("7k x4!")

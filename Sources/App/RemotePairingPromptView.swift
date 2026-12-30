@@ -24,6 +24,7 @@
           }
         }
       }
+      .accessibilityElement(children: .contain)
       .announcesOutcome(failure?.message)
       .onReceive(
         NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)

@@ -22,7 +22,6 @@
   /// they dropped it on should be the one that signs it.
   internal struct StatusView: View {
     private static let spacing: CGFloat = 14
-    internal static let padding: CGFloat = 24
 
     /// The narrowest the window may be, which grows with the text
     /// inside it so a larger size widens the window instead of
@@ -32,8 +31,8 @@
 
     /// The height of the status row, tall enough for the PIN codes key
     /// so the row keeps one height whether a card is in the reader or not.
-    @ScaledMetric(relativeTo: .body)
-    internal var statusRowHeight: CGFloat = 45
+    @ScaledMetric(relativeTo: .title2)
+    internal var statusRowHeight: CGFloat = 32
 
     internal let model = LoginIdentityModel.shared
     @ObservedObject internal var retryHealth = CredentialRetryHealth.shared
@@ -82,7 +81,7 @@
       }
       .fixedSize(horizontal: false, vertical: true)
       .windowResizeAnchor(.top)
-      .padding(Self.padding)
+      .padding()
       .frame(minWidth: minimumWidth, alignment: .leading)
       .task {
         #if FEATURE_CONTACTLESS
@@ -159,7 +158,7 @@
         StatusActionBar(
           signing: signing, controls: documentControls, canSign: canSign, onSign: { sign() }
         )
-        .padding(.top, Self.centeredActionTopPadding)
+        .padding(.top, Self.readySpacing)
       }
     }
 
