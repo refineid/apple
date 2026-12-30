@@ -64,7 +64,7 @@
       XCTAssertFalse(app.staticTexts["travelDetailsurname"].exists)
       #if targetEnvironment(simulator)
         if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
-          checkTravelLayout(app, hinge: hinge)
+          checkTravelLayout(app, hinge: hinge, expectedName: "Jane Doe", prefix: "Travel-")
         }
       #endif
       portrait.tap()
@@ -97,41 +97,6 @@
       }
       return app
     }
-
-    #if targetEnvironment(simulator)
-      @available(iOS 27.1, *)
-      private func checkTravelLayout(_ app: XCUIApplication, hinge: XCUIHinge) {
-        let start = hinge.angle
-        defer { hinge.angle = start }
-        let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
-        let mark = app.descendants(matching: .any)["showTravelDocumentSignature"].firstMatch
-        let number = app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch
-        let name = app.staticTexts["travelIdentityName"]
-        let halfTurn = CGFloat.pi
-        for (pose, angle) in [("open", halfTurn), ("folded", halfTurn / 2), ("closed", 0)] {
-          hinge.angle = angle
-          let arranged = XCTNSPredicateExpectation(
-            predicate: NSPredicate { _, _ in
-              MainActor.assumeIsolated {
-                guard portrait.exists, mark.exists, name.exists, number.exists else { return false }
-                return angle == 0
-                  ? name.frame.maxY < number.frame.minY
-                  : portrait.frame.maxX < number.frame.minX
-              }
-            }, object: nil)
-          XCTAssertEqual(XCTWaiter.wait(for: [arranged], timeout: Self.appearTimeout), .completed)
-          XCTAssertEqual(name.label, "Jane Doe")
-          XCTAssertTrue(number.label.contains("SPECIMEN"))
-          attachScreenshot(app.screenshot(), named: "Travel-" + pose)
-          XCTAssertEqual(portrait.frame.midX, mark.frame.midX, accuracy: 1)
-          XCTAssertEqual(name.frame.midX, mark.frame.midX, accuracy: 1)
-          XCTAssertLessThan(portrait.frame.midY, mark.frame.midY)
-          XCTAssertLessThan(mark.frame.maxY, name.frame.maxY)
-          XCTAssertFalse(app.buttons["loadTravelDocumentPortrait"].exists)
-          XCTAssertFalse(app.buttons["loadTravelDocumentSignature"].exists)
-        }
-      }
-    #endif
 
     internal func testIdentityWithoutTravelApplication() {
       let scenario = offersNearField ? "estonian-ready-nfc" : "estonian-ready-reader"

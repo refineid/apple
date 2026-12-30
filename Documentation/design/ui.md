@@ -61,7 +61,7 @@ the current offer.
 On iPhone, keep **Matkustustiedot** in the **…** menu during setup and
 after an identity is registered. Ask for the CAN only inside that task.
 
-A passport on the iPad reader’s NFC pad answers the question “What do you want to do?”
+A passport alone on the attached reader's pad has one task on iPhone and iPad.
 Open **Matkustustiedot** directly. Show **CAN** and six empty boxes. The
 sixth digit starts the read. The travel details replace the boxes. Lifting
 the passport clears the details.

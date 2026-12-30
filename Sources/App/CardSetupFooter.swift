@@ -102,18 +102,18 @@ internal struct CardSetupFooter: View {
           .padding(.vertical, Self.padding)
           .frame(maxWidth: .infinity)
           .background(.bar)
+          #if os(iOS)
+            NavigationLink {
+              CardTimingView()
+            } label: {
+              Label(String(localized: "Card Timing"), systemImage: "stopwatch")
+            }
+            .accessibilityIdentifier("cardTimingButton")
+            .padding(.vertical, Self.padding)
+            .frame(maxWidth: .infinity)
+            .background(.bar)
+          #endif
         }
-      #endif
-      #if DEBUG && os(iOS)
-        NavigationLink {
-          CardTimingView()
-        } label: {
-          Label(String(localized: "Card Timing"), systemImage: "stopwatch")
-        }
-        .accessibilityIdentifier("cardTimingButton")
-        .padding(.vertical, Self.padding)
-        .frame(maxWidth: .infinity)
-        .background(.bar)
       #endif
     }
   }

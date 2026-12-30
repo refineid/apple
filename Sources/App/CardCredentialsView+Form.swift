@@ -62,7 +62,11 @@ extension CardCredentialsView {
   internal var navigationChrome: some View {
     Group {
       #if os(iOS)
-        if mode == .setup {
+        if let displayedDocument {
+          homeScreen {
+            displayedDocument
+          }
+        } else if mode == .setup {
           setupActionsScreen
         } else if mode == .remoteOnly {
           remoteReaderScreen
@@ -77,7 +81,7 @@ extension CardCredentialsView {
     }
     #if os(iOS)
       .toolbar {
-        if offersNearField, activeHoldKind == nil {
+        if displayedDocument == nil, offersNearField, activeHoldKind == nil {
           ToolbarItem(placement: .topBarTrailing) {
             Menu("Card", systemImage: "ellipsis.circle") {
               Button(

@@ -2,41 +2,41 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
-
   import SwiftUI
 
   /// These buttons start tasks, so the group has no selected item.
   private struct SetupActionsView: View {
-    private struct ActionLabel: LabelStyle {
-      func makeBody(configuration: Configuration) -> some View {
-        VStack {
-          configuration.icon.font(.title2)
-          configuration.title.font(.caption.weight(.medium))
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical)
-        .contentShape(.rect)
-      }
-    }
+    private static let minimumStackRadius: CGFloat = 24
 
+    let canStartCardRead: Bool
     let choose: (CardCredentialsView.DocumentAction) -> Void
 
-    var body: some View {
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 0) {
-          actions
-        }
-        .labelStyle(ActionLabel())
-        .buttonStyle(.plain)
-        .padding(.horizontal)
-        .glassEffect()
+    @ViewBuilder var body: some View {
+      if canStartCardRead {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 0) {
+            actions
+          }
+          .labelStyle(SetupActionLabel(fillsColumn: true))
+          .padding(.horizontal)
+          .glassEffect()
 
-        VStack {
-          actions
+          VStack(alignment: .leading) {
+            actions
+          }
+          .font(.caption.weight(.medium))
+          .labelStyle(.titleAndIcon)
+          .padding()
+          .glassEffect(in: .rect(corners: .concentric(minimum: .fixed(Self.minimumStackRadius))))
         }
-        .font(.caption.weight(.medium))
-        .labelStyle(.titleAndIcon)
-        .buttonStyle(.glass)
+        .buttonStyle(.plain)
+      } else {
+        #if FEATURE_DOCUMENT_VERIFICATION
+          verify
+            .labelStyle(SetupActionLabel())
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+        #endif
       }
     }
 
@@ -47,6 +47,16 @@
       .accessibilityLabel("Sign document")
       .accessibilityIdentifier("signDocuments")
 
+      verify
+
+      NavigationLink(value: CardCredentialsView.Route.authenticate) {
+        Label("Log in", systemImage: "person.badge.key.fill")
+      }
+      .accessibilityLabel("Log in to website")
+      .accessibilityIdentifier("setupAuthenticate")
+    }
+
+    @ViewBuilder private var verify: some View {
       #if FEATURE_DOCUMENT_VERIFICATION
         Button("Verify", systemImage: CardCredentialsView.verificationSymbolName) {
           choose(.verify)
@@ -54,12 +64,6 @@
         .accessibilityLabel("Verify document")
         .accessibilityIdentifier("verifyDocuments")
       #endif
-
-      NavigationLink(value: CardCredentialsView.Route.authenticate) {
-        Label("Log in", systemImage: "person.badge.key.fill")
-      }
-      .accessibilityLabel("Log in to website")
-      .accessibilityIdentifier("setupAuthenticate")
     }
   }
 
@@ -70,14 +74,17 @@
       static let maximumWidth: CGFloat = 460
     }
 
-    /// Only a device with near-field access can sign or authenticate from setup.
     internal var setupActionsScreen: some View {
-      GeometryReader { bounds in
+      homeScreen {
         ScrollView {
           VStack(spacing: SetupScreenLayout.contentSpacing) {
-            if mode == .remoteOnly {
+            if !isDemonstration, readerPresence.isReaderConnected {
+              if !readerPresence.isReaderCardPresent {
+                Text("Insert the card into the reader.")
+                  .accessibilityIdentifier("insertReaderCard")
+              }
+            } else if mode == .remoteOnly {
               remoteSetupAction
-              verificationAction
             }
             documentImportError
             setupFailureContent
@@ -88,33 +95,10 @@
         }
         .defaultScrollAnchor(.center, for: .alignment)
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaBar(edge: .bottom) {
-          if mode == .setup {
-            SetupActionsView(choose: chooseDocument)
-              .frame(maxWidth: SetupScreenLayout.maximumWidth)
-              .padding(.horizontal)
-              .frame(width: Self.actionRegionWidth(in: bounds))
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-        }
       }
-      .background(Color(.systemGroupedBackground).ignoresSafeArea())
     }
 
-    @ViewBuilder private var verificationAction: some View {
-      #if FEATURE_DOCUMENT_VERIFICATION
-        Button {
-          chooseDocument(.verify)
-        } label: {
-          SetupActionLabel(
-            title: String(localized: "Verify document"),
-            systemImage: Self.verificationSymbolName)
-        }
-        .accessibilityIdentifier("verifyDocuments")
-      #endif
-    }
-
-    /// Keep the group together on the leading pane while a vertical fold is active.
+    /// Keep pairing and the buttons together on one side of a vertical fold.
     private static func actionRegionWidth(in bounds: GeometryProxy) -> CGFloat {
       if #available(iOS 27.1, *),
         let fold = bounds.reservedRegions(kind: .division).first(where: {
@@ -124,6 +108,26 @@
         return max(0, fold.frame.minX - fold.margins.leading)
       }
       return bounds.size.width
+    }
+
+    internal func homeScreen(@ViewBuilder content: () -> some View) -> some View {
+      let center = content()
+      return GeometryReader { bounds in
+        let controlsWidth = Self.actionRegionWidth(in: bounds)
+        center
+          .frame(width: displayedDocument == nil ? controlsWidth : bounds.size.width)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .safeAreaBar(edge: .bottom) {
+            SetupActionsView(
+              canStartCardRead: displayedDocument == nil && mode == .setup, choose: chooseDocument
+            )
+            .frame(maxWidth: SetupScreenLayout.maximumWidth)
+            .padding(.horizontal)
+            .frame(width: controlsWidth)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          }
+      }
+      .background(Color(.systemGroupedBackground).ignoresSafeArea())
     }
   }
 #endif

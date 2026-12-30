@@ -185,11 +185,13 @@ selects NFC cases. The iPad adds `RequesterScreen`. Mac groups are
 On the iPhone Duo simulator, `VirtualIDCardDeviceClass` loads both sample
 images, opens the display, bends it halfway and closes it. At each step
 it checks the image order, name and document number, and confirms that
-neither image needs another tap. The NFC travel scenario also checks
-that a document opens on the home screen and closing it restores the card
-menu. Both journeys check that the birth date and personal number are
-absent from the accessibility tree. The screenshots use symbols and a
-synthetic record.
+neither image needs another tap. The NFC travel scenario repeats this
+on the home screen, checks the bottom actions and closes the document
+to restore the card menu. Both journeys check that the birth date and
+personal number are absent from the accessibility tree. A separate
+launch without a virtual antenna checks that pairing appears above
+verification and opens the code field. The screenshots use symbols and
+a synthetic record.
 
 Each group runs under the test supervisor. A missing, skipped or failing
 test fails the group. Result bundles stay in the guest's temporary build

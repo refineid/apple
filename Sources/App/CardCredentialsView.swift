@@ -70,6 +70,7 @@ internal struct CardCredentialsView: View {
   @ObservedObject internal var retryHealth = CredentialRetryHealth.shared
   #if os(iOS)
     @ObservedObject internal var demoMode = DemoMode.shared
+    @ObservedObject internal var readerPresence = CardPresence.shared
   #endif
   @State internal var cardAccessNumberEntry = ""
   /// Kept only for the follow-up activation or recovery of the same personal card.
@@ -131,6 +132,7 @@ internal struct CardCredentialsView: View {
   #if os(iOS)
     /// Live reader identities, when an iOS root provides them.
     internal let readerModel: ReaderIdentityModeModel?
+    internal let displayedDocument: TravelHome?
     internal let openTravelDocument: () -> Void
 
     /// The requester's view of the selected remote card.
@@ -337,7 +339,12 @@ internal struct CardCredentialsView: View {
   // MARK: Lifecycle
 
   #if os(iOS)
-    internal init(readerModel: ReaderIdentityModeModel?, openTravelDocument: @escaping () -> Void) {
+    internal init(
+      readerModel: ReaderIdentityModeModel?,
+      document: TravelHome?,
+      openTravelDocument: @escaping () -> Void
+    ) {
+      displayedDocument = document
       self.readerModel = readerModel
       self.openTravelDocument = openTravelDocument
     }

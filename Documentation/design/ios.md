@@ -190,8 +190,16 @@ clears the results.
 On an iPhone with NFC, a fresh install offers **Sign**, **Verify**, and
 **Log in** in that order. Each button pairs a short verb with an SF Symbol.
 VoiceOver names the full task. The buttons start operations, so none has a
-persistent selected state. Without NFC, setup offers pairing and verification.
-The **…** menu opens Travel Document both here and after setup.
+persistent selected state. The **…** menu opens Travel Document during
+NFC setup and after registration.
+
+On a requester without NFC, center **Pair a phone** above the bottom
+**Verify** button. An attached reader takes the place of pairing. Show
+the insertion prompt when the reader is empty. A lone passport on its
+pad opens travel details in place, even on a phone with built-in NFC.
+Keep verification available while the document is open. Removing the
+passport clears the view. A connected phone can offer a scanner before
+it has a document, so its travel control starts the requested read.
 
 The [setup actions](../../Sources/App/SetupActionsView.swift) share a
 Liquid Glass background in a bottom safe area bar. The labels stay visible

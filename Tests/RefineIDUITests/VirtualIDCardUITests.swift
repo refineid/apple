@@ -36,13 +36,57 @@
       assertScenario("partial-activation-nfc", destination: .setupActions)
     }
 
+    #if targetEnvironment(simulator) && REFINEID_REMOTE_CARD
+      internal func testPhoneWithoutNFCShowsPairingAboveVerification() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+        let app = UITestApp.launch(
+          language: "fi",
+          arguments: [
+            "--hide-diagnostics", "-AppleLocale", "fi_FI",
+          ])
+        let pair = app.buttons[UITestIdentifiers.connectRemoteReader]
+        let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+        XCTAssertTrue(pair.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertTrue(verify.exists)
+        XCTAssertLessThan(pair.frame.maxY, verify.frame.minY)
+        XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].exists)
+        XCTAssertFalse(app.buttons[UITestIdentifiers.setupAuthenticate].exists)
+        attachScreenshot(app.screenshot(), named: "Travel-pair")
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+          let start = hinge.angle
+          defer { hinge.angle = start }
+          let halfOpen: CGFloat = 0.5
+          hinge.angle = .pi * halfOpen
+          let besideFold = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+              MainActor.assumeIsolated {
+                pair.frame.maxX < app.frame.midX && verify.frame.maxX < app.frame.midX
+              }
+            }, object: nil)
+          XCTAssertEqual(
+            XCTWaiter.wait(for: [besideFold], timeout: UITestApp.appearTimeout), .completed)
+          attachScreenshot(app.screenshot(), named: "Travel-bent")
+        }
+        pair.tap()
+        let field = app.textFields[UITestIdentifiers.pairingCodeEntry]
+        XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertFalse(pair.exists)
+      }
+    #endif
+
     internal func testNFCTravelOpensOnHomeAndCloses() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
-      let app = UITestApp.launch(arguments: [
-        "--virtual-card", "activated-nfc", "--hide-diagnostics",
-      ])
+      let app = UITestApp.launch(
+        language: "fi",
+        arguments: [
+          "--virtual-card", "activated-nfc", "--hide-diagnostics", "-AppleLocale", "fi_FI",
+        ])
       let menu = app.buttons["phoneCardMenu"]
       XCTAssertTrue(menu.waitForExistence(timeout: UITestApp.appearTimeout))
+      let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+      XCTAssertTrue(verify.exists)
+      XCTAssertGreaterThan(verify.frame.minY, app.frame.midY)
+      attachScreenshot(app.screenshot(), named: "Travel-actions")
       menu.tap()
       app.buttons["phoneTravelDocument"].tap()
       let field = app.secureTextFields["travelDocumentCanField"]
@@ -58,7 +102,17 @@
       XCTAssertFalse(app.descendants(matching: .any)["travelDetaildateOfBirth"].firstMatch.exists)
       XCTAssertFalse(
         app.descendants(matching: .any)["travelDetailpersonalNumber"].firstMatch.exists)
+      XCTAssertTrue(verify.exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.connectRemoteReader].exists)
       attachScreenshot(app.screenshot(), named: "Travel-home")
+      #if targetEnvironment(simulator)
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+          app.buttons["loadTravelDocumentPortrait"].tap()
+          app.buttons["loadTravelDocumentSignature"].tap()
+          checkTravelLayout(app, hinge: hinge, expectedName: "Erja Esimerkki", prefix: "Home-")
+          XCTAssertTrue(verify.exists)
+        }
+      #endif
       close.tap()
       XCTAssertTrue(menu.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(name.exists)

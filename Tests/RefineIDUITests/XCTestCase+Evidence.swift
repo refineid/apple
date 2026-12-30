@@ -33,4 +33,45 @@ extension XCTestCase {
     attachment.lifetime = .keepAlways
     add(attachment)
   }
+
+  #if os(iOS) && targetEnvironment(simulator)
+    @available(iOS 27.1, *)
+    @MainActor
+    internal func checkTravelLayout(
+      _ app: XCUIApplication, hinge: XCUIHinge, expectedName: String, prefix: String
+    ) {
+      let start = hinge.angle
+      defer { hinge.angle = start }
+      let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
+      let mark = app.descendants(matching: .any)["showTravelDocumentSignature"].firstMatch
+      let number = app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch
+      let name = app.staticTexts["travelIdentityName"]
+      let halfTurn = CGFloat.pi
+      let halfOpen: CGFloat = 0.5
+      let rightAngle = halfTurn * halfOpen
+      for (pose, angle) in [("open", halfTurn), ("folded", rightAngle), ("closed", 0)] {
+        hinge.angle = angle
+        let arranged = XCTNSPredicateExpectation(
+          predicate: NSPredicate { _, _ in
+            MainActor.assumeIsolated {
+              guard portrait.exists, mark.exists, name.exists, number.exists else { return false }
+              return angle == 0
+                ? name.frame.maxY < number.frame.minY
+                : portrait.frame.maxX < number.frame.minX
+            }
+          }, object: nil)
+        XCTAssertEqual(
+          XCTWaiter.wait(for: [arranged], timeout: UITestApp.appearTimeout), .completed)
+        XCTAssertEqual(name.label, expectedName)
+        XCTAssertTrue(number.label.contains("SPECIMEN"))
+        attachScreenshot(app.screenshot(), named: prefix + pose)
+        XCTAssertEqual(portrait.frame.midX, mark.frame.midX, accuracy: 1)
+        XCTAssertEqual(name.frame.midX, mark.frame.midX, accuracy: 1)
+        XCTAssertLessThan(portrait.frame.midY, mark.frame.midY)
+        XCTAssertLessThan(mark.frame.maxY, name.frame.maxY)
+        XCTAssertFalse(app.buttons["loadTravelDocumentPortrait"].exists)
+        XCTAssertFalse(app.buttons["loadTravelDocumentSignature"].exists)
+      }
+    }
+  #endif
 }

@@ -141,14 +141,16 @@ internal struct TravelDocumentSlotsTests {
       #expect(
         TravelDocumentReader.attachedCardAutoReadPolicy(
           slotName: first.slotName, registry: registry) == .requireManualCan)
-      #expect(ReaderTravelRoute(registry: registry, offersNearField: true) == .unavailable)
+      #expect(ReaderTravelRoute(registry: registry, offersNearField: true) == .passport(tab))
       registry.replace([])
       #expect(route() == .unavailable)
+      #expect(ReaderTravelRoute(registry: registry, offersNearField: true) == .unavailable)
       let replacement = LocalInsertion(observation: observed)
       registry.replace([replacement])
       let next = try #require(
         TravelTab.from(insertion: replacement, printedSerial: nil, documentNumber: nil))
       #expect(route() == .passport(next))
+      #expect(ReaderTravelRoute(registry: registry, offersNearField: true) == .passport(next))
       #expect(tab.documentID != next.documentID)
     }
 
@@ -170,6 +172,7 @@ internal struct TravelDocumentSlotsTests {
       #expect(options() == [citizen.documentID])
       registry.replace([citizen, passport])
       #expect(Set(options()) == [citizen.documentID, passport.documentID])
+      #expect(ReaderTravelRoute(registry: registry, offersNearField: true) == .unavailable)
       registry.replace([DocumentRegistryTests.antenna("Pad")])
       #expect(ReaderTravelRoute(registry: registry, offersNearField: false) == .unavailable)
     }

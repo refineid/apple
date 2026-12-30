@@ -72,26 +72,31 @@ import SwiftUI
         phoneConnectionStatus
 
       case .idle, .offer, .paired:
-        switch remoteRow {
-        case .waiting
-        where !registry.localNetworkDenied && registry.identityOffer.rejectedLeaf == nil:
-          EmptyView()
-        case .reopen:
-          Text("Close and reopen RefineID on this iPad.")
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("reopenForRemoteIdentity")
-        case .connected, .holder:
-          EmptyView()
-        case .replace:
-          pairingAction(String(localized: "Pair another phone"))
-        case .unnamed, .waiting:
-          pairingAction(String(localized: "Pair a phone"))
-        }
+        pairingControl
       }
       if let request = registry.holderCardRequest {
         PhoneCardRequestLine(request: request)
       }
       remoteFailures
+    }
+
+    @ViewBuilder private var pairingControl: some View {
+      let registry = PersistentTokenRegistry.shared
+      switch remoteRow {
+      case .waiting
+      where !registry.localNetworkDenied && registry.identityOffer.rejectedLeaf == nil:
+        EmptyView()
+      case .reopen:
+        Text("Close and reopen RefineID on this iPad.")
+          .foregroundStyle(.secondary)
+          .accessibilityIdentifier("reopenForRemoteIdentity")
+      case .connected, .holder:
+        EmptyView()
+      case .replace:
+        pairingAction(String(localized: "Pair another phone"))
+      case .unnamed, .waiting:
+        pairingAction(String(localized: "Pair a phone"))
+      }
     }
 
     private var phoneConnectionStatus: some View {
@@ -137,8 +142,12 @@ import SwiftUI
       Button {
         pairingModel.startCodeEntry()
       } label: {
-        SetupActionLabel(title: title, systemImage: "iphone")
+        Label(title, systemImage: "iphone")
+          .labelStyle(SetupActionLabel())
+          .padding(.horizontal)
       }
+      .buttonStyle(.glass)
+      .buttonBorderShape(.roundedRectangle)
       .accessibilityIdentifier("connectRemoteReader")
     }
 

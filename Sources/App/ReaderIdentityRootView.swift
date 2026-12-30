@@ -9,13 +9,6 @@
   /// Hosts the one credentials surface and the reader identity model
   /// that lights up its reader states.
   internal struct ReaderIdentityRootView: View {
-    private enum HomeDocument {
-      case local
-      #if REFINEID_REMOTE_CARD
-        case remote(RemoteTravelPresentation)
-      #endif
-    }
-
     @Environment(\.scenePhase)
     private var scenePhase
 
@@ -27,7 +20,7 @@
       defaults: .standard, organizationSupported: OrganizationCardSupport.isEnabled)
     @State private var enteredPin = ""
     @State private var selectedTravelDocument: DocumentID?
-    @State private var homeDocument: HomeDocument?
+    @State private var homeDocument: TravelHome.Source?
 
     private var travelRoute: ReaderTravelRoute {
       ReaderTravelRoute(
@@ -56,21 +49,30 @@
       .accessibilityIdentifier("readerDocumentMenu")
     }
 
+    private var displayedDocument: TravelHome? {
+      if case .passport(let tab) = travelRoute {
+        return TravelHome(source: .reader(tab), close: closeDocument)
+      }
+      guard let homeDocument else { return nil }
+      return TravelHome(source: homeDocument, close: closeDocument)
+    }
+
     @ViewBuilder private var credentials: some View {
       #if REFINEID_REMOTE_CARD
         // The paired phone can advertise a scanner after the toolbar is built.
         let scanner = RemoteTravelScanner(.standalone)
       #endif
-      CardCredentialsView(readerModel: model) {
+      let document = displayedDocument
+      CardCredentialsView(readerModel: model, document: document) {
         guard scenePhase == .active, homeDocument == nil else { return }
         homeDocument = .local
       }
       .toolbar {
-        if !travelRoute.menuDocuments.isEmpty {
+        if document == nil, !travelRoute.menuDocuments.isEmpty {
           ToolbarItem(placement: .topBarTrailing) { travelMenu }
         }
         #if REFINEID_REMOTE_CARD
-          if let scanner {
+          if document == nil, let scanner {
             ToolbarItem(placement: .topBarTrailing) {
               travelControl(scanner)
                 .accessibilityIdentifier("remoteTravelDocument")
@@ -88,21 +90,7 @@
 
     internal var body: some View {
       NavigationStack {
-        if case .passport(let tab) = travelRoute {
-          ReaderTravelView(tab: tab)
-            .id(tab.documentID)
-        } else if let homeDocument {
-          documentContent(homeDocument)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-              ToolbarItem(placement: .topBarTrailing) {
-                Button(role: .close, action: closeDocument)
-                  .accessibilityIdentifier("closeHomeDocument")
-              }
-            }
-        } else {
-          credentials
-        }
+        credentials
       }
       // Settings can change while a destination covers the setup screen.
       .environmentObject(cardSelection)
@@ -185,19 +173,18 @@
       }
     }
 
-    @ViewBuilder
-    private func documentContent(_ document: HomeDocument) -> some View {
-      switch document {
+    private func closeDocument(_ source: TravelHome.Source) {
+      switch source {
       case .local:
-        TravelDocumentView()
+        guard case .local = homeDocument else { return }
+      case .reader:
+        return
       #if REFINEID_REMOTE_CARD
         case .remote(let opening):
-          RemoteTravelView(opening: opening) {
-            guard case .remote(let current) = homeDocument, current === opening else { return }
-            closeDocument()
-          }
+          guard case .remote(let current) = homeDocument, current === opening else { return }
       #endif
       }
+      closeDocument()
     }
 
     private func closeDocument() {
