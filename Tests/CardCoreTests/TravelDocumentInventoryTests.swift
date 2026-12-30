@@ -102,7 +102,7 @@ internal struct TravelDocumentInventoryTests {
   @Test
   internal func oneInventoryGatesTheDisplayedSignature() throws {
     let sod = Self.buildSod(groups: [1, 2, 7])
-    let signature = WireHex.data("67120201015F430CFFD8FFDA000201FF0002FFD9")
+    let signature = WireHex.data("67180201015F4312FFD8FFDA0008010100003F0001FF0002FFD9")
     let channel = ScriptedChannel(
       Self.sfiReadScript(sfi: 0x1D, file: sod)
         + Self.sfiReadScript(sfi: 0x07, file: signature)
@@ -112,7 +112,7 @@ internal struct TravelDocumentInventoryTests {
 
     #expect(
       try operations.readDisplayedSignature(listedBy: inventory)?.bytes
-        == WireHex.data("FFD8FFDA000201FF0002FFD9")
+        == WireHex.data("FFD8FFDA0008010100003F0001FF0002FFD9")
     )
     #expect(channel.isExhausted)
   }

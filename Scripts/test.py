@@ -214,6 +214,7 @@ def check_testing_tools() -> None:
         "TestTartUITests.py",
         "TestTestGate.py",
         "TestFormat.py",
+        "TestMagicNumbers.py",
         "test-ci-change-scope.py",
     ):
         run_command(

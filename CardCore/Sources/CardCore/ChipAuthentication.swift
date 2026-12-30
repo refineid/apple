@@ -43,7 +43,7 @@ public enum ChipAuthentication {
     probeFile: ShortFileIdentifier = .machineReadableZone,
     scalarSource: PaceEphemeralScalarSource = .secureRandom
   ) throws -> Outcome {
-    guard inputs.protocolOid == Data(TravelDocumentValues.chipAuthenticationEcdhAes256Oid) else {
+    guard inputs.protocolOid == TravelDocumentValues.supportedChipProtocol.content else {
       return .noSupportedProtocol
     }
     guard let chipPublicKey = CurvePoint<BrainpoolP384r1>.decodeUncompressed(inputs.publicKeyPoint)

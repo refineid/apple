@@ -8,12 +8,22 @@ import Testing
 
 @Suite
 internal struct TravelDocumentImageTests {
-  private static let jpeg = WireHex.data("FFD8FFE10006FFD8FFD9FFDA000201FF0002FFD9")
-  private static let stream = WireHex.data("FF4FFF510002FFD9")
-  private static let file = WireHex.data("0000000C6A5020200D0A870A000000106A703263") + stream
+  private static let jpeg = WireHex.data("FFD8FFE10006FFD8FFD9FFDA0008010100003F0001FF0002FFD9")
+  /// ITU-T T.800 Annex A, one component and a single tile part.
+  private static let mainHeader = WireHex.data(
+    "FF4FFF510029000000000001000000010000000000000000"
+      + "000000010000000100000000000000000001070101"
+      + "FF52000C00000001000004040001FF5C00044040")
+  private static let tile = WireHex.data("FF90000A00000000000F0001FF9300FFD9")
+  internal static let stream = mainHeader + tile
+  private static let file = WireHex.data("0000000C6A5020200D0A870A0000005A6A703263") + stream
 
   private static func field(_ tag: String, _ value: Data) -> Data {
-    WireHex.data(tag + "81") + Data([UInt8(value.count)]) + value
+    if let short = UInt8(exactly: value.count) {
+      return WireHex.data(tag + "81") + Data([short]) + value
+    }
+    let size = withUnsafeBytes(of: UInt16(value.count).bigEndian) { Data($0) }
+    return WireHex.data(tag + "82") + size + value
   }
 
   /// Independent ISO 19794-5 010 wire fixture.
@@ -47,11 +57,11 @@ internal struct TravelDocumentImageTests {
     // ISO 19794-5 010 record, one face and no feature points. All tags
     // and lengths are independent of the fixture builder above.
     let vector = WireHex.data(
-      "75487F61450201017F603FA1005F2E3A46414300303130000000003A0001"
-        + "0000002C00000000000000000000000000000000"
-        + "000000100010000000000000FFD8FFDA000201FF0002FFD9")
+      "754E7F614B0201017F6045A1005F2E404641430030313000000000400001"
+        + "0000003200000000000000000000000000000000"
+        + "000000100010000000000000FFD8FFDA0008010100003F0001FF0002FFD9")
     let slice = (WireHex.data("00") + vector).dropFirst()
-    let expected = WireHex.data("FFD8FFDA000201FF0002FFD9")
+    let expected = WireHex.data("FFD8FFDA0008010100003F0001FF0002FFD9")
     #expect(TravelDocumentImage.extract(from: slice)?.bytes == expected)
     for end in vector.indices {
       #expect(TravelDocumentImage.extract(from: vector.prefix(upTo: end)) == nil)
@@ -128,6 +138,51 @@ internal struct TravelDocumentImageTests {
     mismatched[group.lowerBound + 2] = 2
     #expect(TravelDocumentImage.extract(from: mismatched) == nil)
     #expect(TravelDocumentImage.extract(from: valid + Self.jpeg) == nil)
+  }
+
+  @Test
+  internal func imagesRequireAScanOrAWellFormedSignatureBox() {
+    let multipleScans = WireHex.data("FFD8FFDA000801010000000001FFDA0008010100013F0002FFD9")
+    #expect(TravelDocumentImage.extract(from: multipleScans)?.bytes == multipleScans)
+    for hex in [
+      "FFD8FFD9", "FFD8FFE00002FFD9", "FFD8FFDA0002FFD9", "FF4FFF51FFD9",
+      "FFD8FFDA0008010100003F0001FFDA0008010100003F00FFD9",
+      "FFD8FFDA0008010100003F00FFDA0008010100003F0001FFD9",
+      "FFD8FFDA000201FFD9", "FFD8FFDA0008020100003F0001FFD9", "FF4FFF510002FFD9",
+    ] {
+      #expect(TravelDocumentImage.extract(from: WireHex.data(hex)) == nil)
+    }
+    let signature = WireHex.data("0000000C6A5020200D0A870A")
+    #expect(TravelDocumentImage.extract(from: signature + Self.file) == nil)
+    let toEnd = signature + WireHex.data("000000006A703263") + Self.stream
+    #expect(TravelDocumentImage.extract(from: toEnd)?.bytes == toEnd)
+  }
+
+  @Test
+  internal func codestreamBoundsAndMetadata() {
+    let longSignature = WireHex.data("000000016A50202000000000000000140D0A870A")
+    let wrong = longSignature + WireHex.data("000000006A703263") + Self.stream
+    #expect(TravelDocumentImage.extract(from: wrong) == nil)
+    for packet in ["FF90", "FFD9"] {
+      let packetTile = WireHex.data("FF90000A0000000000150001FF93FF910004" + packet + "00FFD9")
+      let withPacket = Self.mainHeader + packetTile
+      #expect(TravelDocumentImage.extract(from: withPacket)?.bytes == withPacket)
+    }
+    let comment = WireHex.data("FF6400060000FFD9")
+    let withComment = Self.mainHeader + comment + Self.tile
+    #expect(TravelDocumentImage.extract(from: withComment)?.bytes == withComment)
+    let last = Self.mainHeader + WireHex.data("FF90000A0000000000000001FF9300FFD9")
+    #expect(TravelDocumentImage.extract(from: last)?.bytes == last)
+    for hex in ["FFD9", "FF90000A0000000000100001FF9300FFD9", "FF90000A00000000000F0001FFD900FFD9"]
+    {
+      #expect(TravelDocumentImage.extract(from: Self.mainHeader + WireHex.data(hex)) == nil)
+    }
+    let metadata = WireHex.data("00000001786D6C2000000000000000143C782F3E")
+    let extended = Self.file + metadata
+    #expect(TravelDocumentImage.extract(from: extended)?.bytes == extended)
+    let invalid = WireHex.data("00000001786D6C20FFFFFFFFFFFFFFFF")
+    #expect(TravelDocumentImage.extract(from: Self.file + invalid) == nil)
+    #expect(TravelDocumentImage.extract(from: Self.file + metadata.dropLast()) == nil)
   }
 
   @Test

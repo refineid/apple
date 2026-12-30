@@ -86,6 +86,11 @@ and two custom rules encode this document:
   production or test source. Wire fixtures live in dedicated,
   provenance-marked test-vector files.
 
+The gate checks `no_magic_numbers` separately across every Swift source
+in the Git snapshot. That check ignores configuration exclusions, the
+baseline and inline suppressions. A clean scan still requires review of
+the source, units and purpose of each constant.
+
 Suppression comments (`swiftlint:disable`, `swift-format-ignore`) are
 locked to `Scripts/lint-suppression-register.json`. Adding or removing
 one without editing that register fails the gate.

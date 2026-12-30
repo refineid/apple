@@ -93,11 +93,11 @@ extension CmsSignerVerification {
     /// Each accepted signature OID, its key family and the hash it
     /// names, nil for one that names only the key.
     private static let namedSchemes: [String: (KeyFamily, Digest?)] = [
-      SignOids.rsaEncryption: (.rsa, nil),
+      SignOids.rsaEncryption.dotted: (.rsa, nil),
       SignOids.sha256WithRsa: (.rsa, .sha256),
       SignOids.sha384WithRsa: (.rsa, .sha384),
       SignOids.sha512WithRsa: (.rsa, .sha512),
-      SignOids.ecPublicKey: (.ecdsa, nil),
+      SignOids.ecPublicKey.dotted: (.ecdsa, nil),
       SignOids.ecdsaWithSha256: (.ecdsa, .sha256),
       SignOids.ecdsaWithSha384: (.ecdsa, .sha384),
       SignOids.ecdsaWithSha512: (.ecdsa, .sha512),

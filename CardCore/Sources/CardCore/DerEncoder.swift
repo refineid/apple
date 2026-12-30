@@ -75,7 +75,12 @@ public enum DerEncoder {
   /// Encode every dotted component or return an empty result for invalid input.
   public static func objectIdentifier(_ dotted: String) -> Data {
     guard let identifier = DerObjectIdentifier(dotted: dotted) else { return Data() }
-    return tlv(DerValues.tagObjectIdentifier, identifier.content)
+    return objectIdentifier(identifier)
+  }
+
+  /// Encode a validated registry entry without parsing its printed spelling again.
+  internal static func objectIdentifier(_ identifier: DerObjectIdentifier) -> Data {
+    tlv(DerValues.tagObjectIdentifier, identifier.content)
   }
 
   /// Retags an encoding in place.

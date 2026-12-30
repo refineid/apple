@@ -52,21 +52,59 @@ public struct ChipAuthenticationPublicKey: Equatable, Sendable {
     let parameters = algorithmReader.next()
     guard algorithmReader.isAtEnd else { return nil }
     let oidBytes = algorithmReader.contentData(of: oid)
-    if oidBytes == Data(TravelDocumentValues.ecPublicKeyOid) {
-      guard let parameters, Self.isValidCurve(parameters, in: content) else { return nil }
+    guard let identifier = DerObjectIdentifier(content: oidBytes) else { return nil }
+    let bits = Data(bitString.dropFirst(DerValues.bitStringPrefixByteCount))
+    if identifier == TravelDocumentValues.dhPublicNumber {
+      guard let parameters, parameters.tag == DerValues.tagSequence,
+        Self.isValidDh(parameters: algorithmReader.contentData(of: parameters), key: bits)
+      else { return nil }
+    }
+    if identifier == SignOids.ecPublicKey {
+      guard let parameters, Self.isValidCurve(parameters, in: algorithmReader) else { return nil }
     }
     self.algorithmOid = oidBytes
-    self.publicKeyBits = Data(bitString.dropFirst(DerValues.bitStringPrefixByteCount))
+    self.publicKeyBits = bits
+  }
+
+  /// X9.42 SubjectPublicKeyInfo (RFC 3279 section 2.3.3) contains
+  /// DHPublicKey and DomainParameters p, g, q, optional j and validation.
+  private static func isValidDh(parameters: Data, key: Data) -> Bool {
+    var value = DerReader(key)
+    var fields = DerReader(parameters)
+    guard readPositive(&value), value.isAtEnd, readPositive(&fields),
+      readPositive(&fields), readPositive(&fields)
+    else { return false }
+    if fields.isAtEnd { return true }
+    var optional = fields
+    if readPositive(&optional) { fields = optional }
+    if fields.isAtEnd { return true }
+    guard let validation = fields.next(), validation.tag == DerValues.tagSequence,
+      fields.isAtEnd
+    else { return false }
+    var pair = DerReader(parameters, within: validation)
+    guard let seed = pair.next(), seed.tag == DerValues.tagBitString, !seed.content.isEmpty,
+      let counter = pair.next(), counter.tag == DerValues.tagInteger, pair.isAtEnd
+    else { return false }
+    return SecurityInfoInteger(content: pair.contentData(of: counter))?.nonnegative != nil
+  }
+
+  private static func readPositive(_ fields: inout DerReader) -> Bool {
+    guard let field = fields.next(), field.tag == DerValues.tagInteger else { return false }
+    let bytes = fields.contentData(of: field)
+    guard let first = bytes.first, first & DerValues.signBitMask == 0,
+      SecurityInfoInteger(content: bytes) != nil
+    else { return false }
+    return first != 0 || bytes.count > 1
   }
 
   /// A named curve OID, or explicit `ECParameters`.
-  private static func isValidCurve(_ parameters: DerReader.Element, in content: Data) -> Bool {
+  private static func isValidCurve(_ parameters: DerReader.Element, in reader: DerReader) -> Bool {
     switch parameters.tag {
     case DerValues.tagObjectIdentifier:
-      return !parameters.content.isEmpty
+      return DerObjectIdentifier(content: reader.contentData(of: parameters)) != nil
 
     case DerValues.tagSequence:
-      return isValidExplicitCurve(DerReader(content, within: parameters))
+      return isValidExplicitCurve(DerReader(reader.contentData(of: parameters)))
 
     default:
       return false

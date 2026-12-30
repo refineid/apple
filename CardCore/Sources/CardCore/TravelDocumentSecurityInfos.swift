@@ -52,41 +52,6 @@ public enum TravelDocumentSecurityInfos {
     public let keyIdentifier: UInt32?
   }
 
-  private static let chipAuthenticationLabels: [UInt16: String] = [
-    pairKey(
-      TravelDocumentValues.chipAuthenticationDhArc,
-      TravelDocumentValues.chipAuthenticationCipher3Des
-    ): "id-CA-DH-3DES-CBC-CBC",
-    pairKey(
-      TravelDocumentValues.chipAuthenticationDhArc,
-      TravelDocumentValues.chipAuthenticationCipherAes128
-    ): "id-CA-DH-AES-CBC-CMAC-128",
-    pairKey(
-      TravelDocumentValues.chipAuthenticationDhArc,
-      TravelDocumentValues.chipAuthenticationCipherAes192
-    ): "id-CA-DH-AES-CBC-CMAC-192",
-    pairKey(
-      TravelDocumentValues.chipAuthenticationDhArc,
-      TravelDocumentValues.chipAuthenticationCipherAes256
-    ): "id-CA-DH-AES-CBC-CMAC-256",
-    pairKey(
-      TravelDocumentValues.chipAuthenticationEcdhArc,
-      TravelDocumentValues.chipAuthenticationCipher3Des
-    ): "id-CA-ECDH-3DES-CBC-CBC",
-    pairKey(
-      TravelDocumentValues.chipAuthenticationEcdhArc,
-      TravelDocumentValues.chipAuthenticationCipherAes128
-    ): "id-CA-ECDH-AES-CBC-CMAC-128",
-    pairKey(
-      TravelDocumentValues.chipAuthenticationEcdhArc,
-      TravelDocumentValues.chipAuthenticationCipherAes192
-    ): "id-CA-ECDH-AES-CBC-CMAC-192",
-    pairKey(
-      TravelDocumentValues.chipAuthenticationEcdhArc,
-      TravelDocumentValues.chipAuthenticationCipherAes256
-    ): TravelDocumentValues.chipAuthenticationEcdhAes256Label,
-  ]
-
   /// Parses `EF.DG14` (`[APPLICATION 14]` wrapping `SET OF SecurityInfo`),
   /// skipping malformed entries while preserving recognized ones.
   ///
@@ -113,7 +78,7 @@ public enum TravelDocumentSecurityInfos {
     var entries: [Entry] = []
     while let item = setReader.next() {
       guard item.tag == DerValues.tagSequence else { continue }
-      if let entry = classifyEntry(in: bytes, sequence: item) {
+      if let entry = try? classifyEntry(in: bytes, sequence: item) {
         entries.append(entry)
       }
     }
@@ -126,136 +91,109 @@ public enum TravelDocumentSecurityInfos {
   public static func pickChipAuthenticationAes256(
     from entries: [Entry]
   ) -> ChipAuthenticationInputs? {
-    let expectedKeyOid = Data(TravelDocumentValues.publicKeyEcdhOid)
+    let keys = publicKeys(in: entries)
     for entry in entries {
-      guard
-        case .chipAuthenticationInfo(
-          let label,
-          let oid,
-          _,
-          let keyIdentifier
-        ) = entry,
-        label == TravelDocumentValues.chipAuthenticationEcdhAes256Label
-      else {
-        continue
-      }
-      for candidate in entries {
-        guard
-          case .chipAuthenticationPublicKeyInfo(
-            let keyOid,
-            let publicKey,
-            let keyCandidateIdentifier
-          ) = candidate,
-          keyOid == expectedKeyOid,
-          keyCandidateIdentifier == keyIdentifier
-        else {
-          continue
-        }
-        return ChipAuthenticationInputs(
-          protocolOid: oid,
-          protocolLabel: label,
-          publicKeyPoint: publicKey.publicKeyBits,
-          keyIdentifier: keyIdentifier
-        )
-      }
+      guard case .chipAuthenticationInfo(_, let oid, let version, let keyID) = entry,
+        version == TravelDocumentValues.chipAuthenticationVersion,
+        oid == TravelDocumentValues.supportedChipProtocol.content,
+        let label = chipAuthenticationLabel(TravelDocumentValues.supportedChipProtocol),
+        let key = keys[keyID], key.algorithmOid == SignOids.ecPublicKey.content
+      else { continue }
+      return ChipAuthenticationInputs(
+        protocolOid: oid, protocolLabel: label,
+        publicKeyPoint: key.publicKeyBits, keyIdentifier: keyID)
     }
     return nil
   }
 
-  private static func pairKey(_ first: UInt8, _ second: UInt8) -> UInt16 {
-    (UInt16(first) << UInt8.bitWidth) | UInt16(second)
+  /// BSI TR-03110-3 A.1.1.2 requires identifiers when several keys exist.
+  ///
+  /// A repeated identifier cannot select one particular key.
+  private static func publicKeys(in entries: [Entry]) -> [UInt32?: ChipAuthenticationPublicKey] {
+    var keys: [UInt32?: ChipAuthenticationPublicKey] = [:]
+    var identifiers: Set<UInt32?> = []
+    for entry in entries {
+      guard case .chipAuthenticationPublicKeyInfo(let oid, let key, let identifier) = entry
+      else { continue }
+      guard identifiers.insert(identifier).inserted else {
+        keys.removeValue(forKey: identifier)
+        continue
+      }
+      if oid == TravelDocumentValues.ecdhPublicKey.content {
+        keys[identifier] = key
+      }
+    }
+    if identifiers.count > 1 { keys.removeValue(forKey: nil) }
+    return keys
   }
 
-  private static func classifyEntry(in bytes: Data, sequence: DerReader.Element) -> Entry? {
+  private static func classifyEntry(in bytes: Data, sequence: DerReader.Element) throws -> Entry? {
     var reader = DerReader(bytes, within: sequence)
-    guard
-      let oidElement = reader.next(),
-      oidElement.tag == DerValues.tagObjectIdentifier,
-      !oidElement.content.isEmpty
-    else {
-      return nil
+    guard let field = reader.next(), field.tag == DerValues.tagObjectIdentifier else { return nil }
+    let oid = reader.contentData(of: field)
+    guard let identifier = DerObjectIdentifier(content: oid) else {
+      return DerObjectIdentifier.hasCanonicalArcs(oid) ? .other(oid: oid) : nil
     }
-    let oid = reader.contentData(of: oidElement)
-    let prefix = Data(TravelDocumentValues.protocolOidPrefix)
-    guard oid.starts(with: prefix), oid.count > prefix.count else {
-      return .other(oid: oid)
-    }
-    let category = oid[oid.startIndex + prefix.count]
-    switch category {
-    case TravelDocumentValues.chipAuthenticationArc:
-      let tail = Data(oid.dropFirst(prefix.count + 1))
-      guard let label = chipAuthenticationLabel(tail: tail) else {
-        return .other(oid: oid)
-      }
-      let version = readUnsigned32(from: &reader, in: bytes)
-      let keyIdentifier = readUnsigned32(from: &reader, in: bytes)
+
+    if let label = chipAuthenticationLabel(identifier) {
+      guard let version = readUnsigned32(from: &reader) else { return nil }
+      let keyID = try optionalKeyIdentifier(from: &reader)
       return .chipAuthenticationInfo(
-        protocolLabel: label,
-        oid: oid,
-        version: version,
-        keyIdentifier: keyIdentifier
-      )
-
-    case TravelDocumentValues.publicKeyArc:
-      guard
-        let spkiElement = reader.next(),
-        spkiElement.tag == DerValues.tagSequence,
-        let publicKey = ChipAuthenticationPublicKey(
-          subjectPublicKeyInfoContent: reader.contentData(of: spkiElement)
-        )
-      else {
-        return nil
-      }
-      let keyIdentifier = readUnsigned32(from: &reader, in: bytes)
+        protocolLabel: label, oid: oid, version: version, keyIdentifier: keyID)
+    }
+    if let algorithm = publicKeyAlgorithm(for: identifier) {
+      guard let spki = reader.next(), spki.tag == DerValues.tagSequence,
+        let key = ChipAuthenticationPublicKey(
+          subjectPublicKeyInfoContent: reader.contentData(of: spki)),
+        key.algorithmOid == algorithm.content
+      else { return nil }
       return .chipAuthenticationPublicKeyInfo(
-        oid: oid,
-        publicKey: publicKey,
-        keyIdentifier: keyIdentifier
-      )
-
-    case TravelDocumentValues.terminalAuthenticationArc:
+        oid: oid, publicKey: key, keyIdentifier: try optionalKeyIdentifier(from: &reader))
+    }
+    if identifier.suffix(after: TravelDocumentValues.terminalAuthentication) != nil {
       return .terminalAuthenticationInfo(oid: oid)
+    }
+    return .other(oid: oid)
+  }
 
+  private static func publicKeyAlgorithm(for identifier: DerObjectIdentifier)
+    -> DerObjectIdentifier?
+  {
+    switch identifier {
+    case TravelDocumentValues.ecdhPublicKey:
+      SignOids.ecPublicKey
+    case TravelDocumentValues.dhPublicKey:
+      TravelDocumentValues.dhPublicNumber
     default:
-      return .other(oid: oid)
+      nil
     }
   }
 
-  private static func chipAuthenticationLabel(tail: Data) -> String? {
-    let expectedArcCount = 2
-    guard tail.count == expectedArcCount else { return nil }
-    let agreement = tail[tail.startIndex]
-    let cipher = tail[tail.startIndex + 1]
-    guard
-      agreement & DerValues.oidContinuationBit == 0,
-      cipher & DerValues.oidContinuationBit == 0
-    else {
-      return nil
-    }
-    return Self.chipAuthenticationLabels[pairKey(agreement, cipher)] ?? "id-CA-?"
+  private static func chipAuthenticationLabel(_ identifier: DerObjectIdentifier) -> String? {
+    guard var arcs = identifier.suffix(after: TravelDocumentValues.chipAuthentication),
+      let agreement = arcs.popFirst().flatMap(TravelDocumentValues.Agreement.init(rawValue:)),
+      let cipher = arcs.popFirst().flatMap(CardAccessValues.Cipher.init(rawValue:)),
+      arcs.isEmpty
+    else { return nil }
+    return "id-CA-" + agreement.name + "-" + cipher.name
   }
 
-  private static func readUnsigned32(
-    from reader: inout DerReader,
-    in bytes: Data
-  ) -> UInt32? {
-    guard
-      let element = reader.next(),
-      element.tag == DerValues.tagInteger,
-      !element.content.isEmpty
-    else {
-      return nil
-    }
-    let raw = Array(bytes[element.content])
-    guard let first = raw.first, first & DerValues.signBitMask == 0 else {
-      return nil
-    }
-    let trimmed = first == 0 ? Array(raw.dropFirst()) : raw
-    guard trimmed.count <= MemoryLayout<UInt32>.size else { return nil }
-    var value: UInt32 = 0
-    for byte in trimmed {
-      value = (value << UInt8.bitWidth) | UInt32(byte)
+  /// An absent keyId is valid.
+  ///
+  /// Invalid, out-of-range or extra fields invalidate the entry instead of selecting the anonymous key.
+  private static func optionalKeyIdentifier(from reader: inout DerReader) throws -> UInt32? {
+    if reader.isAtEnd { return nil }
+    guard let value = readUnsigned32(from: &reader), reader.isAtEnd else {
+      throw DerTlvRecord.Malformed()
     }
     return value
+  }
+
+  private static func readUnsigned32(from reader: inout DerReader) -> UInt32? {
+    guard let element = reader.next(), element.tag == DerValues.tagInteger,
+      let integer = SecurityInfoInteger(content: reader.contentData(of: element)),
+      let value = integer.nonnegative
+    else { return nil }
+    return UInt32(exactly: value)
   }
 }

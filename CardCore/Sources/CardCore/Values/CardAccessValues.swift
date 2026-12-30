@@ -48,7 +48,7 @@ internal enum CardAccessValues {
     }
   }
 
-  /// The secure-messaging cipher, the second arc below id-PACE
+  /// The secure-messaging cipher, the second arc below id-PACE or id-CA
   /// (ICAO 9303-11 section 9.2.3).
   internal enum Cipher: UInt, Sendable {
     /// `3DES-CBC-CBC(1)`.
