@@ -61,10 +61,13 @@ internal enum UITestIdentifiers {
   /// The document drop area in the status window.
   internal static let documentDropArea = "documentDropArea"
 
-  /// The standing notice under a demonstration run.
+  /// The standing notice during a demonstration.
   internal static let demoModeNotice = "demoModeNotice"
 
-  /// The row that opens the diagnostics capture from setup.
+  /// The toolbar menu in development builds.
+  internal static let developmentMenu = "developmentMenu"
+
+  /// The command that opens the diagnostics capture from setup.
   internal static let diagnosticsButton = "diagnosticsButton"
 
   /// The PIN1 entry field, present until an identity is set.

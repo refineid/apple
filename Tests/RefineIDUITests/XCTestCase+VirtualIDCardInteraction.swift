@@ -22,7 +22,7 @@
       let overlay = app.buttons[UITestIdentifiers.virtualCardOverlay]
       XCTAssertTrue(
         overlay.waitForExistence(timeout: UITestApp.appearTimeout),
-        "floating Virtual ID Card is missing")
+        "Virtual ID Card control is missing")
       overlay.tap()
       XCTAssertTrue(
         app.descendants(matching: .any)[UITestIdentifiers.virtualCardEditor]

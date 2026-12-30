@@ -13,7 +13,7 @@ import SwiftUI
 /// the setup hold's PACE and is spent there.
 ///
 /// This is the screen that matters, so it is the one the app opens on.
-/// Development builds keep technical state behind the Diagnostics row.
+/// Development builds keep technical state in the Diagnostics menu.
 ///
 /// The access number and the action it enables form one operation;
 /// starting over is the explicit forget action below.

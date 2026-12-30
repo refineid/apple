@@ -30,13 +30,26 @@ internal enum AppDiagnostics {
   /// failure, and a helper that can itself fail turns one diagnosis into
   /// two.
   internal static func text(from app: XCUIApplication) -> String {
-    Self.popToRoot(in: app)
+    #if os(iOS)
+      let tools = app.buttons[UITestIdentifiers.developmentMenu]
+      if !tools.exists { Self.popToRoot(in: app) }
+      guard tools.waitForExistence(timeout: Self.appearTimeout) else {
+        return "diagnostics unavailable: no development menu"
+      }
+      tools.tap()
+    #else
+      Self.popToRoot(in: app)
+    #endif
     let diagnostics = app.descendants(matching: .any)[UITestIdentifiers.diagnosticsButton]
     guard diagnostics.waitForExistence(timeout: Self.appearTimeout) else {
       return "diagnostics unavailable: the setup screen never came back"
     }
     diagnostics.tap()
-    let capture = app.scrollViews.firstMatch
+    #if os(iOS)
+      let capture = app.descendants(matching: .any)["diagnosticReport"].firstMatch
+    #else
+      let capture = app.scrollViews.firstMatch
+    #endif
     guard capture.waitForExistence(timeout: Self.appearTimeout) else {
       return "diagnostics unavailable: the capture never appeared"
     }
@@ -52,6 +65,9 @@ internal enum AppDiagnostics {
   private static func popToRoot(in app: XCUIApplication) {
     var remaining = Self.popLimit
     while remaining > 0 {
+      #if os(iOS)
+        if app.buttons[UITestIdentifiers.developmentMenu].exists { return }
+      #endif
       let back = app.navigationBars.buttons.firstMatch
       guard back.exists, back.isHittable else { return }
       back.tap()

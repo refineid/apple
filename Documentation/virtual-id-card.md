@@ -214,7 +214,7 @@ running process. A separate full accessibility audit covers the editor's
 labels, traits, hit regions, Dynamic Type, clipping, and contrast without
 multiplying the same audit by language.
 
-The floating card is a labeled button rather than an unlabeled visual overlay.
+The card editor opens from a labeled button.
 Its accessibility value summarizes transport, card presence, activation, and
 retry state. Every editor control has a stable language-independent identifier,
 while its VoiceOver label and value remain localized. Tests use identifiers,
@@ -275,14 +275,15 @@ lifecycle.
 
 Entering the mode starts `DemoMode.defaultScenario`: a factory-fresh card when
 activation ships, an activated card when it is gated out; on an iPhone the
-card is on NFC, elsewhere it sits in a fictional contact reader. A red floating
-Virtual ID Card control opens the editor, as a full-screen cover on iOS and as
-a sheet on macOS, where the View menu's Edit Virtual Card... opens it too.
+card is on NFC, elsewhere it sits in a fictional contact reader. On iOS the
+red DEMO MODE button at the top opens the full-screen editor. The bottom
+action bar stays in place. On macOS the floating Virtual ID Card button
+and the View menu's Edit Virtual Card... both open the editor sheet.
 Reviewers can select named states, edit all UI-relevant card and device
 values, choose one deterministic fault, and apply it. A pending
 document-signing request supplies a fictional local PDF so reviewers can
-exercise the complete signing UI without the Files picker. The permanent DEMO
-MODE footer prevents fictional identity data or signing outcomes from being
+exercise the complete signing UI without the Files picker. The DEMO MODE
+notice prevents fictional identity data or signing outcomes from being
 mistaken for a real card result. The mode has no stored flag: quitting the
 process ends it, and on macOS so does turning it off in the View menu.
 

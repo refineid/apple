@@ -7,15 +7,11 @@
 
   @testable import RefineIDTestHost
 
-  /// When the development error display expands, what it lists, when it
-  /// collapses, and what it copies.
+  /// The live error list stays available without interrupting the current screen.
   @Suite
   @MainActor
   internal struct DevErrorModelTests {
     private enum Fixture {
-      static let collapse: Duration = .milliseconds(50)
-      static let poll: Duration = .milliseconds(10)
-      static let patience = 100
       static let many = 5
     }
 
@@ -34,61 +30,36 @@
         occurrences: 1)
     }
 
-    private static func wait(until condition: () -> Bool) async throws {
-      for _ in 0..<Fixture.patience where !condition() {
-        try await Task.sleep(for: Fixture.poll)
-      }
+    @Test
+    internal func aNewErrorStaysBehindTheMenu() {
+      let model = DevErrorModel()
+      model.take([Self.entry(0)])
+      #expect(!model.isListShown)
+      #expect(model.entries.count == 1)
     }
 
     @Test
-    internal func aNewErrorExpandsTheDisplay() {
-      let model = DevErrorModel(collapseDelay: Fixture.collapse)
-      #expect(!model.isExpanded)
-      model.take([Self.entry(0)])
-      #expect(model.isExpanded)
+    internal func incomingErrorsKeepAnOpenListCurrent() {
+      let model = DevErrorModel()
+      let first = Self.entry(0)
+      model.take([first])
+      model.isListShown = true
+      model.take([first, Self.entry(1)])
+      #expect(model.isListShown)
+      #expect(model.entries.count == 2)
     }
 
     @Test
     internal func theNewestErrorComesFirstAndEveryErrorIsListed() {
-      let model = DevErrorModel(collapseDelay: Fixture.collapse)
+      let model = DevErrorModel()
       let stored = (0..<Fixture.many).map(Self.entry)
       model.take(stored)
       #expect(model.entries.map(\.identifier) == stored.reversed().map(\.identifier))
     }
 
     @Test
-    internal func theDisplayCollapsesWithoutANewError() async throws {
-      let model = DevErrorModel(collapseDelay: Fixture.collapse)
-      model.take([Self.entry(0)])
-      try await Self.wait { !model.isExpanded }
-      #expect(!model.isExpanded)
-      #expect(model.entries.count == 1)
-    }
-
-    @Test
-    internal func collapsingByHandKeepsEveryError() {
-      let model = DevErrorModel(collapseDelay: Fixture.collapse)
-      model.take([Self.entry(0)])
-      model.collapse()
-      #expect(!model.isExpanded)
-      #expect(model.entries.count == 1)
-    }
-
-    @Test
-    internal func anErrorAlreadySeenDoesNotExpandItAgain() async throws {
-      let model = DevErrorModel(collapseDelay: Fixture.collapse)
-      let first = Self.entry(0)
-      model.take([first])
-      try await Self.wait { !model.isExpanded }
-      model.take([first])
-      #expect(!model.isExpanded)
-      model.take([first, Self.entry(1)])
-      #expect(model.isExpanded)
-    }
-
-    @Test
     internal func onlyANewErrorIsAnnounced() {
-      let model = DevErrorModel(collapseDelay: Fixture.collapse)
+      let model = DevErrorModel()
       let arrivals = ArrivalCounter()
       model.onArrival = { arrivals.count += 1 }
       let first = Self.entry(0)
@@ -104,7 +75,7 @@
 
     @Test
     internal func theTranscriptReadsOldestFirst() {
-      let model = DevErrorModel(collapseDelay: Fixture.collapse)
+      let model = DevErrorModel()
       let stored = (0..<Fixture.many).map(Self.entry)
       model.take(stored)
       #expect(
@@ -112,13 +83,12 @@
     }
 
     @Test
-    internal func clearingEmptiesTheListAndCollapsesTheDisplay() {
-      let model = DevErrorModel(collapseDelay: Fixture.collapse)
+    internal func clearingEmptiesAndClosesTheList() {
+      let model = DevErrorModel()
       model.take([Self.entry(0)])
       model.isListShown = true
       model.clear()
       #expect(model.entries.isEmpty)
-      #expect(!model.isExpanded)
       #expect(!model.isListShown)
     }
 

@@ -30,6 +30,64 @@
       super.tearDown()
     }
 
+    internal func testDevelopmentMenuPreservesTheBottomBar() {
+      let hidden = UITestApp.launch(arguments: ["--hide-diagnostics"])
+      let action = hidden.buttons[UITestIdentifiers.verifyDocuments]
+      XCTAssertTrue(action.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(hidden.buttons[UITestIdentifiers.developmentMenu].exists)
+      let bottom = action.frame.maxY
+      hidden.terminate()
+
+      let app = UITestApp.launch()
+      let menu = app.buttons[UITestIdentifiers.developmentMenu]
+      XCTAssertTrue(menu.waitForExistence(timeout: Self.appearTimeout))
+      let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+      XCTAssertTrue(verify.waitForExistence(timeout: Self.appearTimeout))
+      let window = app.windows.firstMatch
+      XCTAssertLessThan(menu.frame.maxY, window.frame.midY)
+      XCTAssertGreaterThan(verify.frame.minY, window.frame.midY)
+      XCTAssertEqual(verify.frame.maxY, bottom, accuracy: 1)
+      XCTAssertFalse(app.buttons["cardTimingButton"].exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.diagnosticsButton].exists)
+      attachScreenshot(app.screenshot(), named: "Tools-home")
+      menu.tap()
+      let timing = app.buttons["cardTimingButton"]
+      XCTAssertTrue(timing.waitForExistence(timeout: Self.appearTimeout))
+      attachScreenshot(app.screenshot(), named: "Tools-menu")
+      timing.tap()
+      let close = app.buttons["closeDevelopmentReport"]
+      XCTAssertTrue(close.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertTrue(app.buttons["Time the Card"].exists)
+      close.tap()
+      menu.tap()
+      app.buttons["developmentErrors"].tap()
+      let done = app.buttons["Done"]
+      XCTAssertTrue(done.waitForExistence(timeout: Self.appearTimeout))
+      done.tap()
+      let report = AppDiagnostics.text(from: app)
+      XCTAssertFalse(report.hasPrefix("diagnostics unavailable"))
+      XCTAssertFalse(report.isEmpty)
+      XCTAssertTrue(close.exists)
+      close.tap()
+      XCTAssertTrue(menu.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertEqual(verify.frame.maxY, bottom, accuracy: 1)
+    }
+
+    internal func testVirtualCardEditorLeavesBottomActionsClear() {
+      let app = UITestApp.launchVirtualCard()
+      let editor = app.buttons[UITestIdentifiers.virtualCardOverlay]
+      XCTAssertTrue(editor.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertEqual(editor.label, "DEMO MODE, Virtual ID Card")
+      XCTAssertLessThan(editor.frame.maxY, app.windows.firstMatch.frame.midY)
+      let verify = app.buttons[UITestIdentifiers.verifyDocuments]
+      XCTAssertTrue(verify.isHittable)
+      XCTAssertGreaterThan(verify.frame.minY, app.windows.firstMatch.frame.midY)
+      attachScreenshot(app.screenshot(), named: "Tools-demo")
+      openEditor(in: app)
+      applyEditor(in: app)
+      XCTAssertTrue(verify.isHittable)
+    }
+
     internal func testIdentityOffersOnlyItsOwnImages() {
       let app = openTravelImages()
       let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch

@@ -81,6 +81,13 @@ extension CardCredentialsView {
     }
     #if os(iOS)
       .toolbar {
+        #if DEBUG
+          if !isDemonstration,
+            !ProcessInfo.processInfo.arguments.contains(DevErrorModel.hiddenArgument)
+          {
+            ToolbarItem(placement: .topBarTrailing) { DevErrorDisplay.Tools() }
+          }
+        #endif
         if displayedDocument == nil, offersNearField, activeHoldKind == nil {
           ToolbarItem(placement: .topBarTrailing) {
             Menu("Card", systemImage: "ellipsis.circle") {
@@ -139,20 +146,14 @@ extension CardCredentialsView {
 
   internal var credentialsForm: some View {
     navigationChrome
-      .safeAreaInset(edge: .bottom) {
-        #if os(iOS)
-          let includesFooter = !demoMode.isEditorPresented
-        #else
-          let includesFooter = true
-        #endif
-        if includesFooter {
-          let hidesFooter = isCardAccessNumberFieldFocused
+      #if os(macOS)
+        .safeAreaInset(edge: .bottom) {
           CardSetupFooter(isDemonstration: isDemonstration)
-            .opacity(hidesFooter ? 0 : 1)
-            .allowsHitTesting(!hidesFooter)
-            .accessibilityHidden(hidesFooter)
+          .opacity(isCardAccessNumberFieldFocused ? 0 : 1)
+          .allowsHitTesting(!isCardAccessNumberFieldFocused)
+          .accessibilityHidden(isCardAccessNumberFieldFocused)
         }
-      }
+      #endif
       .onAppear {
         model.refresh()
         refreshRegistration()

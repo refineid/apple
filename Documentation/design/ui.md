@@ -344,7 +344,9 @@ examples and screenshots.
   prompt, as information, since that reading sends no credential; no
   button is disabled by it. A button that is off while every entry is valid
   says why beside it, in the words the refusal itself uses.
-- **Development builds show errors.** Every failure path reports to
-  `DevErrorLog`: the Errors window on the Mac, the error pill and the
-  Diagnostics screen on iPhone and iPad. TestFlight and Release builds
-  compile none of it (AGENTS.md, Rule #5).
+- **Development tools stay out of the way.** On iPhone and iPad, the
+  ladybug in the top toolbar opens the diagnostics report with its build
+  number, card timing and live errors. Errors accumulate quietly until the
+  developer opens the list. The bottom safe area belongs to the app's
+  actions. The Mac uses its Errors window. TestFlight and Release builds
+  omit these tools.

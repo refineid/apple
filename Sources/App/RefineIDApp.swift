@@ -252,43 +252,39 @@ internal struct RefineIDApp: App {
         showsVirtualCardEditor = presented
       }
     #else
-      ZStack(alignment: .bottomTrailing) {
-        ReaderIdentityRootView()
-          #if REFINEID_REMOTE_CARD && REFINEID_LOCAL_CARD
-            .modifier(TravelDisclosurePresenter())
-          #endif
-        if demoMode.isActive,
-          !ProcessInfo.processInfo.arguments.contains("--hide-diagnostics")
-        {
-          VirtualIDCardOverlay {
-            demoMode.setEditorPresented(true)
-            showsVirtualCardEditor = true
-          }
-          // Keep the overlay's hit-test surface on the floating control;
-          // the parent overlay otherwise accepts the root view's full
-          // proposal and can shield the product UI underneath it.
-          .fixedSize()
-        }
-      }
-      .accessibilityHidden(showsVirtualCardEditor)
-      .allowsHitTesting(!showsVirtualCardEditor)
-      .fullScreenCover(
-        isPresented: $showsVirtualCardEditor,
-        onDismiss: {
-          demoMode.setEditorPresented(false)
-          NotificationCenter.default.post(
-            name: VirtualIDCardOverlayNotification.editorDidDismiss,
-            object: nil)
-        },
-        content: {
-          VirtualIDCardEditor(demoMode: demoMode) {
-            showsVirtualCardEditor = false
+      ReaderIdentityRootView()
+        #if REFINEID_REMOTE_CARD && REFINEID_LOCAL_CARD
+          .modifier(TravelDisclosurePresenter())
+        #endif
+        .safeAreaInset(edge: .top, spacing: 0) {
+          if demoMode.isActive,
+            !ProcessInfo.processInfo.arguments.contains("--hide-diagnostics")
+          {
+            VirtualIDCardOverlay {
+              demoMode.setEditorPresented(true)
+              showsVirtualCardEditor = true
+            }
           }
         }
-      )
-      .onChange(of: demoMode.isEditorPresented) { _, presented in
-        showsVirtualCardEditor = presented
-      }
+        .accessibilityHidden(showsVirtualCardEditor)
+        .allowsHitTesting(!showsVirtualCardEditor)
+        .fullScreenCover(
+          isPresented: $showsVirtualCardEditor,
+          onDismiss: {
+            demoMode.setEditorPresented(false)
+            NotificationCenter.default.post(
+              name: VirtualIDCardOverlayNotification.editorDidDismiss,
+              object: nil)
+          },
+          content: {
+            VirtualIDCardEditor(demoMode: demoMode) {
+              showsVirtualCardEditor = false
+            }
+          }
+        )
+        .onChange(of: demoMode.isEditorPresented) { _, presented in
+          showsVirtualCardEditor = presented
+        }
     #endif
   }
 

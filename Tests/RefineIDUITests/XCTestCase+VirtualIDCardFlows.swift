@@ -120,11 +120,11 @@
       let overlay = app.buttons[UITestIdentifiers.virtualCardOverlay]
       XCTAssertTrue(
         overlay.waitForExistence(timeout: UITestApp.appearTimeout),
-        "floating Virtual ID Card is missing in \(language)")
+        "Virtual ID Card control is missing in \(language)")
       XCTAssertFalse(overlay.label.isEmpty)
-      XCTAssertNotEqual(
-        overlay.label,
-        "Virtual ID Card",
+      XCTAssertFalse(overlay.label.contains("DEMO MODE"))
+      XCTAssertFalse(
+        overlay.label.contains("Virtual ID Card"),
         "Virtual ID Card kept its English accessibility label in \(language)")
 
       openEditor(in: app)

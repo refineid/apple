@@ -11,7 +11,7 @@
     import AppKit
   #endif
 
-  /// Floating access to the editable card while a demonstration is active.
+  /// Access to the editable card while a demonstration is active.
   internal struct VirtualIDCardOverlay: View {
     // MARK: Static Properties
 
@@ -41,6 +41,15 @@
     internal let openEditor: () -> Void
 
     // MARK: Computed Properties
+
+    private var editorLabel: String {
+      let title = virtualCardLocalized("title", defaultValue: "Virtual ID Card")
+      #if os(iOS)
+        return String(localized: "DEMO MODE") + ", " + title
+      #else
+        return title
+      #endif
+    }
 
     private var statusDescription: String {
       let card = demoMode.state.card
@@ -86,15 +95,18 @@
         #endif
         openEditor()
       } label: {
-        Label(
-          virtualCardLocalized("title", defaultValue: "Virtual ID Card"),
-          systemImage: "creditcard")
+        #if os(iOS)
+          Label("DEMO MODE", systemImage: "creditcard")
+            .font(.headline)
+        #else
+          Label(
+            virtualCardLocalized("title", defaultValue: "Virtual ID Card"),
+            systemImage: "creditcard")
+        #endif
       }
       .buttonStyle(.borderedProminent)
       .tint(Self.accessibleRed)
-      .accessibilityLabel(
-        Text(virtualCardLocalized("title", defaultValue: "Virtual ID Card"))
-      )
+      .accessibilityLabel(Text(verbatim: editorLabel))
       .accessibilityValue(Text(statusDescription))
       .accessibilityHint(
         Text(
@@ -103,8 +115,13 @@
             defaultValue: "Opens the virtual card settings."))
       )
       .accessibilityIdentifier("virtualCardOverlay")
-      .padding(.trailing, Constants.trailingPadding)
-      .padding(.bottom, Constants.bottomPadding)
+      #if os(iOS)
+        .controlSize(.large)
+        .padding(.top)
+      #else
+        .padding(.trailing, Constants.trailingPadding)
+        .padding(.bottom, Constants.bottomPadding)
+      #endif
     }
   }
 
