@@ -75,9 +75,14 @@
       openEditor(in: app)
       let present = app.switches["virtualCardPresent"].firstMatch
       scrollTo(present, in: app)
-      XCTAssertTrue(present.isHittable)
-      let switchPosition = CGVector(dx: 0.9, dy: AccessibilityFrameCapture.midpoint)
-      present.coordinate(withNormalizedOffset: switchPosition).tap()
+      // SwiftUI exposes the labelled row and the switch inside it separately.
+      XCTAssertEqual(present.value as? String, "1")
+      let control = present.switches.firstMatch
+      XCTAssertTrue(control.waitForExistence(timeout: UITestApp.appearTimeout))
+      control.tap()
+      let removed = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "value == '0'"), object: present)
+      XCTAssertEqual(XCTWaiter.wait(for: [removed], timeout: UITestApp.appearTimeout), .completed)
       applyEditor(in: app)
       let card = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
