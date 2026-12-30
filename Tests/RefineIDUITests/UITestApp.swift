@@ -34,6 +34,11 @@ internal enum UITestApp {
       let cancel = app.buttons.matching(
         NSPredicate(format: "label IN %@", ["Cancel", "Close", "Kumoa", "Peruuta", "Sulje"])
       ).firstMatch
+      // A cold launch of Files can use the entire appearance timeout.
+      guard cancel.waitForExistence(timeout: appearTimeout) else {
+        XCTFail("Files did not open")
+        return
+      }
       // On Duo, Files exposes Cancel while moving it into the sheet.
       // Let the system settle before sending the single tap.
       var previous: CGRect?
@@ -49,8 +54,10 @@ internal enum UITestApp {
             return !frame.isEmpty && frame == previous
           }
         }, object: cancel)
-      XCTAssertEqual(
-        XCTWaiter.wait(for: [ready], timeout: appearTimeout), .completed, "Files did not open")
+      guard XCTWaiter.wait(for: [ready], timeout: appearTimeout) == .completed else {
+        XCTFail("Files did not settle")
+        return
+      }
       cancel.tap()
       XCTAssertTrue(cancel.waitForNonExistence(timeout: appearTimeout), "Files did not close")
     }
