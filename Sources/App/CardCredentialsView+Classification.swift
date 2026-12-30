@@ -184,7 +184,7 @@ extension CardCredentialsView {
             UIApplication.shared.isProtectedDataAvailable,
             travel.presentPassport(passport, access: access, lifetime: lifetime, antenna: antenna)
           else { return }
-          openTravelDocument()
+          openTravelDocument(.local)
         } else {
           finishIdentitySetup(entry: entry)
         }

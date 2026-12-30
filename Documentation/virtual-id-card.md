@@ -182,13 +182,13 @@ selects NFC cases. The iPad adds `RequesterScreen`. Mac groups are
 `MacMvp`, `MacDemoModeJourney`, `MacActivationJourney`,
 `MacPinManagementJourney` and `MacSigningJourney`.
 
-On the iPhone Duo simulator, `VirtualIDCardDeviceClass` loads both sample
-images, opens the display, bends it halfway and closes it. At each step
-it checks the image order, name and document number, and confirms that
-neither image needs another tap. The NFC travel scenario repeats this
-on the home screen, checks the bottom actions and closes the document
-to restore the card menu. Both journeys check that the birth date and
-personal number are absent from the accessibility tree. A separate
+On the iPhone Duo simulator, `VirtualIDCardDeviceClass` checks the portrait
+and signature on home before opening **Card → Travel Document**. Check
+that opening, bending and closing the display preserve the images and
+fields without another read. The NFC travel scenario starts from the
+third action, checks the preview, opens the details and closes the
+document from the card menu. Birth date and personal number stay out
+of the accessibility tree. A separate
 launch without a virtual antenna checks that pairing opens the code field.
 The four commands stay in order. With no card source or with a standalone
 travel document open, only verification opens Files. With an activated

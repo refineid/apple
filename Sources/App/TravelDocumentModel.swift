@@ -133,13 +133,16 @@ internal final class TravelDocumentModel: ObservableObject {
       }
       return nil
     }
+    discardExpiredRetry(for: target)
     let payload: TravelDocumentReader.Payload
     if case .image(let item, let sod, _)? = activeState.resumeImage?.payload {
       payload = .image(item, securityObject: sod, storedAccess: permission)
     } else {
       payload = .storedDetails(permission)
     }
-    return beginRead(number, slot: target, read: Read(payload: payload))
+    return beginRead(
+      number, slot: target, read: Read(payload: payload, borrowedFrom: permission.attachment.borrow)
+    )
   }
 
   private func cancelStoredRead() {

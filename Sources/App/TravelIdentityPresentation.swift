@@ -10,8 +10,6 @@
   internal final class TravelIdentityPresentation: Identifiable {
     internal let identity: TravelIdentity
     internal let model: TravelDocumentModel
-    internal var showingSample = false
-    internal var samples = TravelDocumentMedia(pending: [.portrait, .signature])
 
     internal init(identity: TravelIdentity) {
       self.identity = identity

@@ -13,8 +13,8 @@
 
     internal let details: TravelDocumentPresentation
     internal let media: TravelDocumentMedia
-    internal let loading: Bool
-    internal let load: (TravelDocumentMedia.Item) -> Void
+    @Environment(\.travelSummaryOnly)
+    private var summaryOnly
     @ViewBuilder internal let status: Status
 
     @State private var save = TravelDocumentSave()
@@ -23,7 +23,9 @@
 
     internal var body: some View {
       Group {
-        if #available(iOS 27.1, *) {
+        if summaryOnly {
+          pane { identity }
+        } else if #available(iOS 27.1, *) {
           GeometryReader { bounds in
             if !bounds.reservedRegions(kind: .division).isEmpty
               || (widthClass == .regular && bounds.size.width > bounds.size.height)
@@ -55,7 +57,7 @@
 
     @ViewBuilder private var identity: some View {
       TravelDocumentImages(
-        media: media, details: details, loading: loading, load: load, save: $save)
+        media: media, details: details, save: $save)
       status
     }
 
@@ -76,4 +78,9 @@
       .scrollBounceBehavior(.basedOnSize)
     }
   }
+
+  extension EnvironmentValues {
+    @Entry internal var travelSummaryOnly = false
+  }
+
 #endif

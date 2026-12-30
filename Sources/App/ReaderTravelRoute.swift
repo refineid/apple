@@ -15,7 +15,7 @@
     }
 
     @MainActor
-    internal init(registry: DocumentRegistry, offersNearField: Bool) {
+    internal init(registry: DocumentRegistry) {
       guard registry.hasReaderTravelDocument else {
         self = .unavailable
         return
@@ -29,9 +29,6 @@
         registry.singlePassport?.documentID == tab.documentID
       {
         self = .passport(tab)
-      } else if offersNearField {
-        // The iPhone card menu already covers mixed reader and antenna choices.
-        self = .unavailable
       } else {
         self = .menu(TravelTab.ordered(tabs))
       }

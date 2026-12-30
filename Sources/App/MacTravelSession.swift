@@ -128,13 +128,13 @@
         }
         switch decision {
         case .entered(let number):
-          await read(token, request: scan, number: number)
+          await read(token, request: scan, number: number, borrowedFrom: nil)
         case .useLocalAccess:
           guard let number = attachment.accessNumber else {
             try? await coordinator.cardError(operationID: token)
             return
           }
-          await read(token, request: scan, number: number)
+          await read(token, request: scan, number: number, borrowedFrom: attachment.borrow)
         }
       }
     }
@@ -211,14 +211,21 @@
     }
 
     private func readCard(
-      _ request: RappTravelRequest, token: RappOperationIdentifier, number: CardAccessNumber
+      _ request: RappTravelRequest,
+      token: RappOperationIdentifier,
+      number: CardAccessNumber,
+      borrowedFrom: ReaderAttachment.Borrow?
     ) async throws -> RappTravelResult {
-      let transfer = TravelTransfer(coordinator: coordinator, operation: token)
+      let transfer = TravelTransfer(
+        coordinator: coordinator, operation: token, borrowedFrom: borrowedFrom)
       return try await server.read(request, via: transfer, access: number)
     }
 
     private func read(
-      _ token: RappOperationIdentifier, request: RappTravelRequest, number: CardAccessNumber
+      _ token: RappOperationIdentifier,
+      request: RappTravelRequest,
+      number: CardAccessNumber,
+      borrowedFrom: ReaderAttachment.Borrow?
     ) async {
       guard active(token) else {
         try? await coordinator.cardError(operationID: token)
@@ -227,7 +234,8 @@
       do {
         try await server.disclosure.run(session: identifier, operation: token) { [self] in
           guard await active(token) else { throw CancellationError() }
-          let result = try await readCard(request, token: token, number: number)
+          let result = try await readCard(
+            request, token: token, number: number, borrowedFrom: borrowedFrom)
           guard await active(token) else { throw CancellationError() }
           try await coordinator.completeTravel(result, operationID: token) {
             @MainActor [weak self] in

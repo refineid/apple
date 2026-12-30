@@ -20,11 +20,12 @@ internal struct TravelDocumentImages: View {
   internal let media: TravelDocumentMedia
   #if os(iOS)
     internal let details: TravelDocumentPresentation
+    internal var includeName = true
   #else
     internal let mrz: TravelDocumentMrz?
+    internal let loading: Bool
+    internal let load: (TravelDocumentMedia.Item) -> Void
   #endif
-  internal let loading: Bool
-  internal let load: (TravelDocumentMedia.Item) -> Void
 
   #if os(iOS)
     @Binding internal var save: TravelDocumentSave
@@ -61,38 +62,18 @@ internal struct TravelDocumentImages: View {
           picture(signature, item: .signature)
         }
         let heading = details.heading
-        if !heading.isEmpty {
+        if includeName, !heading.isEmpty {
           Text(verbatim: heading)
             .font(.title2)
             .multilineTextAlignment(.center)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("travelIdentityName")
         }
-        if !media.pending.isEmpty {
-          loadActions
-            .padding(.top, Layout.stackSpacing)
-        }
       }
       .frame(maxWidth: .infinity)
       .privacySensitive()
     }
 
-    private var loadActions: some View {
-      GlassEffectContainer {
-        VStack(spacing: Layout.imageSpacing) {
-          if media.pending.contains(.portrait) {
-            Button("Load photo", systemImage: "photo") { load(.portrait) }
-              .accessibilityIdentifier("loadTravelDocumentPortrait")
-          }
-          if media.pending.contains(.signature) {
-            Button("Load signature", systemImage: "signature") { load(.signature) }
-              .accessibilityIdentifier("loadTravelDocumentSignature")
-          }
-        }
-        .buttonStyle(.glass)
-        .disabled(loading)
-      }
-    }
   #endif
 
   #if os(macOS)

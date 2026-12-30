@@ -20,19 +20,13 @@
     internal var body: some View {
       content
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-          if canClose {
-            ToolbarItem(placement: .topBarTrailing) {
-              Button(role: .close) { close(source) }
-                .accessibilityIdentifier("closeHomeDocument")
-            }
-          }
-        }
         .onDisappear { close(source) }
     }
 
-    private var canClose: Bool {
-      if case .reader = source { return false }
+    internal var canClose: Bool {
+      if case .reader(let tab) = source {
+        return DocumentRegistry.shared.singlePassport?.documentID != tab.documentID
+      }
       return true
     }
 

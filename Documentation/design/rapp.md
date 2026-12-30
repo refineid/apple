@@ -311,11 +311,11 @@ The active reader shows progress and supports cancellation. An NFC
 tap uses the system sheet. A complete open-passport reply needs neither.
 
 After checking DG1, `TravelTransfer` uses that read's EF.SOD inventory
-to report signature availability with the full text details. Local and
-paired views offer **Load signature** only if the inventory lists DG7.
-This check requires no image probe or extra approval. The flag grants
-no access to the image. An interrupted read leaves the action available
-for a new request.
+to report signature availability with a text-only request for all details.
+Mac viewers offer **Load signature** only if the inventory lists DG7.
+Mobile requesters select details and both images in one operation. An
+absent DG7 leaves the signature out. The local reader preview has a
+separate lifetime and cannot satisfy a paired request by itself.
 See [CC-128 and CC-129](https://github.com/refineid/core/blob/main/Documentation/security/stpa-rapp.md).
 
 [CC-129](https://github.com/refineid/core/blob/main/Documentation/security/stpa-rapp.md)

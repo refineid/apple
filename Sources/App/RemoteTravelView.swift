@@ -47,8 +47,7 @@
         VStack(spacing: 0) {
           if active, let result = reads.result {
             TravelDocumentPage(
-              details: TravelDocumentPresentation(values: result.details), media: result.media,
-              loading: reads.attempt != nil, load: request
+              details: TravelDocumentPresentation(values: result.details), media: result.media
             ) { status }
           } else {
             Form { if active { waiting } }
@@ -90,14 +89,16 @@
       status
     }
 
-    private func request(_ item: TravelDocumentMedia.Item) {
-      if active { reads.request(item) }
-    }
+    #if os(macOS)
+      private func request(_ item: TravelDocumentMedia.Item) {
+        if active { reads.request(item) }
+      }
+    #endif
 
     private func read(_ operation: UUID) async {
       guard !Task.isCancelled, active, reads.claim(operation) else { return }
       do {
-        let response = try await scanner.read(item: reads.item) { count in
+        let response = try await scanner.read(fields: reads.fields) { count in
           let percent = count.accepted * Self.percentScale / count.total
           Task { @MainActor in reads.report(percent, for: operation) }
         }

@@ -130,7 +130,7 @@ internal struct CardCredentialsView: View {
     /// Live reader identities, when an iOS root provides them.
     internal let readerModel: ReaderIdentityModeModel?
     internal let displayedDocument: TravelHome?
-    internal let openTravelDocument: () -> Void
+    internal let openTravelDocument: (TravelHome.Source) -> Void
 
     /// The requester's view of the selected remote card.
     internal var remoteModel: RemoteCardModel { .current }
@@ -338,7 +338,7 @@ internal struct CardCredentialsView: View {
     internal init(
       readerModel: ReaderIdentityModeModel?,
       document: TravelHome?,
-      openTravelDocument: @escaping () -> Void
+      openTravelDocument: @escaping (TravelHome.Source) -> Void
     ) {
       displayedDocument = document
       self.readerModel = readerModel

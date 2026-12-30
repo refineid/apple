@@ -8,7 +8,7 @@
   private struct SetupActionsView<Center: View, Tools: View>: View {
     private typealias Layout = CardCredentialsView.SetupScreenLayout
 
-    @State private var showingCard = false
+    @State private var panel = CardCredentialsView.HomePanel.identity
 
     let mode: CardCredentialsView.ScreenMode
     let documentOpen: Bool
@@ -16,21 +16,23 @@
     let canManage: Bool
     let choose: (CardCredentialsView.DocumentAction) -> Void
     let center: Center
-    let tools: Tools
+    @ViewBuilder let tools: (Binding<CardCredentialsView.HomePanel>) -> Tools
 
-    private var cardSelected: Bool { showingCard && canManage }
+    private var cardSelected: Bool { panel == .card && canManage }
 
     var body: some View {
       GeometryReader { bounds in
         let controlsWidth = Self.actionRegionWidth(in: bounds)
-        Group {
-          if cardSelected {
-            tools
-          } else {
-            center
-          }
+        ZStack {
+          // A menu does not end a live read or destroy the verified result.
+          center
+            .environment(\.travelSummaryOnly, documentOpen && panel != .details)
+            .opacity(cardSelected ? 0 : 1)
+            .accessibilityHidden(cardSelected)
+            .allowsHitTesting(!cardSelected)
+          if cardSelected { tools($panel) }
         }
-        .frame(width: documentOpen ? bounds.size.width : controlsWidth)
+        .frame(width: documentOpen && !cardSelected ? bounds.size.width : controlsWidth)
         .frame(maxWidth: .infinity, alignment: .leading)
         .safeAreaBar(edge: .bottom) {
           actionBar
@@ -41,9 +43,9 @@
         }
       }
       .background(Color(.systemGroupedBackground).ignoresSafeArea())
-      .onDisappear { showingCard = false }
-      .onChange(of: mode) { showingCard = false }
-      .onChange(of: canManage) { showingCard = false }
+      .onChange(of: documentOpen) { panel = .identity }
+      .onChange(of: mode) { panel = .identity }
+      .onChange(of: canManage) { panel = .identity }
     }
 
     private var actionBar: some View {
@@ -92,7 +94,7 @@
       Button(
         "Card", systemImage: cardSelected ? "person.text.rectangle.fill" : "person.text.rectangle"
       ) {
-        showingCard.toggle()
+        panel = panel == .identity ? .card : .identity
       }
       .foregroundStyle(cardSelected ? Color.accentColor : Color.primary)
       .disabled(!canManage)
@@ -114,6 +116,12 @@
   }
 
   extension CardCredentialsView {
+    internal enum HomePanel {
+      case card
+      case details
+      case identity
+    }
+
     fileprivate enum SetupScreenLayout {
       static let minimumStackRadius: CGFloat = 24
       static let contentSpacing: CGFloat = 16
@@ -166,13 +174,15 @@
         documentOpen: documentOpen,
         canSign: !documentOpen
           && (mode == .setup || (signingAvailable && !signingBlockedByInitialPin2)),
-        canManage: !documentOpen && hasLocalHomeIdentity,
+        canManage: documentOpen || hasLocalHomeIdentity || travelChoice != nil,
         choose: chooseDocument,
         center: content(),
-        tools: centeredContent {
-          cardActions
-          documentImportError
-          setupFailureContent
+        tools: { panel in
+          centeredContent {
+            cardActions(panel: panel)
+            documentImportError
+            setupFailureContent
+          }
         }
       )
     }

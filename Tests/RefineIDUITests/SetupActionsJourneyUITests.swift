@@ -171,7 +171,7 @@
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       let app = UITestApp.launchVirtualCard()
       applyScenario("activated-nfc", in: app)
-      let menu = app.buttons["phoneCardMenu"]
+      let menu = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(menu.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.buttons["setupTravelDocument"].exists)
       XCTAssertFalse(app.buttons["travelDocumentRow"].exists)
@@ -196,15 +196,12 @@
       can.tap()
       can.typeText(XCUIKeyboardKey.delete.rawValue)
       can.typeText(Self.virtualCardNumber)
-      XCTAssertTrue(
-        app.buttons["loadTravelDocumentPortrait"].waitForExistence(timeout: UITestApp.appearTimeout)
-      )
-      let signature = app.buttons["loadTravelDocumentSignature"]
-      XCTAssertTrue(signature.exists)
-      signature.tap()
+      let photo = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
+      XCTAssertTrue(photo.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(app.buttons["loadTravelDocumentSignature"].exists)
       let mark = app.descendants(matching: .any)["showTravelDocumentSignature"].firstMatch
       XCTAssertTrue(mark.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertTrue(app.buttons["loadTravelDocumentPortrait"].exists)
+      XCTAssertFalse(app.buttons["loadTravelDocumentPortrait"].exists)
       mark.tap()
       XCTAssertTrue(
         app.buttons["copyTravelDocumentSignature"].waitForExistence(
@@ -277,7 +274,9 @@
         app.staticTexts[UITestIdentifiers.identityStatus]
           .waitForExistence(timeout: UITestApp.appearTimeout),
         "the hold registered no identity")
-      XCTAssertTrue(app.buttons["phoneCardMenu"].waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(
+        app.buttons[UITestIdentifiers.cardActions].waitForExistence(
+          timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.buttons["travelDocumentRow"].exists)
       XCTAssertFalse(app.secureTextFields["travelDocumentCanField"].exists)
     }

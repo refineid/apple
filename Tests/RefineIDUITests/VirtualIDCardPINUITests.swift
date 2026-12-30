@@ -49,6 +49,12 @@
       XCTAssertEqual(pins.label, "Tunnusluvut")
       XCTAssertEqual(remote.label, "Etäkäyttö")
       XCTAssertEqual(remote.isEnabled, UIDevice.current.userInterfaceIdiom == .phone)
+      let travel = app.buttons["phoneTravelDocument"]
+      XCTAssertTrue(travel.isEnabled)
+      XCTAssertEqual(travel.label, "Matkustustiedot")
+      XCTAssertLessThan(pins.frame.midY, travel.frame.midY)
+      XCTAssertEqual(travel.frame.midX, pins.frame.midX, accuracy: 1)
+      XCTAssertFalse(app.buttons["phoneCardMenu"].exists)
       XCTAssertEqual(remote.frame.midX, pins.frame.midX, accuracy: 1)
       XCTAssertLessThan(pins.frame.maxY, card.frame.minY)
       XCTAssertEqual(card.frame, frame)
@@ -66,7 +72,13 @@
       showCardActions(in: app)
       let pins = app.buttons[UITestIdentifiers.pinCodesButton]
       XCTAssertTrue(pins.waitForExistence(timeout: UITestApp.appearTimeout))
-      applyScenario("absent", in: app)
+      openEditor(in: app)
+      let present = app.switches["virtualCardPresent"].firstMatch
+      scrollTo(present, in: app)
+      XCTAssertTrue(present.isHittable)
+      let switchPosition = CGVector(dx: 0.9, dy: AccessibilityFrameCapture.midpoint)
+      present.coordinate(withNormalizedOffset: switchPosition).tap()
+      applyEditor(in: app)
       let card = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(card.isEnabled || card.isSelected)

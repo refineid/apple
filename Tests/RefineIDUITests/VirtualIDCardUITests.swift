@@ -36,13 +36,14 @@
       assertScenario("partial-activation-nfc", destination: .setupActions)
     }
 
-    private func checkPhoneActions(in app: XCUIApplication, cardEnabled: Bool) {
+    private func checkPhoneActions(in app: XCUIApplication, cardEnabled: Bool, travel: Bool = false)
+    {
       let sign = app.buttons[UITestIdentifiers.signDocuments]
       let verify = app.buttons[UITestIdentifiers.verifyDocuments]
       let login = app.buttons[UITestIdentifiers.setupAuthenticate]
       let card = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(sign.exists && verify.exists && login.exists && card.exists)
-      XCTAssertFalse(card.isEnabled)
+      XCTAssertEqual(card.isEnabled, travel)
       XCTAssertLessThan(login.frame.midX, card.frame.midX)
       XCTAssertEqual(sign.isEnabled, cardEnabled)
       XCTAssertTrue(verify.isEnabled)
@@ -110,41 +111,45 @@
         arguments: [
           "--virtual-card", "activated-nfc", "--hide-diagnostics", "-AppleLocale", "fi_FI",
         ])
-      let menu = app.buttons["phoneCardMenu"]
+      let menu = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(menu.waitForExistence(timeout: UITestApp.appearTimeout))
       let verify = app.buttons[UITestIdentifiers.verifyDocuments]
-      checkPhoneActions(in: app, cardEnabled: true)
+      checkPhoneActions(in: app, cardEnabled: true, travel: true)
       XCTAssertGreaterThan(verify.frame.minY, app.frame.midY)
       attachScreenshot(app.screenshot(), named: "Travel-actions")
       menu.tap()
       app.buttons["phoneTravelDocument"].tap()
       let field = app.secureTextFields["travelDocumentCanField"]
       XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertFalse(menu.exists)
+      XCTAssertTrue(menu.exists)
       let close = app.buttons["closeHomeDocument"]
-      XCTAssertTrue(close.exists)
+      XCTAssertFalse(close.exists)
       field.tap()
       field.typeText("123456")
       let name = app.staticTexts["travelIdentityName"]
       XCTAssertTrue(name.waitForExistence(timeout: UITestApp.appearTimeout))
-      XCTAssertTrue(close.exists)
+      XCTAssertTrue(
+        app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch.waitForExistence(
+          timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.descendants(matching: .any)["travelDetaildateOfBirth"].firstMatch.exists)
       XCTAssertFalse(
         app.descendants(matching: .any)["travelDetailpersonalNumber"].firstMatch.exists)
-      checkPhoneActions(in: app, cardEnabled: false)
+      checkPhoneActions(in: app, cardEnabled: false, travel: true)
       XCTAssertFalse(app.buttons[UITestIdentifiers.connectRemoteReader].exists)
       attachScreenshot(app.screenshot(), named: "Travel-home")
       #if targetEnvironment(simulator)
         if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
-          app.buttons["loadTravelDocumentPortrait"].tap()
-          app.buttons["loadTravelDocumentSignature"].tap()
+          showCardActions(in: app)
+          app.buttons["phoneTravelDocument"].tap()
           checkTravelLayout(app, hinge: hinge, expectedName: "Erja Esimerkki", prefix: "Home-")
           XCTAssertTrue(verify.exists)
         }
       #endif
+      menu.tap()
+      if !close.exists { showCardActions(in: app) }
       close.tap()
       XCTAssertTrue(menu.waitForExistence(timeout: UITestApp.appearTimeout))
-      checkPhoneActions(in: app, cardEnabled: true)
+      checkPhoneActions(in: app, cardEnabled: true, travel: true)
       XCTAssertFalse(name.exists)
       XCTAssertFalse(field.exists)
     }
@@ -168,7 +173,7 @@
       XCTAssertTrue(identity.waitForExistence(timeout: UITestApp.appearTimeout))
       openManagement(in: app)
 
-      let back = app.navigationBars.buttons.firstMatch
+      let back = app.buttons["BackButton"].firstMatch
       XCTAssertTrue(back.waitForExistence(timeout: UITestApp.appearTimeout))
       back.tap()
       XCTAssertTrue(

@@ -5,6 +5,62 @@ import CardCore
 import Foundation
 
 extension TravelDocumentReader {
+  /// An image added to a local presentation requires the original signed inventory.
+  internal enum Payload: Sendable {
+    case details
+    case image(TravelDocumentMedia.Item, securityObject: Data, storedAccess: StoredAccess? = nil)
+    case requested(
+      TravelDocumentSelection, passport: TravelDocumentModel.Passport?, storedAccess: StoredAccess?)
+    case storedDetails(StoredAccess)
+
+    internal var isRequested: Bool {
+      if case .requested = self { return true }
+      return false
+    }
+
+    internal var storedAccess: StoredAccess? {
+      switch self {
+      case .storedDetails(let permission):
+        permission
+      case .image(_, _, let permission), .requested(_, _, let permission):
+        permission
+      case .details:
+        nil
+      }
+    }
+
+    internal var selection: TravelDocumentSelection {
+      switch self {
+      case .details, .storedDetails:
+        #if os(iOS)
+          .images
+        #else
+          []
+        #endif
+      case .image(let item, _, _):
+        item.selection
+      case .requested(let fields, _, _):
+        fields
+      }
+    }
+
+    internal var antenna: DocumentRegistry.Antenna? {
+      guard case .requested(_, let passport?, _) = self else { return nil }
+      return passport.antenna
+    }
+
+    internal var expectedSecurityObject: Data? {
+      switch self {
+      case .image(_, let sod, _):
+        sod
+      case .requested(_, let passport, _):
+        passport?.securityObject
+      case .details, .storedDetails:
+        nil
+      }
+    }
+  }
+
   /// One selected insertion whose history permits an automatic read.
   ///
   /// The insertion ID distinguishes replacements with identical historical
@@ -90,6 +146,24 @@ extension TravelDocumentReader {
     }
   }
 
+  /// Only borrowed access can reuse a read without a fresh PACE exchange.
+  @MainActor
+  internal static func reuse(
+    _ request: Request,
+    source: ReadSource,
+    attachment: ReaderAttachment,
+    registry: DocumentRegistry
+  ) throws(ReadError) -> ReadResult? {
+    guard !request.isDisclosure, request.lease === attachment.accessLease,
+      let capture = attachment.cachedCapture(expectedCertificate: request.expectedCertificate)
+    else { return nil }
+    if let expected = request.expectedSecurityObject, expected != capture.document.sodBytes {
+      throw .noCardPresent
+    }
+    return try accepted(
+      request, capture: capture, source: source, attachment: attachment, registry: registry)
+  }
+
   /// A delayed read cannot seed the replacement's cache, even on a slot reset.
   @MainActor
   internal static func complete(
@@ -99,10 +173,23 @@ extension TravelDocumentReader {
     attachment: ReaderAttachment,
     registry: DocumentRegistry
   ) throws(ReadError) -> ReadResult {
+    let result = try accepted(
+      request, capture: capture, source: source, attachment: attachment, registry: registry)
+    attachment.remember(request, capture: capture)
+    return result
+  }
+
+  @MainActor
+  private static func accepted(
+    _ request: Request,
+    capture: Capture,
+    source: ReadSource,
+    attachment: ReaderAttachment,
+    registry: DocumentRegistry
+  ) throws(ReadError) -> ReadResult {
     guard registry.travelAttachment(for: source) === attachment else { throw .noCardPresent }
     let result = try request.accept(capture, source: source, binding: attachment.document)
     guard registry.travelAttachment(for: source) === attachment else { throw .noCardPresent }
-    attachment.remember(request.access)
     return result
   }
 
@@ -118,6 +205,15 @@ extension TravelDocumentReader {
 }
 
 extension DocumentRegistry {
+  /// A named presentation needs the certificate verified by the same read.
+  internal func cachedTravelDocument(
+    for source: TravelDocumentReader.ReadSource, expectedCertificate: Data?
+  ) -> TravelDocumentData? {
+    guard !DemoMode.shared.isActive else { return nil }
+    return travelAttachment(for: source)?.cachedCapture(
+      expectedCertificate: expectedCertificate)?.document
+  }
+
   /// Validate both the reader handle and insertion before borrowing local access.
   internal func travelAttachment(for source: TravelDocumentReader.ReadSource) -> ReaderAttachment? {
     guard case .readerSlot(let name, let document) = source,

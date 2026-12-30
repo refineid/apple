@@ -20,6 +20,7 @@ internal struct CardIdentitySection: View {
 
   internal var body: some View {
     #if os(iOS)
+      TravelIdentityPreview(identity: .saved(name: holder))
       HStack {
         TravelIdentityRow(name: holder, reader: nil)
         removeButton

@@ -94,16 +94,9 @@
       let title = app.staticTexts["travelIdentityName"]
       let photo = app.buttons["loadTravelDocumentPortrait"]
       let signature = app.buttons["loadTravelDocumentSignature"]
-      XCTAssertTrue(photo.waitForExistence(timeout: Self.appearTimeout))
-      XCTAssertTrue(signature.exists)
-      XCTAssertFalse(portrait.exists)
-      XCTAssertFalse(app.buttons["saveTravelDocumentSignature"].exists)
-      photo.tap()
       XCTAssertTrue(portrait.waitForExistence(timeout: Self.appearTimeout))
       XCTAssertFalse(app.buttons["saveTravelDocumentPortrait"].exists)
-      XCTAssertTrue(signature.exists)
       XCTAssertFalse(app.buttons["saveTravelDocumentSignature"].exists)
-      signature.tap()
       let mark = app.descendants(matching: .any)["showTravelDocumentSignature"].firstMatch
       XCTAssertTrue(mark.waitForExistence(timeout: Self.appearTimeout))
       XCTAssertFalse(photo.exists)
@@ -139,20 +132,21 @@
       let name = app.staticTexts[
         offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
       XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
-      let images = app.buttons["readIdentityDetails"]
       let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
-      XCTAssertFalse(images.exists)
-      XCTAssertFalse(portrait.exists)
-      name.tap()
+      let mark = app.descendants(matching: .any)["showTravelDocumentSignature"].firstMatch
+      XCTAssertTrue(portrait.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertTrue(mark.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(app.buttons["loadTravelDocumentPortrait"].exists)
+      XCTAssertFalse(app.buttons["loadTravelDocumentSignature"].exists)
+      XCTAssertFalse(
+        app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch.exists)
+      XCTAssertLessThan(portrait.frame.midY, mark.frame.midY)
+      XCTAssertLessThan(mark.frame.midY, name.frame.midY)
+      attachScreenshot(app.screenshot(), named: "Home-images")
+      showCardActions(in: app)
+      app.buttons["phoneTravelDocument"].tap()
       let title = app.staticTexts["travelIdentityName"]
       XCTAssertTrue(title.waitForExistence(timeout: Self.appearTimeout))
-      if offersNearField {
-        XCTAssertTrue(images.waitForExistence(timeout: Self.appearTimeout))
-        XCTAssertFalse(portrait.exists)
-        images.tap()
-      } else {
-        XCTAssertFalse(images.exists)
-      }
       return app
     }
 

@@ -63,13 +63,15 @@ the current offer.
 
 ## When the document tells us the task
 
-On iPhone, keep **Matkustustiedot** in the **…** menu during setup and
-after an identity is registered. Ask for the CAN only inside that task.
+On iPhone and iPad, place **Matkustustiedot** third under **Kortti**.
+Show the verified portrait and signature above the holder's name as soon
+as they are available. Keep document numbers and dates inside details.
+Ask for a missing CAN only on the reading device.
 
 A passport alone on the attached reader's pad has one task on iPhone and iPad.
 Open **Matkustustiedot** directly. Show **CAN** and six empty boxes. The
-sixth digit starts the read. The travel details replace the boxes. Lifting
-the passport clears the details.
+sixth digit starts the read. The portrait, signature if present and name
+replace the boxes. Lifting the passport clears the presentation.
 
 A passport has no sign-in, signing or PIN management actions. An identity
 card can serve several purposes, so keep its travel data in the card menu.

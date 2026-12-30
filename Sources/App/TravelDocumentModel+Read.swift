@@ -22,6 +22,7 @@ extension TravelDocumentModel {
   internal struct Read: Sendable {
     internal let identifier = UUID()
     internal let payload: TravelDocumentReader.Payload
+    internal var borrowedFrom: ReaderAttachment.Borrow?
     internal var isAutomatic: Bool {
       if case .storedDetails = payload { return true }
       return false
@@ -35,8 +36,11 @@ extension TravelDocumentModel {
     @MainActor internal var number: CardAccessNumber? { reader?.accessNumber ?? antennaNumber }
     internal let storedAccess: TravelDocumentReader.StoredAccess?
 
+    @MainActor
     internal func image(_ item: TravelDocumentMedia.Item, securityObject: Data) -> Read {
-      Read(payload: .image(item, securityObject: securityObject, storedAccess: storedAccess))
+      Read(
+        payload: .image(item, securityObject: securityObject, storedAccess: storedAccess),
+        borrowedFrom: reader?.borrow)
     }
   }
 
@@ -91,8 +95,21 @@ extension TravelDocumentModel {
   /// Use the explicit reader selection even if other documents are attached.
   internal func read(access can: CardAccessNumber) {
     guard !isReading, document == nil else { return }
-    let read = state(for: activeSlotName).resumeImage ?? Read(payload: .details)
-    _ = beginRead(can, slot: activeSlotName, read: read)
+    let slot = activeSlotName
+    discardExpiredRetry(for: slot)
+    let payload = state(for: slot).resumeImage?.payload ?? .details
+    _ = beginRead(can, slot: slot, read: Read(payload: payload))
+  }
+
+  /// Reopen details when a reader kept its ID through an unconfirmed reset.
+  internal func discardExpiredRetry(for slot: String?) {
+    let session = state(for: slot)
+    guard let retry = session.resumeImage else { return }
+    if retry.payload.storedAccess?.isCurrent == false || session.access?.reader?.isCurrent == false
+      || retry.borrowedFrom?.attachment.isCurrent == false
+    {
+      updateState(for: slot) { $0 = SlotState() }
+    }
   }
 
   internal func load(_ item: TravelDocumentMedia.Item) {
@@ -157,7 +174,8 @@ extension TravelDocumentModel {
       #endif
     }
     return try await TravelDocumentReader.read(
-      accessNumber: access, target: .init(source: source, pairedRoute: nil),
+      accessNumber: access,
+      target: .init(source: source, pairedRoute: nil, borrowedFrom: read.borrowedFrom),
       payload: read.payload, expectedCertificate: expectedCertificate
     ) { [weak self] event in
       Task { @MainActor [weak self] in

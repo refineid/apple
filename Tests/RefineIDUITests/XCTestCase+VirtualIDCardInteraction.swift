@@ -33,6 +33,8 @@
     @MainActor
     internal func applyEditor(in app: XCUIApplication) {
       let apply = app.buttons[UITestIdentifiers.virtualCardApply]
+      // Duo collapses the side toolbar while scrolling the editor down.
+      if !apply.exists { app.swipeDown() }
       XCTAssertTrue(apply.waitForExistence(timeout: UITestApp.appearTimeout))
       apply.tap()
       let editor = app.descendants(matching: .any)[

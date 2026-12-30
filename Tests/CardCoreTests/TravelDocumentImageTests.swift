@@ -29,7 +29,7 @@ internal struct TravelDocumentImageTests {
   /// Independent ISO 19794-5 010 wire fixture.
   ///
   /// A feature point precedes each image's metadata. The header includes a decoy JPEG.
-  private static func face(_ image: Data) -> Data {
+  internal static func face(_ image: Data) -> Data {
     let attributes = WireHex.data("00010000000000000000000000000000")
     let feature = WireHex.data("0101001000100000")
     let kind = image.starts(with: WireHex.data("FFD8")) ? "00" : "01"

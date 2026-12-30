@@ -359,12 +359,13 @@ shows **0 %** with placement guidance from the moment the sheet opens.
 It asks the holder to keep still while PACE opens the channel. The
 first byte count becomes available after DG1, EF.SOD
 and the headers of every selected and listed file have arrived. This
-includes DG14 and DG15 when listed. The initial identity read skips
-DG2 and DG7 entirely, including their headers. Opening the details
-page leaves both images unloaded. **Load photo** requests DG2 and
-**Load signature** requests DG7 if present. Each action starts a new
-read with its own progress count. A paired request includes only the
-images selected by the requester and approved by the holder.
+includes DG14 and DG15 when listed. An iPhone or iPad travel read includes DG2 and the listed DG7 in
+the same secure session. Protected READ BINARY requests carry up to
+223 plaintext bytes. A successful Finnish citizen setup may continue
+on its verified channel after token registration for the home preview.
+Failure of this optional read leaves authentication available. Mac
+travel views keep the individual image actions. Paired reads include
+only the images selected by the requester and approved by the holder.
 
 The first count includes the complete inventory, DG1 and retained
 headers. A READ BINARY with the short file identifier and the next
@@ -379,9 +380,10 @@ Only then does the phone show **100 %**. No timer advances it.
 A malformed MRZ, interruption or mismatch against a listed digest
 prevents publication.
 The checks establish consistency with EF.SOD. They do not establish
-trust in the issuing country’s certificate chain. The result belongs
-only to the active view and clears on dismissal, loss of activity or
-removal from a continuous reader.
+trust in the issuing country’s certificate chain. On an external reader the verified local
+capture belongs to one [continuous insertion](pin-and-credentials.md#reader-insertion-controls).
+The phone antenna preview lasts for the active registration in the
+foreground. Neither copy constitutes a RAPP grant.
 
 The image reader follows the DG2 biometric template to the first
 ISO/IEC 19794-5 facial image block and the DG7 template to its first

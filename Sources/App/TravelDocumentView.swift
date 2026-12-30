@@ -274,7 +274,9 @@ internal struct TravelDocumentView: View {
     #if os(macOS)
       model.refreshSlots(preferredSlotName: preferredSlotName)
     #else
-      model.refreshSlots(preferredSlotName: nil)
+      // Standalone iOS travel belongs to the antenna. Reader tabs have
+      // their own presentation selected from the card menu.
+      guard DocumentRegistry.shared.bindings.isEmpty else { return }
     #endif
     await model.readWithStoredCanIfAvailable()
   }

@@ -10,6 +10,21 @@ extension TravelDocumentReader {
   internal struct Target: Sendable {
     internal let source: ReadSource
     internal let pairedRoute: CardSessionRoute?
+    internal var borrowedFrom: ReaderAttachment.Borrow?
+
+    /// A queued read can outlive a refusal on the same insertion.
+    @MainActor
+    internal func checkBorrowedAccess(
+      _ number: CardAccessNumber, on current: ReaderAttachment
+    ) throws(ReadError) {
+      guard let borrowedFrom else { return }
+      guard borrowedFrom.attachment === current, current.isCurrent else { throw .noCardPresent }
+      guard borrowedFrom.lease.isCurrent,
+        current.accessNumber?.refusalFingerprint == number.refusalFingerprint
+      else {
+        throw .accessKeyRejected
+      }
+    }
   }
 
   /// The reader connection that produced a document.
@@ -82,16 +97,18 @@ extension TravelDocumentReader {
     internal let cancelled = OSAllocatedUnfairLock(initialState: false)
     internal var antenna: DocumentRegistry.Antenna?
     internal var readerGuard: ReaderGuard?
+    internal var lease: ReaderAttachment.AccessLease?
+    internal var isDisclosure = false
 
     internal var isActive: Bool {
       !cancelled.withLock { $0 } && storedAccess?.isCurrent != false && antenna?.isCurrent != false
-        && readerGuard?.isCurrent != false
+        && readerGuard?.isCurrent != false && lease?.isCurrent != false
     }
 
     /// Check on the worker queue before the desktop reader can be reset.
     internal func prepareReader<Card>(_ prepare: () -> Card?) throws(ReadError) -> Card {
       guard !cancelled.withLock({ $0 }) else { throw .communicationInterrupted }
-      guard isActive, let card = prepare() else { throw .noCardPresent }
+      guard isActive, let card = prepare(), isActive else { throw .noCardPresent }
       return card
     }
 
@@ -100,7 +117,9 @@ extension TravelDocumentReader {
     ///
     /// Stored access cannot fall back to manual.
     internal func checkAccess(answerToReset bytes: Data?) throws(ReadError) {
-      guard antenna?.isCurrent != false, readerGuard?.isCurrent != false else {
+      guard antenna?.isCurrent != false, readerGuard?.isCurrent != false,
+        lease?.isCurrent != false
+      else {
         throw .noCardPresent
       }
       if let storedAccess {

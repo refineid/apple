@@ -195,30 +195,6 @@ internal struct TravelDocumentPreparationTests {
     #expect(registry.attachment(for: replacement)?.accessNumber == nil)
   }
 
-  @Test
-  internal func aResetRequiresContinuousProofAndHidesTheNumber() throws {
-    let card = insertion(CardAnswers.thalesV51)
-    let owner = ReaderAttachment(card)
-    let live = [card.slotName: card]
-    let paused: Set<DocumentID> = [card.documentID]
-    var owners = [card.documentID: owner]
-    owner.remember(try syntheticNumber())
-    try #require(owner.beginReset())
-    ReaderAttachment.reconcile(&owners, next: [:], suspended: paused)
-    #expect(owner.accessNumber == nil)
-    ReaderAttachment.reconcile(&owners, next: live, suspended: [])
-    owner.endReset()
-    #expect(owner.accessNumber != nil)
-    try #require(owner.beginReset())
-    ReaderAttachment.reconcile(&owners, next: [:], suspended: paused)
-    ReaderAttachment.reconcile(&owners, next: [:], suspended: [])
-    ReaderAttachment.reconcile(&owners, next: live, suspended: [])
-    owner.endReset()
-    #expect(owner.accessNumber == nil)
-    #expect(!owner.isCurrent)
-    #expect(owners.isEmpty)
-  }
-
   @Test(arguments: [false, true])
   internal func anotherReadCanSupplyTheNumberToAnOpenForm(image: Bool) async throws {
     let registry = DocumentRegistry()

@@ -11,7 +11,9 @@
     @State private var displayed: TravelIdentityPresentation?
 
     internal var body: some View {
-      MenuRow(name, systemImage: "person", tint: .accentColor) {
+      let summary = (reader ?? TravelIdentity.saved(name: name)).summary
+      let heading = summary?.details.heading ?? ""
+      MenuRow(heading.isEmpty ? name : heading, systemImage: "person", tint: .accentColor) {
         DisclosureChevron()
       }
       .titleIdentifier(reader == nil ? "identityStatus" : "readerCardHolder")

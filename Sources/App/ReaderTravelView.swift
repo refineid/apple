@@ -17,7 +17,9 @@
 
     internal var body: some View {
       ZStack {
-        if let document = model.document {
+        if scenePhase == .active, DocumentRegistry.shared.bindings[tab.slotName] == tab.documentID,
+          let document = model.document
+        {
           TravelDocumentResultSection(document: document, model: model)
         } else if model.isReading {
           TravelDocumentMeter(percentage: model.percentage)
@@ -32,7 +34,6 @@
           }
         }
       }
-      .navigationTitle(String(localized: "Travel Document"))
       .navigationBarTitleDisplayMode(.inline)
       .task(id: scenePhase) {
         guard scenePhase == .active, !Task.isCancelled else { return }

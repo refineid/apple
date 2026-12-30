@@ -146,32 +146,40 @@ import SwiftUI
           DisclosureChevron().opacity(scanner == nil ? 0 : 1)
         }
         if let scanner {
-          RemoteTravelLink(scanner: scanner) {
+          Button {
+            guard scanner.isCurrent else { return }
+            openTravelDocument(.remote(RemoteTravelPresentation(scanner: scanner)))
+          } label: {
             label
           }
+          .buttonStyle(.plain)
           .accessibilityIdentifier("remoteCardHolder")
         } else {
           label
             .textSelection(.enabled)
             .accessibilityIdentifier("remoteCardHolder")
         }
-        Button(role: .destructive) {
-          pairingModel.cancel()
-          Task { await pairingModel.forget(pairID: pair.pairID) }
-        } label: {
-          Image(systemName: "minus.circle")
-            .font(.title3)
-            .foregroundStyle(.red)
-        }
-        .buttonStyle(.borderless)
-        .frame(
-          width: RemoteReaderLayout.tapTargetSide,
-          height: RemoteReaderLayout.tapTargetSide
-        )
-        .contentShape(Rectangle())
-        .accessibilityLabel(Text("Forget identity"))
-        .accessibilityIdentifier("forgetRemoteIdentity")
+        forgetButton(pair)
       }
+    }
+
+    private func forgetButton(_ pair: PersistentTokenPairing) -> some View {
+      Button(role: .destructive) {
+        pairingModel.cancel()
+        Task { await pairingModel.forget(pairID: pair.pairID) }
+      } label: {
+        Image(systemName: "minus.circle")
+          .font(.title3)
+          .foregroundStyle(.red)
+      }
+      .buttonStyle(.borderless)
+      .frame(
+        width: RemoteReaderLayout.tapTargetSide,
+        height: RemoteReaderLayout.tapTargetSide
+      )
+      .contentShape(Rectangle())
+      .accessibilityLabel(Text("Forget identity"))
+      .accessibilityIdentifier("forgetRemoteIdentity")
     }
   }
 #else

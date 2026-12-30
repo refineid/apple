@@ -84,7 +84,7 @@
         XCTAssertTrue(
           button.waitForExistence(timeout: UITestApp.appearTimeout),
           "wireless setup hid \(action)")
-        XCTAssertEqual(button.isEnabled, action != UITestIdentifiers.cardActions)
+        XCTAssertTrue(button.isEnabled)
         if let previousButton {
           XCTAssertLessThanOrEqual(previousButton.frame.maxX, button.frame.minX)
         }

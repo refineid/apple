@@ -273,7 +273,13 @@
 
     /// The card's exclusive session, open until its owner ends it.
     internal func openCardSession() throws -> SmartCardChannel.OpenSession {
-      try SmartCardChannel(nearField: card, waits: .nearField).openSession()
+      try openCardSession(waits: .nearField)
+    }
+
+    internal func openCardSession(
+      waits: SmartCardChannel.ResponseWait
+    ) throws -> SmartCardChannel.OpenSession {
+      try SmartCardChannel(nearField: card, waits: waits).openSession()
     }
 
     deinit {

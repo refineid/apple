@@ -48,54 +48,33 @@ extension CardCredentialsView {
       SupportedCardTransports.servesRemoteCards || (isDemonstration && offersNearField)
     }
 
-    internal var cardActions: some View {
-      GlassEffectContainer {
-        VStack(spacing: Self.sectionSpacing) {
-          NavigationLink(value: Route.remoteAccess) {
-            Label {
-              Text("Remote Access")
-            } icon: {
-              Image(systemName: remoteAccessSymbolName)
-                .foregroundStyle(canServeCard ? remoteAccessTint : .secondary)
-            }
-          }
-          .disabled(!canServeCard)
-          .accessibilityValue(isActivelyConnected ? Text("Connected") : Text(""))
-          .accessibilityIdentifier("RappPairingRow")
-
-          Button(action: openCardManagement) {
-            Label {
-              Text("Personal Identification Numbers (PINs)")
-            } icon: {
-              CredentialRetryHealthKey(
-                level: retryHealth.level,
-                systemName: "key.2.on.ring.fill",
-                routeAvailable: managementAvailable,
-                pin2RequiresChange: retryHealth.pin2RequiresChangeBeforeSigning)
-            }
-          }
-          .accessibilityIdentifier("pinCodesButton")
-          .disabled(!managementAvailable)
+    @ViewBuilder private var localActions: some View {
+      NavigationLink(value: Route.remoteAccess) {
+        Label {
+          Text("Remote Access")
+        } icon: {
+          Image(systemName: remoteAccessSymbolName)
+            .foregroundStyle(canServeCard ? remoteAccessTint : .secondary)
         }
-        .buttonStyle(.glass)
-        .controlSize(.large)
-        .buttonBorderShape(.capsule)
-        .labelStyle(.titleAndIcon)
       }
-      .onAppear {
-        syncRemoteAccessToggle()
-        pairingModel.refresh()
+      .disabled(!canServeCard || !hasLocalHomeIdentity || displayedDocument != nil)
+      .accessibilityValue(isActivelyConnected ? Text("Connected") : Text(""))
+      .accessibilityIdentifier("RappPairingRow")
+
+      Button(action: openCardManagement) {
+        Label {
+          Text("Personal Identification Numbers (PINs)")
+        } icon: {
+          CredentialRetryHealthKey(
+            level: retryHealth.level,
+            systemName: "key.2.on.ring.fill",
+            routeAvailable: managementAvailable,
+            pin2RequiresChange: retryHealth.pin2RequiresChangeBeforeSigning)
+        }
       }
-      .onReceive(pairingModel.$phase) { _ in
-        syncRemoteAccessToggle()
-      }
-      .onReceive(
-        NotificationCenter.default.publisher(
-          for: RappPairingModel.pairingsDidChangeNotification)
-      ) { _ in
-        pairingModel.refresh()
-        syncRemoteAccessToggle()
-      }
+      .accessibilityIdentifier("pinCodesButton")
+      .disabled(!hasLocalHomeIdentity || !managementAvailable || displayedDocument != nil)
+
     }
 
     /// The Mac switch's symbol, slashed while remote use is off.
@@ -116,6 +95,7 @@ extension CardCredentialsView {
     internal var readerIdentitySection: some View {
       CardReaderIdentitySection(holders: readerHolders)
     }
+
   #endif
 
   #if os(macOS)
@@ -146,4 +126,42 @@ extension CardCredentialsView {
       }
     #endif
   }
+
+  #if os(iOS)
+    internal func cardActions(panel: Binding<HomePanel>) -> some View {
+      GlassEffectContainer {
+        VStack(spacing: Self.sectionSpacing) {
+          localActions
+          TravelAction(
+            choice: travelChoice, panel: panel, open: openTravelDocument)
+          if let displayedDocument, displayedDocument.canClose {
+            Button(role: .close) {
+              panel.wrappedValue = .identity
+              displayedDocument.close(displayedDocument.source)
+            }
+            .accessibilityIdentifier("closeHomeDocument")
+          }
+        }
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .buttonBorderShape(.capsule)
+        .labelStyle(.titleAndIcon)
+      }
+      .onAppear {
+        syncRemoteAccessToggle()
+        pairingModel.refresh()
+      }
+      .onReceive(pairingModel.$phase) { _ in
+        syncRemoteAccessToggle()
+      }
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: RappPairingModel.pairingsDidChangeNotification)
+      ) { _ in
+        pairingModel.refresh()
+        syncRemoteAccessToggle()
+      }
+    }
+
+  #endif
 }

@@ -13,7 +13,7 @@
     /// proved.
     internal typealias StorePersonalIdentity = (Identity, PersonalCardAccessNumber) throws -> Void
 
-    /// Reads the identity and any available signing leaf.
+    /// Reads the authentication identity and any available counters.
     ///
     /// Runs on the card queue inside the field's exclusive session. The
     /// entry's selected kind controls which credential opens PACE; a card
@@ -29,27 +29,31 @@
         for: execution.entry.kind,
         isRecovery: execution.isRecovery
       )
-      return try execution.session.withCardSession(waits: waitBudget, sheet: execution.sheet) {
-        channel in
-        switch execution.entry.kind {
-        case .personal:
-          guard let entered = execution.entry.personalAccessNumber() else {
-            throw Failure.wrongCardAccessNumber
+      switch execution.entry.kind {
+      case .personal:
+        guard let entered = execution.entry.personalAccessNumber() else {
+          throw Failure.wrongCardAccessNumber
+        }
+        let opened = try execution.session.openCardSession(waits: waitBudget)
+        do {
+          let result = try execution.sheet.tracking {
+            try Self.readPersonal(
+              opened: opened, entered: entered, execution: execution, store: store)
           }
-          return try Self.readPersonal(
-            channel: channel,
-            entered: entered,
-            execution: execution,
-            store: store)
+          if result.travel == nil { opened.end() }
+          return result
+        } catch {
+          opened.end()
+          throw error
+        }
 
-        case .organization:
-          guard let pin1 = execution.entry.organizationPin1() else {
-            throw Failure.pin1Unavailable
-          }
-          return try Self.readOrganization(
-            channel: channel,
-            pin1: pin1,
-            execution: execution)
+      case .organization:
+        guard let pin1 = execution.entry.organizationPin1() else {
+          throw Failure.pin1Unavailable
+        }
+        return try execution.session.withCardSession(waits: waitBudget, sheet: execution.sheet) {
+          channel in
+          try Self.readOrganization(channel: channel, pin1: pin1, execution: execution)
         }
       }
     }
@@ -61,11 +65,12 @@
     /// was open, so it is named as itself rather than folded into
     /// the generic unread-card sentence.
     private static func readPersonal(
-      channel underlying: SmartCardChannel,
+      opened: SmartCardChannel.OpenSession,
       entered: CardAccessNumber,
       execution: HoldExecution,
       store: @escaping StorePersonalIdentity
     ) throws -> HoldRead {
+      let underlying = opened.channel
       #if DEBUG
         let timing = DebugLaunchModes.selected() == .prime ? DebugNfcReadCheck(underlying) : nil
         let channel: any CardChannel = timing ?? underlying
@@ -105,7 +110,10 @@
       #endif
       return HoldRead(
         instance: payload.identity.instance,
-        credentialReport: payload.credentialReport)
+        credentialReport: payload.credentialReport,
+        travel: TravelRead(
+          opened: opened, operations: session.operations, identity: payload.identity,
+          request: execution.travel))
     }
 
     /// Runs PACE against the card, managing recovery feedback and error translation.

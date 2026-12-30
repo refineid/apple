@@ -118,7 +118,11 @@
       // The meter on the system NFC sheet carries progress; the holder
       // is looking at the card, not at this screen.
       let lifetime = TravelDocumentModel.shared.lifetime
-      let result = await runSetup(entry: entry, lifetime: lifetime)
+      let travel =
+        entry.kind == .personal
+        ? AntennaTravelCache.shared.begin(lifetime: lifetime, in: .shared) : nil
+      let result = await runSetup(entry: entry, lifetime: lifetime, travel: travel)
+      AntennaTravelCache.shared.end(travel)
       defer {
         refresh()
         isRunning = false
@@ -137,12 +141,13 @@
     }
 
     private func runSetup(
-      entry: CardPriming.SetupEntry, lifetime: UUID
+      entry: CardPriming.SetupEntry, lifetime: UUID, travel: AntennaTravelCache.Read?
     ) async -> CardPriming.SetupResult? {
       await CardSetupReadLoop.run(
         attempt: {
           let result = await CardPriming.prime(
-            entry: entry, isRecovery: self.isRecoveryModeNext, travelLifetime: lifetime)
+            entry: entry, isRecovery: self.isRecoveryModeNext, travelLifetime: lifetime,
+            travel: travel)
           if case .identity(let outcome) = result, outcome.refusal == .secureChannelTimedOut {
             self.consecutiveSecureChannelStalls += 1
           } else {

@@ -68,18 +68,7 @@ extension CardCredentialsView {
             ToolbarItem(placement: .topBarTrailing) { DevErrorDisplay.Tools() }
           }
         #endif
-        if displayedDocument == nil, offersNearField, activeHoldKind == nil {
-          ToolbarItem(placement: .topBarTrailing) {
-            Menu("Card", systemImage: "ellipsis.circle") {
-              Button(
-                "Travel Document", systemImage: "person.text.rectangle", action: openTravelDocument
-              )
-              .accessibilityIdentifier("phoneTravelDocument")
-            }
-            .accessibilityLabel("Travel Document")
-            .accessibilityIdentifier("phoneCardMenu")
-          }
-        }
+
       }
       .fileImporter(
         isPresented: $choosingDocument,
@@ -226,6 +215,9 @@ extension CardCredentialsView {
         clearEntries()
         return
       }
+    #endif
+    #if os(iOS) && REFINEID_LOCAL_CARD
+      AntennaTravelCache.shared.clear()
     #endif
     Task {
       await model.forgetEverything()

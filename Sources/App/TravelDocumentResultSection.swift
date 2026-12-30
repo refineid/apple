@@ -27,8 +27,7 @@ internal struct TravelDocumentResultSection: View {
     let values = document.parsedMrz.map { TravelDocumentFields.project($0) } ?? [:]
     #if os(iOS)
       TravelDocumentPage(
-        details: TravelDocumentPresentation(values: values), media: model.media,
-        loading: model.isReading, load: model.load
+        details: TravelDocumentPresentation(values: values), media: model.media
       ) { status }
       .id(model.activeSlotName)
     #else

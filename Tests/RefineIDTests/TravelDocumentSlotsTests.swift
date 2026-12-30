@@ -11,10 +11,15 @@ import Testing
 @MainActor
 internal struct TravelDocumentSlotsTests {
   @Test
-  internal func localReadsRequestOneImageAfterDetails() {
+  internal func localReadsUseThePlatformImagePolicy() {
     let identity = Data("synthetic signed inventory".utf8)
     let details = TravelDocumentReader.Payload.details
-    #expect(details.selection.isEmpty && details.expectedSecurityObject == nil)
+    #if os(iOS)
+      #expect(details.selection == .images)
+    #else
+      #expect(details.selection.isEmpty)
+    #endif
+    #expect(details.expectedSecurityObject == nil)
     let portrait = TravelDocumentReader.Payload.image(.portrait, securityObject: identity)
     let signature = TravelDocumentReader.Payload.image(.signature, securityObject: identity)
     #expect(portrait.selection == .portrait && portrait.expectedSecurityObject == identity)
@@ -128,7 +133,7 @@ internal struct TravelDocumentSlotsTests {
     internal func passportPresentation() throws {
       let registry = DocumentRegistry()
       func route() -> ReaderTravelRoute {
-        ReaderTravelRoute(registry: registry, offersNearField: false)
+        ReaderTravelRoute(registry: registry)
       }
       #expect(route() == .unavailable)
       let observed = ReaderSlotObservation(
@@ -141,16 +146,13 @@ internal struct TravelDocumentSlotsTests {
       #expect(
         TravelDocumentReader.attachedCardAutoReadPolicy(
           slotName: first.slotName, registry: registry) == .requireManualCan)
-      #expect(ReaderTravelRoute(registry: registry, offersNearField: true) == .passport(tab))
       registry.replace([])
       #expect(route() == .unavailable)
-      #expect(ReaderTravelRoute(registry: registry, offersNearField: true) == .unavailable)
       let replacement = LocalInsertion(observation: observed)
       registry.replace([replacement])
       let next = try #require(
         TravelTab.from(insertion: replacement, printedSerial: nil, documentNumber: nil))
       #expect(route() == .passport(next))
-      #expect(ReaderTravelRoute(registry: registry, offersNearField: true) == .passport(next))
       #expect(tab.documentID != next.documentID)
     }
 
@@ -166,15 +168,14 @@ internal struct TravelDocumentSlotsTests {
           name: "Pad", state: .validCard, answerToReset: CardAnswers.passport))
       registry.replace([citizen])
       func options() -> [DocumentID] {
-        ReaderTravelRoute(registry: registry, offersNearField: false).menuDocuments.map(
+        ReaderTravelRoute(registry: registry).menuDocuments.map(
           \.documentID)
       }
       #expect(options() == [citizen.documentID])
       registry.replace([citizen, passport])
       #expect(Set(options()) == [citizen.documentID, passport.documentID])
-      #expect(ReaderTravelRoute(registry: registry, offersNearField: true) == .unavailable)
       registry.replace([DocumentRegistryTests.antenna("Pad")])
-      #expect(ReaderTravelRoute(registry: registry, offersNearField: false) == .unavailable)
+      #expect(ReaderTravelRoute(registry: registry) == .unavailable)
     }
   #endif
 
