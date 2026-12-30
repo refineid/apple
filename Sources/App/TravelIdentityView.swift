@@ -13,14 +13,24 @@
 
     /// Virtual travel details have no chip or biometric data.
     private struct SampleImages: View {
-      @State private var samples = TravelDocumentMedia(pending: [.portrait, .signature])
+      @Binding var samples: TravelDocumentMedia
 
       var body: some View {
-        let details = TravelDocumentPresentation(values: [.surname: DemoMode.shared.holderName])
-        TravelDocumentImages(media: samples, details: details, loading: false) { item in
-          let symbol = item == .portrait ? "person.crop.rectangle" : "signature"
-          samples.receive(TravelIdentityView.sample(symbol), for: item)
+        let name = DemoMode.shared.holderName.split(separator: " ", maxSplits: 1)
+        let details = TravelDocumentPresentation(values: [
+          .surname: name.first.map(String.init) ?? "",
+          .givenNames: name.dropFirst().joined(separator: " "),
+          .dateOfBirth: "2000-02-01", .documentType: "TD1", .documentNumber: "SPECIMEN",
+          .dateOfExpiry: "2030-10-09",
+        ])
+        TravelDocumentPage(details: details, media: samples, loading: false, load: load) {
+          EmptyView()
         }
+      }
+
+      private func load(_ item: TravelDocumentMedia.Item) {
+        let symbol = item == .portrait ? "person.crop.rectangle" : "signature"
+        samples.receive(TravelIdentityView.sample(symbol), for: item)
       }
     }
 
@@ -29,51 +39,68 @@
         internal let card: VirtualIDCard.CardState
         @State private var accepted = false
         @State private var refused = false
+        @State private var samples = TravelDocumentMedia(pending: [.portrait, .signature])
 
         internal var body: some View {
-          if card.profile != .finnishCitizen {
-            Text("This card has no travel document data.")
-          } else if !card.cardPresent || card.transport != .nearField {
-            Text(TravelDocumentReader.ReadError.noCardPresent.localizedDescription)
-          } else if accepted {
-            SampleImages()
+          if accepted, card.profile == .finnishCitizen, card.cardPresent,
+            card.transport == .nearField
+          {
+            SampleImages(samples: $samples)
           } else {
-            SetupAuthenticationView.travelEntry(identifier: "travelDocumentCanField") { number in
-              let expected = CardAccessNumber(digits: card.cardAccessNumber)
-              accepted = number.refusalFingerprint == expected?.refusalFingerprint
-              refused = !accepted
-            }
-            .listRowInsets(EdgeInsets())
-            if refused {
-              Text(TravelDocumentReader.ReadError.accessKeyRejected.localizedDescription)
+            Form {
+              if card.profile != .finnishCitizen {
+                Text("This card has no travel document data.")
+              } else if !card.cardPresent || card.transport != .nearField {
+                Text(TravelDocumentReader.ReadError.noCardPresent.localizedDescription)
+              } else {
+                SetupAuthenticationView.travelEntry(identifier: "travelDocumentCanField") {
+                  number in
+                  let expected = CardAccessNumber(digits: card.cardAccessNumber)
+                  accepted = number.refusalFingerprint == expected?.refusalFingerprint
+                  refused = !accepted
+                }
+                .listRowInsets(EdgeInsets())
+                if refused {
+                  Text(TravelDocumentReader.ReadError.accessKeyRejected.localizedDescription)
+                }
+              }
             }
           }
         }
       }
     #endif
 
-    private let identity: TravelIdentity
+    @Bindable private var opening: TravelIdentityPresentation
     @Environment(\.dismiss)
     private var dismiss
     @Environment(\.scenePhase)
     private var phase
     @ObservedObject private var demo = DemoMode.shared
-    @StateObject private var model: TravelDocumentModel
-    @State private var showSample = false
+    @ObservedObject private var model: TravelDocumentModel
     @State private var ready = false
+
+    private var identity: TravelIdentity { opening.identity }
 
     internal var body: some View {
       NavigationStack {
-        Form {
+        Group {
           if phase == .active, identity.isCurrent {
-            if showsIdentityName {
-              Text(verbatim: identity.name)
-                .font(.headline)
-                .accessibilityIdentifier("travelIdentityName")
-            }
-            content
-            if model.document == nil, let failure = model.failureMessage {
-              CredentialOutcomeText(message: failure, tone: .failure)
+            if let document = model.document {
+              TravelDocumentResultSection(document: document, model: model)
+            } else if case .demonstration(_, let nearField) = identity.source,
+              !nearField || opening.showingSample
+            {
+              SampleImages(samples: $opening.samples)
+            } else {
+              Form {
+                Text(verbatim: identity.name)
+                  .font(.headline)
+                  .accessibilityIdentifier("travelIdentityName")
+                content
+                if let failure = model.failureMessage {
+                  CredentialOutcomeText(message: failure, tone: .failure)
+                }
+              }
             }
           }
         }
@@ -103,17 +130,8 @@
       .onDisappear { model.clearAll() }
     }
 
-    private var showsIdentityName: Bool {
-      if case .demonstration(_, let nearField) = identity.source {
-        return nearField && !showSample
-      }
-      return model.document == nil
-    }
-
     @ViewBuilder private var content: some View {
-      if let document = model.document {
-        TravelDocumentResultSection(document: document, model: model)
-      } else if model.isReading {
+      if model.isReading {
         TravelDocumentMeter(percentage: model.percentage)
       } else {
         switch identity.source {
@@ -130,32 +148,17 @@
           } else {
             TravelDocumentMeter(percentage: nil)
           }
-        case .demonstration(_, let nearField):
-          if nearField, !showSample {
-            readButton { showSample = true }
-          } else {
-            SampleImages()
-          }
+        case .demonstration:
+          readButton { opening.showingSample = true }
         case .nameOnly:
           EmptyView()
         }
       }
     }
 
-    internal init(identity: TravelIdentity) {
-      self.identity = identity
-      switch identity.source {
-      #if REFINEID_LOCAL_CARD
-        case .antenna(let selected):
-          _model = StateObject(
-            wrappedValue: TravelDocumentModel(
-              expectedCertificate: selected.registration.certificate))
-      #endif
-      case .reader(_, let certificate):
-        _model = StateObject(wrappedValue: TravelDocumentModel(expectedCertificate: certificate))
-      case .nameOnly, .demonstration:
-        _model = StateObject(wrappedValue: TravelDocumentModel())
-      }
+    internal init(opening: TravelIdentityPresentation) {
+      self.opening = opening
+      model = opening.model
     }
 
     /// The virtual card has no biometric data.
@@ -205,7 +208,7 @@
 
     private func close() {
       model.clearAll()
-      showSample = false
+      opening.showingSample = false
       dismiss()
     }
 

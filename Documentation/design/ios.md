@@ -95,6 +95,13 @@ date, personal number when present, nationality and issuer, the card or
 passport number and expiry date. Matching country codes share a row.
 Finnish omits a shared FIN row and uses day.month.year dates.
 
+On iPhone Duo, opening the phone places the portrait, signature line and
+name in one pane and the document fields in the other. The panes scroll
+independently. The outer display uses a single list. Both layouts show
+the same document, whether read locally or received over RAPP. Changing
+the fold does not authorize another read. See Apple's
+[ArrangementView](https://developer.apple.com/documentation/swiftui/arrangementview).
+
 The preview fades light paper connected to the portrait margins. The
 signature uses the current text color over a line. Tap or hold either
 image for **Copy** and **Save**. Both use the original encoded image from

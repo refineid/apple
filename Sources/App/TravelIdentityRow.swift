@@ -8,7 +8,7 @@
     internal let name: String
     internal let reader: TravelIdentity?
 
-    @State private var displayed: TravelIdentity?
+    @State private var displayed: TravelIdentityPresentation?
 
     internal var body: some View {
       MenuRow(name, systemImage: "person", tint: .accentColor) {
@@ -20,20 +20,15 @@
       .accessibilityElement(children: .contain)
       .accessibilityAddTraits(.isButton)
       .accessibilityAction(.default, open)
-      .sheet(
-        isPresented: Binding(
-          get: { displayed != nil },
-          set: { if !$0 { displayed = nil } }
-        )
-      ) {
-        if let displayed { TravelIdentityView(identity: displayed) }
+      .travelPresentation(item: $displayed) { opening in
+        TravelIdentityView(opening: opening)
       }
     }
 
     private func open() {
       let identity = reader ?? TravelIdentity.saved(name: name)
       guard identity.isCurrent else { return }
-      displayed = identity
+      displayed = TravelIdentityPresentation(identity: identity)
     }
   }
 #endif

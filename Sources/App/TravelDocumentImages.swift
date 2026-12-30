@@ -26,10 +26,11 @@ internal struct TravelDocumentImages: View {
   internal let loading: Bool
   internal let load: (TravelDocumentMedia.Item) -> Void
 
-  @State private var exportDocument: TravelDocumentImageExport?
-  @State private var exportFilename = ""
-  @State private var isExporting = false
-  @State private var exportNotice: String?
+  #if os(iOS)
+    @Binding internal var save: TravelDocumentSave
+  #else
+    @State private var save = TravelDocumentSave()
+  #endif
 
   internal var body: some View {
     Section {
@@ -53,26 +54,15 @@ internal struct TravelDocumentImages: View {
         .listRowSeparator(.hidden)
         .privacySensitive()
       #endif
-      if let exportNotice {
-        Text(exportNotice)
+      if save.failed {
+        Text("Could not save the image.")
           .font(.footnote)
           .foregroundStyle(.red)
       }
     }
-    .fileExporter(
-      isPresented: $isExporting,
-      document: exportDocument,
-      contentType: exportDocument?.contentType ?? .jpeg,
-      defaultFilename: exportFilename
-    ) { result in
-      if case .failure = result {
-        exportNotice = String(localized: "Could not save the image.")
-      } else {
-        exportNotice = nil
-      }
-      exportDocument = nil
-      exportFilename = ""
-    }
+    #if os(macOS)
+      .travelImageExporter($save)
+    #endif
   }
 
   @ViewBuilder private var items: some View {
@@ -153,17 +143,16 @@ internal struct TravelDocumentImages: View {
 
   private func startExport(_ image: TravelDocumentImage, target: TravelDocumentMedia.Item) {
     let wrapper = TravelDocumentImageExport(image: image)
-    exportDocument = wrapper
     #if os(iOS)
-      exportFilename = details.filename(for: target, fileExtension: wrapper.fileExtension)
+      let filename = details.filename(for: target, fileExtension: wrapper.fileExtension)
     #else
       let prefix =
         target == .portrait
         ? String(localized: "travelDocument.export.portrait", defaultValue: "portrait")
         : String(localized: "travelDocument.export.signature", defaultValue: "signature")
-      exportFilename = TravelDocumentImageExport.defaultFilename(
+      let filename = TravelDocumentImageExport.defaultFilename(
         prefix: prefix, mrz: mrz, fileExtension: wrapper.fileExtension)
     #endif
-    isExporting = true
+    save = TravelDocumentSave(document: wrapper, filename: filename, isPresented: true)
   }
 }

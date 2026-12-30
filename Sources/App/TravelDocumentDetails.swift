@@ -15,27 +15,23 @@ internal struct TravelDocumentDetails: View {
 
     internal var body: some View {
       let rows = TravelDocumentPresentation(values: values).rows(locale: locale)
-      if !rows.isEmpty {
-        Section {
-          ForEach(rows, id: \.field) { row in
-            let layout =
-              typeSize.isAccessibilitySize
-              ? AnyLayout(VStackLayout(alignment: .leading))
-              : AnyLayout(HStackLayout())
-            layout {
-              Text(verbatim: row.label)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-              Text(verbatim: row.value)
-                .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
-                .frame(
-                  maxWidth: .infinity,
-                  alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("travelDetail" + String(describing: row.field))
-          }
+      ForEach(rows, id: \.field) { row in
+        let layout =
+          typeSize.isAccessibilitySize
+          ? AnyLayout(VStackLayout(alignment: .leading))
+          : AnyLayout(HStackLayout())
+        layout {
+          Text(verbatim: row.label)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          Text(verbatim: row.value)
+            .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+            .frame(
+              maxWidth: .infinity,
+              alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("travelDetail" + String(describing: row.field))
       }
     }
   #else

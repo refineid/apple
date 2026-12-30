@@ -182,6 +182,12 @@ selects NFC cases. The iPad adds `RequesterScreen`. Mac groups are
 `MacMvp`, `MacDemoModeJourney`, `MacActivationJourney`,
 `MacPinManagementJourney` and `MacSigningJourney`.
 
+On the iPhone Duo simulator, `VirtualIDCardDeviceClass` loads both sample
+images, opens the display, bends it halfway and closes it. At each step
+it checks the image order, name and document number, and confirms that
+neither image needs another tap. The screenshots use symbols and a
+synthetic record.
+
 Each group runs under the test supervisor. A missing, skipped or failing
 test fails the group. Result bundles stay in the guest's temporary build
 cache. Keep a test in its device group when changing a feature flag.

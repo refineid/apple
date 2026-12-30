@@ -18,9 +18,7 @@
     internal var body: some View {
       ZStack {
         if let document = model.document {
-          Form {
-            TravelDocumentResultSection(document: document, model: model)
-          }
+          TravelDocumentResultSection(document: document, model: model)
         } else if model.isReading {
           TravelDocumentMeter(percentage: model.percentage)
         } else if scenePhase == .active, readyForEntry,

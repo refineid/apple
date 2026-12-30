@@ -28,6 +28,7 @@
     /// offer's own lifetime, which is what the requester waits out while
     /// the other device is being started.
     private static let attempts = 180
+    private static let scanLimitSeconds: Int64 = 5
     private static let pause = Duration.seconds(1)
 
     /// What a script looks for on the line carrying the offer.
@@ -47,6 +48,21 @@
           lines: ["pair-with-offer: the argument is not a pairing code"],
           succeeded: false)
       }
+      #if os(iOS)
+        // The probe replaces the screen that normally starts the reader inventory.
+        let presence = CardPresence.shared
+        let scanLimit = Duration.seconds(scanLimitSeconds)
+        let deadline = ContinuousClock.now.advanced(by: scanLimit)
+        while !RemoteUseAvailability.isAvailable, !presence.isReaderCardPresent,
+          !Task.isCancelled, ContinuousClock.now < deadline
+        {
+          try? await Task.sleep(for: pause)
+        }
+        guard !Task.isCancelled, RemoteUseAvailability.isAvailable else {
+          let reason = presence.isReaderCardPresent ? "card present" : "reader scan unavailable"
+          return DebugModeReport(lines: ["pair-with-offer: " + reason], succeeded: false)
+        }
+      #endif
       model.acceptPairingCode(code)
 
       for _ in 0..<attempts {
@@ -64,7 +80,11 @@
             lines: ["pair-with-offer: " + failure.message],
             succeeded: false)
 
-        case .connecting, .idle, .offer, .codeEntry:
+        case .idle:
+          return DebugModeReport(
+            lines: ["pair-with-offer: search interrupted"], succeeded: false)
+
+        case .connecting, .offer, .codeEntry:
           try? await Task.sleep(for: pause)
         }
       }

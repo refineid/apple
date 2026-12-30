@@ -26,57 +26,72 @@
 
     internal var body: some View {
       let attempt = active ? reads.attempt : nil
-      Form {
-        if active {
-          if reads.result == nil, let name = scanner.name {
-            Text(verbatim: name)
-              .font(.headline)
-              .accessibilityIdentifier("remoteTravelName")
-          }
-          if let result = reads.result {
-            images(result, loading: attempt != nil)
-          }
-          if attempt != nil {
-            TravelDocumentMeter(percentage: reads.percentage)
-            Button("Cancel", role: .cancel, action: cancel)
-          }
-          if reads.failed {
-            Text("Could not read travel document data.")
-              .foregroundStyle(.secondary)
-          }
-          if let result = reads.result {
-            TravelDocumentDetails(values: result.details)
-          }
+      presentation
+        .formStyle(.grouped)
+        .privacySensitive()
+        .task(id: attempt) {
+          guard let attempt else { return }
+          await read(attempt)
         }
-      }
-      .formStyle(.grouped)
-      .privacySensitive()
-      .task(id: attempt) {
-        guard let attempt else { return }
-        await read(attempt)
-      }
-      .onChange(of: current, initial: true) { _, valid in
-        if !valid { close() }
-      }
-      .onChange(of: phase, initial: true) { previous, next in
-        if next == .background || (previous == .active && next != .active) { close() }
-      }
-      .onDisappear { reads.clear() }
+        .onChange(of: current, initial: true) { _, valid in
+          if !valid { close() }
+        }
+        .onChange(of: phase, initial: true) { previous, next in
+          if next == .background || (previous == .active && next != .active) { close() }
+        }
+        .onDisappear { reads.clear() }
     }
 
-    private func images(_ result: RemoteTravelResult, loading: Bool) -> some View {
+    @ViewBuilder private var presentation: some View {
       #if os(iOS)
-        TravelDocumentImages(
-          media: result.media, details: TravelDocumentPresentation(values: result.details),
-          loading: loading
-        ) { item in
-          if active { reads.request(item) }
+        VStack(spacing: 0) {
+          if active, let result = reads.result {
+            TravelDocumentPage(
+              details: TravelDocumentPresentation(values: result.details), media: result.media,
+              loading: reads.attempt != nil, load: request
+            ) { status }
+          } else {
+            Form { if active { waiting } }
+          }
         }
       #else
-        TravelDocumentImages(media: result.media, mrz: nil, loading: loading) { item in
-          if active { reads.request(item) }
+        Form {
+          if active {
+            if let result = reads.result {
+              TravelDocumentImages(
+                media: result.media, mrz: nil, loading: reads.attempt != nil, load: request)
+              status
+              TravelDocumentDetails(values: result.details)
+            } else {
+              waiting
+            }
+          }
         }
       #endif
+    }
+
+    @ViewBuilder private var status: some View {
+      if reads.attempt != nil {
+        TravelDocumentMeter(percentage: reads.percentage)
+        Button("Cancel", role: .cancel, action: cancel)
+      }
+      if reads.failed {
+        Text("Could not read travel document data.")
+          .foregroundStyle(.secondary)
+      }
+    }
+
+    @ViewBuilder private var waiting: some View {
+      if let name = scanner.name {
+        Text(verbatim: name)
+          .font(.headline)
+          .accessibilityIdentifier("remoteTravelName")
+      }
+      status
+    }
+
+    private func request(_ item: TravelDocumentMedia.Item) {
+      if active { reads.request(item) }
     }
 
     private func read(_ operation: UUID) async {

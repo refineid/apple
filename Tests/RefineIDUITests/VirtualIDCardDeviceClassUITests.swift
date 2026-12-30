@@ -31,25 +31,9 @@
     }
 
     internal func testIdentityOffersOnlyItsOwnImages() {
-      let scenario = offersNearField ? "registered-nfc" : "activated-reader"
-      let app = UITestApp.launch(arguments: ["--virtual-card", scenario, "--hide-diagnostics"])
-      let name = app.staticTexts[
-        offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
-      XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
-      let images = app.buttons["readIdentityDetails"]
+      let app = openTravelImages()
       let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
-      XCTAssertFalse(images.exists)
-      XCTAssertFalse(portrait.exists)
-      name.tap()
       let title = app.staticTexts["travelIdentityName"]
-      XCTAssertTrue(title.waitForExistence(timeout: Self.appearTimeout))
-      if offersNearField {
-        XCTAssertTrue(images.waitForExistence(timeout: Self.appearTimeout))
-        XCTAssertFalse(portrait.exists)
-        images.tap()
-      } else {
-        XCTAssertFalse(images.exists)
-      }
       let photo = app.buttons["loadTravelDocumentPortrait"]
       let signature = app.buttons["loadTravelDocumentSignature"]
       XCTAssertTrue(photo.waitForExistence(timeout: Self.appearTimeout))
@@ -71,6 +55,15 @@
       XCTAssertEqual(portrait.frame.midX, mark.frame.midX, accuracy: 1)
       XCTAssertLessThan(portrait.frame.midY, mark.frame.midY)
       XCTAssertLessThan(mark.frame.midY, title.frame.midY)
+      XCTAssertEqual(mark.frame.midX, title.frame.midX, accuracy: 1)
+      let number = app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch
+      XCTAssertTrue(number.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(app.staticTexts["travelDetailsurname"].exists)
+      #if targetEnvironment(simulator)
+        if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {
+          checkTravelLayout(app, hinge: hinge)
+        }
+      #endif
       portrait.tap()
       XCTAssertTrue(
         app.buttons["copyTravelDocumentPortrait"].waitForExistence(timeout: Self.appearTimeout))
@@ -78,6 +71,64 @@
       XCTAssertFalse(app.buttons["copyTravelDocumentSignature"].exists)
       XCTAssertFalse(app.buttons["saveTravelDocumentSignature"].exists)
     }
+
+    private func openTravelImages() -> XCUIApplication {
+      let scenario = offersNearField ? "registered-nfc" : "activated-reader"
+      let app = UITestApp.launch(arguments: ["--virtual-card", scenario, "--hide-diagnostics"])
+      let name = app.staticTexts[
+        offersNearField ? UITestIdentifiers.identityStatus : UITestIdentifiers.readerCardHolder]
+      XCTAssertTrue(name.waitForExistence(timeout: Self.appearTimeout))
+      let images = app.buttons["readIdentityDetails"]
+      let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
+      XCTAssertFalse(images.exists)
+      XCTAssertFalse(portrait.exists)
+      name.tap()
+      let title = app.staticTexts["travelIdentityName"]
+      XCTAssertTrue(title.waitForExistence(timeout: Self.appearTimeout))
+      if offersNearField {
+        XCTAssertTrue(images.waitForExistence(timeout: Self.appearTimeout))
+        XCTAssertFalse(portrait.exists)
+        images.tap()
+      } else {
+        XCTAssertFalse(images.exists)
+      }
+      return app
+    }
+
+    #if targetEnvironment(simulator)
+      @available(iOS 27.1, *)
+      private func checkTravelLayout(_ app: XCUIApplication, hinge: XCUIHinge) {
+        let start = hinge.angle
+        defer { hinge.angle = start }
+        let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
+        let mark = app.descendants(matching: .any)["showTravelDocumentSignature"].firstMatch
+        let number = app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch
+        let name = app.staticTexts["travelIdentityName"]
+        let halfTurn = CGFloat.pi
+        for (pose, angle) in [("open", halfTurn), ("folded", halfTurn / 2), ("closed", 0)] {
+          hinge.angle = angle
+          let arranged = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+              MainActor.assumeIsolated {
+                guard portrait.exists, mark.exists, name.exists, number.exists else { return false }
+                return angle == 0
+                  ? name.frame.maxY < number.frame.minY
+                  : portrait.frame.maxX < number.frame.minX
+              }
+            }, object: nil)
+          XCTAssertEqual(XCTWaiter.wait(for: [arranged], timeout: Self.appearTimeout), .completed)
+          XCTAssertEqual(name.label, "Jane Doe")
+          XCTAssertTrue(number.label.contains("SPECIMEN"))
+          attachScreenshot(app.screenshot(), named: "Travel-" + pose)
+          XCTAssertEqual(portrait.frame.midX, mark.frame.midX, accuracy: 1)
+          XCTAssertEqual(name.frame.midX, mark.frame.midX, accuracy: 1)
+          XCTAssertLessThan(portrait.frame.midY, mark.frame.midY)
+          XCTAssertLessThan(mark.frame.maxY, name.frame.maxY)
+          XCTAssertFalse(app.buttons["loadTravelDocumentPortrait"].exists)
+          XCTAssertFalse(app.buttons["loadTravelDocumentSignature"].exists)
+        }
+      }
+    #endif
 
     internal func testIdentityWithoutTravelApplication() {
       let scenario = offersNearField ? "estonian-ready-nfc" : "estonian-ready-reader"

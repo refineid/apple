@@ -33,9 +33,7 @@ internal struct TravelDocumentView: View {
   private var scenePhase
 
   #if os(macOS)
-    private var preferredSlotName: String? {
-      selection.selectedCard?.slotName
-    }
+    private var preferredSlotName: String? { selection.selectedCard?.slotName }
   #endif
 
   internal var body: some View {
@@ -89,28 +87,26 @@ internal struct TravelDocumentView: View {
         if model.slots.count > 1 {
           cardTabBar
         }
-      #endif
-      Form {
-        #if os(macOS) && REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD
-          if let passport = MacTravelServer.Passport.current {
-            MacTravelOffer(passport: passport).id(passport.document)
-          }
-        #endif
-        #if os(iOS) && REFINEID_LOCAL_CARD
-          if demo.isActive {
-            if scenePhase == .active {
-              TravelIdentityView.VirtualTravel(card: demo.state.card).id(demo.sourceID)
+        Form {
+          #if REFINEID_LOCAL_CARD && REFINEID_REMOTE_CARD
+            if let passport = MacTravelServer.Passport.current {
+              MacTravelOffer(passport: passport).id(passport.document)
             }
-          } else {
-            documentContent
-          }
-        #else
+          #endif
           documentContent
-        #endif
-      }
-      .formStyle(.grouped)
-      #if os(macOS)
+        }
+        .formStyle(.grouped)
         .scrollDisabled(true)
+      #elseif REFINEID_LOCAL_CARD
+        if demo.isActive {
+          if scenePhase == .active {
+            TravelIdentityView.VirtualTravel(card: demo.state.card).id(demo.sourceID)
+          }
+        } else {
+          documentContent
+        }
+      #else
+        documentContent
       #endif
     }
     #if os(macOS)
@@ -125,7 +121,17 @@ internal struct TravelDocumentView: View {
   @ViewBuilder private var documentContent: some View {
     if let document = model.document {
       TravelDocumentResultSection(document: document, model: model)
-    } else if let selected = model.activeSlotName,
+    } else {
+      #if os(iOS)
+        Form { accessContent }
+      #else
+        accessContent
+      #endif
+    }
+  }
+
+  @ViewBuilder private var accessContent: some View {
+    if let selected = model.activeSlotName,
       TravelDocumentReader.attachedCardAutoReadPolicy(slotName: selected, registry: .shared)
         == .blockedNotTravelDocument
     {
