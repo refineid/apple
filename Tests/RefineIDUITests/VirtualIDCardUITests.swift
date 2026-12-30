@@ -36,6 +36,35 @@
       assertScenario("partial-activation-nfc", destination: .setupActions)
     }
 
+    internal func testNFCTravelOpensOnHomeAndCloses() throws {
+      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+      let app = UITestApp.launch(arguments: [
+        "--virtual-card", "activated-nfc", "--hide-diagnostics",
+      ])
+      let menu = app.buttons["phoneCardMenu"]
+      XCTAssertTrue(menu.waitForExistence(timeout: UITestApp.appearTimeout))
+      menu.tap()
+      app.buttons["phoneTravelDocument"].tap()
+      let field = app.secureTextFields["travelDocumentCanField"]
+      XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(menu.exists)
+      let close = app.buttons["closeHomeDocument"]
+      XCTAssertTrue(close.exists)
+      field.tap()
+      field.typeText("123456")
+      let name = app.staticTexts["travelIdentityName"]
+      XCTAssertTrue(name.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertTrue(close.exists)
+      XCTAssertFalse(app.descendants(matching: .any)["travelDetaildateOfBirth"].firstMatch.exists)
+      XCTAssertFalse(
+        app.descendants(matching: .any)["travelDetailpersonalNumber"].firstMatch.exists)
+      attachScreenshot(app.screenshot(), named: "Travel-home")
+      close.tap()
+      XCTAssertTrue(menu.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertFalse(name.exists)
+      XCTAssertFalse(field.exists)
+    }
+
     internal func testScenarioActivatedNFCRoutesThroughGUI() throws {
       try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
       assertScenario("activated-nfc", destination: .setupActions)

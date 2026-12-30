@@ -38,21 +38,7 @@ internal struct TravelDocumentImages: View {
         HStack(alignment: .top, spacing: Layout.imageSpacing) { items }
           .frame(maxWidth: .infinity, alignment: .leading)
       #else
-        VStack(spacing: Layout.stackSpacing) {
-          items
-          let heading = details.heading
-          if !heading.isEmpty {
-            Text(verbatim: heading)
-              .font(.title2)
-              .multilineTextAlignment(.center)
-              .accessibilityAddTraits(.isHeader)
-              .accessibilityIdentifier("travelIdentityName")
-          }
-        }
-        .frame(maxWidth: .infinity)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-        .privacySensitive()
+        identity
       #endif
       if save.failed {
         Text("Could not save the image.")
@@ -65,28 +51,74 @@ internal struct TravelDocumentImages: View {
     #endif
   }
 
-  @ViewBuilder private var items: some View {
-    if media.pending.contains(.portrait) {
-      Button("Load photo") { load(.portrait) }
-        .buttonStyle(.borderless)
+  #if os(iOS)
+    private var identity: some View {
+      VStack(spacing: Layout.stackSpacing) {
+        if let portrait = media.loaded[.portrait] {
+          picture(portrait, item: .portrait)
+        }
+        if let signature = media.loaded[.signature] {
+          picture(signature, item: .signature)
+        }
+        let heading = details.heading
+        if !heading.isEmpty {
+          Text(verbatim: heading)
+            .font(.title2)
+            .multilineTextAlignment(.center)
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier("travelIdentityName")
+        }
+        if !media.pending.isEmpty {
+          loadActions
+            .padding(.top, Layout.stackSpacing)
+        }
+      }
+      .frame(maxWidth: .infinity)
+      .privacySensitive()
+    }
+
+    private var loadActions: some View {
+      GlassEffectContainer {
+        VStack(spacing: Layout.imageSpacing) {
+          if media.pending.contains(.portrait) {
+            Button("Load photo", systemImage: "photo") { load(.portrait) }
+              .accessibilityIdentifier("loadTravelDocumentPortrait")
+          }
+          if media.pending.contains(.signature) {
+            Button("Load signature", systemImage: "signature") { load(.signature) }
+              .accessibilityIdentifier("loadTravelDocumentSignature")
+          }
+        }
+        .buttonStyle(.glass)
         .disabled(loading)
-        .accessibilityIdentifier("loadTravelDocumentPortrait")
-    } else if let portrait = media.loaded[.portrait] {
-      picture(portrait, item: .portrait)
+      }
     }
-    if media.pending.contains(.signature) {
-      Button("Load signature") { load(.signature) }
-        .buttonStyle(.borderless)
-        .disabled(loading)
-        .accessibilityIdentifier("loadTravelDocumentSignature")
-    } else if let signature = media.loaded[.signature] {
-      picture(signature, item: .signature)
+  #endif
+
+  #if os(macOS)
+    @ViewBuilder private var items: some View {
+      if media.pending.contains(.portrait) {
+        Button("Load photo") { load(.portrait) }
+          .buttonStyle(.borderless)
+          .disabled(loading)
+          .accessibilityIdentifier("loadTravelDocumentPortrait")
+      } else if let portrait = media.loaded[.portrait] {
+        picture(portrait, item: .portrait)
+      }
+      if media.pending.contains(.signature) {
+        Button("Load signature") { load(.signature) }
+          .buttonStyle(.borderless)
+          .disabled(loading)
+          .accessibilityIdentifier("loadTravelDocumentSignature")
+      } else if let signature = media.loaded[.signature] {
+        picture(signature, item: .signature)
+      }
+      if media.pending.isEmpty, media.loaded.isEmpty {
+        Text("No images available.")
+          .foregroundStyle(.secondary)
+      }
     }
-    if media.pending.isEmpty, media.loaded.isEmpty {
-      Text("No images available.")
-        .foregroundStyle(.secondary)
-    }
-  }
+  #endif
 
   @ViewBuilder
   private func picture(

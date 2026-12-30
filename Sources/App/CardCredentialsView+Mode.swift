@@ -34,7 +34,6 @@ extension CardCredentialsView {
     case remoteAccess
     case authenticate
     case signDocuments([URL])
-    case travelDocument
   }
 
   #if os(iOS)

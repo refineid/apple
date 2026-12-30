@@ -90,9 +90,10 @@ See [file progress](nfc-reads.md#travel-document-progress).
 
 The [details view](../../Sources/App/TravelDocumentDetails.swift) centers
 the portrait, handwritten signature and holder's name. Given names come
-first. Uppercase name words use title case on screen. The rows show birth
-date, personal number when present, nationality and issuer, the card or
-passport number and expiry date. Matching country codes share a row.
+first. Uppercase name words use title case on screen. The rows show
+nationality and issuer, the card or passport number and expiry date.
+Birth date and personal number stay out of the display in every language.
+Matching country codes share a row.
 Finnish omits a shared FIN row and uses day.month.year dates.
 
 On iPhone Duo, opening the phone places the portrait, signature line and
@@ -136,8 +137,9 @@ The phone checks the selected source before approval, before reading
 and before releasing any data.
 
 With no local card, open **Travel Document** (**Matkustustiedot**) in the
-toolbar when the paired device offers a standalone scan. Opening the sheet
-requests the parsed text once. Reopening it makes a new request. The
+toolbar when the paired device offers a standalone scan. The offer means
+a scanner is available, even when it has no document. Only tapping the
+control requests the parsed text. Each opening makes one request. The
 result uses the same layout and image menus as a local read. Opening a
 paired identity binds the request to its authentication certificate
 fingerprint.
@@ -209,9 +211,12 @@ The percentage reaches 100% only after the document checks pass.
 
 When the phone recognises a Finnish passport during personal card setup,
 it reads travel details in the same NFC session with the entered CAN.
-The setup state machine returns home and opens Travel Document. Images
-load only on request. Closing the view or leaving the app clears the
-result and CAN. A passport never creates a login or signing identity.
+The setup state machine returns home with the document on screen.
+On iPhone a standalone read uses the home screen for both the local antenna
+and a paired reader. The native close button brings back the setup actions.
+Glass buttons load available images on request. Closing the document or
+leaving the app clears the result and CAN. A passport never creates a
+login or signing identity.
 An organization PIN cannot enter this path.
 
 While verified passport details are open, the phone can answer a

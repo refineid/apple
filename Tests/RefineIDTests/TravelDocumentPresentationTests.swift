@@ -40,19 +40,20 @@
       ])
       let rows = details.rows(locale: Self.finnish)
       #expect(details.heading == "Sample")
-      #expect(rows.map(\.field) == [.dateOfBirth, .personalNumber, .documentNumber, .dateOfExpiry])
-      #expect(rows.map(\.value) == ["1.2.2000", "TEST", "SPECIMEN", "9.10.2030"])
+      #expect(rows.map(\.field) == [.documentNumber, .dateOfExpiry])
+      #expect(rows.map(\.value) == ["SPECIMEN", "9.10.2030"])
       #expect(rows.first { $0.field == .documentNumber }?.label == String(localized: "Card number"))
       let translated = details.rows(locale: Self.english)
       #expect(translated.filter { $0.value == "FIN" }.count == 1)
-      #expect(translated.first?.value == "Feb 1, 2000")
+      #expect(translated.map(\.field) == [.nationality, .documentNumber, .dateOfExpiry])
+      #expect(translated.last?.value == "Oct 9, 2030")
     }
 
     @Test
     internal func passportDistinguishesNationalityFromIssuingCountry() {
       let document = TravelDocumentPresentation(values: [
         .nationality: "UTO", .issuingCountry: "FIN", .documentType: "TD3",
-        .documentNumber: "SPECIMEN",
+        .documentNumber: "SPECIMEN", .dateOfBirth: "2000-02-01", .personalNumber: "TEST",
       ])
       let rows = document.rows(locale: Self.finnish)
       #expect(rows.map(\.field) == [.nationality, .issuingCountry, .documentNumber])

@@ -58,6 +58,9 @@
       XCTAssertEqual(mark.frame.midX, title.frame.midX, accuracy: 1)
       let number = app.descendants(matching: .any)["travelDetaildocumentNumber"].firstMatch
       XCTAssertTrue(number.waitForExistence(timeout: Self.appearTimeout))
+      XCTAssertFalse(app.descendants(matching: .any)["travelDetaildateOfBirth"].firstMatch.exists)
+      XCTAssertFalse(
+        app.descendants(matching: .any)["travelDetailpersonalNumber"].firstMatch.exists)
       XCTAssertFalse(app.staticTexts["travelDetailsurname"].exists)
       #if targetEnvironment(simulator)
         if #available(iOS 27.1, *), let hinge = XCUIDevice.shared.hinge {

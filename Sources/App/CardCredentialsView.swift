@@ -131,6 +131,7 @@ internal struct CardCredentialsView: View {
   #if os(iOS)
     /// Live reader identities, when an iOS root provides them.
     internal let readerModel: ReaderIdentityModeModel?
+    internal let openTravelDocument: () -> Void
 
     /// The requester's view of the selected remote card.
     internal var remoteModel: RemoteCardModel { .current }
@@ -336,8 +337,9 @@ internal struct CardCredentialsView: View {
   // MARK: Lifecycle
 
   #if os(iOS)
-    internal init(readerModel: ReaderIdentityModeModel?) {
+    internal init(readerModel: ReaderIdentityModeModel?, openTravelDocument: @escaping () -> Void) {
       self.readerModel = readerModel
+      self.openTravelDocument = openTravelDocument
     }
 
     // MARK: Static Functions

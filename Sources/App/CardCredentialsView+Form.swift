@@ -80,9 +80,9 @@ extension CardCredentialsView {
         if offersNearField, activeHoldKind == nil {
           ToolbarItem(placement: .topBarTrailing) {
             Menu("Card", systemImage: "ellipsis.circle") {
-              Button("Travel Document", systemImage: "person.text.rectangle") {
-                documentRoute = .travelDocument
-              }
+              Button(
+                "Travel Document", systemImage: "person.text.rectangle", action: openTravelDocument
+              )
               .accessibilityIdentifier("phoneTravelDocument")
             }
             .accessibilityIdentifier("phoneCardMenu")
@@ -286,9 +286,6 @@ extension CardCredentialsView {
           transport: hasReaderIdentity ? .reader : .nearField,
           cardAccessNumber: hasReaderIdentity ? nil : managementCardAccessNumber
         )
-
-      case .travelDocument:
-        TravelDocumentView()
       }
     }
 

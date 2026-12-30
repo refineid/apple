@@ -6,6 +6,8 @@
 
   /// Arrange an open document without restarting a read when the display changes.
   internal struct TravelDocumentPage<Status: View>: View {
+    private let fieldWidth: CGFloat = 420
+
     @ScaledMetric(relativeTo: .body)
     private var fieldSpacing: CGFloat = 20
 
@@ -29,11 +31,7 @@
               ArrangementView {
                 pane { identity }
               } secondary: {
-                pane {
-                  GroupBox {
-                    VStack(alignment: .leading, spacing: fieldSpacing) { fields }
-                  }
-                }
+                pane { fields }
               }
               .arrangementViewStyle(.split)
             } else {
@@ -49,11 +47,10 @@
     }
 
     private var compact: some View {
-      Form {
+      pane {
         identity
-        Section { fields }
+        fields.padding(.top, fieldSpacing)
       }
-      .formStyle(.grouped)
     }
 
     @ViewBuilder private var identity: some View {
@@ -63,13 +60,17 @@
     }
 
     private var fields: some View {
-      TravelDocumentDetails(values: details.values)
+      VStack(alignment: .leading, spacing: fieldSpacing) {
+        TravelDocumentDetails(values: details.values)
+      }
+      .frame(maxWidth: fieldWidth)
     }
 
     private func pane(@ViewBuilder content: () -> some View) -> some View {
       ScrollView {
         VStack { content() }
           .padding()
+          .frame(maxWidth: .infinity)
       }
       .defaultScrollAnchor(.center, for: .alignment)
       .scrollBounceBehavior(.basedOnSize)

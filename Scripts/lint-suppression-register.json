@@ -94,8 +94,7 @@
       "file": "CardCore/Sources/RappEngine/API/RappVaultError.swift",
       "command": "disable",
       "rules": [
-        "identifier_name",
-        "sorted_enum_cases"
+        "identifier_name"
       ],
       "count": 1
     },
@@ -103,8 +102,7 @@
       "file": "CardCore/Sources/RappEngine/API/RappVaultError.swift",
       "command": "enable",
       "rules": [
-        "identifier_name",
-        "sorted_enum_cases"
+        "identifier_name"
       ],
       "count": 1
     },

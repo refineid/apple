@@ -20,7 +20,8 @@
         let details = TravelDocumentPresentation(values: [
           .surname: name.first.map(String.init) ?? "",
           .givenNames: name.dropFirst().joined(separator: " "),
-          .dateOfBirth: "2000-02-01", .documentType: "TD1", .documentNumber: "SPECIMEN",
+          .dateOfBirth: "2000-02-01", .personalNumber: "TEST",
+          .documentType: "TD1", .documentNumber: "SPECIMEN",
           .dateOfExpiry: "2030-10-09",
         ])
         TravelDocumentPage(details: details, media: samples, loading: false, load: load) {

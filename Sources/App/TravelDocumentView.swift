@@ -113,7 +113,6 @@ internal struct TravelDocumentView: View {
       .fixedSize(horizontal: false, vertical: true)
       .frame(width: Layout.macWidth)
     #else
-      .navigationTitle(String(localized: "Travel Document"))
       .navigationBarTitleDisplayMode(.inline)
     #endif
   }

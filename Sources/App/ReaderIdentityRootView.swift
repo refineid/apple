@@ -9,6 +9,13 @@
   /// Hosts the one credentials surface and the reader identity model
   /// that lights up its reader states.
   internal struct ReaderIdentityRootView: View {
+    private enum HomeDocument {
+      case local
+      #if REFINEID_REMOTE_CARD
+        case remote(RemoteTravelPresentation)
+      #endif
+    }
+
     @Environment(\.scenePhase)
     private var scenePhase
 
@@ -20,6 +27,7 @@
       defaults: .standard, organizationSupported: OrganizationCardSupport.isEnabled)
     @State private var enteredPin = ""
     @State private var selectedTravelDocument: DocumentID?
+    @State private var homeDocument: HomeDocument?
 
     private var travelRoute: ReaderTravelRoute {
       ReaderTravelRoute(
@@ -48,38 +56,52 @@
       .accessibilityIdentifier("readerDocumentMenu")
     }
 
-    internal var body: some View {
+    @ViewBuilder private var credentials: some View {
       #if REFINEID_REMOTE_CARD
         // The paired phone can advertise a scanner after the toolbar is built.
         let scanner = RemoteTravelScanner(.standalone)
       #endif
+      CardCredentialsView(readerModel: model) {
+        guard scenePhase == .active, homeDocument == nil else { return }
+        homeDocument = .local
+      }
+      .toolbar {
+        if !travelRoute.menuDocuments.isEmpty {
+          ToolbarItem(placement: .topBarTrailing) { travelMenu }
+        }
+        #if REFINEID_REMOTE_CARD
+          if let scanner {
+            ToolbarItem(placement: .topBarTrailing) {
+              travelControl(scanner)
+                .accessibilityIdentifier("remoteTravelDocument")
+            }
+          }
+        #endif
+      }
+      .navigationDestination(item: $selectedTravelDocument) { document in
+        if let tab = travelRoute.menuDocuments.first(where: { $0.documentID == document }) {
+          ReaderTravelView(tab: tab)
+            .id(document)
+        }
+      }
+    }
+
+    internal var body: some View {
       NavigationStack {
         if case .passport(let tab) = travelRoute {
           ReaderTravelView(tab: tab)
             .id(tab.documentID)
-        } else {
-          CardCredentialsView(readerModel: model)
+        } else if let homeDocument {
+          documentContent(homeDocument)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-              if !travelRoute.menuDocuments.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) { travelMenu }
-              }
-              #if REFINEID_REMOTE_CARD
-                if let scanner {
-                  ToolbarItem(placement: .topBarTrailing) {
-                    RemoteTravelLink(scanner: scanner) {
-                      Label("Travel Document", systemImage: "person.text.rectangle")
-                    }
-                    .accessibilityIdentifier("remoteTravelDocument")
-                  }
-                }
-              #endif
-            }
-            .navigationDestination(item: $selectedTravelDocument) { document in
-              if let tab = travelRoute.menuDocuments.first(where: { $0.documentID == document }) {
-                ReaderTravelView(tab: tab)
-                  .id(document)
+              ToolbarItem(placement: .topBarTrailing) {
+                Button(role: .close, action: closeDocument)
+                  .accessibilityIdentifier("closeHomeDocument")
               }
             }
+        } else {
+          credentials
         }
       }
       // Settings can change while a destination covers the setup screen.
@@ -95,6 +117,7 @@
         model.refresh()
       }
       .onChange(of: travelRoute) { _, route in
+        if case .passport = route { closeDocument() }
         if !route.menuDocuments.contains(where: { $0.documentID == selectedTravelDocument }) {
           selectedTravelDocument = nil
         }
@@ -119,6 +142,7 @@
           authorizationInbox.removeStaleNotifications()
           webEidCoordinator.checkExternalCancellation()
         } else {
+          closeDocument()
           TravelDocumentModel.shared.clearAll()
           if scenePhase == .background { webEidCoordinator.dismissCompletedIfNeeded() }
         }
@@ -160,6 +184,45 @@
             .joined(separator: "\n"))
       }
     }
+
+    @ViewBuilder
+    private func documentContent(_ document: HomeDocument) -> some View {
+      switch document {
+      case .local:
+        TravelDocumentView()
+      #if REFINEID_REMOTE_CARD
+        case .remote(let opening):
+          RemoteTravelView(opening: opening) {
+            guard case .remote(let current) = homeDocument, current === opening else { return }
+            closeDocument()
+          }
+      #endif
+      }
+    }
+
+    private func closeDocument() {
+      #if REFINEID_REMOTE_CARD
+        if case .remote(let opening) = homeDocument { opening.reads.clear() }
+      #endif
+      homeDocument = nil
+    }
+
+    #if REFINEID_REMOTE_CARD
+      @ViewBuilder
+      private func travelControl(_ scanner: RemoteTravelScanner) -> some View {
+        let label = Label("Travel Document", systemImage: "person.text.rectangle")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+          Button {
+            guard scenePhase == .active, homeDocument == nil, scanner.isCurrent else { return }
+            homeDocument = .remote(RemoteTravelPresentation(scanner: scanner))
+          } label: {
+            label
+          }
+        } else {
+          RemoteTravelLink(scanner: scanner) { label }
+        }
+      }
+    #endif
 
     @ViewBuilder
     private func alertActions(for req: RappAuthorizationRequest) -> some View {
