@@ -150,6 +150,9 @@ extension TravelDocumentReader {
       try? CardOperations(channel: channel).selectMainFile()
       let secure = try CardOperations.openTravelDocumentChannel(
         over: channel, password: PacePassword(cardAccessNumber: access))
+      #if DEBUG
+        if message != nil { ExtensionTrace.record("travel: secure channel ready") }
+      #endif
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
       let status = NearFieldMeter.Document(answerToReset).title
       var lastPercentage: Int?

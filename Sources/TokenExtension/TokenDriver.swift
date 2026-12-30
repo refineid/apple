@@ -219,7 +219,7 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     // The slot name is all there is to classify by before any card I/O.
     let transport = CardTransport.transport(forSlotNamed: smartCard.slot.name)
     let started = ContinuousClock.now
-    TokenLog.info("createToken called: aid=\(aid?.count ?? -1) B via \(transport.rawValue)")
+    TokenLog.trace("createToken called: aid=\(aid?.count ?? -1) B via \(transport.rawValue)")
     do {
       // Transport selection is automatic. CryptoTokenKit calls this
       // driver only for a slot that exists, so an attached reader or the
@@ -331,13 +331,14 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
       activeLeaseIDs: leaseSnapshot.activeLeaseIDs,
       allowUnleased: !leaseSnapshot.suppressesCachedPin1
     )
-    let needsSigningField = resolveSigningNeed(
-      serial: match.chipSerial,
-      contactlessEpoch: contactlessEpoch,
+    let pinAvailable =
+      !leaseSnapshot.suppressesCachedPin1
+      && Pin1Memory.shared.holdsAccepted(
+        serial: match.chipSerial, forContactlessEpoch: contactlessEpoch)
+    let needsSigningField = PrimeStore.ContactlessMatch.permitsSigningHold(
       isRegistrationField: match.isRegistrationField,
-      isPendingSign: isPendingSign,
-      suppressCachedPin: leaseSnapshot.suppressesCachedPin1
-    )
+      pending: isPendingSign,
+      hasAcceptedPin: pinAvailable)
     return Token.FieldMintPlan(
       shouldHoldSession: needsSigningField,
       isPendingSign: isPendingSign,
@@ -363,21 +364,5 @@ internal final class TokenDriver: TKSmartCardTokenDriver, TKSmartCardTokenDriver
     #else
       .empty
     #endif
-  }
-
-  private func resolveSigningNeed(
-    serial: ChipSerial,
-    contactlessEpoch: Pin1Memory.LifecycleEpoch,
-    isRegistrationField: Bool,
-    isPendingSign: Bool,
-    suppressCachedPin: Bool
-  ) -> Bool {
-    // A field is held for signing only once PIN1 is in memory for this
-    // card (outside any active or unreadable Web eID fresh-PIN lease), or a
-    // signature waits for the next field; a registration field stays the app's.
-    let pinAvailable =
-      !suppressCachedPin
-      && Pin1Memory.shared.holdsAccepted(serial: serial, forContactlessEpoch: contactlessEpoch)
-    return isPendingSign || (!isRegistrationField && pinAvailable)
   }
 }

@@ -313,14 +313,6 @@
       "count": 1
     },
     {
-      "file": "Sources/TokenExtension/Token+SessionLifecycle.swift",
-      "command": "disable:next",
-      "rules": [
-        "unneeded_throws_rethrows"
-      ],
-      "count": 1
-    },
-    {
       "file": "Sources/TokenExtension/Token+Validation.swift",
       "command": "disable:previous",
       "rules": [

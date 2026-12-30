@@ -6,7 +6,7 @@ import Testing
 
 @testable import RefineIDTestHost
 
-/// Setup shows a single percentage while other operations include a marker per step.
+/// Check placement, progress and terminal messages on the system NFC sheet.
 @Suite
 internal struct NearFieldMeterTests {
   /// What a sheet drew, in order.
@@ -34,13 +34,6 @@ internal struct NearFieldMeterTests {
   /// The row of `markers`, drawn as the meter draws it.
   private static func row(_ markers: [String]) -> String {
     markers.joined(separator: NearFieldMeter.markerGap)
-  }
-
-  /// The whole message for `markers` and `operation`.
-  private static func message(
-    _ markers: [String], _ operation: NearFieldOperation, count: String
-  ) -> String {
-    operation.title + "\n\n" + Self.row(markers) + "  " + count
   }
 
   private static func activeStatus(_ operation: NearFieldOperation) -> String {
@@ -131,6 +124,12 @@ internal struct NearFieldMeterTests {
       #expect(opening.contains("  0 %"))
       var meter = NearFieldMeter(operation)
       meter.reach(.secureChannel)
+      if operation == .authentication {
+        #expect(meter.text == operation.title + "\n\n" + Self.completion(20))
+        meter.finish()
+        #expect(meter.text == operation.title + "\n\n" + Self.completion(100))
+        continue
+      }
       let progress = "  \(100 / operation.steps.count) %"
       #expect(meter.text == Self.activeStatus(operation) + "\n\n" + meter.markers + progress)
       var failed = meter
@@ -148,7 +147,9 @@ internal struct NearFieldMeterTests {
       for (index, step) in operation.steps.enumerated() {
         meter.reach(step)
         let status = step == .found ? operation.title : Self.activeStatus(operation)
-        let row = meter.markers + "  \(100 * index / operation.steps.count) %"
+        let percent = 100 * index / operation.steps.count
+        let row =
+          operation == .authentication ? Self.completion(percent) : meter.markers + "  \(percent) %"
         #expect(meter.text.components(separatedBy: "\n") == [status, "", row])
       }
     }
@@ -159,11 +160,7 @@ internal struct NearFieldMeterTests {
     var meter = NearFieldMeter(.authentication)
     meter.reach(.secureChannel)
     #expect(meter.states == [.done, .running, .waiting, .waiting, .waiting])
-    let markers = [
-      NearFieldMeter.reached, NearFieldMeter.reached,
-      NearFieldMeter.waiting, NearFieldMeter.waiting, NearFieldMeter.waiting,
-    ]
-    #expect(meter.text == Self.message(markers, .authentication, count: "20 %"))
+    #expect(meter.text == NearFieldOperation.authentication.title + "\n\n" + Self.completion(20))
     meter.advance()
     #expect(meter.states == [.done, .done, .running, .waiting, .waiting])
     meter.reach(.found)

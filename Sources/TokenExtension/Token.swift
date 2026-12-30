@@ -121,6 +121,9 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
   ///
   /// Empty on the contact path, which opens a session per operation.
   internal let heldSession = HeldCardSession(diagnostic: { TokenLog.trace($0) })
+  #if DEBUG
+    internal let measurement = ExtensionTrace.NFCMeasurement()
+  #endif
 
   /// Releases the held session when the card leaves the slot.
   internal var slotStateObservation: NSKeyValueObservation?
@@ -238,7 +241,7 @@ internal final class Token: TKSmartCardToken, TKTokenDelegate {
       tokenDriver: tokenDriver
     )
     delegate = self
-    TokenLog.info("Token.init(primed): id=\(tokenID)")
+    TokenLog.trace("Token.init(primed): id=\(tokenID)")
     if fieldPlan.shouldHoldSession {
       observeSlotState(of: smartCard)
       holdSession(on: smartCard, isPendingSign: fieldPlan.isPendingSign)

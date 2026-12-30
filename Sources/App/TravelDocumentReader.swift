@@ -193,6 +193,9 @@ internal enum TravelDocumentReader {
       do {
         session = try await NearFieldCardSession.open(message: NearFieldMeter.travelOpening)
       } catch NearFieldCardSession.Failure.dismissed {
+        #if DEBUG
+          AppTrace.append(Task.isCancelled ? "travel: scan cancelled" : "travel: sheet dismissed")
+        #endif
         throw .communicationInterrupted
       } catch {
         throw .noCardPresent
@@ -249,6 +252,9 @@ internal enum TravelDocumentReader {
         }
       }
       let result = try request.accept(outcome.get(), source: .nearField, binding: nil)
+      #if DEBUG
+        ExtensionTrace.record("travel: data accepted")
+      #endif
       session.update(message: NearFieldMeter.travelComplete)
       return result
     }

@@ -346,11 +346,24 @@ a haptic tap. A reused RAPP session never repeats the detection cue.
 Setup and RAPP keep separate success and failure sounds.
 
 The session marks the registration field once before requesting the slot.
-The mark stays in place through token publication so the extension can
-observe setup approval before the app releases the card.
+The mark stays in place through token publication. A pending Safari
+signature cannot claim a field opened by the app. A foreground NFC sheet
+can temporarily make the scene inactive. Hide identity data then, keep
+the current antenna read alive and check its registration again before
+display. Backgrounding or leaving that identity cancels the read.
 
 Use one status line and leave one empty line above the progress row.
-Setup and travel show only the percentage complete below the title.
+Setup, travel and authentication show the percentage below the title.
+Development builds use the space for received bytes and elapsed seconds
+from card detection. These are local measurements of the current field.
+See [NFC diagnostics](../process/nfc-signing-diagnostics.md).
+
+For local Safari client certificates the system opens its own NFC field.
+The [registration API](https://developer.apple.com/documentation/cryptotokenkit/tksmartcardtokenregistrationmanager/registersmartcard(tokenid:promptmessage:))
+takes a fixed placement message. Only an app that opens its own
+[NFC session](https://developer.apple.com/documentation/cryptotokenkit/tksmartcardslotnfcsession)
+can update its message during the read.
+
 Other card reads show the hold instruction after detection. PIN and PUK
 operations keep their title visible. For these operations markers turn
 blue as each step starts and red on failure. The opening message includes **0 %** before detection, including

@@ -47,6 +47,9 @@
         } onCancel: {
           request.cancellation.trip()
         }
+        #if DEBUG
+          ExtensionTrace.record(document == nil ? "travel: preview failed" : "travel: preview read")
+        #endif
         guard let document, !Task.isCancelled, request.isCurrent,
           execution.session.originalCardIsPresent
         else { return }

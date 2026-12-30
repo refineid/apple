@@ -74,6 +74,11 @@
     /// The system NFC session, which owns the sheet the holder sees.
     private let session: TKSmartCardSlotNFCSession
 
+    #if DEBUG
+      private let measurement = ExtensionTrace.NFCMeasurement()
+      private let display = NearFieldReadout()
+    #endif
+
     /// Installed once before a custodian session is handed to the field owner.
     private var presenceObservation: NSKeyValueObservation?
 
@@ -230,7 +235,13 @@
     /// still there and the work can still finish, the holder just reads a
     /// staler sentence.
     internal func update(message: String) {
-      try? session.update(message: message)
+      #if DEBUG
+        display.update(message, measurement: measurement) { [weak self] text in
+          try? self?.session.update(message: text)
+        }
+      #else
+        try? session.update(message: message)
+      #endif
     }
 
     /// The meter of `operation` on this hold's sheet, with the card found
@@ -245,6 +256,10 @@
 
     /// Ends the hold and dismisses the system sheet.
     internal func end() {
+      #if DEBUG
+        display.stop()
+        ExtensionTrace.record("nfc-app " + measurement.report)
+      #endif
       PrimeStore.clearRegistrationField()
       session.end()
       #if DEBUG
@@ -266,7 +281,7 @@
       sheet: NearFieldSheet?,
       _ body: (SmartCardChannel) throws -> Value
     ) throws -> Value {
-      let channel = SmartCardChannel(nearField: card, waits: waits)
+      let channel = makeChannel(waits: waits)
       guard let sheet else { return try channel.withSession(body) }
       return try sheet.tracking { try channel.withSession(body) }
     }
@@ -279,7 +294,15 @@
     internal func openCardSession(
       waits: SmartCardChannel.ResponseWait
     ) throws -> SmartCardChannel.OpenSession {
-      try SmartCardChannel(nearField: card, waits: waits).openSession()
+      try makeChannel(waits: waits).openSession()
+    }
+
+    private func makeChannel(waits: SmartCardChannel.ResponseWait) -> SmartCardChannel {
+      #if DEBUG
+        SmartCardChannel(nearField: card, waits: waits, received: measurement.received)
+      #else
+        SmartCardChannel(nearField: card, waits: waits, received: nil)
+      #endif
     }
 
     deinit {

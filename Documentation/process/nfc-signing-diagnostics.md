@@ -19,21 +19,30 @@ trace with elapsed milliseconds from the hold's start:
 `priming-registered` (or `-register-failed`); a failed read stamps
 `priming-read-failed`. The phases name discovery and session acquisition,
 PACE, the certificate and metadata reads behind it, the local store, and
-registration, so a failed hold can be placed without guessing. Two blue
-dots on the setup meter mean the card was found and the secure-channel
-step is running (`NearFieldMeter` draws the running step as reached); a
-failure at two dots is therefore in or after PACE, while a
-`cardNeverArrived` outcome never opened a session and shows no dots at
-all. The two are different failures and must not be read as one report:
-radio-level timeouts in a system log are evidence of communication loss,
-not proof of where a given hold stopped, and `transceive:error:` in such
-a log is a method name, not a failed exchange. Match the installed
-build to its source before correlating either with a build from another
-channel.
+registration. A scan that stays at zero with no valid slot has not yet
+reached the secure channel. Check the stage markers to distinguish
+waiting for a card from an interrupted read.
 
-In development builds (`Debug` and `Profile` only; excluded from
-`TestFlight`/`Release` via `EXCLUDED_SOURCE_FILE_NAMES`), collect the
-extension trace from the app's Diagnostics screen after reproduction.
+### Measure one NFC field
+
+Open Diagnostics after the task. In development builds the extension trace
+includes `nfc-app` when an app-owned field ends and `nfc-token` when a token
+sign call returns or throws. The latter is a snapshot for that token. Do
+not add together multiple snapshots of one field.
+
+- `received` counts bytes returned by CryptoTokenKit, including response
+  framing and status. `replies` counts the returned responses. Missing or
+  late replies contribute nothing. No outgoing length is measured here.
+- `ms` measures elapsed time from card detection in the app or token
+  creation in the extension. It includes local work and unanswered waits.
+- `waitMs` sums waits for returned replies. `maxMs` is the longest such
+  wait. Compare these with the PACE and signing stages before attributing
+  time to either the phone or the card.
+
+On the app's sheet the timer advances during a long exchange. The byte
+count advances on replies. Only completed work advances the percentage.
+Safari controls its own sheet. A successful local signature still needs
+the server to accept the login.
 
 ### Where `ExtensionTrace` lives and redaction rules
 

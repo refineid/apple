@@ -62,6 +62,17 @@
       cached = (selection, document)
     }
 
+    /// Dropping focus to the system NFC sheet hides previously read data.
+    ///
+    /// Only leaving the foreground also cancels the setup worker.
+    internal func resignActive(backgrounded: Bool) {
+      if backgrounded {
+        clear()
+      } else {
+        cached = nil
+      }
+    }
+
     internal func clear() {
       pending?.cancellation.trip()
       pending = nil

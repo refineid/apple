@@ -20,5 +20,12 @@ extension PrimeStore {
       self.identity = identity
       self.isRegistrationField = isRegistrationField
     }
+
+    /// A pending browser operation may retain only a system-owned signing field.
+    public static func permitsSigningHold(
+      isRegistrationField: Bool, pending: Bool, hasAcceptedPin: Bool
+    ) -> Bool {
+      !isRegistrationField && (pending || hasAcceptedPin)
+    }
   }
 }

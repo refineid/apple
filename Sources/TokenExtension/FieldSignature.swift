@@ -86,6 +86,7 @@ internal struct FieldSignature {
         prefersEstonian2018: token.cardNumbering == .estonian2018
       )
       defer { _ = lease.channel }
+      TokenLog.trace("field: secure channel ready")
       let operations = CardOperations(
         channel: lease.channel,
         numbering: lease.cardNumbering ?? token.cardNumbering
@@ -125,6 +126,7 @@ internal struct FieldSignature {
       throw TokenError.pinAlreadyRejected
     }
     let probe = try admit(operations, origin: origin)
+    TokenLog.trace("field: retry check passed")
     let acceptance: Pin1Memory.Acceptance? =
       policy.allowCachedPin1
       ? Pin1Memory.shared.acceptance(
@@ -148,8 +150,10 @@ internal struct FieldSignature {
     if origin == .candidate {
       Pin1Memory.shared.clearCandidate(serial: serial)
     }
+    TokenLog.trace("field: credential accepted")
     try policy.beforeSignCommand()
     let raw = try computeSignature(using: operations, request: request)
+    TokenLog.trace("field: signature received")
     guard
       let signature = request.wireSignature(from: raw),
       request.isSatisfied(by: signature, from: token.leafPublicKey)

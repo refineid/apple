@@ -125,7 +125,9 @@ internal struct NearFieldMeter: Equatable, Sendable {
   ///
   /// A second status line can push the markers outside the system sheet.
   internal var text: String {
-    if operation == .setup { return Self.documentProgress(status, percentage: percentage) }
+    if operation == .setup || operation == .authentication {
+      return Self.documentProgress(status, percentage: percentage)
+    }
     return status + Self.markerBreak + markers + Self.textGap + Self.count(percentage)
   }
 

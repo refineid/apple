@@ -86,20 +86,21 @@
         ready = true
       }
       .onChange(of: phase) { _, current in
-        if current != .active { clear() }
+        // The system scan sheet can take focus before the card arrives.
+        // Hide home while inactive, but let this read finish under the sheet.
+        if current == .active {
+          rememberPreview()
+        } else {
+          ready = false
+          model.resignIdentity(backgrounded: current == .background)
+        }
       }
       .onDisappear {
         // Opening Files must not repeat a failed automatic read on return.
         if model.isReading || !identity.isCurrent { clear() }
       }
       #if REFINEID_LOCAL_CARD
-        .onChange(of: model.document) { _, document in
-          if case .antenna(let selection) = identity.source, let document,
-            phase == .active, selection.isCurrent
-          {
-            AntennaTravelCache.shared.remember(document, for: selection)
-          }
-        }
+        .onChange(of: model.document) { _, _ in rememberPreview() }
       #endif
     }
 
@@ -152,6 +153,16 @@
       self.identity = identity
       _model = StateObject(
         wrappedValue: TravelDocumentModel(expectedCertificate: identity.leaf, registry: .shared))
+    }
+
+    private func rememberPreview() {
+      #if REFINEID_LOCAL_CARD
+        if case .antenna(let selection) = identity.source, let document = model.document,
+          phase == .active, selection.isCurrent, model.expectedCertificate == identity.leaf
+        {
+          AntennaTravelCache.shared.remember(document, for: selection)
+        }
+      #endif
     }
 
     private func clear() {

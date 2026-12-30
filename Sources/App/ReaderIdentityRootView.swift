@@ -94,7 +94,7 @@
           closeDocument()
           TravelDocumentModel.shared.clearAll()
           #if REFINEID_LOCAL_CARD
-            AntennaTravelCache.shared.clear()
+            AntennaTravelCache.shared.resignActive(backgrounded: scenePhase == .background)
           #endif
           if scenePhase == .background {
             DocumentRegistry.shared.clearAntennaActivation()

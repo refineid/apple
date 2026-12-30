@@ -185,4 +185,15 @@ internal struct PrimedIdentityTests {
     #expect(decoded == identity)
     #expect(decoded.signatureCertDER == signatureCert)
   }
+
+  @Test(arguments: [false, true], [false, true])
+  internal func foregroundRegistrationAlwaysOwnsTheCard(pending: Bool, accepted: Bool) {
+    #expect(
+      !PrimeStore.ContactlessMatch.permitsSigningHold(
+        isRegistrationField: true, pending: pending, hasAcceptedPin: accepted))
+    #expect(
+      PrimeStore.ContactlessMatch.permitsSigningHold(
+        isRegistrationField: false, pending: pending, hasAcceptedPin: accepted)
+        == (pending || accepted))
+  }
 }

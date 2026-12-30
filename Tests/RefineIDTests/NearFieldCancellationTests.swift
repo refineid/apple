@@ -84,8 +84,10 @@ internal struct NearFieldCancellationTests {
     }
     #expect(result == .signed)
     let output = try #require(reader.latest?.sheetLines)
-    #expect(output.contains { $0.hasSuffix("  50 %") })
-    #expect(output.last?.hasSuffix("100 %") == true)
+    let half = NearFieldMeter.count(50)
+    let complete = NearFieldMeter.count(100)
+    #expect(output.contains { $0.hasSuffix(String(localized: "\(half) complete")) })
+    #expect(output.last?.hasSuffix(String(localized: "\(complete) complete")) == true)
   }
 
   @Test
