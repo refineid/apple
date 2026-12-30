@@ -133,13 +133,10 @@
 
     internal var setupActionsScreen: some View {
       let identity = homeTravelIdentity
-      let remove: (() -> Void)? = hasReaderIdentity ? nil : { forgetCurrentIdentity() }
       return homeScreen(fullWidth: identity != nil) {
         if let identity {
-          TravelIdentityView(
-            identity: identity, onRemove: remove
-          )
-          .id(identity.homeID)
+          TravelIdentityView(identity: identity)
+            .id(identity.homeID)
         } else {
           setupContent
         }
@@ -193,7 +190,8 @@
           || (!isDemonstration && readerPresence.isReaderCardPresent),
         canSign: !documentOpen
           && (mode == .setup || (signingAvailable && !signingBlockedByInitialPin2)),
-        canManage: documentOpen || hasLocalHomeIdentity || travelChoice != nil,
+        canManage: documentOpen || hasLocalHomeIdentity || travelChoice != nil
+          || displayedPhoneID != nil,
         choose: chooseDocument,
         center: content(),
         tools: { panel in

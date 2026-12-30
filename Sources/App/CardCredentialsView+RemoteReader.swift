@@ -50,8 +50,8 @@ import SwiftUI
 
     @ViewBuilder internal var remoteReaderSection: some View {
       let registry = PersistentTokenRegistry.shared
-      if case .holder(let name, let pair) = remoteRow {
-        remoteIdentityRow(holder: name, pair: pair)
+      if case .holder(let name, _) = remoteRow {
+        remoteIdentityRow(holder: name)
       } else {
         switch pairingModel.phase {
         case .codeEntry, .failed:
@@ -130,6 +130,23 @@ import SwiftUI
         }
     }
 
+    /// The phone behind the visible identity, never just a remembered pairing.
+    internal var displayedPhoneID: Data? {
+      guard mode == .remoteOnly, !isDemonstration, !readerPresence.blocksPhone,
+        case .holder(_, let pair) = remoteRow
+      else { return nil }
+      if let displayedDocument {
+        #if REFINEID_REMOTE_CARD
+          guard case .remote(let presentation) = displayedDocument.source,
+            presentation.scanner.isCurrent, presentation.scanner.name != nil
+          else { return nil }
+        #else
+          return nil
+        #endif
+      }
+      return pair.pairID
+    }
+
     private func pairingAction(_ title: String) -> some View {
       Button {
         pairingModel.startCodeEntry()
@@ -143,7 +160,7 @@ import SwiftUI
       .accessibilityIdentifier("connectRemoteReader")
     }
 
-    private func remoteIdentityRow(holder: String, pair: PersistentTokenPairing) -> some View {
+    private func remoteIdentityRow(holder: String) -> some View {
       let scanner = RemoteTravelScanner(.identity(holder: holder))
       let title =
         remoteModel.identity?.certificates?.auth.map { certificate in
@@ -164,29 +181,9 @@ import SwiftUI
           label.textSelection(.enabled)
         }
       }
-      .padding(.horizontal, RemoteReaderLayout.tapTargetSide)
       .frame(minHeight: RemoteReaderLayout.tapTargetSide)
-      .overlay(alignment: .trailing) { forgetButton(pair) }
     }
 
-    private func forgetButton(_ pair: PersistentTokenPairing) -> some View {
-      Button(role: .destructive) {
-        pairingModel.cancel()
-        Task { await pairingModel.forget(pairID: pair.pairID) }
-      } label: {
-        Image(systemName: "minus.circle")
-          .font(.title3)
-          .foregroundStyle(.red)
-      }
-      .buttonStyle(.borderless)
-      .frame(
-        width: RemoteReaderLayout.tapTargetSide,
-        height: RemoteReaderLayout.tapTargetSide
-      )
-      .contentShape(Rectangle())
-      .accessibilityLabel(Text("Forget identity"))
-      .accessibilityIdentifier("forgetRemoteIdentity")
-    }
   }
 #else
   extension CardCredentialsView {

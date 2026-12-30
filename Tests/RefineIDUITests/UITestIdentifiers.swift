@@ -163,7 +163,6 @@ internal enum UITestIdentifiers {
   internal static let remoteCardHolder = "remoteCardHolder"
 
   /// Drops that borrowed holder, and the pairing it arrived through.
-  internal static let forgetRemoteIdentity = "forgetRemoteIdentity"
 
   /// The holder's opt-in switch for serving the card over the network,
   /// absent where no card can be reached.

@@ -1,7 +1,7 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-#if os(macOS) && REFINEID_REMOTE_CARD
+#if REFINEID_REMOTE_CARD
 
   import CardCore
   import CryptoKit
@@ -57,6 +57,26 @@
       #expect(PersistentTokenRegistry.pairedPhoneID(in: vault) == nil)
     }
 
+    #if os(iOS)
+      @Test("Removing a shared identity targets only the phone that supplied the name")
+      internal func removeOnlyDisplayedPhone() async throws {
+        try #require(TestCredentialEnvironment.isTestMode)
+        let vault = RappDeviceVault()
+        let displayed = try Self.makePairing(createdAt: Self.olderCreation)
+        let other = try Self.makePairing(createdAt: Self.newerCreation)
+        try Self.store(displayed, in: vault)
+        try Self.store(other, in: vault)
+
+        let displayedID = displayed.metadata().pairId
+        try vault.selectPair(pairID: displayedID)
+        let model = RappPairingModel(vault: vault)
+        let target = try #require(PersistentTokenRegistry.pairedPhoneID(in: vault))
+        #expect(target == displayedID)
+        await model.forget(pairID: target)
+        #expect(try vault.activePairIDs() == [other.metadata().pairId])
+        #expect(PersistentTokenRegistry.pairedPhoneID(in: vault) == other.metadata().pairId)
+      }
+    #endif
   }
 
 #endif

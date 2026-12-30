@@ -59,16 +59,18 @@ data keeps the same centered name heading. Keep the certificate spelling
 when separate given names and surname are available, even if the travel
 document transliterates them. Only debug builds have a home toolbar item.
 
-- **Identity on the phone.** The row ends in a red `minus.circle` button,
-  "Remove identity from phone". It removes the identity at once, with no
-  confirmation, and setup returns. Removing the identity unregisters the
-  card's token, deletes stored certificates (`PrimeStore`), and revokes the
-  phone's RAPP pairings (`CardIdentityRemoval` → `CardStateReset`). The
-  stored CAN is removed too. Setup starts with an empty entry. The
-  token extension may keep PIN 1 in volatile memory until iOS terminates
-  it; with no token registered that memory serves nothing.
-- **Card in an attached reader.** Each card in the reader has the same row
-  with no remove button; the name comes directly from the reader card.
+Keep the name free of controls. **Remove identity** appears last under
+**Card**. Check the source again before removing the identity.
+
+- For a saved NFC identity, return to setup immediately. Unregister the
+  token, remove stored certificates and CAN, clear the preview and revoke
+  the phone's RAPP pairings (`CardIdentityRemoval` → `CardStateReset`).
+  The token extension may retain PIN 1 in volatile memory until iOS
+  terminates it. The unregistered token can no longer serve requests.
+- For a shared identity, revoke only the pairing that supplied it.
+  The identity on the other phone stays intact.
+- For a card in an attached reader, omit the button. Removing the card
+  ends that identity.
 
 ## Reading identity details and images
 

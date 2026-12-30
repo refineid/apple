@@ -187,24 +187,6 @@
         "dismissing PIN management lost the registered identity origin")
     }
 
-    internal func testRegisteredNFCIdentityRowRemovesTheIdentityAtOnce() throws {
-      try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
-      let app = UITestApp.launchVirtualCard()
-      applyScenario("registered-nfc", in: app)
-
-      let identity = app.staticTexts[UITestIdentifiers.identityStatus]
-      XCTAssertTrue(identity.waitForExistence(timeout: UITestApp.appearTimeout))
-      let removeButton = app.buttons[UITestIdentifiers.forgetCardIdentityButton]
-      XCTAssertTrue(removeButton.waitForExistence(timeout: UITestApp.appearTimeout))
-      removeButton.tap()
-
-      let setupActions = app.buttons[UITestIdentifiers.setupAuthenticate]
-      XCTAssertTrue(
-        setupActions.waitForExistence(timeout: UITestApp.appearTimeout),
-        "removing the identity did not return to card setup")
-      XCTAssertFalse(identity.exists)
-    }
-
     internal func testScenarioFactoryFreshReaderRoutesThroughGUI() {
       assertScenario("factory-fresh-reader", destination: .activation)
     }

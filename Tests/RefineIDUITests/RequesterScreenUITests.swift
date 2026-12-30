@@ -37,6 +37,7 @@
       }
       for absent in [
         UITestIdentifiers.pinCodesButton,
+        UITestIdentifiers.forgetCardIdentityButton,
         UITestIdentifiers.remoteAccessToggle,
         UITestIdentifiers.cardAccessNumberField,
         UITestIdentifiers.pin1Field,
@@ -56,6 +57,7 @@
       XCTAssertFalse(element(UITestIdentifiers.connectingPairedPhone, in: app).exists)
       XCTAssertFalse(app.buttons[UITestIdentifiers.signDocuments].isEnabled)
       XCTAssertFalse(element(UITestIdentifiers.remoteCardHolder, in: app).exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.cardActions].isEnabled)
       XCTAssertFalse(element(UITestIdentifiers.pairingCodeEntry, in: app).exists)
       XCTAssertFalse(app.buttons["remoteTravelDocument"].exists)
       XCTAssertTrue(

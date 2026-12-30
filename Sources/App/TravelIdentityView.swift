@@ -43,7 +43,6 @@
 
     private static let formWidth: CGFloat = 460
     private let identity: TravelIdentity
-    private let onRemove: (() -> Void)?
     @Environment(\.scenePhase)
     private var phase
     @StateObject private var model: TravelDocumentModel
@@ -104,11 +103,16 @@
       #endif
     }
 
-    @ViewBuilder private var heading: some View {
-      if let onRemove {
-        CardIdentitySection(holder: identity.name, onRemove: onRemove)
-      } else {
-        TravelIdentityRow(name: identity.name, identifier: "readerCardHolder")
+    private var heading: some View {
+      TravelIdentityRow(name: identity.name, identifier: headingIdentifier)
+    }
+
+    private var headingIdentifier: String {
+      switch identity.source {
+      case .reader, .demonstration(_, nearField: false):
+        "readerCardHolder"
+      default:
+        "identityStatus"
       }
     }
 
@@ -138,9 +142,8 @@
       }
     }
 
-    internal init(identity: TravelIdentity, onRemove: (() -> Void)?) {
+    internal init(identity: TravelIdentity) {
       self.identity = identity
-      self.onRemove = onRemove
       _model = StateObject(
         wrappedValue: TravelDocumentModel(expectedCertificate: identity.leaf, registry: .shared))
     }

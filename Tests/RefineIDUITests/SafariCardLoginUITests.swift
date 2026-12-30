@@ -261,15 +261,15 @@
     private func ensureCryptoTokenIdentityReady() -> Bool {
       let app = XCUIApplication()
       app.launch()
-      let forgetButton = app.buttons["forgetRemoteIdentity"]
-      if !forgetButton.exists {
+      let holder = app.descendants(matching: .any)[UITestIdentifiers.remoteCardHolder].firstMatch
+      if !holder.exists {
         let connectButton = app.buttons["connectRemoteReader"]
         if connectButton.waitForExistence(timeout: 4) {
           connectButton.tap()
-          _ = forgetButton.waitForExistence(timeout: 15)
+          _ = holder.waitForExistence(timeout: 15)
         }
       }
-      return forgetButton.exists
+      return holder.exists
     }
 
     /// Opens the target site in Safari via direct app open or address typing.

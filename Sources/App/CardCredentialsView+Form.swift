@@ -18,7 +18,13 @@ extension CardCredentialsView {
       remoteReaderSection
 
     case .identity(let holder):
-      CardIdentitySection(holder: holder, onRemove: forgetCurrentIdentity)
+      #if os(iOS)
+        TravelIdentityRow(name: holder, identifier: "identityStatus")
+      #else
+        CardIdentitySection(holder: holder) {
+          Task { await forgetCurrentIdentity() }
+        }
+      #endif
 
     case .setup:
       createIdentitySection
@@ -202,7 +208,7 @@ extension CardCredentialsView {
       }
   }
 
-  internal func forgetCurrentIdentity() {
+  internal func forgetCurrentIdentity() async {
     #if os(iOS)
       if isDemonstration {
         demoMode.forgetIdentity()
@@ -213,13 +219,12 @@ extension CardCredentialsView {
     #if os(iOS) && REFINEID_LOCAL_CARD
       AntennaTravelCache.shared.clear()
     #endif
-    Task {
-      await model.forgetEverything()
-      registrationReset.toggle()
-      isRegistered = false
-      synchronizeIdentityState()
-      clearEntries()
-    }
+    // Leave the identity screen in the same main-actor turn as the local
+    // reset. Closing remote sessions can take longer.
+    isRegistered = false
+    synchronizeIdentityState()
+    clearEntries()
+    await model.forgetEverything()
   }
 
   #if os(iOS)

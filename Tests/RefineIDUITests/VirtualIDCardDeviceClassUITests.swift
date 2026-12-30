@@ -88,6 +88,37 @@
       XCTAssertTrue(verify.isHittable)
     }
 
+    internal func testRegisteredNFCIdentityRemovedFromCardMenu() throws {
+      try XCTSkipUnless(offersNearField)
+      let app = UITestApp.launch(
+        language: "fi",
+        arguments: [
+          "--virtual-card", "registered-nfc", "--hide-diagnostics", "-AppleLocale", "fi_FI",
+        ])
+
+      let identity = app.staticTexts[UITestIdentifiers.identityStatus]
+      XCTAssertTrue(identity.waitForExistence(timeout: UITestApp.appearTimeout))
+      let removeButton = app.buttons[UITestIdentifiers.forgetCardIdentityButton]
+      XCTAssertFalse(removeButton.exists)
+      showCardActions(in: app)
+      XCTAssertTrue(removeButton.waitForExistence(timeout: UITestApp.appearTimeout))
+      XCTAssertEqual(removeButton.label, "Poista identiteetti")
+      let pins = app.buttons[UITestIdentifiers.pinCodesButton]
+      XCTAssertTrue(pins.exists)
+      XCTAssertLessThan(pins.frame.maxY, removeButton.frame.minY)
+      XCTAssertLessThan(
+        removeButton.frame.maxY, app.buttons[UITestIdentifiers.cardActions].frame.minY)
+      attachScreenshot(app.screenshot(), named: "Card-remove")
+      removeButton.tap()
+
+      let setupActions = app.buttons[UITestIdentifiers.setupAuthenticate]
+      XCTAssertTrue(
+        setupActions.waitForExistence(timeout: UITestApp.appearTimeout),
+        "removing the identity did not return to card setup")
+      XCTAssertFalse(identity.exists || removeButton.exists)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.cardActions].isSelected)
+    }
+
     internal func testIdentityOffersOnlyItsOwnImages() {
       let app = openTravelImages()
       let portrait = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch

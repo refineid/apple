@@ -4799,28 +4799,6 @@
         }
       }
     },
-    "Forget identity": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unusta identiteet"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unohda identiteetti"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Glöm identiteten"
-          }
-        }
-      }
-    },
     "Forget identity?": {
       "localizations": {
         "et": {
@@ -8244,6 +8222,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ta bort %@"
+          }
+        }
+      }
+    },
+    "Remove identity": {
+      "localizations": {
+        "et": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eemalda identiteet"
+          }
+        },
+        "fi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poista identiteetti"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta bort identiteten"
           }
         }
       }

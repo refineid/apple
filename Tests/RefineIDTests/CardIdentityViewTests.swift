@@ -20,14 +20,20 @@
       let longName = "MÖTTÖNEN-KUMPULAINEN-AALTONEN VELI-MATTI-ANTERO-KALEVI"
       #expect(longName.count == Self.maxPersonNameLength)
 
-      var didRemove = false
-      let section = CardIdentitySection(holder: longName) {
-        didRemove = true
-      }
-      _ = section.body
-      #expect(section.holder == longName)
-      section.onRemove()
-      #expect(didRemove)
+      #if os(iOS)
+        let heading = TravelIdentityRow(name: longName, identifier: "identityStatus")
+        _ = heading.body
+        #expect(heading.name == longName)
+      #else
+        var didRemove = false
+        let section = CardIdentitySection(holder: longName) {
+          didRemove = true
+        }
+        _ = section.body
+        #expect(section.holder == longName)
+        section.onRemove()
+        #expect(didRemove)
+      #endif
     }
 
     #if REFINEID_LOCAL_CARD && os(iOS)

@@ -6,6 +6,12 @@ import SwiftUI
 
 extension CardCredentialsView {
   #if os(iOS)
+    private enum Removal: Equatable {
+      case demonstration(UUID)
+      case registration(Data)
+      case phone(Data)
+    }
+
     internal var safariExtensionStatus: SafariWebEidExtensionStatus {
       SafariWebEidExtensionStatus.shared
     }
@@ -57,7 +63,7 @@ extension CardCredentialsView {
             .foregroundStyle(canServeCard ? remoteAccessTint : .secondary)
         }
       }
-      .disabled(!canServeCard || !hasLocalHomeIdentity || displayedDocument != nil)
+      .disabled(!canServeCard)
       .accessibilityValue(isActivelyConnected ? Text("Connected") : Text(""))
       .accessibilityIdentifier("RappPairingRow")
 
@@ -73,7 +79,7 @@ extension CardCredentialsView {
         }
       }
       .accessibilityIdentifier("pinCodesButton")
-      .disabled(!hasLocalHomeIdentity || !managementAvailable || displayedDocument != nil)
+      .disabled(!managementAvailable)
 
     }
 
@@ -128,10 +134,36 @@ extension CardCredentialsView {
   }
 
   #if os(iOS)
+    private var removal: Removal? {
+      if let pairID = displayedPhoneID { return .phone(pairID) }
+      guard displayedDocument == nil, case .identity = mode else { return nil }
+      if isDemonstration { return .demonstration(demoMode.sourceID) }
+      #if REFINEID_LOCAL_CARD
+        guard !readerPresence.isReaderCardPresent,
+          let certificate = PhoneCardPrime.current?.authenticationCertificate
+        else { return nil }
+        return .registration(certificate)
+      #else
+        return nil
+      #endif
+    }
+
+    /// Recheck the selection in the task that performs the removal.
+    private func remove(_ target: Removal) async {
+      guard removal == target else { return }
+      switch target {
+      case .phone(let pairID):
+        pairingModel.cancel()
+        await pairingModel.forget(pairID: pairID)
+      case .demonstration, .registration:
+        await forgetCurrentIdentity()
+      }
+    }
+
     internal func cardActions(panel: Binding<HomePanel>) -> some View {
       GlassEffectContainer {
         VStack(spacing: Self.sectionSpacing) {
-          localActions
+          if hasLocalHomeIdentity, displayedDocument == nil { localActions }
           if let travelChoice {
             TravelAction(choice: travelChoice, open: openTravelDocument)
           }
@@ -142,12 +174,22 @@ extension CardCredentialsView {
             }
             .accessibilityIdentifier("closeHomeDocument")
           }
+          if let removal {
+            Button(role: .destructive) {
+              panel.wrappedValue = .identity
+              Task { await remove(removal) }
+            } label: {
+              Label("Remove identity", systemImage: "trash")
+            }
+            .accessibilityIdentifier("forgetCardIdentityButton")
+          }
         }
         .buttonStyle(.glass)
         .controlSize(.large)
         .buttonBorderShape(.capsule)
         .labelStyle(.titleAndIcon)
       }
+      .onChange(of: removal) { panel.wrappedValue = .identity }
       .onAppear {
         syncRemoteAccessToggle()
         pairingModel.refresh()

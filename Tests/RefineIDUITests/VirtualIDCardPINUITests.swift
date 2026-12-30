@@ -47,6 +47,7 @@
       showCardActions(in: app)
       XCTAssertTrue(pins.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertTrue(card.isSelected && pins.isEnabled)
+      XCTAssertFalse(app.buttons[UITestIdentifiers.forgetCardIdentityButton].exists)
       XCTAssertFalse(holder.exists)
       XCTAssertEqual(pins.label, "Tunnusluvut")
       XCTAssertEqual(remote.label, "Etäkäyttö")
