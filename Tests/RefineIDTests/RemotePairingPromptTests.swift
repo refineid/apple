@@ -12,19 +12,107 @@
 
   /// The phone code keeps only what a code holds.
   @MainActor
-  @Suite
+  @Suite(.serialized, SharedDemoStateScope())
   internal struct RemotePairingPromptTests {
+    internal enum Input: CaseIterable {
+      case typing
+      case paste
+    }
+
+    @MainActor
+    @Observable
+    fileprivate final class Entry {
+      var text = ""
+      var submissions: [String] = []
+    }
+
+    private static let pairingSize = CGSize(width: 250, height: 32)
+
+    private static func input(in view: NSView) -> NSTextField? {
+      if let field = view as? NSTextField, field.isEditable { return field }
+      return view.subviews.lazy.compactMap { input(in: $0) }.first
+    }
+
+    /// Exercise completion in the native editor with a private pasteboard.
+    ///
+    /// Only the UI tests exercise automatic focus in the live window.
+    @Test(arguments: Input.allCases)
+    internal func completeCodeSubmitsOnce(_ input: Input) async throws {
+      @Bindable var entry = Entry()
+      let boxes = CodeBoxesField(
+        label: "Test", identifier: "codeInput",
+        caption: "Phone pairing code:", length: RappPairingCode.codeLength,
+        groupSize: RappPairingCode.groupSize, text: $entry.text, refused: .constant(false),
+        filter: RemotePairingPromptView.limitedCode,
+        onComplete: { entry.submissions.append($0) })
+      let width = MacVoiceOverJourneysTests.WindowMetrics.width
+      let hosting = NSHostingView(rootView: boxes.frame(width: width).padding())
+      let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
+        styleMask: .titled, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = hosting
+      defer {
+        window.endEditing(for: nil)
+        window.close()
+      }
+      hosting.layoutSubtreeIfNeeded()
+      window.displayIfNeeded()
+      await InitialFieldFocus.settle()
+      let field = try #require(Self.input(in: hosting))
+      field.selectText(nil)
+      let editor = try #require(window.firstResponder as? NSTextView)
+      switch input {
+      case .typing:
+        editor.insertText("7KX4M", replacementRange: editor.selectedRange())
+        await InitialFieldFocus.settle()
+        #expect(entry.text == "7KX4M")
+        #expect(entry.submissions.isEmpty)
+        editor.insertText("9", replacementRange: editor.selectedRange())
+
+      case .paste:
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.setString("7K X4 M9", forType: .string)
+        #expect(editor.readSelection(from: pasteboard))
+      }
+      await InitialFieldFocus.settle()
+      #expect(entry.text == "7KX4M9")
+      #expect(entry.submissions == ["7KX4M9"])
+    }
+
+    @Test
+    internal func codeEntryKeepsItsSizeWhenFilled() {
+      let accessNumberSize = CGSize(width: 222, height: 40)
+      for (group, value, expected) in [
+        (RappPairingCode.groupSize as Int?, "", Self.pairingSize),
+        (RappPairingCode.groupSize, "W8MW82", Self.pairingSize),
+        (nil, "", accessNumberSize),
+      ] {
+        let boxes = CodeBoxesField(
+          label: "Test", identifier: "codeLayout",
+          caption: nil, length: RappPairingCode.codeLength,
+          groupSize: group, text: .constant(value), refused: .constant(false),
+          filter: { $0 }, onComplete: { _ in Issue.record("Rendering submitted a code") }
+        )
+        .fixedSize()
+        #expect(NSHostingView(rootView: boxes).fittingSize == expected)
+      }
+    }
+
     @Test
     internal func inlinePromptFitsTheReaderRow() throws {
-      let rowHeight = StatusView().statusRowHeight
       for direction in [LayoutDirection.leftToRight, .rightToLeft] {
         let prompt = RemotePairingPromptView()
           .environment(\.layoutDirection, direction)
           .frame(width: MacVoiceOverJourneysTests.WindowMetrics.width)
           .background(.background)
-        let image = try #require(ImageRenderer(content: prompt).cgImage)
-        #expect(CGFloat(image.height) <= rowHeight)
-        let bitmap = NSBitmapImageRep(cgImage: image)
+        let view = NSHostingView(rootView: prompt)
+        view.setFrameSize(view.fittingSize)
+        view.layoutSubtreeIfNeeded()
+        #expect(view.bounds.height == Self.pairingSize.height)
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
         let png = try #require(bitmap.representation(using: .png, properties: [:]))
         Attachment.record(png, named: "pairing-\(direction).png")
       }

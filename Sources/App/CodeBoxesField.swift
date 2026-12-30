@@ -120,22 +120,17 @@
         }
         boxes
           .overlay {
-            // The field draws nothing: its text, caret and selection
-            // highlight would cover the boxes. It keeps focus, input
-            // and its accessibility element.
+            // Keep the field in the key view loop. A transparent mask
+            // also prevents macOS from focusing the editor.
             input
               .textFieldStyle(.plain)
               .labelsHidden()
+              .foregroundStyle(.clear)
+              .tint(.clear)
               #if os(iOS)
                 .keyboardType(keyboardType)
                 .textInputAutocapitalization(.characters)
-                .foregroundStyle(.clear)
-                .tint(.clear)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-              #else
-                // Keep the native field in the accessibility tree while
-                // the boxes provide its entire visual presentation.
-                .mask { Color.clear }
               #endif
               .autocorrectionDisabled()
               .focused($focused)
@@ -250,7 +245,7 @@
             .frame(height: boxHeight)
           #else
             .strokeBorder(borderStyle(at: index), lineWidth: borderWidth(at: index))
-            .frame(width: boxWidth, height: boxHeight)
+            .frame(width: boxWidth, height: groupSize == nil ? boxHeight : boxWidth)
           #endif
         if let character = character(at: index) {
           Text(verbatim: character)
@@ -259,7 +254,8 @@
               .lineLimit(1)
               .minimumScaleFactor(Self.minimumCharacterScale)
             #else
-              .font(.title3.monospacedDigit())
+              .font(
+                groupSize == nil ? .title3.monospacedDigit() : .title2.monospaced().weight(.medium))
             #endif
             .foregroundStyle(refused ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
         }

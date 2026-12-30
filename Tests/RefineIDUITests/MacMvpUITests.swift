@@ -47,6 +47,36 @@
       checkLocalCard(language: "et")
     }
 
+    #if REFINEID_REMOTE_CARD
+      /// Exercise the real status window without submitting a code to a phone.
+      internal func testPairingAcceptsTypingAfterTurningOnRemoteUse() {
+        let app = UITestApp.launch(language: "fi", arguments: ["--hide-diagnostics"])
+        defer { app.terminate() }
+        let window = openStatusWindow(app)
+        let remote = window.descendants(matching: .any)[UITestIdentifiers.remoteUseSwitch]
+          .firstMatch
+        XCTAssertTrue(remote.waitForExistence(timeout: UITestApp.appearTimeout))
+        let height = window.frame.height
+        remote.click()
+        let field = window.textFields[UITestIdentifiers.pairingCodeField]
+        guard field.waitForExistence(timeout: UITestApp.appearTimeout) else {
+          XCTFail("Turning on remote use did not open the code field")
+          return
+        }
+        attachScreenshot(window.screenshot(), named: "pairing-empty")
+        XCTAssertEqual(window.frame.height, height)
+        app.typeText("7k")
+        XCTAssertEqual(field.value as? String, "7K")
+        field.click()
+        app.typeText("x4")
+        XCTAssertEqual(field.value as? String, "7KX4")
+        app.typeKey(.delete, modifierFlags: [])
+        app.typeText("m9")
+        XCTAssertEqual(field.value as? String, "7KXM9")
+        attachScreenshot(window.screenshot(), named: "pairing-typed")
+      }
+    #endif
+
     internal func testNoCardShowsReaderInstructionAndRemoteSwitch() {
       let app = UITestApp.launch(arguments: [
         "--virtual-card", "absent", "--hide-diagnostics",
