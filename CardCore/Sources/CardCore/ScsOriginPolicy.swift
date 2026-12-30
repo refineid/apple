@@ -6,51 +6,20 @@ import Foundation
 /// Validation and display sanitization for SCS `Origin` and `Host`
 /// headers (DVV SCS specification v1.3 §2.1; RFC 6454).
 public enum ScsOriginPolicy {
-  private static let httpsPrefix = "https://"
-  private static let httpPrefix = "http://"
-  private static let maximumPort = 65_535
-
-  /// Why a present `Origin` header is refused before route or card
-  /// handling, or nil when it is a well-formed `https://` web origin.
+  /// Refuse invalid, non-HTTPS and ambiguous authorities before prompting.
   public static func refusal(forPresentOrigin origin: String) -> String? {
-    if origin.unicodeScalars.contains(where: { scalar in
-      ScsValues.isForbiddenOriginScalar(scalar.value) || !scalar.isASCII
-    }) {
-      return "Origin contains disallowed characters"
+    do {
+      _ = try ScsWebOrigin(origin)
+      return nil
+    } catch {
+      return error.rawValue
     }
-    if origin.lowercased().hasPrefix(Self.httpPrefix) {
-      return
-        "Origin uses http instead of https; insecure web pages cannot use the signing service"
-    }
-    guard origin.hasPrefix(Self.httpsPrefix) else {
-      return "Origin must use the https:// scheme"
-    }
-    let authority = String(origin.dropFirst(Self.httpsPrefix.count))
-    guard isValidAuthority(authority) else {
-      return "Origin must be a valid https:// web origin"
-    }
-    return nil
   }
 
-  /// Formats an `Origin` header for holder-facing display: control,
-  /// line-break, and bidirectional-override scalars stripped, bounded
-  /// to a single readable line.
+  /// Keep every octet of an accepted origin visible to the holder.
   public static func sanitizedForDisplay(_ origin: String?) -> String? {
     guard let origin else { return nil }
-    let filtered = origin.unicodeScalars.filter { scalar in
-      !ScsValues.isForbiddenOriginScalar(scalar.value)
-    }
-    let cleaned = String(String.UnicodeScalarView(filtered))
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !cleaned.isEmpty else {
-      return "(invalid Origin)"
-    }
-    if cleaned.count > ScsValues.originDisplayMaximumCharacters {
-      let prefixCount = 48
-      let suffixCount = ScsValues.originDisplayMaximumCharacters - prefixCount - 1
-      return String(cleaned.prefix(prefixCount)) + "…" + String(cleaned.suffix(suffixCount))
-    }
-    return cleaned
+    return (try? ScsWebOrigin(origin))?.serialized ?? "(invalid Origin)"
   }
 
   /// Strips control and bidirectional scalars from a cardholder subject
@@ -58,7 +27,7 @@ public enum ScsOriginPolicy {
   public static func sanitizedSignerName(_ summary: String?) -> String? {
     guard let summary else { return nil }
     let filtered = summary.unicodeScalars.filter { scalar in
-      !ScsValues.isForbiddenOriginScalar(scalar.value)
+      !isHidden(scalar)
     }
     let cleaned = String(String.UnicodeScalarView(filtered))
       .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -78,7 +47,7 @@ public enum ScsOriginPolicy {
   /// `localhost`, with or without `:53952`).
   public static func isAllowedHostHeader(_ host: String) -> Bool {
     if host.unicodeScalars.contains(where: { scalar in
-      ScsValues.isForbiddenOriginScalar(scalar.value) || !scalar.isASCII
+      isHidden(scalar) || !scalar.isASCII
     }) {
       return false
     }
@@ -89,72 +58,15 @@ public enum ScsOriginPolicy {
     }
   }
 
-  private static func isValidAuthority(_ authority: String) -> Bool {
-    guard
-      !authority.isEmpty,
-      !authority.contains("/"),
-      !authority.contains("?"),
-      !authority.contains("#"),
-      !authority.contains("@"),
-      !authority.contains(";"),
-      !authority.contains(where: \.isWhitespace)
-    else {
-      return false
-    }
-    let host: Substring
-    let portText: Substring?
-    if authority.hasPrefix("[") {
-      guard let closing = authority.firstIndex(of: "]") else { return false }
-      let afterClosing = authority.index(after: closing)
-      host = authority[authority.startIndex..<afterClosing]
-      if afterClosing == authority.endIndex {
-        portText = nil
-      } else {
-        guard authority[afterClosing] == ":" else { return false }
-        portText = authority[authority.index(after: afterClosing)...]
-      }
-    } else if let colon = authority.firstIndex(of: ":") {
-      host = authority[authority.startIndex..<colon]
-      portText = authority[authority.index(after: colon)...]
-    } else {
-      host = authority[...]
-      portText = nil
-    }
-    if let portText, !isValidPort(portText) {
-      return false
-    }
-    return isValidHost(host)
-  }
+  /// Unicode UAX #44 categories and Default_Ignorable_Code_Point cover
+  /// line separators, directional controls and invisible formatting.
+  internal static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar.properties.generalCategory {
+    case .control, .format, .lineSeparator, .paragraphSeparator:
+      true
 
-  private static func isValidPort(_ portText: Substring) -> Bool {
-    guard
-      !portText.isEmpty,
-      !portText.hasPrefix("0"),
-      portText.allSatisfy(\.isWholeNumber),
-      let port = Int(portText),
-      (1...Self.maximumPort).contains(port)
-    else {
-      return false
-    }
-    return true
-  }
-
-  private static func isValidHost(_ host: Substring) -> Bool {
-    if host.hasPrefix("["), host.hasSuffix("]") {
-      let inner = host.dropFirst().dropLast()
-      return !inner.isEmpty
-        && inner.allSatisfy { char in char.isHexDigit || char == ":" }
-    }
-    guard
-      !host.isEmpty,
-      !host.hasPrefix("."),
-      !host.hasSuffix("."),
-      !host.contains("..")
-    else {
-      return false
-    }
-    return host.allSatisfy { char in
-      char.isASCII && (char.isLetter || char.isNumber || char == "-" || char == ".")
+    default:
+      scalar.properties.isDefaultIgnorableCodePoint
     }
   }
 }

@@ -1,9 +1,10 @@
 // Copyright 2026 Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
-import CardCore
 import Foundation
 import Testing
+
+@testable import CardCore
 
 /// The origin-bound challenge rule for authentication signs (DVV SCS
 /// specification v1.3 §2.1, §3.7).
@@ -24,6 +25,29 @@ internal struct ScsChallengeTests {
   @Test
   internal func acceptsTheBoundChallenge() {
     #expect(refusal("\(Self.origin);\(longNonce())", origin: Self.origin) == nil)
+  }
+
+  @Test
+  internal func wireFieldsUseExactOctets() throws {
+    let expectedOrigin = "https://K.example"
+    let nonce = longNonce()
+    let lookalike = "https://\u{212A}.example"
+    for mismatch in ["\u{FEFF}" + expectedOrigin, lookalike] {
+      #expect(refusal(mismatch + ";" + nonce, origin: expectedOrigin) != nil)
+    }
+    #expect(refusal(expectedOrigin + ";" + nonce + ";\u{301}", origin: expectedOrigin) != nil)
+    let combining = "\u{301}" + nonce
+    #expect(refusal(expectedOrigin + ";" + combining, origin: expectedOrigin) == nil)
+    let bytes = Data((expectedOrigin + ";" + combining + ";key").utf8)
+    let value = try ScsAuthenticationChallenge.nonce(
+      in: bytes, origin: expectedOrigin, serverKey: "key")
+    #expect(value == Data(combining.utf8))
+    for bad in [lookalike + ";" + nonce + ";key", expectedOrigin + ";" + nonce + ";\u{301};key"] {
+      #expect(throws: ScsAuthenticationChallenge.Invalid.self) {
+        try ScsAuthenticationChallenge.nonce(
+          in: Data(bad.utf8), origin: expectedOrigin, serverKey: "key")
+      }
+    }
   }
 
   @Test
@@ -61,7 +85,7 @@ internal struct ScsChallengeTests {
   @Test
   internal func rejectsNonUtf8Content() {
     let reason = ScsAuthenticationChallenge.refusal(
-      content: Data([0xFF, 0xFE, 0x00]), origin: Self.origin)
+      content: WireHex.data("FFFE00"), origin: Self.origin)
     #expect(reason?.contains("UTF-8") == true)
   }
 }

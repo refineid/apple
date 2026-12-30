@@ -89,8 +89,12 @@ internal enum ScsValues {
   /// Maximum distinct origin buckets held in the prompt rate limiter.
   internal static let promptMaxTrackedOrigins = 128
 
-  /// Maximum characters displayed for an Origin in the consent prompt.
-  internal static let originDisplayMaximumCharacters = 96
+  /// RefineID SCS wire limit shared with the reference codec.
+  internal static let originMaximumOctets = 512
+
+  /// RFC 1035 section 2.3.4, including label lengths and the terminal root.
+  internal static let dnsNameMaximumOctets = 255
+  internal static let dnsLabelMaximumOctets = 63
 
   /// Compact JWS segment count: header, payload, signature.
   internal static let jwsSegmentCount = 3
@@ -163,23 +167,5 @@ internal enum ScsValues {
   private static func exactHost(_ address: some IPAddress) -> Data {
     let octets = address.rawValue
     return octets + Data(repeating: UInt8.max, count: octets.count)
-  }
-
-  /// Whether a Unicode scalar value is a control, line-break, zero-width,
-  /// or bidirectional-override character excluded from displayed Origins.
-  internal static func isForbiddenOriginScalar(_ value: UInt32) -> Bool {
-    switch value {
-    case 0x0000...0x001F,
-      0x007F...0x009F,
-      0x061C,
-      0x200B...0x200F,
-      0x2028...0x202E,
-      0x2060...0x2069,
-      0xFEFF:
-      true
-
-    default:
-      false
-    }
   }
 }

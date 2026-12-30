@@ -180,7 +180,11 @@
     private func checkChallenge(_ nonce: Data, serverKey: String?) throws {
       var challenge = Data((binding.origin + ";").utf8) + nonce
       if let serverKey { challenge.append(Data((";" + serverKey).utf8)) }
-      guard try function().digest(challenge) == digest else { throw Self.refused }
+      guard
+        let checked = try? ScsAuthenticationChallenge.nonce(
+          in: challenge, origin: binding.origin, serverKey: serverKey
+        ), checked == nonce, try function().digest(challenge) == digest
+      else { throw Self.refused }
     }
   }
 #endif

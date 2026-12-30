@@ -90,6 +90,23 @@ internal struct ScsHttpTests {
   }
 
   @Test
+  internal func headerWhitespaceCannotRepairAnOrigin() throws {
+    let head = "GET /version HTTP/1.1\r\nHost: localhost\r\n"
+    let origin = "https://service.example"
+    let padded = head + "Origin:\t " + origin + " \t"
+    #expect(ScsHttpRequest.parse(head: Data(padded.utf8))?.origin == origin)
+    let invalid = head + "Origin: " + origin + "\u{00A0}"
+    let request = try #require(ScsHttpRequest.parse(head: Data(invalid.utf8)))
+    #expect(ScsOriginPolicy.reflectedCorsOrigin(request.origin) == "null")
+    for separator in ["\r", "\n"] {
+      let hidden = head + "X-Test: value" + separator + "Origin: " + origin
+      #expect(ScsHttpRequest.parse(head: Data(hidden.utf8)) == nil)
+    }
+    let malformed = head + "Origin : " + origin
+    #expect(ScsHttpRequest.parse(head: Data(malformed.utf8)) == nil)
+  }
+
+  @Test
   internal func responsesSanitizeOriginAndBoundPreflightMaxAge() throws {
     let response = ScsHttpResponse.json(
       status: 200,

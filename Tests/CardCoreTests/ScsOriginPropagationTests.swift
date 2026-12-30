@@ -18,9 +18,9 @@ internal struct ScsOriginPropagationTests {
 
   private func backend() -> ScriptedScsBackend {
     ScriptedScsBackend(
-      chain: [Data([0x30, 0x00])],
+      chain: [WireHex.data("3000")],
       algorithm: .rsa,
-      signature: Data([0xaa]))
+      signature: WireHex.data("AA"))
   }
 
   private func jsonSignBody() throws -> Data {
@@ -69,5 +69,20 @@ internal struct ScsOriginPropagationTests {
     let scripted = backend()
     _ = try dispatch(origin: nil, backend: scripted)
     #expect(scripted.signedOrigins == [nil])
+  }
+
+  @Test
+  internal func rejectedOriginsDoNotReceiveWildcardAccess() throws {
+    for (method, path) in [("GET", "/version"), ("POST", "/sign")] {
+      let request = ScsHttpRequest(
+        method: method, path: path, origin: "http://example.org",
+        contentType: nil, bodyLength: 0)
+      let response = ScsDispatcher.dispatch(
+        request: request, body: Data(), backend: backend(),
+        transactions: ScsTransactionManager())
+      let text = try #require(String(data: response, encoding: .utf8))
+      #expect(text.contains("Access-Control-Allow-Origin: null\r\n"))
+      #expect(!text.contains("Access-Control-Allow-Origin: *"))
+    }
   }
 }

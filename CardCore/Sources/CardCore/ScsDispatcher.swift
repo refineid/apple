@@ -23,8 +23,7 @@ public enum ScsDispatcher {
     transactions: ScsTransactionManager
   ) -> Data {
     if let required = backend.requiredOrigin, request.origin != required {
-      return ScsHttpResponse.text(
-        status: ScsValues.httpForbidden, body: "Forbidden", origin: nil)
+      return ScsHttpResponse.refusedOrigin()
     }
     if let origin = request.origin,
       let refusal = ScsOriginPolicy.refusal(forPresentOrigin: origin)
@@ -33,13 +32,13 @@ public enum ScsDispatcher {
         return signError(
           reasonCode: ScsValues.reasonForbidden,
           reasonText: "Forbidden: " + refusal,
-          origin: nil
+          origin: origin
         )
       }
       return ScsHttpResponse.text(
         status: ScsValues.httpForbidden,
         body: "Forbidden: " + refusal,
-        origin: nil
+        origin: origin
       )
     }
     switch (request.method, request.path) {

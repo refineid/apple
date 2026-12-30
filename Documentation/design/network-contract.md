@@ -132,6 +132,10 @@ Both `Config/RefineID-Store-Info.plist` (macOS) and
 - **SCS** starts only after opt-in. The app binds TLS to
   `127.0.0.1:53952`. Turning the service off cancels pending requests,
   stops listening and removes the local TLS identity and trust settings.
+  Approval and CORS preserve the entire validated HTTPS origin. SCS compares
+  challenge fields as UTF-8 bytes. Only the prompt limit uses a normalized
+  host and effective port. Active limits survive until expiry even when the
+  table fills. New origins must wait for a free slot.
 - **Sandbox** grants the app Bluetooth and network client and server access.
   The RAPP extension has outbound access only. The reader extension has
   no network entitlement. No extension receives the SCS listener entitlement.
