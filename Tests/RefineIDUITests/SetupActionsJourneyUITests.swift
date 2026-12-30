@@ -58,8 +58,8 @@
         let reveal = app.buttons["cardAccessNumberReveal"]
         func switchKind(_ selection: CardSetting, withDraft: Bool) {
           if withDraft {
-            scrollTo(field, in: app)
-            focusAndType(field, value: String(UITestApp.virtualCardNumber.dropLast()), in: app)
+            field.tap()
+            field.typeText(String(UITestApp.virtualCardNumber.dropLast()))
             XCTAssertTrue(reveal.isEnabled)
           }
           settings.activate()
@@ -74,8 +74,8 @@
         switchKind(.personal, withDraft: true)
         switchKind(.organization, withDraft: true)
         switchKind(.personal, withDraft: true)
-        scrollTo(field, in: app)
-        focusAndType(field, value: UITestApp.virtualCardNumber, in: app)
+        field.tap()
+        field.typeText(UITestApp.virtualCardNumber)
         XCTAssertTrue(
           app.staticTexts[UITestIdentifiers.identityStatus]
             .waitForExistence(timeout: UITestApp.appearTimeout))
