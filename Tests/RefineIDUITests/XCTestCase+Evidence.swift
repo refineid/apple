@@ -94,7 +94,19 @@ extension XCTestCase {
         field.typeText("23")
         checkCodeRotation(in: app, field: field, controls: controls, display: "Outer")
         if #available(iOS 27.1, *), let hinge = device.hinge {
+          let outerWidth = app.windows.firstMatch.frame.width
           hinge.angle = .pi
+          // The display handoff restores portrait and can swallow a rotation.
+          let opened = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+              MainActor.assumeIsolated {
+                let frame = app.windows.firstMatch.frame
+                return frame.width > outerWidth && field.isHittable
+                  && app.keyboards.firstMatch.exists
+              }
+            }, object: nil)
+          XCTAssertEqual(
+            XCTWaiter.wait(for: [opened], timeout: UITestApp.appearTimeout), .completed)
           checkCodeRotation(in: app, field: field, controls: controls, display: "Inner")
         }
       }
@@ -105,13 +117,16 @@ extension XCTestCase {
       ) {
         let heading = app.staticTexts["Yhdistämiskoodi"]
         let keyboard = app.keyboards.firstMatch
-        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight] {
+        for orientation in [
+          UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight, .portrait,
+        ] {
           XCUIDevice.shared.orientation = orientation
           let arranged = XCTNSPredicateExpectation(
             predicate: NSPredicate { _, _ in
               MainActor.assumeIsolated {
                 let window = app.windows.firstMatch.frame
-                let bottom = keyboard.exists ? keyboard.frame.minY : window.maxY
+                guard keyboard.exists else { return false }
+                let bottom = keyboard.frame.minY
                 return (window.width > window.height) == orientation.isLandscape
                   && field.isHittable && heading.exists && window.contains(heading.frame)
                   && heading.frame.maxY < field.frame.minY && window.contains(field.frame)
@@ -123,8 +138,8 @@ extension XCTestCase {
             }, object: nil)
           let result = XCTWaiter.wait(for: [arranged], timeout: UITestApp.appearTimeout)
           attachScreenshot(
-            app.screenshot(), named: "Code-\(display)-\(orientation.rawValue)")
-          XCTAssertEqual(result, .completed)
+            XCUIScreen.main.screenshot(), named: "Code-\(display)-\(orientation.rawValue)")
+          XCTAssertEqual(result, .completed, "\(display) \(orientation.rawValue)")
           XCTAssertEqual(field.value as? String, "23")
         }
       }
