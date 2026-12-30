@@ -20,6 +20,7 @@ extension SecureMessagingChannel {
       throw Failure.malformedResponse
     }
     freshCanSelection = false
+    freshCanRoot = false
     pkcs15Selected = false
     encryptionKey = keys.encryptionKey
     macKey = keys.macKey
@@ -30,6 +31,7 @@ extension SecureMessagingChannel {
   /// exchanges fail-stop without reaching the card.
   public func poison() {
     freshCanSelection = false
+    freshCanRoot = false
     pkcs15Selected = false
     failed = true
   }

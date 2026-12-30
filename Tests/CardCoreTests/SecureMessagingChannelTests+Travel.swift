@@ -91,7 +91,7 @@ extension SecureMessagingChannelTests {
     #expect(card.accessReads == reads)
     var events: [TravelDocumentProgress] = []
     let document = try CardOperations.readTravelDocument(
-      over: channel, selection: .images, expectedCertificate: leaf
+      over: channel, selection: .images, expectedCertificate: .exact(leaf)
     ) { events.append($0) }
     let files = try #require(card.files)
     #expect(files.receivedHeaders.count == replies.count)

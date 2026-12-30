@@ -3,6 +3,143 @@
 
 # iPhone NFC exchanges
 
+## Recognizing a registered card
+
+The iPhone recognized a registered Finnish personal card in **9 replies**.
+No new certificate, PIN query, picture or signature is needed to keep an
+existing usable registration. Displaying an already saved identity takes
+zero exchanges. Starting a login is a separate operation.
+
+| # | Command | Response bytes | Wait (ms) | Purpose |
+|---:|---|---:|---:|---|
+| 1 | SELECT EF.CardAccess | 2 | 15.3 | Try the file directly on the fresh connection. |
+| 2 | READ BINARY | 44 | 17.8 | Read the advertised PACE parameters. |
+| 3 | MSE:Set AT | 2 | 27.4 | Select the PACE settings. |
+| 4 | GENERAL AUTHENTICATE | 22 | 51.9 | Obtain the encrypted nonce. |
+| 5 | GENERAL AUTHENTICATE | 103 | 1,423.3 | Map the nonce to the session generator. |
+| 6 | GENERAL AUTHENTICATE | 103 | 1,201.2 | Agree on the session keys. |
+| 7 | GENERAL AUTHENTICATE | 14 | 63.1 | Confirm both ends have the fresh keys. |
+| 8 | SELECT eID | 16 | 71.2 | Enter the application that owns TokenInfo. |
+| 9 | READ BINARY, SFI 12 hex, 32 bytes | 67 | 103.9 | Read TokenInfo by short identifier and compare the entire encoded serial. |
+
+The normal setup path received **373 bytes** in 3.08 s through the
+last response and recognized the registration in 3.55 s including
+acquisition. Transport wait was 2.98 s. The two PACE mapping and
+agreement replies alone took 2.62 s.
+
+On a supported returning card, direct selection saves one root selection.
+An addressing refusal retries via the root before PACE. After PACE the
+logical command `00 B0 92 00 20` uses [short file addressing][read].
+An unsupported address or a different serial leads to explicit selection
+of EF.5032 before proceeding. A failed integrity check stops the session.
+Three trials measured 104.6–108.3 ms for the short read compared with
+171.5–176.1 ms for explicit selection and reading. The two shortcuts
+together save about 85 ms of card wait on this card.
+
+### Reference path with explicit selection
+
+| # | Command | Response bytes | Wait (ms) | Purpose |
+|---:|---|---:|---:|---|
+| 1 | SELECT MF | 2 | 17.8 | Leave any previously selected applet and establish the root. |
+| 2 | SELECT EF.CardAccess | 2 | 15.0 | Choose the file containing PACE parameters. |
+| 3 | READ BINARY | 44 | 21.3 | Read the advertised suites and domain parameters. |
+| 4 | MSE:Set AT | 2 | 27.5 | Select the PACE settings. |
+| 5 | GENERAL AUTHENTICATE | 22 | 52.0 | Obtain the encrypted nonce. |
+| 6 | GENERAL AUTHENTICATE | 103 | 1,334.5 | Map the nonce to the session generator. |
+| 7 | GENERAL AUTHENTICATE | 103 | 1,124.7 | Perform key agreement using that generator. |
+| 8 | GENERAL AUTHENTICATE | 14 | 56.7 | Confirm the fresh keys. |
+| 9 | SELECT eID | 16 | 74.6 | Enter the protected application that owns TokenInfo. |
+| 10 | SELECT EF.5032 | 16 | 68.5 | Address TokenInfo, also called EF.CIAInfo. |
+| 11 | READ BINARY 0, 32 | 67 | 103.0 | Check the complete encoded serial against the selected registration. |
+
+This recognition probe received **391 bytes** in 2.98 s through the
+last response. Commands 6 and 7 accounted for 85% of transport wait.
+The previous setup path also recognized the existing token in 11 replies.
+That run took 3.41 s from request to completion, including acquisition.
+
+The shortcut requires a fresh CAN channel, an exact stored serial
+binding, a matching selected registration and the existing system token.
+It neither issues a new token nor refreshes signing permissions. A
+different card follows full setup. A mismatch on an identity-bound
+travel read stops the request. Credentials and serials stay local.
+
+## One personal card setup, command by command
+
+**A new registration took 21 replies on this Finnish personal card.** The
+iPhone received 1,775 bytes. Reading travel data during setup had taken
+158 replies, 32,281 bytes and about 9.5 seconds. The holder can open
+the [portrait and signature preview](#the-41-reply-preview) later.
+Opening an already saved preview uses no NFC.
+
+The table preserves one measured run before reordering. The current
+order reads TokenInfo first, collects PIN status and change records, then
+fetches the certificate for a new registration. The certificate date
+selects the activation rules. No other application is needed for these steps.
+A fresh check of the reordered path returned the same 1,775 bytes in 21
+replies. Replies 1–9 open the channel and select eID, 10–11 read TokenInfo,
+12–15 check the two PINs without submitting them and 16–21 select and
+read the authentication certificate. That run took 4.01 s through the
+last reply, including 2.40 s for mapping and key agreement.
+
+The table follows one repeat of setup on the built-in iPhone
+antenna with a saved CAN, cached issuer and healthy credentials. It
+runs the full registration path, including a fresh certificate read.
+The phone acquired the card at 306 ms, finished reading the certificate
+at 2.22 s and registered the token at **2.63 s** from the request.
+The per-command waits add up to **2,152.3 ms**. They exclude acquisition,
+host processing between commands and registration.
+
+| # | Command | Wait (ms) | Why the phone sent it |
+|---:|---|---:|---|
+| 1 | SELECT MF | 11.7 | Start at the master file so the next selection has a known parent. |
+| 2 | SELECT EF.CardAccess (011C) | 10.4 | Select the file advertising the card's PACE parameters. Selection alone returns no file contents. |
+| 3 | READ BINARY 0, up to 128 | 15.9 | Read 42 bytes and choose a supported suite and domain. The ATR alone cannot supply this decision. |
+| 4 | MSE:Set AT | 17.5 | Tell the card which suite, credential reference and domain to use for this session. |
+| 5 | GENERAL AUTHENTICATE, nonce | 32.9 | Obtain the fresh encrypted nonce for this run. |
+| 6 | GENERAL AUTHENTICATE, mapping | 664.4 | Establish the session-specific group generator using the nonce. |
+| 7 | GENERAL AUTHENTICATE, agreement | 561.7 | Exchange fresh public keys using that generator and establish the shared secret. |
+| 8 | GENERAL AUTHENTICATE, confirmation | 35.8 | Confirm the exchange before relying on protected messages. |
+| 9 | SELECT eID application | 44.3 | Enter the application under secure messaging. Its selection survives the following file reads. |
+| 10 | SELECT EF.4331 | 40.2 | Select the authentication certificate. The signing certificate and issuing CA have separate files. |
+| 11 | READ BINARY 0, 223 | 77.8 | Read the DER header and first part of the certificate together. Its declared length is 1,066 bytes. |
+| 12 | READ BINARY 223, 223 | 77.6 | Continue at the first unread byte, covering bytes 223 through 445. |
+| 13 | READ BINARY 446, 223 | 78.5 | Fetch bytes 446 through 668 under the same file selection. |
+| 14 | READ BINARY 669, 223 | 78.2 | Fetch bytes 669 through 891. The next offset is 892. |
+| 15 | READ BINARY 892, 174 | 73.3 | Finish the one DER object exactly. No extra end-of-file probe is needed. |
+| 16 | VERIFY status, PIN 1 (11) | 60.1 | Resolve the credential numbering and observe PIN 1 status without presenting a PIN. |
+| 17 | GET DATA, PIN 1 (11) | 61.0 | Inspect the factory change record. A retry count alone cannot show whether setup completed. |
+| 18 | VERIFY status, PIN 2 (82) | 54.1 | Check PIN 2 status for signing eligibility and for recovery if the change record is unavailable. |
+| 19 | GET DATA, PIN 2 (82) | 58.1 | Check that PIN 2 was set. An interrupted Finnish activation can leave PIN 1 set and PIN 2 untouched. |
+| 20 | SELECT EF.5032 | 39.9 | Select TokenInfo in the current eID application. |
+| 21 | READ BINARY 0, 32 | 58.9 | Read the complete chip serial. Derive the token identifier and bind the saved CAN to this card. |
+
+### What takes the time
+
+- **1–3 · 38.0 ms.** Read the parameters needed to start PACE.
+- **4–8 · 1,312.3 ms.** PACE establishes fresh session keys. Mapping
+  and agreement alone take 1,226.1 ms. Each returns just 103 bytes.
+  The second depends on the first. Increasing file read sizes cannot
+  combine these exchanges. Transport wait includes the card, NFC and
+  CryptoTokenKit. It does not isolate chip computation.
+- **9–15 · 469.9 ms.** Select the application and read the complete
+  authentication certificate. Its size becomes known in the first
+  response. See [the known-length comparison](#short-and-extended-certificate-reads).
+- **16–19 · 233.3 ms.** RefineID decides whether to offer the identity
+  to Safari. A readable certificate alone can belong to a factory card.
+  Both Finnish PINs must have been set. The status queries carry no PIN.
+  PIN 2 status also informs later signing availability. A blocked PIN 2
+  after activation is distinct from an unset one.
+- **20–21 · 98.8 ms.** RefineID uses the serial for local token
+  registration and future card matching. Safari requests neither these
+  reads nor the four preceding checks. The certificate and the chip
+  have different serial numbers.
+
+The [setup path](../../Sources/App/CardPriming+SecuredRead.swift) checks
+[publication](../../CardCore/Sources/CardCore/CertificatePublication.swift)
+before registration. No PIN, PUK, signing certificate, portrait or
+handwritten signature is needed for this read. An issuer cache miss,
+a longer serial field, recovery or a different card layout can add work.
+
 ## Which work needs the card
 
 | Request | Data source | Live work |
@@ -35,13 +172,15 @@ with a personal card read.
    MSE:Set AT selects the PACE parameters. Four GENERAL AUTHENTICATE
    commands exchange the encrypted nonce, mapping data, ephemeral keys
    and confirmation tokens. The secure channel selects the eID application.
-3. For setup, read EF.4331. Use the authentication certificate date and
-   the card's credential status and change records to decide activation.
-   An unavailable identity is never treated as a successful read.
-4. Read EF.TokenInfo (5032) to bind the full chip serial. The printed
-   number is for display. Read EF.4336 on an issuer cache miss. Leave the
-   signing leaf and root for the first document. Positive PIN 2 evidence
-   allows later discovery without claiming that the leaf exists.
+3. On a recognized personal FINEID, read the full chip serial from
+   EF.TokenInfo (5032). If the selected registration and system token
+   can be retained, end the read. A signing restriction, recovery or
+   missing system token requires a fresh publication check.
+4. For a new registration collect both credential states and change
+   records, then read EF.4331. Use the certificate date to evaluate
+   the observations. Read EF.4336 on an issuer cache miss. Leave the
+   signing leaf and root for the first document. Other profiles retain
+   their existing certificate and serial order.
 5. Store the identity and register the token. On a healthy citizen
    setup, keep the PUK status unknown until recovery or explicit status.
    Low or uncertain PIN counters still require the recovery report.
@@ -95,7 +234,7 @@ Reading a label is unnecessary for a serial match. A consumer that needs
 the algorithm information must still obtain it.
 
 One read-only comparison on a development iPhone with a Finnish citizen
-card on 2026-12-27 timed the following phases in order. All rows after
+card timed the following phases in order. All rows after
 the first used the same channel.
 
 | Phase | Exchanges | Transport wait (ms) |
@@ -115,28 +254,34 @@ the registered match. Its third exchange probes PIN 1 status to
 confirm the citizen profile. The publication phase reused that result.
 
 The `--nfc-recognize` development probe isolates the match described
-in [issue #138](https://github.com/refineid/apple/issues/138). Combining the opening phase with the
-independent short read gives **11 exchanges and 3,167.7 ms** as an
-estimate. The short read ran after the login match. A separate fresh
-run is needed to measure recognition alone. This estimate excludes
-acquisition and phone processing. It cannot predict a full login.
+in [issue #138](https://github.com/refineid/apple/issues/138). Three
+fresh iPhone fields each returned **11 replies and 391 bytes**. No
+certificate or credential query was sent. The eID application selection
+is necessary to address TokenInfo after PACE at the root.
 
-On citizen setup the authentication leaf, confirmed activation and
-selected application must already belong to this CAN channel. Calls
-20 through 25 then become a selection and a single 32-byte read on
-the measured layout. A serial that crosses the boundary requires
-continuation and complete validation. Only a serial wholly inside
-the first window enables the later shortcut. Invalid versions and
-truncated fields fail setup.
+| Wait on the same registered card | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|
+| Select root and get EF.CardAccess (1–3) | 54.1 ms | 51.3 ms | 54.0 ms |
+| PACE (4–8) | 2,595.4 ms | 2,669.7 ms | 2,541.9 ms |
+| Select the eID application (9) | 74.6 ms | 71.8 ms | 75.3 ms |
+| Select TokenInfo and read its serial (10–11) | 171.5 ms | 176.1 ms | 172.3 ms |
+| Through last reply, including host work | 2.98 s | 3.06 s | 2.93 s |
 
-With a cached issuer and healthy PINs, call 26 can also be omitted.
-That gives **21 expected exchanges** on this layout, or 22 when
-recovery status is needed. The 26-command table remains the measured
-baseline. No timing for the changed setup is inferred from that table.
+In the 21-command setup above those same eleven commands account
+for 1.49 s of transport wait. The difference comes mostly from PACE.
+Adding timings from that faster setup cannot predict a fresh tap.
+Compare the work *after* PACE on comparable runs. Recognition by
+itself neither registers a new token nor authorizes a login.
+
+During setup, read the serial on the same CAN channel as the
+authentication leaf and activation checks. A serial that crosses
+the first 32 bytes requires continuation and complete validation.
+Only a serial wholly inside the first window enables the later
+shortcut. Invalid versions and truncated fields fail setup.
 
 ## Reader measurements for the shorter setup
 
-On 2026-12-27 an ACR1581 NFC pad on an M1 Mac read the same Finnish
+An ACR1581 NFC pad on an M1 Mac read the same Finnish
 citizen card three times. Each sample opened a fresh channel for setup
 and another for recognition. These are elapsed times on the pad. They
 exclude acquisition, issuer discovery, storage and user interaction.
@@ -161,36 +306,11 @@ on the phone before comparing it with the iPhone baseline above.
 
 ## When the signing certificate is needed
 
-Three measured personal setups on one iPhone took 26 exchanges each
-with a cached issuer, a 1,066-byte authentication certificate and a
-905-byte TokenInfo.
-
-| Calls | Purpose |
-|---|---|
-| 1 through 9 | Select MF and CardAccess, read parameters, start PACE, exchange four messages and select the eID application |
-| 10 through 15 | Select EF.4331 and read all five chunks |
-| 16 through 19 | Read the status and change record for each PIN. Both contribute to activation even for PIN 1 login |
-| 20 through 25 | Select EF.5032 and read TokenInfo |
-| 26 | Read PUK attributes for recovery. No PUK is submitted |
-
-This is a budget for one layout. File selection fallbacks, different file
-lengths or a missing issuer change the count. One development trace spent
-about 950 ms on a reselect, two signing file selections and six chunks
-of EF.4332. Deferring the entire group includes the reselect. Counting the
-reselect as an additional saving would count one exchange twice.
-
-| Median over three repeat setups on the same card | Earlier | Deferred signing |
-|---|---:|---:|
-| Exchanges | 37 | 26 |
-| Bytes sent and received | 5,170 | 3,527 |
-| Acquire the card | 349 ms | 1,459 ms |
-| PACE and protected reads | 5,911 ms | 4,735 ms |
-| Request through registration | 6,355 ms | 6,259 ms |
-
-The new runs also used the larger first chunk and reused the verified
-application selection. Waiting for the card took longer in two of them.
-Keep acquisition separate when comparing changes to the card commands.
-The medians describe one setup and do not predict website login time.
+Earlier iPhone setups used 37 replies with the signing certificate.
+Deferring signing, using a larger first chunk and keeping the application
+selected reduced that to 26. The bounded TokenInfo read removed four
+more replies. Reusing the two healthy PIN observations and deferring
+the PUK query removed the last one. This gives the 21 replies above.
 
 A paired request for the first document can need a card tap. The phone
 checks the registered authentication leaf and PIN 2 eligibility, then
@@ -200,60 +320,36 @@ change, raw command, error or key change invalidates that evidence.
 Expiry, a different registration or a lost continuous offer invalidates
 the selected leaf. The signature operation checks the live card again.
 
-## One personal card setup, command by command
+## Short and extended certificate reads
 
-This is the second of the three setup runs above. It took **4,563.8 ms
-inside the transport**. One row is one exchange. Offsets and lengths
-are decimal file bytes after unwrapping. File and credential references
-are hexadecimal. The table omits response contents and handshake data.
+The first setup uses short reads to discover the exact DER length.
+During a later travel preview, prefer the complete serial saved with
+the selected certificate. If a Finnish citizen registration has no
+bounded serial, its existing certificate supplies the exact size and
+bytes to compare. RefineID requests the entire certificate at offset
+zero. A mismatched serial never triggers this fallback. Other profiles
+and attached readers keep the short certificate path.
 
-| # | Command | Wait (ms) | Why the phone sent it |
-|---:|---|---:|---|
-| 1 | SELECT MF | 18.0 | Start at the master file so the next selection has a known parent. |
-| 2 | SELECT EF.CardAccess (011C) | 16.4 | Select the file advertising the card's PACE parameters. Selection alone returns no file contents. |
-| 3 | READ BINARY 0, up to 128 | 18.8 | Read 42 bytes and choose a supported suite and domain. The ATR alone cannot supply this decision. |
-| 4 | MSE:Set AT | 31.2 | Tell the card which suite, credential reference and domain to use for this session. |
-| 5 | GENERAL AUTHENTICATE, nonce | 55.0 | Obtain the fresh encrypted nonce for this run. |
-| 6 | GENERAL AUTHENTICATE, mapping | 1,302.7 | Establish the session-specific group generator using the nonce. |
-| 7 | GENERAL AUTHENTICATE, agreement | 1,114.0 | Exchange fresh public keys using that generator and establish the shared secret. |
-| 8 | GENERAL AUTHENTICATE, confirmation | 56.7 | Confirm the exchange before relying on protected messages. |
-| 9 | SELECT eID application | 71.6 | Enter the application under secure messaging. Its selection survives the following file reads. |
-| 10 | SELECT EF.4331 | 73.4 | Select the authentication certificate. The signing certificate and issuing CA have separate files. |
-| 11 | READ BINARY 0, 223 | 125.6 | Read the DER header and first part of the certificate together. Its declared length is 1,066 bytes. |
-| 12 | READ BINARY 223, 223 | 129.2 | Continue at the first unread byte, covering bytes 223 through 445. |
-| 13 | READ BINARY 446, 223 | 125.7 | Fetch bytes 446 through 668 under the same file selection. |
-| 14 | READ BINARY 669, 223 | 126.4 | Fetch bytes 669 through 891. The next offset is 892. |
-| 15 | READ BINARY 892, 174 | 119.7 | Finish the one DER object exactly. No extra end-of-file probe is needed. |
-| 16 | VERIFY status, PIN 1 (11) | 108.9 | Resolve the credential numbering and observe PIN 1 status without presenting a PIN. |
-| 17 | GET DATA, PIN 1 (11) | 99.5 | Inspect the factory change record. A retry count alone cannot show whether setup completed. |
-| 18 | VERIFY status, PIN 2 (82) | 97.3 | Observe the other credential's independent state. This does not read a signing certificate. |
-| 19 | GET DATA, PIN 2 (82) | 98.9 | Detect a partially activated card before allowing publication. |
-| 20 | SELECT EF.5032 | 69.7 | Switch to TokenInfo within the selected application. No further application selection is needed here. |
-| 21 | READ BINARY 0, 128 | 119.9 | Start the generic DER reader. The version and complete serial already fit within the first 32 bytes on this card. |
-| 22 | READ BINARY 128, 223 | 125.9 | Continue the current full-object parser at byte 128. A bounded serial match can stop before this read. |
-| 23 | READ BINARY 351, 223 | 126.0 | Read the next distinct range of the same object. It contributes no extra serial bytes here. |
-| 24 | READ BINARY 574, 223 | 125.4 | Continue through byte 796 for the full parser. A serial lookup has no consumer for this range. |
-| 25 | READ BINARY 797, 108 | 115.6 | Finish the 905-byte object. The last four reads are avoidable when only the complete serial is required. |
-| 26 | GET DATA, PUK (83) | 92.3 | Complete the recovery report after storing the identity. Both PIN results were already available in this session. |
+Three paired comparisons on the same iPhone and personal card used a
+fresh secure channel for each trial. All six full certificates matched.
+Each pair started with short reads. File selection and PACE
+are excluded from the waits below.
 
-[ICAO Doc 9303 Part 11, section 4.4](https://www.icao.int/publications/documents/9303_p11_cons_en.pdf#page=31)
-describes the four PACE messages. Mapping and agreement occupied
-2,416.7 ms in this run. They use the same instruction for different
-steps. A registered identity cannot replace any of those messages when
-opening a fresh channel.
+| EF.4331, 1,066 bytes | Replies | Sent | Received | Median wait | Range |
+|---|---:|---:|---:|---:|---:|
+| Short protected reads | 5 | 95 B | 1,172 B | 625.3 ms | 622.7–625.3 ms |
+| One exact protected read | 1 | 23 B | 1,093 B | 236.5 ms | 236.4–240.1 ms |
 
-[DVV S4-1, section 8.1.11](https://dvv.fi/documents/16079645/17324992/S4-1v42.pdf/fa2ea46c-4161-9b93-628e-5328a9cd043f?t=1769167213958#page=46)
-defines the authentication file as one DER-encoded certificate. Secure
-messaging, padding and status bytes add transport cost outside that
-object. The issuer cache hit saved a further file read in this run.
+The median difference was **388.8 ms** for the certificate alone.
+The [extended reader][channel] sends the exact length in a two-byte
+DO97. An authenticated empty length refusal (6700 or 6Cxx) permits
+short reads from offset zero. A truncated success, invalid envelope,
+lost channel or different certificate stops the read. The check is
+specific to the selected registration and live route.
+[Apple #136](https://github.com/refineid/apple/issues/136) tracks the
+hardware comparison.
 
-Across the three setups the median combined wait for calls 16 through
-19 and 26 was **501.7 ms**. Only call 26 was solely for the recovery
-report. [FINEID activation policy](pin-and-credentials.md#fineid-activation-before-pin-use)
-uses evidence for both PINs before publishing a new identity. No PIN
-or PUK value was sent.
-
-## Why protected FINEID reads stop at 223 bytes
+### Why short reads carry at most 223 bytes
 
 The chip and the selected application have separate limits.
 [FINEID S4-1 v4.2, section 8.1.1][chip] describes extended APDUs in
@@ -287,20 +383,15 @@ length refusal retries the same offset at 128 bytes. A positive short
 reply advances the offset by the bytes received. A truncated object
 is never returned as complete.
 
-These measurements establish that 223 bytes work on the tested card.
-The [Swift certificate path][channel] splits larger short reads and rejects
-extended certificate commands locally. Testing a larger logical read through that
-path cannot establish whether a current card accepts a single extended
-read. [Issue #136](https://github.com/refineid/apple/issues/136) tracks
-the read-only hardware comparison, including transport exchange counts
-and where a refusal occurs.
+The larger read worked on the measured card despite the documented
+short limit. A different card, application or reader can refuse it.
 
 [chip]: https://dvv.fi/documents/16079645/17324992/S4-1v42.pdf/fa2ea46c-4161-9b93-628e-5328a9cd043f?t=1769167213958#page=23
 [read]: https://dvv.fi/documents/16079645/17324992/S1v42_v1.2.pdf/8d7fec4e-dbde-ca4e-46e7-0ecda1a95b3b?t=1778587648052#page=13
 [retrieval]: https://dvv.fi/documents/16079645/17324992/S1v42_v1.2.pdf/8d7fec4e-dbde-ca4e-46e7-0ecda1a95b3b?t=1778587648052#page=75
 [apple-length]: https://developer.apple.com/documentation/cryptotokenkit/tksmartcard/useextendedlength
 [chunk]: ../../CardCore/Sources/CardCore/ReadChunkLength.swift
-[channel]: ../../CardCore/Sources/CardCore/SecureMessagingChannel+Command.swift
+[channel]: ../../CardCore/Sources/CardCore/SecureMessagingChannel+Travel.swift
 
 ## Measuring a development phone
 
@@ -381,7 +472,7 @@ end-of-file status is acceptable only at the declared end. Only a
 protected length refusal (6700 or 6Cxx) without data permits short
 reads from the same offset.
 Transport loss, a missing envelope, a truncated success or a bad MAC
-ends the read. FINEID certificates and attached readers keep short reads.
+ends the read. Attached readers keep their own transfer limits.
 
 Measure the real route with `--nfc-image-check` after registering a
 personal Finnish card. The development probe logs exchange sizes and
@@ -389,6 +480,18 @@ timings. Add `--preview-only` to check restoration of the verified portrait
 without opening NFC. Keep all document content on the device.
 
 ## The 41-reply preview
+
+**A known-card preview with the serial check took 36 replies and
+27,436 response bytes.** The last response arrived at 8.05 s in one
+iPhone run. In a separate test the one-read certificate match used
+36 replies and 28,462 bytes, through the last response at 7.95 s.
+Both verified the images. Selecting the root once and using one match
+read saved five replies. PACE and image transfer varied between runs.
+The single-run totals do not establish which path is faster.
+
+The 41-reply trace below records the earlier extended-image path.
+The 2.53 s setup in this comparison was a separate run from the
+2.63 s command trace above.
 
 [Open the illustrated command guide](nfc-preview.html) in a browser
 or print it to PDF. Each row represents one completed exchange on
@@ -423,9 +526,9 @@ another card, driver or antenna.
 | 36–38 | Read three chunks of chip authentication data | 119 ms |
 | 39–41 | Select chip authentication, exchange keys and verify the new channel | 359 ms |
 
-The first SELECT comes from the travel request and the second from
-the general EF.CardAccess reader. Consolidating them here would save
-one short exchange. EF.SOD accounts for eleven exchanges but less
+The earlier travel request and the EF.CardAccess reader both selected
+the root. The current antenna path lets the latter select it once.
+EF.SOD accounts for eleven exchanges but less
 than half a second. Image transfers and PACE dominate. The final DG1
 probe checks the new channel. Reusing the earlier DG1 bytes would
 skip that check. The signature image is handwriting. The document

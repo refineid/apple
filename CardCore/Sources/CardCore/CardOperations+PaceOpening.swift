@@ -39,14 +39,14 @@ extension CardOperations {
         return try openStandardCanSecureChannel(
           over: channel,
           accessNumber: accessNumber,
-          diagnostic: diagnostic
+          directCardAccess: false, diagnostic: diagnostic
         )
       }
     }
     return try openStandardCanSecureChannel(
       over: channel,
       accessNumber: accessNumber,
-      diagnostic: diagnostic
+      directCardAccess: false, diagnostic: diagnostic
     )
   }
 
@@ -54,15 +54,15 @@ extension CardOperations {
   /// falling back to the EstEID 2018 IAS-ECC root only if the card actually
   /// responds to an EstEID 2018 AID.
   @preconcurrency
-  private static func openStandardCanSecureChannel(
+  internal static func openStandardCanSecureChannel(
     over channel: any CardChannel,
     accessNumber: CardAccessNumber,
+    directCardAccess: Bool,
     diagnostic: (@Sendable (String) -> Void)?
   ) throws -> (keys: PaceSessionKeys, operations: CardOperations) {
-    let keys = try PaceEstablishment(
-      channel: channel,
-      diagnostic: diagnostic
-    ).establish(with: PacePassword(cardAccessNumber: accessNumber)).keys
+    var opening = PaceEstablishment(channel: channel, diagnostic: diagnostic)
+    opening.tryDirectCardAccess = directCardAccess
+    let keys = try opening.establish(with: PacePassword(cardAccessNumber: accessNumber)).keys
     let secure = SecureMessagingChannel(wrapping: channel, sessionKeys: keys)
     let secureOperations = CardOperations(channel: secure)
     do {

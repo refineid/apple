@@ -99,9 +99,11 @@ Keep a rejected cached number silent. A connection loss has its own message. A s
 read includes DG1, DG2 and DG7 if listed. A card without DG7 has no
 signature control. Login and signing requests never fetch pictures.
 
-For a named identity, each read checks the live authentication certificate
-against the selected certificate on the same secure channel before
-selecting the travel application. A standalone passport needs no login
+For a named identity, first match the card on the same secure channel.
+A registered Finnish personal card on the built-in antenna can use the
+full chip serial saved with the exact selected certificate. A different
+or incomplete serial stops the request. When that binding is absent,
+compare the complete live certificate before selecting the travel application. A standalone passport needs no login
 certificate. Local follow-up reads compare EF.SOD with the first read
 before requesting image bytes. The app also checks the data group hashes
 and matches DG1's machine-readable text before displaying an image.
@@ -399,8 +401,19 @@ The meter sends no card commands and makes no time estimates.
 
 ## NFC setup reads
 
-Personal setup opens PACE, reads the authentication leaf, checks live
-activation and usability, and binds the card serials. It keeps the issuer
+On a recognized Finnish personal card, setup opens CAN-PACE and reads
+the serial from TokenInfo. For an existing bound registration, try direct
+EF.CardAccess selection and short file addressing for TokenInfo. Fall back
+to explicit file selection on an unsupported address. A complete match
+can retain an existing system
+token, its selected credential and its preview. Recognition never approves
+a new registration. A missing token, a restricted signing record or recovery
+requires the full path. A new card needs its own certificate.
+
+For full setup, collect both PIN status and change records, read the
+authentication leaf and apply the activation scheme selected by its date.
+The serial, certificate and observations must come from the same channel.
+An unknown profile keeps the certificate-first path. The app keeps the issuer
 for the system token. It reads no qualified certificate. A known usable
 PIN 2 lets a paired device check the signing certificate when the holder
 selects a document. Local signing reads the qualified certificate in its

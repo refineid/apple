@@ -8,11 +8,9 @@ extension CardOperations {
   /// (select-by-file-id, then select-by-name) since card generations
   /// differ.
   ///
-  /// Public because PACE runs from the main file and nothing else can
-  /// put the card there. A contactless card is discovered by selecting
-  /// the eMRTD application, and MSE:Set AT from an applet context is
-  /// answered `6985`, so the contactless caller makes the main file
-  /// current before the first PACE command.
+  /// Discovery can leave the travel application selected, where
+  /// MSE:Set AT can fail. The registered iPhone path separately tries
+  /// selecting EF.CardAccess directly before falling back here.
   ///
   /// An organization card on the contactless interface answers `6985` to
   /// the select by file identifier before PACE, and answers the select by
@@ -36,5 +34,23 @@ extension CardOperations {
     try selectFirstThatSucceeds([
       .selectFile(.mainFile, selectionP1: Iso7816Values.selectByAidP1)
     ])
+  }
+
+  /// Try EF.CardAccess directly on a returning iPhone card.
+  ///
+  /// Only a file-selection refusal can restart navigation, before PACE begins.
+  internal func readRegisteredCardAccess() throws -> CardAccess {
+    let reply = try transmit(.selectElementaryFile(.cardAccess))
+    switch reply.statusWord {
+    case .success:
+      var file = BinaryReadAssembler(mode: .singleDerObject, chunkLength: channel.readChunkLength)
+      return try CardAccess(file: CardAccessFile(der: drive(&file)))
+    case .fileNotFound, .wrongParametersP1P2, .conditionsNotSatisfied,
+      .other(Iso7816Values.swIncorrectParameters):
+      guard reply.payload.isEmpty else { throw CardOperationError.malformedResponse }
+      return try readCardAccess()
+    default:
+      throw CardOperationError.selectRejected(reply.statusWord)
+    }
   }
 }

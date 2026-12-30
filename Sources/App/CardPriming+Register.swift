@@ -13,6 +13,45 @@
   /// token created for a live slot, so a registration attempted after
   /// the hold ends finds nothing to register.
   extension CardPriming {
+    /// Shown under Apple's own "Ready to Scan" title whenever the system
+    /// later asks for this card.
+    ///
+    /// The title already says an action is wanted, so this only names the
+    /// card.
+    internal static let registrationPrompt = String(
+      localized: "Hold your identity card against the top back of the iPhone and keep it still.")
+
+    /// How many times registration is attempted while the card is live.
+    ///
+    /// The attempts are immediate and back to back: they separate a
+    /// transient miss, where one succeeds, from a deterministic
+    /// precondition failure, where they all fail the same way. Waiting
+    /// between them would only spend the hold.
+    internal static let registrationAttemptLimit: Int = 3
+
+    /// How many times the token watcher is asked whether `ctkd` has
+    /// published the token for this card yet.
+    internal static let tokenPollLimit: Int = 40
+
+    /// Wait between two looks at the token watcher.
+    internal static let tokenPollInterval: Duration = .milliseconds(100)
+
+    /// Recheck both the selected record and the system registration before success.
+    internal static func remainsRegistered(
+      _ registration: PrimeStore.Registration, instance: TokenInstanceID, field: UUID
+    ) -> Bool {
+      CardStateReset.registrationLock.withLock { owner in
+        owner == field && !Task.isCancelled && PrimeStore.registrationID == field
+          && registration.isCurrent && isRegistered(instance)
+      }
+    }
+
+    /// Recognition can keep an existing token but must never publish a new one.
+    internal static func isRegistered(_ instance: TokenInstanceID) -> Bool {
+      let token = CardTokenNamespace.tokenIdentifier(for: instance)
+      return TKSmartCardTokenRegistrationManager.default.registeredSmartCardTokens.contains(token)
+    }
+
     /// Registers the live card so the system can ask for it later.
     internal static func register(
       instance: TokenInstanceID,

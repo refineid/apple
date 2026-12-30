@@ -108,7 +108,7 @@ extension CardOperations {
     else {
       throw ActivationGateError.unconfirmed
     }
-    switch try publicationState(for: role, scheme: scheme) {
+    switch try publicationState(for: role, scheme: scheme, setupRecord: nil) {
     case .ready:
       return
 

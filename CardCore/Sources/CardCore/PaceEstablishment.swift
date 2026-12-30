@@ -124,6 +124,9 @@ public struct PaceEstablishment {
   /// Where the phases of a run are reported, in development builds.
   internal let diagnostic: (@Sendable (String) -> Void)?
 
+  /// Used only when reopening a registered citizen card on the iPhone antenna.
+  internal var tryDirectCardAccess = false
+
   /// Where the two ephemeral private scalars come from.
   internal let scalarSource: PaceEphemeralScalarSource
 
@@ -184,7 +187,9 @@ public struct PaceEstablishment {
   /// stopped answering is not a card without a suite.
   private func readCardAccess() throws -> CardAccess {
     do {
-      return try CardOperations(channel: channel).readCardAccess()
+      let card = CardOperations(channel: channel)
+      if tryDirectCardAccess { return try card.readRegisteredCardAccess() }
+      return try card.readCardAccess()
     } catch let failure as CardAccess.Failure {
       throw Failure.cardAccessMalformed(failure)
     } catch CardOperationError.sessionUnavailable {

@@ -17,6 +17,10 @@ internal final class CredentialReferenceMemo: ~Sendable {
   /// The numbering the card confirmed, or nil before the first probe.
   internal var resolved: CredentialReferenceSet?
 
+  /// One early TokenInfo observation, consumed only by personal setup.
+  internal var setupChip: ChipSerial?
+  internal var setupChanges: [CredentialRole: PinChangeRecord] = [:]
+
   /// Full security identity read from this channel, never supplied by a caller.
   internal var observedChip: ChipSerial?
   /// Original octets observed in the bounded window of the complete file.

@@ -8,6 +8,12 @@ import Foundation
 ///
 /// No PIN is presented on this path, so no retry counter is touched.
 extension CardOperations {
+  /// The registered route still matches the complete live certificate.
+  public enum TravelCertificate: Sendable {
+    case exact(Data)
+    case registered(PrimeStore.Registration)
+  }
+
   /// Opens a PACE secure-messaging channel directly at the master file for
   /// eMRTD travel-document reading (`PACE(CAN)` or `PACE(MRZ)`), without
   /// selecting a PKCS#15 eID application.
@@ -17,11 +23,14 @@ extension CardOperations {
     password: consuming PacePassword,
     diagnostic: (@Sendable (String) -> Void)? = nil
   ) throws -> SecureMessagingChannel {
+    let isCan = password.reference == PaceValues.passwordReferenceCan
     let keys = try PaceEstablishment(
       channel: channel,
       diagnostic: diagnostic
     ).establish(with: password).keys
-    return SecureMessagingChannel(wrapping: channel, sessionKeys: keys)
+    let secure = SecureMessagingChannel(wrapping: channel, sessionKeys: keys)
+    secure.freshCanRoot = isCan
+    return secure
   }
 
   /// Reads only the requested payloads, together with the local checks.
@@ -33,7 +42,7 @@ extension CardOperations {
     aaChallenge: Data? = nil,
     selection: TravelDocumentSelection = [],
     expectedSecurityObject: Data? = nil,
-    expectedCertificate: Data? = nil,
+    expectedCertificate: TravelCertificate? = nil,
     progress: (TravelDocumentProgress) throws -> Void = { _ in
       // No meter.
     }
@@ -50,6 +59,9 @@ extension CardOperations {
     let active = try groups[.dg15].flatMap { bytes in
       try evaluateActiveAuthentication(
         dataGroup15: bytes, over: secureChannel, challenge: aaChallenge)
+    }
+    if case .registered(let selected) = expectedCertificate, !selected.isCurrent {
+      throw CardOperationError.travelDocumentMismatch
     }
     return TravelDocumentData(
       mrzString: files.raw,
@@ -159,11 +171,24 @@ extension CardOperations {
     return outcome
   }
 
-  internal func selectTravelDocument(matching expectedCertificate: Data?) throws {
-    if let expectedCertificate {
-      guard !expectedCertificate.isEmpty,
-        try readCertificate(.authentication) == expectedCertificate
+  internal func selectTravelDocument(matching expected: TravelCertificate?) throws {
+    switch expected {
+    case .exact(let leaf):
+      guard !leaf.isEmpty, try readCertificate(.authentication) == leaf else {
+        throw CardOperationError.travelDocumentMismatch
+      }
+    case .registered(let registration):
+      guard registration.numbering == .citizen, registration.generation != nil,
+        registration.isCurrent
       else { throw CardOperationError.travelDocumentMismatch }
+      if let serial = registration.loginSerial {
+        try matchTravelSerial(serial)
+      } else {
+        try matchCitizenCertificate(registration.certificate)
+      }
+      guard registration.isCurrent else { throw CardOperationError.travelDocumentMismatch }
+    case nil:
+      break
     }
     try selectTravelDocumentApplication()
   }

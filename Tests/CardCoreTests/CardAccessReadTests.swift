@@ -20,6 +20,28 @@ internal struct CardAccessReadTests {
     }
   }
 
+  @Test(arguments: [true, false])
+  internal func directSelectionRetriesAtTheRootOnlyAfterRefusal(_ direct: Bool) throws {
+    let start = try #require(ReadOffset(value: .zero))
+    let chunk = try #require(ExpectedResponseLength(count: ReadChunkLength.plain.count))
+    var script: [(CommandApdu, ResponseApdu)] = []
+    if !direct {
+      let refusal = StatusWord.other(Iso7816Values.swIncorrectParameters)
+      script.append((.selectElementaryFile(.cardAccess), .status(refusal)))
+      script.append(
+        (.selectFile(.mainFile, selectionP1: Iso7816Values.selectByFileIdP1), .selectedFile))
+    }
+    script.append((.selectElementaryFile(.cardAccess), .selectedFile))
+    script.append(
+      (
+        .readBinary(offset: start, expectedLength: chunk),
+        ResponseApdu(payload: Fixture.citizenCard, statusWord: .success)
+      ))
+    let channel = TypedScriptedChannel(exchanges: script)
+    _ = try CardOperations(channel: channel).readRegisteredCardAccess()
+    #expect(channel.isExhausted)
+  }
+
   @Test("Diagnostics and login use the same file when root selection is refused or unnecessary")
   internal func selectedContext() throws {
     let start = try #require(ReadOffset(value: .zero))

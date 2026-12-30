@@ -98,30 +98,8 @@
 
       /// The credential counters the hold read, when it read them.
       internal let credentialReport: CredentialProbeReport?
+      internal var reused: PrimeStore.Registration?
     }
-
-    /// Shown under Apple's own "Ready to Scan" title whenever the system
-    /// later asks for this card.
-    ///
-    /// The title already says an action is wanted, so this only names the
-    /// card.
-    internal static let registrationPrompt = String(
-      localized: "Hold your identity card against the top back of the iPhone and keep it still.")
-
-    /// How many times registration is attempted while the card is live.
-    ///
-    /// The attempts are immediate and back to back: they separate a
-    /// transient miss, where one succeeds, from a deterministic
-    /// precondition failure, where they all fail the same way. Waiting
-    /// between them would only spend the hold.
-    internal static let registrationAttemptLimit: Int = 3
-
-    /// How many times the token watcher is asked whether `ctkd` has
-    /// published the token for this card yet.
-    internal static let tokenPollLimit: Int = 40
-
-    /// Wait between two looks at the token watcher.
-    internal static let tokenPollInterval: Duration = .milliseconds(100)
 
     /// The queue every blocking card exchange runs on.
     ///
@@ -360,6 +338,16 @@
       OperationPhaseTrace.mark("priming-stored")
       execution.sheet.reach(.registered)
       let field = execution.session.fieldID
+      if let reused = read.reused {
+        guard Self.remainsRegistered(reused, instance: read.instance, field: field) else {
+          execution.sheet.fail(at: nil, saying: Self.sheetMessage(for: Failure.primeNotStored))
+          return Self.failure(Failure.primeNotStored)
+        }
+        OperationPhaseTrace.mark("priming-recognized")
+        execution.sheet.finish()
+        return Outcome(
+          stored: true, registered: true, summary: String(localized: "The system is ready."))
+      }
       let approved = CardStateReset.registrationLock.withLock { owner in
         owner == field && !Task.isCancelled && PrimeStore.approveRegistration(field)
       }

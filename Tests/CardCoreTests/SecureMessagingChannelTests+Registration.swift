@@ -89,6 +89,83 @@ extension SecureMessagingChannelTests {
     #expect(throws: CardOperationError.self) { try operations.matchRegisteredSerial(expected) }
   }
 
+  @Test(arguments: [true, false])
+  internal func returningSetupUsesOneReadOrFallsBackToExplicitSelection(_ direct: Bool) throws {
+    let fixture = try TokenInfoFixture()
+    let expected = try #require(TokenInfoFile.SerialField(unvalidatedTokenInfo: fixture.minimal))
+    let window = ResponseApdu(
+      payload: fixture.full.prefix(TokenInfoFixture.observedReadLength), statusWord: .success)
+    let card = Self.registrationCard(
+      direct ? [window] : [.status(.fileNotFound), .selectedFile, window])
+    let secure = try Self.channel(over: card)
+    secure.pkcs15Selected = true
+    secure.freshCanSelection = true
+    let operations = CardOperations(channel: secure)
+    #expect(try operations.startCitizenSetup(matching: expected) == expected)
+    #expect((operations.referenceMemo.setupChip == nil) == direct)
+    #expect((operations.referenceMemo.observedSerial == nil) == direct)
+    #expect(card.receivedCommands.count == (direct ? 1 : 3))
+    #expect(card.receivedHeaders.first == WireHex.data("0CB09200"))
+    #expect(operations.referenceMemo.certificates.isEmpty)
+    #expect(operations.probedRetryCounter(role: .pin1) == nil)
+  }
+
+  @Test(arguments: [true, false])
+  internal func travelReadsOnlyTheBoundSerialOnAFreshChannel(_ matches: Bool) throws {
+    let fixture = try TokenInfoFixture()
+    let expected = try #require(TokenInfoFile.SerialField(unvalidatedTokenInfo: fixture.minimal))
+    let delivered = matches ? fixture.minimal : Data(fixture.minimal.dropLast())
+    let card = Self.registrationCard([
+      .selectedFile, .selectedFile, ResponseApdu(payload: delivered, statusWord: .endOfFile),
+    ])
+    let secure = try Self.channel(over: card)
+    let operations = CardOperations(channel: secure)
+    #expect(throws: CardOperationError.self) { try operations.matchTravelSerial(expected) }
+    #expect(card.receivedCommands.isEmpty)
+    secure.freshCanRoot = true
+    if matches {
+      try operations.matchTravelSerial(expected)
+    } else {
+      #expect(throws: CardOperationError.self) { try operations.matchTravelSerial(expected) }
+    }
+    #expect(throws: CardOperationError.self) { try operations.matchTravelSerial(expected) }
+    #expect(card.receivedCommands.count == 3)
+    #expect(operations.probedRetryCounter(role: .pin1) == nil)
+    #expect(operations.referenceMemo.certificates.isEmpty)
+  }
+
+  @Test(arguments: [true, false])
+  internal func setupReadsTheSerialAndBothFlagsBeforeTheCertificate(_ changed: Bool) throws {
+    let fixture = try TokenInfoFixture()
+    let current = VirtualIDCard.Scenario.registeredNearField.snapshot.card
+    let flag = EstonianEidTestFixture.pinChangedFlagResponse(changed: changed)
+    let leaf = WireHex.data("30030401BC")
+    let card = try Self.registrationCard([
+      .selectedFile,
+      ResponseApdu(
+        payload: fixture.full.prefix(TokenInfoFixture.observedReadLength), statusWord: .success),
+      .pinStatus(current.pin1), .pinChangeRecord(current.pin1),
+      .pinStatus(current.pin2), ResponseApdu(payload: flag, statusWord: .success),
+      .selectedFile, ResponseApdu(payload: leaf, statusWord: .success),
+    ])
+    let secure = try Self.channel(over: card)
+    secure.pkcs15Selected = true
+    secure.freshCanSelection = true
+    let operations = CardOperations(channel: secure)
+    let first = try #require(try operations.startCitizenSetup(matching: nil))
+    #expect(first.chip == fixture.chip)
+    try Self.expectSerialRead(on: card)
+    #expect(operations.referenceMemo.observedChip == nil)
+    try operations.collectSetupActivation()
+    #expect(card.receivedCommands.count == 6)
+    #expect(try operations.sessionCertificate(.authentication) == leaf)
+    let needs = try #require(
+      try operations.activationNeeds(
+        for: .citizen(.presetActivationPin), setupChanges: operations.referenceMemo.setupChanges))
+    #expect(needs.pin2 == !changed)
+    #expect(card.receivedCommands.count == 8)
+  }
+
   @Test
   internal func registrationReadsTheCompleteFieldFromTheFirstWindow() throws {
     let fixture = try TokenInfoFixture()
