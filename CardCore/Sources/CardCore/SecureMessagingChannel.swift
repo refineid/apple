@@ -82,9 +82,9 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
   internal static let evenInstructionRemainder: UInt8 = 2
   internal static let instructionByteIndex = 1
 
-  /// Keep certificate and unknown-length reads within one short response.
+  /// Keep general and unknown-length reads within one short response.
   ///
-  /// Only explicitly bounded eMRTD image bodies can use the extended route.
+  /// Extended reads require a known leaf or an eMRTD image header.
   public var readChunkLength: ReadChunkLength {
     .secureMessaged
   }
@@ -110,12 +110,12 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
   /// Only the travel image reader may opt in to an extended body.
   internal var extendedTravelImages = false
 
-  /// Only a confirmed selection followed by known reads can preserve this.
-  ///
-  /// Raw transmissions and other operations invalidate it before sending.
+  /// Only a confirmed selection followed by known reads preserves this flag.
   internal var pkcs15Selected = false
   /// Only the first operation on a fresh CAN channel can use a serial binding.
   internal var freshCanSelection = false
+  /// A travel channel is initially at the root, before selecting eID.
+  internal var freshCanRoot = false
 
   /// Wraps `channel` in the session `sessionKeys` describes.
   ///
@@ -194,22 +194,24 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
 
   /// Protects and exchanges one single short-form command APDU.
   internal func transmitSingle(_ payload: Data) throws -> Data {
-    try exchange(payload, imageLength: nil)
+    try exchange(payload, extendedLength: nil)
   }
 
-  /// Short commands and explicit extended image reads share a single
+  /// Short commands and explicit extended file reads share a single
   /// sequence counter, response verification and transport failure policy.
-  internal func exchange(_ payload: Data, imageLength: UInt16?) throws -> Data {
+  internal func exchange(_ payload: Data, extendedLength: UInt16?) throws -> Data {
     freshCanSelection = false
+    freshCanRoot = false
     pkcs15Selected = false
     guard !failed else { throw Failure.desynchronized }
     do {
       let outer = try ContinuedResponse.transmitting(
-        try wrap(payload, imageLength: imageLength),
+        try wrap(payload, extendedLength: extendedLength),
         over: plainChannel
       )
       guard !outer.payload.isEmpty else {
-        guard imageLength == nil else { throw Failure.malformedResponse }
+        guard extendedLength == nil, payload != CommandApdu.tokenInfoWindow?.encoded
+        else { throw Failure.malformedResponse }
         return outer.encoded
       }
       let unwrapped = try unwrap(outer.payload)
@@ -259,14 +261,14 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
   }
 
   /// Builds the protected form of a plain command.
-  private func wrap(_ plain: Data, imageLength: UInt16?) throws -> Data {
+  private func wrap(_ plain: Data, extendedLength: UInt16?) throws -> Data {
     let parts = try Self.commandParts(of: plain)
     incrementSendSequenceCounter()
     let cryptogramObject = try cryptogramObject(
       for: parts.data,
       hasOddInstruction: parts.hasOddInstruction
     )
-    let expectedLengthObject = try lengthObject(parts, imageLength: imageLength)
+    let expectedLengthObject = try lengthObject(parts, extendedLength: extendedLength)
 
     var macInput = sendSequenceCounter
     macInput.append(Self.padded(parts.header))
@@ -299,7 +301,7 @@ public final class SecureMessagingChannel: CardChannel, ~Sendable {
     guard body.count <= Self.maximumBodyLength else {
       throw Failure.oversizedCommand
     }
-    return Self.frame(header: parts.header, body: body, imageLength: imageLength)
+    return Self.frame(header: parts.header, body: body, extendedLength: extendedLength)
   }
 
   /// Verifies and decrypts a protected response body.

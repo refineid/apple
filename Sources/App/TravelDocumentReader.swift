@@ -186,10 +186,19 @@ internal enum TravelDocumentReader {
   }
 
   #if REFINEID_LOCAL_CARD && os(iOS)
+    @MainActor
     private static func readOverIosNearField(
       _ request: Request
     ) async throws(ReadError) -> ReadResult {
       guard request.isActive else { throw .noCardPresent }
+      var request = request
+      let registry = DocumentRegistry.shared
+      if let leaf = request.expectedCertificate,
+        let selected = registry.antennaRegistration(on: registry.sessionRoute),
+        selected.registration.numbering == .citizen, selected.registration.certificate == leaf
+      {
+        request.registration = selected
+      }
       let session: NearFieldCardSession
       do {
         session = try await NearFieldCardSession.open(message: NearFieldMeter.travelOpening)
@@ -204,7 +213,11 @@ internal enum TravelDocumentReader {
         throw .readFailed
       }
       defer { session.end() }
-      return try await readDetected(request, in: session)
+      let result = try await readDetected(request, in: session)
+      guard request.isActive, request.registration?.isCurrent != false else {
+        throw .noCardPresent
+      }
+      return result
     }
 
     /// Reuse the NFC field the setup sheet already owns.

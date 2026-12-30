@@ -46,11 +46,48 @@ extension CardOperations {
     else { throw CardOperationError.tokenInfoMalformed }
   }
 
+  /// Match the exact serial from the root of a fresh travel channel.
+  internal func matchTravelSerial(_ serial: TokenInfoFile.SerialField) throws {
+    guard let secure = channel as? SecureMessagingChannel, secure.freshCanRoot,
+      channelPin == nil
+    else { throw CardOperationError.travelDocumentMismatch }
+    try selectPkcs15Application()
+    secure.freshCanSelection = true
+    try matchRegisteredSerial(serial)
+  }
+
   /// One protected selection and one bounded read with no retry.
   internal func matchRegisteredSerial(_ serial: TokenInfoFile.SerialField) throws {
     guard let secure = channel as? SecureMessagingChannel, secure.freshCanSelection,
       canReadSelectedApplication, try readSerialWindow() == serial
     else { throw CardOperationError.tokenInfoMalformed }
+  }
+
+  /// This observation alone cannot authorize a new registration.
+  internal func startCitizenSetup(
+    matching expected: TokenInfoFile.SerialField?
+  ) throws -> TokenInfoFile.SerialField? {
+    guard let secure = channel as? SecureMessagingChannel, secure.freshCanSelection,
+      canReadSelectedApplication
+    else { return nil }
+    if let expected, try matchesShortIdentifier(expected) { return expected }
+    referenceMemo.setupChip = try readTokenInfoChipSerial(for: .citizenSetup)
+    return referenceMemo.observedSerial
+  }
+
+  /// Collect the live observations before retrieving the certificate.
+  ///
+  /// The authentication leaf still chooses the activation scheme.
+  public func collectSetupActivation() throws {
+    guard referenceMemo.setupChip != nil,
+      try resolveCredentialReferences() == .citizen
+    else { return }
+    var changes: [CredentialRole: PinChangeRecord] = [:]
+    for role in [CredentialRole.pin1, .pin2] {
+      if case .other = try probeRetryCounter(role: role) { break }
+      changes[role] = try checkedChangeRecord(role: role)
+    }
+    referenceMemo.setupChanges = changes
   }
 
   /// Compare a second, timed read on the development probe's channel.
@@ -63,6 +100,29 @@ extension CardOperations {
       canReadSelectedApplication
     else { throw CardOperationError.tokenInfoMalformed }
     return try readSerialWindow().chip == expected
+  }
+
+  /// The short identifier may recognize an existing record, never bind a new one.
+  private func matchesShortIdentifier(_ expected: TokenInfoFile.SerialField) throws -> Bool {
+    guard let command = CommandApdu.tokenInfoWindow else {
+      throw CardOperationError.tokenInfoMalformed
+    }
+    let reply = try transmit(command)
+    switch reply.statusWord {
+    case .fileNotFound, .wrongParametersP1P2, .wrongLength, .wrongExpectedLength,
+      .other(Iso7816Values.swIncorrectParameters):
+      guard reply.payload.isEmpty else { throw CardOperationError.malformedResponse }
+      return false
+    case .success, .endOfFile:
+      if let field = TokenInfoFile.SerialField(reply: reply) { return field == expected }
+      // A longer serial needs the explicit reader and its continuation checks.
+      guard reply.statusWord == .success, reply.payload.count == TokenInfoFile.serialWindow,
+        let total = DerObjectLength.total(of: reply.payload), total > reply.payload.count
+      else { throw CardOperationError.tokenInfoMalformed }
+      return false
+    default:
+      throw CardOperationError.tokenInfoMalformed
+    }
   }
 
   private func readSerialWindow() throws -> TokenInfoFile.SerialField {

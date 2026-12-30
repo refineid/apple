@@ -14,6 +14,30 @@ extension CardOperations {
     return secure.pkcs15Selected
   }
 
+  /// Only the registered Finnish antenna route knows the exact size in advance.
+  ///
+  /// A protected length refusal leaves the file selected at offset zero.
+  internal func matchCitizenCertificate(_ expected: Data) throws {
+    guard !expected.isEmpty, expected.count <= ReadOffset.maximumAddressableLength,
+      let secure = channel as? SecureMessagingChannel, let count = UInt16(exactly: expected.count)
+    else { throw CardOperationError.travelDocumentMismatch }
+    try selectPkcs15Application()
+    try selectFirstThatSucceeds([
+      .selectElementaryFile(.authCertificate),
+      .selectFile(.authCertificate, selectionP1: Iso7816Values.selectByFileIdP1),
+    ])
+    if expected.count > ExpectedResponseLength.maximum,
+      let bytes = try secure.readSelectedCertificate(count: count)
+    {
+      guard bytes == expected else { throw CardOperationError.travelDocumentMismatch }
+      return
+    }
+    var assembler = BinaryReadAssembler(mode: .certificate, chunkLength: secure.readChunkLength)
+    guard try drive(&assembler) == expected else {
+      throw CardOperationError.travelDocumentMismatch
+    }
+  }
+
   /// Reads one certificate's DER bytes from its slot.
   ///
   /// Tries each of the slot's documented locations in order: navigates

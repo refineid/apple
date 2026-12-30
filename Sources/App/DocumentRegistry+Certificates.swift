@@ -72,8 +72,10 @@ extension DocumentRegistry {
       private let route: CardSessionRoute
       private let monitor: CardSessionRoute.Monitor
 
+      internal var isRouteCurrent: Bool { monitor.permits(route) }
+
       internal var isCurrent: Bool {
-        monitor.permits(route) && OrganizationCardStore.kind() == .personal
+        isRouteCurrent && OrganizationCardStore.kind() == .personal
           && registration.isCurrent
       }
 

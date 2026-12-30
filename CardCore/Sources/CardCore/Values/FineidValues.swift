@@ -74,6 +74,9 @@ internal enum FineidValues {
   /// hardware serial).
   internal static let fileIdTokenInfo: UInt16 = 0x5032
 
+  /// Default ISO 7816-4 short identifier for EF.CIAInfo on the tested citizen profile.
+  internal static let shortIdTokenInfo: UInt8 = 0x12
+
   /// EF.AOD: the PKCS#15 authentication object directory under the eID
   /// application (FINEID S4-1 v4.2 §8.1.5; FINEID S4-2 v4.0 §4.6.10,
   /// §4.7.10).

@@ -4,9 +4,9 @@
 import Foundation
 
 extension SecureMessagingChannel {
-  internal static func frame(header: Data, body: Data, imageLength: UInt16?) -> Data {
+  internal static func frame(header: Data, body: Data, extendedLength: UInt16?) -> Data {
     var wrapped = header
-    if imageLength != nil {
+    if extendedLength != nil {
       // ISO 7816-4 case 4E. Both the outer Lc and Le use extended form.
       wrapped.append(contentsOf: [0, 0, UInt8(body.count)])
       wrapped.append(body)
@@ -38,7 +38,23 @@ extension SecureMessagingChannel {
       Iso7816Values.classInterindustry, Iso7816Values.insReadBinary,
       TravelDocumentValues.readBinaryShortFileFlag | file.value, start,
     ])
-    let reply = try exchange(header, imageLength: count)
+    let bytes = try readExtended(header, count: count)
+    if bytes == nil { extendedTravelImages = false }
+    return bytes
+  }
+
+  /// A certificate always starts at offset zero in the selected file.
+  internal func readSelectedCertificate(count: UInt16) throws -> Data? {
+    guard count > ExpectedResponseLength.maximum,
+      Int(count) <= ReadOffset.maximumAddressableLength
+    else { throw Failure.malformedCommand }
+    let header = Data([Iso7816Values.classInterindustry, Iso7816Values.insReadBinary, 0, 0])
+    return try readExtended(header, count: count)
+  }
+
+  /// A length refusal applies only to the application that returned it.
+  private func readExtended(_ header: Data, count: UInt16) throws -> Data? {
+    let reply = try exchange(header, extendedLength: count)
     guard let last = reply.last, let first = reply.dropLast().last else {
       throw Failure.malformedResponse
     }
@@ -46,12 +62,9 @@ extension SecureMessagingChannel {
     let bytes = reply.dropLast(ResponseApdu.statusWordLength)
     switch status {
     case .wrongLength, .wrongExpectedLength:
-      if bytes.isEmpty {
-        extendedTravelImages = false
-        return nil
-      }
+      if bytes.isEmpty { return nil }
     case .success, .endOfFile:
-      if bytes.count == length { return Data(bytes) }
+      if bytes.count == Int(count) { return Data(bytes) }
     default:
       break
     }
@@ -60,16 +73,16 @@ extension SecureMessagingChannel {
   }
 
   internal func lengthObject(
-    _ parts: PlainCommandParts, imageLength: UInt16?
+    _ parts: PlainCommandParts, extendedLength: UInt16?
   ) throws -> Data {
-    guard let imageLength else { return try expectedLengthObject(for: parts.expectedLength) }
+    guard let extendedLength else { return try expectedLengthObject(for: parts.expectedLength) }
     guard parts.header[Self.instructionByteIndex] == Iso7816Values.insReadBinary,
       parts.data.isEmpty, parts.expectedLength == nil,
       let object = DerTlvRecord.encoded(
         tag: PaceValues.expectedLengthTag,
         value: Data([
-          UInt8(imageLength >> Iso7816Values.byteShift),
-          UInt8(imageLength & Iso7816Values.lowByteMask),
+          UInt8(extendedLength >> Iso7816Values.byteShift),
+          UInt8(extendedLength & Iso7816Values.lowByteMask),
         ])
       )
     else { throw Failure.malformedCommand }

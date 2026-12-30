@@ -13,6 +13,14 @@
     /// proved.
     internal typealias StorePersonalIdentity = (Identity, PersonalCardAccessNumber) throws -> Void
 
+    private static func citizenSetup(_ execution: HoldExecution) -> PrimeLookupIdentifier? {
+      guard
+        case .recognized(let model, _) = FineidCardModel.travelAccess(
+          answerToReset: execution.session.answerToReset), model != .finnishPassport
+      else { return nil }
+      return execution.lookup
+    }
+
     /// Reads the authentication identity and any available counters.
     ///
     /// Runs on the card queue inside the field's exclusive session. The
@@ -75,14 +83,19 @@
         channel: channel,
         accessNumber: entered,
         prefersEstonian2018: prefersEstonian2018,
-        sheet: execution.sheet,
-        isRecovery: execution.isRecovery)
+        execution: execution)
       OperationPhaseTrace.mark("priming-pace-done")
       #if DEBUG
         timing?.report(.pace)
       #endif
       let payload: Payload
       do {
+        if let returning = try Self.returningCitizen(session, execution: execution) {
+          #if DEBUG
+            timing?.report(.read)
+          #endif
+          return returning
+        }
         payload = try Self.readSecuredPayload(
           operations: session.operations,
           sheet: execution.sheet,
@@ -105,22 +118,51 @@
         credentialReport: payload.credentialReport)
     }
 
+    /// Reuse only an existing system token and its original selected generation.
+    ///
+    /// A new registration needs fresh activation evidence before publication.
+    private static func returningCitizen(
+      _ session: PersonalCardAccessNumber.Session, execution: HoldExecution
+    ) throws -> HoldRead? {
+      guard Self.citizenSetup(execution) != nil else { return nil }
+      let returning = try session.beginCitizenSetup { candidate in
+        guard !execution.isRecovery, candidate.signingCheck == .onDemand,
+          let printed = PrintedSerial(chipSerial: candidate.chip)
+        else { return false }
+        return Self.isRegistered(TokenInstanceID(printedSerial: printed))
+      }
+      if let selected = returning, let printed = PrintedSerial(chipSerial: selected.chip) {
+        let instance = TokenInstanceID(printedSerial: printed)
+        guard Self.isRegistered(instance), selected.isCurrent else {
+          throw Failure.unidentifiedCard
+        }
+        execution.sheet.reach(.stored)
+        OperationPhaseTrace.mark("priming-secured-read-done")
+        return HoldRead(instance: instance, credentialReport: nil, reused: selected)
+      }
+      try session.operations.collectSetupActivation()
+      return nil
+    }
+
     /// Runs PACE against the card, managing recovery feedback and error translation.
     private static func establishPace(
       channel: any CardChannel,
       accessNumber: CardAccessNumber,
       prefersEstonian2018: Bool,
-      sheet: NearFieldSheet,
-      isRecovery: Bool
+      execution: HoldExecution
     ) throws -> PersonalCardAccessNumber.Session {
-      if isRecovery {
-        sheet.startRecovery()
+      if execution.isRecovery {
+        execution.sheet.startRecovery()
       }
       defer {
-        sheet.stopRecovery()
+        execution.sheet.stopRecovery()
       }
       OperationPhaseTrace.mark("priming-pace-begin")
       do {
+        if let citizen = Self.citizenSetup(execution) {
+          return try PersonalCardAccessNumber.Session(
+            over: channel, accessNumber: accessNumber, antennaSetup: citizen)
+        }
         return try PersonalCardAccessNumber.Session(
           over: channel,
           accessNumber: accessNumber,

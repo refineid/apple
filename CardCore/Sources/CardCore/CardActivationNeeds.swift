@@ -27,12 +27,22 @@ extension CardOperations {
   public func activationNeeds(for classification: ActivationClassification) throws
     -> CardActivationNeeds?
   {
+    try activationNeeds(for: classification, setupChanges: [:])
+  }
+
+  /// Only the first publication check may consume the setup observations.
+  internal func activationNeeds(
+    for classification: ActivationClassification,
+    setupChanges: [CredentialRole: PinChangeRecord]
+  ) throws -> CardActivationNeeds? {
     guard let scheme = classification.scheme else {
       return CardActivationNeeds(pin1: false, pin2: false)
     }
-    let first = try publicationState(for: .pin1, scheme: scheme)
+    let first = try publicationState(
+      for: .pin1, scheme: scheme, setupRecord: setupChanges[.pin1])
     guard first != .undecided else { return nil }
-    let second = try publicationState(for: .pin2, scheme: scheme)
+    let second = try publicationState(
+      for: .pin2, scheme: scheme, setupRecord: setupChanges[.pin2])
     guard second != .undecided else { return nil }
     return CardActivationNeeds(pin1: first == .ready, pin2: second == .ready)
   }

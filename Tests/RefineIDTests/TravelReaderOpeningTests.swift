@@ -101,6 +101,25 @@ internal struct TravelReaderOpeningTests {
   }
 
   @Test
+  internal func theAntennaSelectsTheRootOnlyOnceBeforeCardAccess() throws {
+    let card = ContactCard(
+      refuseAt: Iso7816Values.insManageSecurityEnvironment, status: .wrongLength)
+    let digits = String(repeating: "1", count: CardAccessNumber.digitCount)
+    let request = TravelDocumentReader.Request(
+      access: try #require(CardAccessNumber(digits: digits)), storedAccess: nil,
+      selection: [], expectedCertificate: nil, expectedSecurityObject: nil,
+      progress: { _ in Issue.record("Unexpected progress") })
+    #expect(throws: (any Error).self) {
+      try request.read(card, via: .nearField, answerToReset: CardAnswers.thalesV51, message: nil)
+    }
+    #expect(
+      card.commands == [
+        Iso7816Values.insSelect, Iso7816Values.insSelect,
+        Iso7816Values.insReadBinary, Iso7816Values.insManageSecurityEnvironment,
+      ])
+  }
+
+  @Test
   internal func aContactRefusalStopsOnThatCommand() throws {
     let cases: [(StatusWord, TravelDocumentReader.ReadError)] = [
       (.conditionsNotSatisfied, .readFailed),

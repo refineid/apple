@@ -99,6 +99,9 @@ extension TravelDocumentReader {
     internal var readerGuard: ReaderGuard?
     internal var lease: ReaderAttachment.AccessLease?
     internal var isDisclosure = false
+    #if REFINEID_LOCAL_CARD && os(iOS)
+      internal var registration: DocumentRegistry.AntennaRegistration?
+    #endif
 
     /// The original reader can still be reset after cancelling data reads.
     internal var ownsReader: Bool {
@@ -106,8 +109,19 @@ extension TravelDocumentReader {
     }
 
     internal var isActive: Bool {
-      !cancelled.withLock { $0 } && ownsReader && antenna?.isCurrent != false
+      #if REFINEID_LOCAL_CARD && os(iOS)
+        guard registration?.isRouteCurrent != false else { return false }
+      #endif
+      return !cancelled.withLock { $0 } && ownsReader && antenna?.isCurrent != false
         && lease?.isCurrent != false
+    }
+
+    /// Look up the selected generation at acceptance, outside the per-command loop.
+    private var canAccept: Bool {
+      #if REFINEID_LOCAL_CARD && os(iOS)
+        guard registration?.isCurrent != false else { return false }
+      #endif
+      return !Task.isCancelled && isActive
     }
 
     /// Check on the worker queue before the desktop reader can be reset.
@@ -148,6 +162,28 @@ extension TravelDocumentReader {
       return source
     }
 
+    private func certificateMatch(
+      via route: ReadSource, on secure: SecureMessagingChannel, answerToReset: Data?
+    ) throws -> CardOperations.TravelCertificate? {
+      #if REFINEID_LOCAL_CARD && os(iOS)
+        if case .nearField = route {
+          secure.enableExtendedTravelImages()
+          if let registration {
+            guard registration.isCurrent,
+              registration.registration.certificate == expectedCertificate
+            else { throw ReadError.noCardPresent }
+            if let answerToReset,
+              case .recognized(let model, _) = FineidCardModel.travelAccess(
+                answerToReset: answerToReset), model != .finnishPassport
+            {
+              return .registered(registration.registration)
+            }
+          }
+        }
+      #endif
+      return expectedCertificate.map(CardOperations.TravelCertificate.exact)
+    }
+
     internal func read(
       _ source: any CardChannel,
       via route: ReadSource,
@@ -157,22 +193,22 @@ extension TravelDocumentReader {
       try checkAccess(answerToReset: answerToReset)
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
       let channel = diagnosticChannel(ReadChannel(source: source, request: self))
-      try? CardOperations(channel: channel).selectMainFile()
+      // PACE selects the master file on a fresh antenna session. Preserve
+      // the preliminary reset on an attached reader following eID use.
+      if case .readerSlot = route { try? CardOperations(channel: channel).selectMainFile() }
       let secure = try CardOperations.openTravelDocumentChannel(
         over: channel, password: PacePassword(cardAccessNumber: access))
       #if DEBUG
         if message != nil { ExtensionTrace.record("travel: secure channel ready") }
       #endif
-      #if REFINEID_LOCAL_CARD && os(iOS)
-        if case .nearField = route { secure.enableExtendedTravelImages() }
-      #endif
+      let match = try certificateMatch(via: route, on: secure, answerToReset: answerToReset)
       guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
       let status = NearFieldMeter.Document(answerToReset).title
       var lastPercentage: Int?
       var finalProgress: TravelDocumentProgress?
       let document = try CardOperations.readTravelDocument(
         over: secure, selection: selection, expectedSecurityObject: expectedSecurityObject,
-        expectedCertificate: expectedCertificate
+        expectedCertificate: match
       ) { event in
         guard !cancelled.withLock({ $0 }) else { throw CancellationError() }
         guard event.percentage != lastPercentage else { return }
@@ -197,11 +233,11 @@ extension TravelDocumentReader {
       if case .readerSlot(_, let identifier) = source, binding != identifier {
         throw .noCardPresent
       }
-      guard !Task.isCancelled, isActive else {
+      guard canAccept else {
         throw .communicationInterrupted
       }
       progress(capture.terminal)
-      guard !Task.isCancelled, isActive else {
+      guard canAccept else {
         throw .communicationInterrupted
       }
       return ReadResult(

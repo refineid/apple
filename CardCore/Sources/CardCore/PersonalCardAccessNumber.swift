@@ -18,6 +18,7 @@ public struct PersonalCardAccessNumber: Sendable, CustomReflectable {
     /// The operations on this exact secure channel.
     public let operations: CardOperations
     private let number: CardAccessNumber
+    private var candidate: PrimeStore.Registration?
 
     /// Available only after the session has read the card identity.
     public var verifiedNumber: PersonalCardAccessNumber? {
@@ -46,6 +47,42 @@ public struct PersonalCardAccessNumber: Sendable, CustomReflectable {
         diagnostic: nil
       ).operations
       number = accessNumber
+    }
+
+    /// The registered iPhone path has already classified a Finnish personal card.
+    public init(
+      over channel: any CardChannel,
+      accessNumber: CardAccessNumber,
+      antennaSetup lookup: PrimeLookupIdentifier
+    ) throws {
+      number = accessNumber
+      if let selected = PrimeStore.registration, selected.generation != nil,
+        selected.numbering == .citizen, selected.loginSerial != nil,
+        let match = PrimeStore.selectedContactless(lookupID: lookup),
+        match.isRegistrationField, match.identity.can == accessNumber.storageValue,
+        match.identity.certDER == selected.certificate,
+        match.identity.loginSerial == selected.loginSerial, selected.isCurrent
+      {
+        candidate = selected
+      }
+      operations = try CardOperations.openStandardCanSecureChannel(
+        over: channel, accessNumber: accessNumber, directCardAccess: candidate != nil,
+        diagnostic: nil
+      ).operations
+    }
+
+    /// Read TokenInfo before opening the certificate file.
+    ///
+    /// Only a selected registration for this lookup, CAN and exact chip can be reused.
+    /// A different card continues with its own live certificate.
+    public func beginCitizenSetup(
+      canReuse: (PrimeStore.Registration) -> Bool
+    ) throws -> PrimeStore.Registration? {
+      let eligible = candidate.flatMap { canReuse($0) ? $0 : nil }
+      let field = try operations.startCitizenSetup(matching: eligible?.loginSerial)
+      guard let selected = eligible, let field, selected.loginSerial == field else { return nil }
+      guard selected.isCurrent else { throw CardOperationError.tokenInfoMalformed }
+      return selected
     }
   }
 

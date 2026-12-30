@@ -81,6 +81,8 @@ extension CardOperations {
     for key: CardSigningKey,
     authenticationCertificate: Data?
   ) throws -> CertificatePublication {
+    let setupChanges = referenceMemo.setupChanges
+    referenceMemo.setupChanges.removeAll()
     referenceMemo.checkedPublication = true
     referenceMemo.activatedNumbering = nil
     let numbering = try resolveCredentialReferences()
@@ -98,7 +100,8 @@ extension CardOperations {
         numbering: numbering, authenticationCertificateDER: leaf)
     else { return .unavailable }
 
-    guard let needs = try activationNeeds(for: activation) else { return .unavailable }
+    guard let needs = try activationNeeds(for: activation, setupChanges: setupChanges)
+    else { return .unavailable }
     if needs.any { return .activationRequired(activation, needs) }
     referenceMemo.activatedNumbering = numbering
     let role: CredentialRole = key == .authentication ? .pin1 : .pin2
@@ -126,13 +129,14 @@ extension CardOperations {
 
   internal func publicationState(
     for role: CredentialRole,
-    scheme: ActivationScheme
+    scheme: ActivationScheme,
+    setupRecord: PinChangeRecord?
   ) throws -> ActivationReadiness {
     let probe = try probeRetryCounter(role: role)
     if case .other = probe { return .undecided }
     let record: PinChangeRecord
     do {
-      record = try checkedChangeRecord(role: role)
+      record = try setupRecord ?? checkedChangeRecord(role: role)
     } catch is ActivationGateError {
       return .undecided
     }

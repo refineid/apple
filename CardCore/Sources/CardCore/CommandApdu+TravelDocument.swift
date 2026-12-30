@@ -5,6 +5,14 @@ import Foundation
 
 /// Travel-document (ICAO Doc 9303) idempotent command APDUs.
 extension CommandApdu {
+  /// The registered citizen-card read always expects a protected reply.
+  internal static var tokenInfoWindow: Self? {
+    guard let file = ShortFileIdentifier(value: FineidValues.shortIdTokenInfo),
+      let length = ExpectedResponseLength(count: TokenInfoFile.serialWindow)
+    else { return nil }
+    return .readBinary(shortFile: file, offset: .zero, expectedLength: length)
+  }
+
   /// READ BINARY addressed by short file identifier: `00 B0 (80|SFI) offset Le`
   /// (ISO/IEC 7816-4 section 11.2.3).
   ///

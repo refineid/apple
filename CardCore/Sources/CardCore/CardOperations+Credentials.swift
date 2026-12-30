@@ -368,13 +368,13 @@ extension CardOperations {
     try performCredentialUpdate(reset)
   }
 
-  /// Sends one credential update and classifies the card's answer: it
-  /// either accepts, counts down the presented credential, or reports
-  /// the slot blocked or invalidated.
+  /// Invalidate setup observations before sending any credential update.
   private func performCredentialUpdate(
     _ command: consuming CredentialBearingCommand
   ) throws {
     referenceMemo.activatedNumbering = nil
+    referenceMemo.setupChanges.removeAll()
+    referenceMemo.setupChip = nil
     referenceMemo.probedRetryCounters.removeAll()
     let raw = try channel.transmit(command.intoTransportPayload())
     guard let response = ResponseApdu(raw: raw) else {

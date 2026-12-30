@@ -71,7 +71,7 @@ internal struct TravelDocumentProgressTests {
     ])
     #expect(throws: CardOperationError.travelDocumentMismatch) {
       try CardOperations(channel: channel).selectTravelDocument(
-        matching: WireHex.data("30030401BC"))
+        matching: .exact(WireHex.data("30030401BC")))
     }
     #expect(channel.isExhausted)
   }

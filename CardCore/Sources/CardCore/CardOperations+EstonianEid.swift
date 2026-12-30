@@ -49,6 +49,7 @@ extension CardOperations {
   /// document number from `MF / EF.D003` (with `DF.5000 / EF.5007` fallback).
   public func readCardIdentitySerials() throws -> CardIdentitySerials {
     referenceMemo.observedChip = nil
+    defer { referenceMemo.setupChip = nil }
     let serials = try identitySerials()
     referenceMemo.observedChip = serials.chipSerial
     return serials
@@ -74,7 +75,7 @@ extension CardOperations {
       referenceMemo.activatedNumbering == .citizen,
       referenceMemo.certificates[.authentication] != nil, canReadSelectedApplication
     {
-      chipSerial = try readTokenInfoChipSerial(for: .citizenSetup)
+      chipSerial = try referenceMemo.setupChip ?? readTokenInfoChipSerial(for: .citizenSetup)
     } else {
       chipSerial = try readChipSerial()
     }
