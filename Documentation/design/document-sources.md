@@ -48,10 +48,21 @@ A changed reader route ends that selection even if the personal
 certificate stays the same. The NFC worker checks the selection again
 at the credential boundary. A reader miss never selects a stored card.
 
-Card setup, the operation that obtains the access number and the
-separate token extension still consult their local stores.
-[Apple #138](https://github.com/refineid/apple/issues/138) tracks those
-source decisions and the [recognition measurements](nfc-reads.md#display-recognition-and-authorization).
+[Personal setup](../../Sources/App/CardPriming+Read.swift) can retain an
+existing system token after a [live serial match](nfc-reads.md#recognizing-a-registered-card).
+The selected registration, access number and serial must belong together.
+Recovery, a missing token or restricted signing requires fresh checks.
+[Registration](../../Sources/App/CardPriming+Register.swift) rechecks
+ownership of the field and the current token before reporting success.
+The setup reader and token extension still use their own protected stores.
+
+A [travel request](../../Sources/App/TravelDocumentReader+Request.swift)
+captures the registry selection before opening the field. Its serial
+shortcut also requires a recognized Finnish personal card on the live
+antenna. Other eligible bound reads compare the exact authentication
+leaf. The caller checks that the selection is current again after the
+read. The [wider registry migration](https://github.com/refineid/apple/issues/66)
+covers remaining source decisions across processes.
 
 ## What CardCore implements
 
