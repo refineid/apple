@@ -129,6 +129,9 @@ public struct CardOperations {
     guard selected.statusWord == .success else {
       throw CardOperationError.selectRejected(selected.statusWord)
     }
+    if resolvedNumbering == .estonian2025, expectedLength == nil {
+      return try readEstonianDirectory()
+    }
     var assembler = BinaryReadAssembler(
       mode: .toEndOfFile,
       expectedLength: expectedLength,
