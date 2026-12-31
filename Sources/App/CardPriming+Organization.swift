@@ -57,7 +57,7 @@
       return HoldRead(instance: instance, credentialReport: nil)
     }
 
-    /// The optional certificates read, then the organization prime stored.
+    /// Refresh optional certificates after the live activation check.
     private static func storeOrganization(
       certificate: Data,
       serial: ChipSerial,
@@ -65,22 +65,12 @@
       execution: HoldExecution
     ) throws {
       let check = try activationCheck(certificate: certificate, operations: operations)
-      let issuer = ChainMaterialCache.shared.issuer(
-        for: certificate,
-        cardIssuer: { try? operations.readCertificate(.issuing) },
-        cardRoot: { nil })
-      // Optional, so read last: a refused select of an absent file can
-      // leave another file current.
-      let signatureCertificate = operations.readSigningCertificateForActivatedCard()
+      let previous = OrganizationPrimeStore.read(answerToReset: execution.session.answerToReset)
+      let candidate = organizationPrime(
+        certificate: certificate, serial: serial, check: check, operations: operations,
+        previous: previous)
       execution.sheet.reach(.stored)
-      guard
-        let prime = OrganizationPrime(
-          certificate: certificate,
-          issuer: issuer,
-          signatureCertificate: signatureCertificate,
-          chipSerial: serial,
-          activationCheck: check)
-      else {
+      guard let prime = candidate else {
         Self.reportOrganization("prime", Failure.primeNotStored)
         throw Failure.primeNotStored
       }

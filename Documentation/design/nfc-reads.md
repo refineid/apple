@@ -427,6 +427,17 @@ change, raw command, error or key change invalidates that evidence.
 Expiry, a different registration or a lost continuous offer invalidates
 the selected leaf. The signature operation checks the live card again.
 
+### Organization cards
+
+The first setup reads the signing certificate while the PIN 1 channel
+is open. RAPP needs it before requesting PIN 2. A second NFC session
+cannot discover it without another PIN. Repeating setup of the same
+card keeps the live authentication, serial and activation checks but
+can skip the signing file and issuer reads under the
+[organization registration rules](ios.md#nfc-setup-reads).
+Compare those reads separately from a first setup. Removing the
+identity deliberately makes the next setup a first read.
+
 ## Short and extended certificate reads
 
 The first setup uses short reads to discover the exact DER length.

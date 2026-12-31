@@ -57,6 +57,86 @@
         return (payload, readBeforeStore)
       }
 
+      /// Model the live activation and companion PIN observations from PIN 1 PACE.
+      private static func organization(
+        _ card: FileSystemCardChannel,
+        chain: CardAuthorityChainFixtures.Chain,
+        previous: OrganizationPrime?,
+        serial: String = Self.chipSerial,
+        pin2: RetryProbeOutcome = .verified
+      ) throws -> OrganizationPrime {
+        let operations = CardOperations(channel: card, openedWith: .pin1)
+        operations.referenceMemo.activatedNumbering = .organization
+        operations.referenceMemo.probedRetryCounters[.pin2] = pin2
+        let live = try #require(ChipSerial(value: serial))
+        return try #require(
+          CardPriming.organizationPrime(
+            certificate: chain.leaf, serial: live, check: .passed,
+            operations: operations, previous: previous))
+      }
+
+      @Test("An organization card reads the signing leaf once and retains it across launches")
+      internal func repeatOrganizationSetup() throws {
+        ChainMaterialCache.shared.reset()
+        defer { ChainMaterialCache.shared.reset() }
+        let chain = try CardAuthorityChainFixtures.make()
+        let signing = try MockCardCertificate.makeCertificate(role: .qualifiedSignature)
+        let first = FileSystemCardChannel(files: [
+          (.issuingCertificate, chain.issuing), (.signatureCertificate, signing),
+        ])
+        let prime = try Self.organization(first, chain: chain, previous: nil)
+        #expect(prime.signatureCertificateDER == signing)
+        #expect(
+          first.filesRead == [
+            FileIdentifier.issuingCertificate.value, FileIdentifier.signatureCertificate.value,
+          ])
+
+        ChainMaterialCache.shared.reset()
+        let repeatCard = FileSystemCardChannel(files: [])
+        let saved = try JSONDecoder().decode(
+          OrganizationPrime.self, from: JSONEncoder().encode(prime))
+        let again = try Self.organization(repeatCard, chain: chain, previous: saved)
+        #expect(again == prime)
+        #expect(repeatCard.commandCount == 0)
+
+        for state in [RetryProbeOutcome.locked, .noInformation, .invalidated] {
+          let restricted = try Self.organization(
+            repeatCard, chain: chain, previous: saved, pin2: state)
+          #expect(restricted.signatureCertificateDER == nil)
+          #expect(restricted.certificateDER == chain.leaf)
+          #expect(repeatCard.commandCount == 0)
+        }
+      }
+
+      @Test("A different chip, renewed identity or wrong signing role needs fresh evidence")
+      internal func rejectUnboundOrganizationCertificate() throws {
+        ChainMaterialCache.shared.reset()
+        defer { ChainMaterialCache.shared.reset() }
+        let chain = try CardAuthorityChainFixtures.make()
+        let other = try CardAuthorityChainFixtures.make()
+        let signing = try MockCardCertificate.makeCertificate(role: .qualifiedSignature)
+        let replacement = try MockCardCertificate.makeCertificate(role: .qualifiedSignature)
+        let serial = try #require(ChipSerial(value: Self.chipSerial))
+        for (auth, chip, leaf) in [
+          (chain.leaf, "XB1234567", signing), (other.leaf, Self.chipSerial, signing),
+          (chain.leaf, Self.chipSerial, other.leaf), (chain.leaf, Self.chipSerial, chain.leaf),
+          (chain.leaf, Self.chipSerial, Data("malformed".utf8)),
+        ] {
+          let saved = try #require(
+            OrganizationPrime(
+              certificate: auth, issuer: other.issuing, signatureCertificate: leaf,
+              chipSerial: serial, activationCheck: .passed))
+          ChainMaterialCache.shared.reset()
+          let card = FileSystemCardChannel(files: [
+            (.issuingCertificate, chain.issuing), (.signatureCertificate, replacement),
+          ])
+          let fresh = try Self.organization(card, chain: chain, previous: saved, serial: chip)
+          #expect(fresh.issuerDER == chain.issuing)
+          #expect(fresh.signatureCertificateDER == replacement)
+          #expect(card.filesRead.contains(FileIdentifier.signatureCertificate.value))
+        }
+      }
+
       @Test
       internal func webSetupDefersBothSigningFiles() throws {
         ChainMaterialCache.shared.reset()

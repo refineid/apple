@@ -429,6 +429,16 @@ merely because setup succeeded.
 
 An organization card needs PIN-based PACE. Its registration retains the
 signing leaf for discovery because an extra PIN-free read is impossible.
+On repeat setup, check the live authentication certificate, chip serial,
+activation and PIN 2 readiness. Reuse an unexpired qualified signing
+certificate only for the same serial and identical authentication DER.
+The antenna answer alone identifies a model. A blocked or uncertain PIN 2
+withholds the signing leaf even for a matching registration. A saved
+issuer must directly issue the live authentication leaf to fill an
+issuer cache miss. As with the existing antenna registration, this assumes
+the qualified key stays with that chip and authentication certificate.
+If only the signing key is replaced, forget the identity and set it up
+again. Signature verification still checks the selected key.
 
 A matching issuer in the process cache saves one file read. Setup leaves
 the optional root to document signing, which fetches it on a cache miss

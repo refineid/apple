@@ -148,6 +148,48 @@
         activationCheck: activationCheck)
     }
 
+    /// Reuse public material only for the same live organization identity.
+    ///
+    /// The antenna answer identifies a model. Fresh authentication DER and
+    /// chip serial bind the stored record to this PIN 1 channel. A qualified
+    /// leaf must still pass the current session's signing readiness check.
+    internal static func organizationPrime(
+      certificate: Data,
+      serial: ChipSerial,
+      check: PrimedIdentity.ActivationCheck,
+      operations: CardOperations,
+      previous: OrganizationPrime?
+    ) -> OrganizationPrime? {
+      guard operations.resolvedNumbering == .organization else { return nil }
+      let same = previous?.chipSerial == serial && previous?.certificateDER == certificate
+      let cached = same ? previous : nil
+      let issuer = ChainMaterialCache.shared.issuer(
+        for: certificate,
+        cardIssuer: {
+          if let issuer = cached?.issuerDER,
+            CertificateIssuer.isDirectlyIssued(certificate, by: issuer, at: Date())
+          {
+            return issuer
+          }
+          return try? operations.readCertificate(.issuing)
+        },
+        cardRoot: { nil })
+      let signing: Data?
+      if let der = cached?.signatureCertificateDER, der != certificate,
+        CertificateFacts(der: der)?.isAuthenticationLeaf == false,
+        let leaf = CertBundle(leafDER: der, issuerDER: nil, role: .qualifiedSignature),
+        leaf.isCurrent(at: Date())
+      {
+        signing = (try? operations.signingReadiness()) == .onDemand ? der : nil
+      } else {
+        // A missing file can leave another file selected. Read this one last.
+        signing = operations.readSigningCertificateForActivatedCard()
+      }
+      return OrganizationPrime(
+        certificate: certificate, issuer: issuer, signatureCertificate: signing,
+        chipSerial: serial, activationCheck: check)
+    }
+
     /// Store only identities admitted by the same live check as the token driver.
     internal static func activationCheck(
       certificate: Data,
