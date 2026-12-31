@@ -158,9 +158,17 @@ struct Options {
   var assets: URL { output.appendingPathComponent("assets") }
 
   init() throws {
-    output = URL(fileURLWithPath: CommandLine.arguments[0])
+    let repositoryRoot = URL(fileURLWithPath: CommandLine.arguments[0])
+      .resolvingSymlinksInPath()
       .deletingLastPathComponent().deletingLastPathComponent()
-      .appendingPathComponent("build/store-screenshots/output")
+    var directory = stat()
+    guard stat(repositoryRoot.path, &directory) == 0 else {
+      throw CompositionError("Could not identify repository directory")
+    }
+    output = FileManager.default.temporaryDirectory
+      .appendingPathComponent("refineid-apple-cache-\(getuid())")
+      .appendingPathComponent("\(directory.st_dev)-\(directory.st_ino)")
+      .appendingPathComponent("store-screenshots/output")
     wallpaper = ProcessInfo.processInfo.environment["STORE_SCREENSHOT_WALLPAPER"]
     var args = CommandLine.arguments.dropFirst().makeIterator()
     while let option = args.next() {

@@ -35,7 +35,7 @@
 //   apple-app-store-connect-release-manager.swift capture-screenshots
 //       [--platform macos|ios|ipad|all] [--locale fi|en-US|sv|all]
 //       Captures every App Store screen from a demonstration launch and composes
-//       build/store-screenshots/output/<locale>/<DISPLAY_TYPE>/. See Metadata/screenshots/README.md.
+//       them under the checkout's temporary cache directory. See Metadata/screenshots/README.md.
 //   apple-app-store-connect-release-manager.swift get <path>
 //   apple-app-store-connect-release-manager.swift api <METHOD> <path> [json|-]
 //   apple-app-store-connect-release-manager.swift app-id
@@ -217,6 +217,18 @@ private let releaseRepositoryRoot = URL(fileURLWithPath: #filePath)
   .resolvingSymlinksInPath()
   .deletingLastPathComponent()
   .deletingLastPathComponent()
+private let releaseTemporaryBuildRoot: URL = {
+  // Match BuildPaths.worktree_cache, including when a checkout is reached via a symlink.
+  var directory = stat()
+  guard stat(releaseRepositoryRoot.path, &directory) == 0 else {
+    releaseFail("cannot identify the development checkout")
+  }
+  return releaseFileManager.temporaryDirectory
+    .appendingPathComponent("refineid-apple-cache-\(getuid())")
+    .appendingPathComponent("\(directory.st_dev)-\(directory.st_ino)")
+}()
+private let releaseTestFlightBuildRoot = releaseTemporaryBuildRoot.appendingPathComponent(
+  "testflight")
 private let bundleID = "fi.refineid.ReFineID"
 
 // What this file is called, read from how it was invoked so a rename
@@ -1986,7 +1998,7 @@ private func releaseCandidate(_ arguments: [String]) {
   if let credentials {
     releasePreflightCandidate(request, credentials: credentials)
   }
-  let outputRoot = releaseRepositoryRoot.appendingPathComponent("build/testflight")
+  let outputRoot = releaseTestFlightBuildRoot
   do {
     try releaseFileManager.createDirectory(
       at: outputRoot,
@@ -2205,7 +2217,7 @@ private enum StorePlatform: String, CaseIterable {
 }
 
 private let storeScope = "capture-screenshots"
-private let storeBuildRoot = releaseRepositoryRoot.appendingPathComponent("build/store-screenshots")
+private let storeBuildRoot = releaseTemporaryBuildRoot.appendingPathComponent("store-screenshots")
 private let storeScreenshots = storeBuildRoot.appendingPathComponent("output")
 private let storeAssets = storeScreenshots.appendingPathComponent("assets")
 private let storeComposer = releaseRepositoryRoot.appendingPathComponent(
@@ -3141,7 +3153,7 @@ private func storeVerify(_ platforms: [StorePlatform], _ locales: [StoreLocale])
 
 /// `capture-screenshots`: launches the app in a demonstration state for
 /// every chosen platform, screen and locale, captures the raw screens into
-/// build/store-screenshots/output/assets, composes the store images and checks them.
+/// `<tmp>/store-screenshots/output/assets`, composes the store images and checks them.
 private func releaseCaptureScreenshots(_ arguments: [String]) {
   var selectedPlatform: String?
   var selectedLocale: String?
@@ -3179,7 +3191,12 @@ private func releaseCaptureScreenshots(_ arguments: [String]) {
   installNote(storeScope, "composing")
   releaseRun(
     "/usr/bin/xcrun",
-    ["swift", storeComposer.path, "--platform", platformChoice, "--locale", localeChoice],
+    [
+      "swift", storeComposer.path,
+      "--platform", platformChoice,
+      "--locale", localeChoice,
+      "--output-dir", storeScreenshots.path,
+    ],
     currentDirectory: releaseRepositoryRoot,
     capture: true)
   storeVerify(platforms, locales)
@@ -3467,20 +3484,7 @@ private func releaseSigningArguments() -> [String] {
 private let installMacName = "RefineID.app"
 private let installMacTarget = URL(fileURLWithPath: "/Applications/RefineID.app")
 // Keep install intermediates separate from archives, exports and store screenshots.
-private let installBuildRoot: URL = {
-  guard ProcessInfo.processInfo.environment["REFINEID_APPLE_TEMPORARY_BUILDS"] == "1" else {
-    return releaseRepositoryRoot.appendingPathComponent("build")
-  }
-  // Match BuildPaths.worktree_cache, including when a checkout is reached via a symlink.
-  var directory = stat()
-  guard stat(releaseRepositoryRoot.path, &directory) == 0 else {
-    releaseFail("cannot identify the development checkout")
-  }
-  return releaseFileManager.temporaryDirectory
-    .appendingPathComponent("refineid-apple-cache-\(getuid())")
-    .appendingPathComponent("\(directory.st_dev)-\(directory.st_ino)")
-    .appendingPathComponent("installs")
-}()
+private let installBuildRoot = releaseTemporaryBuildRoot.appendingPathComponent("installs")
 private let installMacDerivedData = installBuildRoot.appendingPathComponent("install-macos")
 private let installLSRegister =
   "/System/Library/Frameworks/CoreServices.framework/Frameworks/"
@@ -5801,7 +5805,7 @@ func platform(_ platformName: String, shows folderName: String) -> Bool {
   }
 }
 
-// Uploads every PNG under build/store-screenshots/output/<locale>/<DISPLAY_TYPE>/
+// Uploads every PNG under storeScreenshots/<locale>/<DISPLAY_TYPE>/
 // for a platform's version, one screenshot set per display type.
 func pushScreenshots(_ platformName: String, _ version: String) {
   print("Uploading App Store version screenshots; TestFlight invitations use the latest approved")

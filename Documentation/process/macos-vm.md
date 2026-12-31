@@ -127,18 +127,17 @@ java -version
 ## Keep build products temporary
 
 Keep Git checkouts on the guest's persistent disk. Put disposable builds
-in the account's private macOS temporary directory. The test scripts use
+in the account's private macOS temporary directory. The test, release,
+screenshot, DMG, and local install scripts use
 `$TMPDIR/refineid-apple-cache-<uid>/<device>-<inode>/` by default. The
 last component identifies the checkout directory, so worktrees can build
 in parallel and reuse their own products until the next reboot.
 
 On a dedicated build VM, add these lines to `~/.zshenv` for Terminal
-and SSH sessions. The first setting moves the release manager's local
-`install-*` intermediates to the same temporary tree. The others keep
-Python bytecode and tool caches out of the checkout.
+and SSH sessions to keep Python bytecode and tool caches out of the
+checkout:
 
 ```sh
-export REFINEID_APPLE_TEMPORARY_BUILDS=1
 export PYTHONPYCACHEPREFIX="${TMPDIR%/}/python-pycache"
 export RUFF_CACHE_DIR="${TMPDIR%/}/ruff"
 export MYPY_CACHE_DIR="${TMPDIR%/}/mypy"
@@ -181,11 +180,11 @@ with the same DerivedData directory and remove only the abandoned job's
 disposable simulator. Never reset a shared simulator, clear Launch Services
 globally or delete a development installation to clean a test run.
 
-Copy any test reports you need to keep out of the temporary directory
-before restarting. On the tested macOS 26 guest a reboot cleared this
-directory. A suspended VM or restored snapshot can retain old builds.
-Installed apps, signing material, release archives, exports, and store
-screenshots have separate lifetimes. Keep them out of temporary storage.
+Copy any test reports or artifacts you need to keep out of the temporary
+directory before restarting. On the tested macOS 26 guest a reboot cleared
+this directory. A suspended VM or restored snapshot can retain old builds.
+Installed apps and signing material have separate lifetimes; keep them out
+of temporary storage.
 
 ### Optional comparison with the Rust reference
 
