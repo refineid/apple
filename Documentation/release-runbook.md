@@ -135,19 +135,26 @@ versions.
 
 ## Actions that require release-owner approval
 
-Stop immediately before each of these actions unless the release owner has
-explicitly approved that exact action and candidate:
+Approval gates apply to public App Store release actions, not TestFlight
+betas (owner decision 2026-12-31). Once the release owner requests a
+TestFlight upload or beta distribution, the operator may upload the
+inspected candidate, let the background monitor attach **What to Test**
+notes, and distribute to the requested TestFlight group without pausing
+between those steps.
 
-- Uploading a build to App Store Connect.
-- Distributing a build to a TestFlight group.
-- Creating a `dev`, `beta`, `rc`, or final release tag.
+Stop immediately before each of these public App Store actions unless
+the release owner has explicitly approved that exact action and
+candidate:
+
 - Attaching a build to an App Store version.
 - Submitting a version to App Review.
+- Creating a final public release tag.
 
 Approval for one action does not authorize later actions. In particular,
-approval to upload does not authorize submission. Approval to submit does
-authorize the public release: versions release automatically on App Review
-approval (owner decision 2026-08-22, first applied by 26.8.21).
+a TestFlight upload does not authorize App Store submission. Approval to
+submit does authorize the public release: versions release automatically
+on App Review approval (owner decision 2026-08-22, first applied by
+26.8.21).
 
 Never display, copy into a report, commit, or transmit an App Store Connect
 private key. Check only whether the expected key file exists.
@@ -271,7 +278,7 @@ archive check to make a release continue.
 
 ## 3. Upload the macOS candidate
 
-After explicit upload approval, run:
+To upload an inspected candidate to App Store Connect / TestFlight, run:
 
 ```sh
 Scripts/apple-app-store-connect-release-manager.swift candidate macos --upload
@@ -290,8 +297,17 @@ An upload is immutable. If the artifact is wrong, fix the source and upload a
 new, higher build. Never claim that an existing App Store Connect build was
 replaced.
 
-App Store Connect processes uploads asynchronously. Do not use an arbitrary
-sleep as evidence that processing completed. Query the actual build state:
+App Store Connect processes uploads asynchronously. When `Metadata/appstore.json`
+has matching `whatToTestVersion` and localized `whatToTest` notes, `candidate --upload`
+spawns a detached `what-to-test <platform> <version> <build>` monitor in the background
+(logging under `$TMPDIR/refineid-apple-cache-<uid>/<dev>-<ino>/testflight/`) that polls
+until the uploaded build reaches `VALID` and attaches TestFlight **What to Test** notes
+automatically without adding or submitting any beta group. If a background monitor times
+out or fails, run `Scripts/apple-app-store-connect-release-manager.swift what-to-test
+<platform> <version> <build>` directly to retry.
+
+Do not use an arbitrary sleep as evidence that processing completed. Query the
+actual build state:
 
 ```sh
 Scripts/apple-app-store-connect-release-manager.swift builds macos
@@ -353,7 +369,8 @@ interface treatment. See
 [apple_screenshot_upload](references.md#apple_screenshot_upload).
 
 
-After explicit approval for the named tester group:
+To distribute the build to a named TestFlight group (and set or update
+its **What to Test** notes):
 
 ```sh
 Scripts/apple-app-store-connect-release-manager.swift distribute macos <group> <build-id>
@@ -404,8 +421,9 @@ Do not substitute a locally installed `Release` build for TestFlight evidence.
 
 ## 5. Prepare the App Store version
 
-Let `VERSION` and `BUILD` be the exact pair printed during upload. After
-approval for each mutating step, use:
+Let `VERSION` and `BUILD` be the exact pair printed during upload. Sync the
+draft version metadata and assets, then after explicit approval run
+`attach-build`:
 
 ```sh
 Scripts/apple-app-store-connect-release-manager.swift ensure-version macos "$VERSION"
@@ -570,8 +588,7 @@ TestFlight group and validation result:
 Hardware evidence reference:
 Metadata revision:
 Export-compliance evidence reference:
-Approver for upload:
-Approver for submission:
+Approver for App Store attachment/submission:
 Review submission identifier:
 Approval result:
 Approver for public release:
@@ -590,6 +607,6 @@ Use this wording when delegating a candidate build:
 > Use only the repository's authoritative release scripts. Do not substitute
 > raw `xcodebuild`, do not use the local Release install as release evidence,
 > and do not activate or mutate a card. Stop for explicit approval immediately
-> before upload, TestFlight distribution, tagging, build attachment, App Review
-> submission, and public release. Report the source commit, version, build,
-> archive inspection result, and App Store Connect state.
+> before attaching a build to an App Store version, submitting to App Review /
+> public release, or creating a final release tag. Report the source commit,
+> version, build, archive inspection result, and App Store Connect state.

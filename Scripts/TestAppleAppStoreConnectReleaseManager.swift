@@ -229,6 +229,26 @@ private func commandCases() -> [CommandCase] {
       "reject invalid attach-build version locally", ["attach-build", "ios", "26.2", "opaque"],
       "invalid marketing version"),
     rejected(
+      "reject invalid what-to-test version locally",
+      ["what-to-test", "ios", "26.2", "1798727645"],
+      "invalid marketing version"),
+    rejected(
+      "reject invalid what-to-test build locally",
+      ["what-to-test", "ios", "26.12.31", "1..2"],
+      "invalid build number"),
+    rejected(
+      "reject incomplete what-to-test arity locally",
+      ["what-to-test", "ios", "26.12.31"],
+      "unknown command or wrong arguments"),
+    rejected(
+      "reject unknown what-to-test platform locally",
+      ["what-to-test", "tvos", "26.12.31", "1798727645"],
+      "platform is ios or macos, not 'tvos'"),
+    rejected(
+      "reject mismatched what-to-test notes version locally",
+      ["what-to-test", "ios", "99.1.1", "1798727645"],
+      "What to Test in Metadata/appstore.json is for version"),
+    rejected(
       "unknown candidate flag fails cleanly", ["candidate", "--not-a-flag"],
       "unknown candidate argument: --not-a-flag"),
     rejected(
@@ -380,6 +400,162 @@ private let lifecycleDriver = #"""
       !testflightPath.hasPrefix(releaseRepositoryRoot.path + "/")
     else { releaseFail("unexpected temporary build path") }
     print("synthetic-temporary-paths-ok")
+  case "what-to-test-monitor":
+    let sampleMetadata: [String: Any] = [
+      "whatToTestVersion": "26.12.31",
+      "localizations": [
+        "en-US": ["whatToTest": ["ios": "Test iOS", "macos": "Test Mac"]],
+        "fi": ["whatToTest": ["ios": "Testaa iOS", "macos": ""]],
+      ],
+    ]
+    guard
+      releaseWhatToTestValidationError(
+        platformName: "ios", version: "26.12.31", metadata: sampleMetadata) == nil,
+      releaseWhatToTestValidationError(
+        platformName: "ios", version: "26.12.30", metadata: sampleMetadata) != nil,
+      releaseWhatToTestValidationError(
+        platformName: "macos", version: "26.12.31", metadata: sampleMetadata) != nil,
+      releaseWhatToTestValidationError(
+        platformName: "ios", version: "26.12.31",
+        metadata: ["whatToTestVersion": "26.12.31", "localizations": [:]]) != nil
+    else { releaseFail("what-to-test validation mismatch") }
+    let included: [[String: Any]] = [
+      ["id": "prv-1", "type": "preReleaseVersions", "attributes": ["version": "26.12.31"]],
+      ["id": "prv-other", "type": "preReleaseVersions", "attributes": ["version": "26.12.30"]],
+    ]
+    func buildEntry(
+      _ id: String, state: String, buildVersion: String = "1798727645",
+      marketingRef: String = "prv-1", expired: Bool = false
+    ) -> [String: Any] {
+      [
+        "id": id,
+        "attributes": ["version": buildVersion, "processingState": state, "expired": expired],
+        "relationships": ["preReleaseVersion": ["data": ["id": marketingRef]]],
+      ]
+    }
+    guard
+      releaseEvaluateBuildReadiness(
+        builds: [], included: included, version: "26.12.31", buildNumber: "1798727645") == .pending,
+      releaseEvaluateBuildReadiness(
+        builds: [
+          buildEntry("b-old", state: "VALID", marketingRef: "prv-other"),
+          buildEntry("b-other-num", state: "VALID", buildVersion: "1798727644"),
+        ],
+        included: included, version: "26.12.31", buildNumber: "1798727645") == .pending,
+      releaseEvaluateBuildReadiness(
+        builds: [buildEntry("b-1", state: "PROCESSING")], included: included,
+        version: "26.12.31", buildNumber: "1798727645") == .pending,
+      releaseEvaluateBuildReadiness(
+        builds: [buildEntry("b-1", state: "VALID"), buildEntry("b-1", state: "VALID")],
+        included: included, version: "26.12.31", buildNumber: "1798727645") == .ready("b-1")
+    else { releaseFail("build readiness happy-path mismatch") }
+    if case .terminal = releaseEvaluateBuildReadiness(
+      builds: [buildEntry("b-1", state: "FAILED")], included: included,
+      version: "26.12.31", buildNumber: "1798727645"),
+      case .terminal = releaseEvaluateBuildReadiness(
+        builds: [buildEntry("b-1", state: "INVALID")], included: included,
+        version: "26.12.31", buildNumber: "1798727645"),
+      case .terminal = releaseEvaluateBuildReadiness(
+        builds: [buildEntry("b-1", state: "VALID", expired: true)], included: included,
+        version: "26.12.31", buildNumber: "1798727645"),
+      case .terminal = releaseEvaluateBuildReadiness(
+        builds: [buildEntry("b-1", state: "VALID"), buildEntry("b-2", state: "VALID")],
+        included: included, version: "26.12.31", buildNumber: "1798727645")
+    {
+      // All terminal states matched.
+    } else {
+      releaseFail("build readiness terminal-state mismatch")
+    }
+    guard
+      releasePollBuildReadiness(
+        initialPath: "/v1/builds", version: "26.12.31", buildNumber: "1798727645",
+        fetch: { _ in ReleaseAPIResponse(status: 0, data: Data(), body: [:], text: "offline") })
+        == .pending,
+      releasePollBuildReadiness(
+        initialPath: "/v1/builds", version: "26.12.31", buildNumber: "1798727645",
+        fetch: { _ in ReleaseAPIResponse(status: 429, data: Data(), body: [:], text: "slow down") })
+        == .pending,
+      releasePollBuildReadiness(
+        initialPath: "/v1/builds", version: "26.12.31", buildNumber: "1798727645",
+        fetch: { _ in ReleaseAPIResponse(status: 503, data: Data(), body: [:], text: "unavailable") }
+      ) == .pending
+    else { releaseFail("retryable poll error mismatch") }
+    if case .terminal = releasePollBuildReadiness(
+      initialPath: "/v1/builds", version: "26.12.31", buildNumber: "1798727645",
+      fetch: { _ in ReleaseAPIResponse(status: 403, data: Data(), body: [:], text: "forbidden") })
+    {
+      // Non-retryable 4xx failed fast.
+    } else {
+      releaseFail("non-retryable poll error should be terminal")
+    }
+    let detachedScratch = releaseFileManager.temporaryDirectory
+      .appendingPathComponent("refineid-detached-test-\(UUID().uuidString)")
+    try releaseFileManager.createDirectory(at: detachedScratch, withIntermediateDirectories: true)
+    defer { try? releaseFileManager.removeItem(at: detachedScratch) }
+    let detachedLog = detachedScratch.appendingPathComponent("monitor.log")
+    let parentSid = getsid(0)
+    let spawned = releaseSpawnDetached(
+      executable: "/usr/bin/python3",
+      arguments: [
+        "-c",
+        "import os; print(f'{os.getpid()} {os.getpgrp()} {os.getsid(0)}', flush=True)",
+      ],
+      workingDirectory: detachedScratch,
+      logURL: detachedLog)
+    guard case .success(let detachedPID) = spawned else {
+      releaseFail("detached spawn failed")
+    }
+    var status: Int32 = 0
+    _ = waitpid(detachedPID, &status, 0)
+    let logText = (try? String(contentsOf: detachedLog, encoding: .utf8))?
+      .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    var logInfo = stat()
+    guard stat(detachedLog.path, &logInfo) == 0,
+      (logInfo.st_mode & 0o777) == (S_IRUSR | S_IWUSR),
+      logText == "\(detachedPID) \(detachedPID) \(detachedPID)",
+      detachedPID != parentSid
+    else { releaseFail("detached session or log permissions mismatch: '\(logText)'") }
+    var clock: TimeInterval = 0
+    var sleeps: [TimeInterval] = []
+    var pollSequence: [ReleaseBuildReadiness] = [.pending, .pending, .ready("b-ready")]
+    let waited = releaseWaitForBuildReady(
+      timeout: 30, pollInterval: 10,
+      now: { clock },
+      wait: { delta in
+        sleeps.append(delta)
+        clock += delta
+      },
+      poll: { pollSequence.removeFirst() })
+    guard waited == .success("b-ready"), sleeps == [10, 10] else {
+      releaseFail("build wait success mismatch")
+    }
+    clock = 0
+    sleeps.removeAll()
+    let timedOut = releaseWaitForBuildReady(
+      timeout: 25, pollInterval: 10,
+      now: { clock },
+      wait: { delta in
+        sleeps.append(delta)
+        clock += delta
+      },
+      poll: { .pending })
+    guard case .failure = timedOut, sleeps == [10, 10, 5] else {
+      releaseFail("build wait timeout mismatch")
+    }
+    clock = 0
+    sleeps.removeAll()
+    let failed = releaseWaitForBuildReady(
+      timeout: 25, pollInterval: 10,
+      now: { clock },
+      wait: { delta in
+        sleeps.append(delta)
+        clock += delta
+      },
+      poll: { .terminal("failed") })
+    guard failed == .failure(ReleaseWaitError(message: "failed")), sleeps.isEmpty else {
+      releaseFail("build wait terminal mismatch")
+    }
+    print("synthetic-what-to-test-monitor-ok")
   case "inherit":
     releaseRun("/usr/bin/env", ["python3", "-c", lifecycleEmitter,
       String(lifecycleSingleOutputRepeatCount), String(EXIT_SUCCESS)])
@@ -1286,6 +1462,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
   let cases: [(String, Int32, String, Int32?)] = [
     ("show-simulator", successExitStatus, "synthetic-simulator-ok", nil),
     ("temporary-build-paths", successExitStatus, "synthetic-temporary-paths-ok", nil),
+    ("what-to-test-monitor", successExitStatus, "synthetic-what-to-test-monitor-ok", nil),
     ("archive-profiles", successExitStatus, "synthetic-archive-profiles-ok", nil),
     ("release-numbers", successExitStatus, "synthetic-release-numbers-ok", nil),
     ("complete-columns", successExitStatus, "synthetic-complete-columns-ok", nil),
