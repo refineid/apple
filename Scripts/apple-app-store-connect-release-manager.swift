@@ -2799,11 +2799,31 @@ private func storeCaptureMacWindow(app: URL, arguments: [String], to destination
     })
 }
 
+/// Reject a missing or sub-Retina display before spending time building the Mac app.
+private func storeMacDisplayScaleFailure(scale: Double?) -> String? {
+  let minimum = Double(storeMacMinimumScale)
+  guard let scale, scale.isFinite, scale > 0 else {
+    return "no active display found; macOS screenshots require a \(storeMacMinimumScale)x "
+      + "Retina display."
+  }
+  guard scale >= minimum else {
+    let observed = scale.rounded() == scale ? "\(Int(scale))" : "\(scale)"
+    return "the active display scale is \(observed)x (requires at least "
+      + "\(storeMacMinimumScale)x). Switch to a Retina/HiDPI resolution in System Settings > "
+      + "Displays before capturing macOS screenshots."
+  }
+  return nil
+}
+
 /// Builds the Mac app and captures every Mac screen in every locale.
 ///
 /// The build is a second copy beside the installed one. Its token
 /// extensions are unregistered after each launch so the installed driver stays selected.
 private func storeCaptureMac(_ locales: [StoreLocale]) {
+  let activeScale = (NSScreen.main ?? NSScreen.screens.first).map { Double($0.backingScaleFactor) }
+  if let failure = storeMacDisplayScaleFailure(scale: activeScale) {
+    releaseFail(failure)
+  }
   guard CGPreflightScreenCaptureAccess() else {
     releaseFail(
       "this terminal may not record the screen. Allow it under System Settings > "
