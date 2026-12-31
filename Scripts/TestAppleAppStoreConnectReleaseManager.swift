@@ -666,6 +666,16 @@ private let lifecycleDriver = #"""
     guard desktop.publish(pictured, to: link) != nil, try Data(contentsOf: file) == prior,
       desktop.publish(pictured, to: file) == nil, try Data(contentsOf: file) == pictured.source
     else { releaseFail("desktop scale or publication") }
+    guard storeMacDisplayScaleFailure(scale: nil) != nil,
+      storeMacDisplayScaleFailure(scale: 0) != nil,
+      storeMacDisplayScaleFailure(scale: -Double(storeMacMinimumScale)) != nil,
+      storeMacDisplayScaleFailure(scale: .nan) != nil,
+      storeMacDisplayScaleFailure(scale: .infinity) != nil,
+      storeMacDisplayScaleFailure(scale: 1) != nil,
+      storeMacDisplayScaleFailure(scale: Double(storeMacMinimumScale) - 0.5) != nil,
+      storeMacDisplayScaleFailure(scale: Double(storeMacMinimumScale)) == nil,
+      storeMacDisplayScaleFailure(scale: Double(storeMacMinimumScale) + 1) == nil
+    else { releaseFail("desktop display preflight scale check") }
 
     // Sixteen empty columns belong inside the time. A wider break starts
     // the date. Right-side indicators and pixels below the bar must survive.
