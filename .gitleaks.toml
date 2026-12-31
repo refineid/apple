@@ -2,13 +2,14 @@
 #
 # gitleaks configuration: the default rules, minus things that hold no
 # secret: the published RAPP conformance vectors, whose fields are example
-# values of the protocol; the Swift type annotations of keys the tests
-# generate at run time; the CPace domain-separation names the protocol
-# documents quote; the field names of the Noise test vectors; and the card
-# numbering case the signing path compares against a stored identity.
-# The history holds all of them, so each entry combines the narrowest
-# constraints that identify it: the rule, the path, and a line or value
-# pattern.
+# values of the protocol; the Swift type annotations of keys tests and the
+# debug virtual SCS reader generate at run time; the CPace domain-separation
+# names the protocol documents quote; the field names of the Noise test
+# vectors; the card numbering case the signing path compares against a
+# stored identity; and the PIN 1 maximum length constant in setup
+# authentication. The history holds all of them, so each entry combines the
+# narrowest constraints that identify it: the rule, the path, and a line or
+# value pattern.
 
 title = "refineid-apple"
 
@@ -20,11 +21,15 @@ description = "published protocol conformance vectors"
 paths = ['''^Documentation/rapp-conformance/.*\.json$''']
 
 [[allowlists]]
-description = "type annotations of keys the tests generate"
+description = "type annotations of keys tests and debug virtual SCS reader generate"
+targetRules = ["generic-api-key"]
 condition = "AND"
-regexTarget = "line"
-paths = ['''^(CardCore/)?Tests/.*\.swift$''']
-regexes = ['''(?i)key: P(256|384)\.Signing\.PrivateKey''']
+regexTarget = "secret"
+paths = [
+  '''^(CardCore/)?Tests/.*\.swift$''',
+  '''^CardCore/Sources/CardCore/VirtualScsReader\.swift$''',
+]
+regexes = ['''^P(256|384)\.Signing\.PrivateKey$''']
 
 [[allowlists]]
 description = "CPace domain-separation names quoted by the protocol documents"
@@ -47,3 +52,11 @@ condition = "AND"
 regexTarget = "line"
 paths = ['''^CardCore/Tests/RappEngineTests/NoiseVector\.swift$''']
 regexes = ['''case \w+KeyHex = "[a-z0-9_]+_hex"''']
+
+[[allowlists]]
+description = "PIN 1 maximum length constant in setup authentication ternary"
+targetRules = ["generic-api-key"]
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^Sources/App/SetupAuthenticationFlow\.swift$''']
+regexes = ['''^Pin1\.maximumDigitCount$''']

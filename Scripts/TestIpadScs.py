@@ -147,9 +147,10 @@ def request(
     if method == "OPTIONS":
         headers["Access-Control-Request-Method"] = "POST"
         headers["Access-Control-Request-Headers"] = "content-type"
-    with contextlib.closing(
-        http.client.HTTPSConnection(HOST, port, context=context, timeout=5)
-    ) as client:
+    # context comes from ssl.create_default_context(cafile=ca) with verification enabled.
+    # nosemgrep: httpsconnection-detected
+    connection = http.client.HTTPSConnection(HOST, port, context=context, timeout=5)
+    with contextlib.closing(connection) as client:
         client.request(method, path, body=body, headers=headers)
         response = client.getresponse()
         if response.status != 200 or response.getheader("Access-Control-Allow-Origin") not in (
