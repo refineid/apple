@@ -303,6 +303,28 @@ change of selection or cancellation invalidates the request. This check
 grants no PIN reuse and does not apply to document signing, attached
 readers, organization cards or Estonian cards.
 
+## EstEID 2025 directory reads
+
+The [EstEID 2025 profile](../card-types.md#other-field-observations)
+shares the PKCS#15 application with FINEID. Once the card has identified
+itself through its credential references, follow its directory entries
+to find the current certificate, including a replacement after re-keying.
+
+On the iPhone, the card selected the object directory (`5031`) but
+returned empty `6282` for both 128 bytes and the full short response
+(`Le=00`). The directory contained 40 bytes. A 64-byte request failed,
+32 succeeded, 16 at offset 32 failed and 8 succeeded. An empty `6B00`
+at offset 40 confirmed the end. The certificate directory needed 80 more
+bytes after two full 128-byte reads. The key directory ended exactly
+after four full reads. Treating every empty response as the end would
+lose the last 80 bytes of the certificate directory.
+
+On empty `6282`, narrow the remaining range at the first unread offset.
+Keep accepted bytes. An empty `6B00` can end a nonempty directory only.
+A security refusal stops discovery. Never use a partial directory to
+choose a default key. Document numbers and DER certificates keep their
+own exact-length checks.
+
 ## Display, recognition and authorization
 
 Displaying the saved registration requires **zero card exchanges**.

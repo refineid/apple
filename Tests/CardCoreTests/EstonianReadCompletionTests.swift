@@ -68,6 +68,99 @@ internal struct EstonianReadCompletionTests {
     }
   }
 
+  @Test("EstEID 2025 reads the short object directory and follows its re-keyed path")
+  internal func protectedObjectDirectory() throws {
+    let success = Fixture.status(.success)
+    let eof = Fixture.status(.endOfFile)
+    let end = Fixture.status(.wrongParametersP1P2)
+    let app = (Fixture.selectApp, success)
+    let read = WireHex.data("00B0000080")
+    let directory = Fixture.objectDirectory() + WireHex.data("00000000000000000000")
+    let first = directory.prefix(32)
+    let script = [
+      app, (Fixture.selectEf(.objectDirectory), success),
+      (read, eof), (WireHex.data("00B0000000"), eof), (WireHex.data("00B0000040"), eof),
+      (WireHex.data("00B0000020"), first + success), (WireHex.data("00B0002010"), eof),
+      (WireHex.data("00B0002008"), directory.dropFirst(first.count) + success),
+      (WireHex.data("00B0002804"), end),
+      (Fixture.selectEf(Fixture.certificateDirectoryFile), success),
+      (read, Fixture.certificateDirectory() + success),
+      (Fixture.selectEf(Fixture.privateKeyDirectoryFile), success),
+      (read, Fixture.privateKeyDirectory() + success),
+      (WireHex.data("00A4080C04ADF13412"), success),
+      (read, Fixture.syntheticAuthCertDer + success), app,
+    ]
+    let channel = ScriptedChannel(wire: script)
+    let session = CardOperations(channel: channel, numbering: .estonian2025)
+    let certificate = try session.readCertificate(.authentication)
+    #expect(certificate == Fixture.syntheticAuthCertDer)
+    #expect(channel.isExhausted)
+  }
+
+  @Test("Empty EOF after a full block still requires the last directory bytes")
+  internal func directoryTail() throws {
+    let success = Fixture.status(.success)
+    let eof = Fixture.status(.endOfFile)
+    let block = Data(count: ReadChunkLength.plain.count)
+    let tail = WireHex.data("0102")
+    let channel = ScriptedChannel(wire: [
+      (Fixture.selectEf(.objectDirectory), success),
+      (WireHex.data("00B0000080"), block + success),
+      (WireHex.data("00B0008080"), eof), (WireHex.data("00B0008040"), eof),
+      (WireHex.data("00B0008020"), eof), (WireHex.data("00B0008010"), eof),
+      (WireHex.data("00B0008008"), eof), (WireHex.data("00B0008004"), eof),
+      (WireHex.data("00B0008002"), tail + success), (WireHex.data("00B0008201"), eof),
+    ])
+    let session = CardOperations(channel: channel, numbering: .estonian2025)
+    let bytes = try session.readElementaryFile(.objectDirectory, expectedLength: nil)
+    #expect(bytes == block + tail)
+    #expect(channel.isExhausted)
+  }
+
+  @Test("A complete block can end in an empty success or a bad offset")
+  internal func completeDirectoryBlock() throws {
+    let success = Fixture.status(.success)
+    let select = (Fixture.selectEf(.objectDirectory), success)
+    let read = WireHex.data("00B0000080")
+    let block = Data(count: ReadChunkLength.plain.count)
+    for end in [success, Fixture.status(.wrongParametersP1P2)] {
+      let channel = ScriptedChannel(wire: [
+        select, (read, block + success), (WireHex.data("00B0008080"), end),
+      ])
+      let session = CardOperations(channel: channel, numbering: .estonian2025)
+      let bytes = try session.readElementaryFile(.objectDirectory, expectedLength: nil)
+      #expect(bytes == block)
+      #expect(channel.isExhausted)
+    }
+    let empty = ScriptedChannel(wire: [select, (read, success)])
+    let session = CardOperations(channel: empty, numbering: .estonian2025)
+    #expect(throws: CardOperationError.readFailed(.emptyFile)) {
+      _ = try session.readElementaryFile(.objectDirectory, expectedLength: nil)
+    }
+    #expect(empty.isExhausted)
+  }
+
+  @Test("A directory length probe cannot hide an access refusal or a bad offset at zero")
+  internal func refusedDirectoryRead() {
+    let failures: [(StatusWord, [(String, String)])] = [
+      (.wrongParametersP1P2, [("00B0000080", "6B00")]),
+      (
+        .securityNotSatisfied,
+        [
+          ("00B0000080", "6282"), ("00B0000000", "6282"), ("00B0000040", "6982"),
+        ]
+      ),
+    ]
+    for (reason, attempts) in failures {
+      let channel = ScriptedChannel([("00A4020C025031", "9000")] + attempts)
+      let session = CardOperations(channel: channel, numbering: .estonian2025)
+      #expect(throws: CardOperationError.readFailed(.unexpectedStatus(reason))) {
+        _ = try session.readElementaryFile(.objectDirectory, expectedLength: nil)
+      }
+      #expect(channel.isExhausted)
+    }
+  }
+
   @Test("Neither certificate profile can return a prefix as the complete DER object")
   internal func truncatedCertificate() {
     // A long-form SEQUENCE declaring 256 content bytes, cut at a full

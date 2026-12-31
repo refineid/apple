@@ -63,10 +63,44 @@ extension CardOperations {
     return ConfirmedBinaryRead(bytes: collected, end: .incomplete)
   }
 
+  /// EstEID 2025 returns empty 6282 when a directory read crosses EOF,
+  /// including after a full chunk.
+  ///
+  /// Narrow the remaining range on refusal and keep successful bytes, so
+  /// each probe starts at the first unread offset. At most seven probes
+  /// resolve a tail shorter than 128 bytes.
+  internal func readEstonianDirectory() throws -> Data {
+    var bytes = Data()
+    var endLimit = BinaryReadAssembler.maximumTotalLength
+    var findingEnd = false
+    while bytes.count < endLimit {
+      let remaining = endLimit - bytes.count
+      let upperHalf = (remaining + 1) >> 1
+      let want = findingEnd ? upperHalf : min(remaining, channel.readChunkLength.count)
+      let (reply, requested) = try readConfirmedChunk(
+        at: bytes.count, want: want, remaining: remaining, retryMaximum: !findingEnd)
+      if reply.statusWord == .endOfFile, reply.payload.isEmpty {
+        endLimit = bytes.count + want - 1
+        findingEnd = true
+        continue
+      }
+      // The validated chunk can also end with empty 9000 or, after
+      // data, empty 6B00. Neither can establish a file at offset zero.
+      if reply.payload.isEmpty { break }
+      bytes.append(reply.payload)
+      if reply.statusWord == .endOfFile || (!findingEnd && reply.payload.count < requested) {
+        break
+      }
+    }
+    guard !bytes.isEmpty else { throw CardOperationError.readFailed(.emptyFile) }
+    return bytes
+  }
+
   private func readConfirmedChunk(
     at offset: Int,
     want: Int,
-    remaining: Int
+    remaining: Int,
+    retryMaximum: Bool = true
   ) throws -> (response: ResponseApdu, effectiveWant: Int) {
     guard
       let offsetUInt16 = UInt16(exactly: offset),
@@ -79,7 +113,7 @@ extension CardOperations {
     var effectiveWant = want
     if response.statusWord == .endOfFile,
       response.payload.isEmpty,
-      offset == 0,
+      offset == 0, retryMaximum,
       want < ExpectedResponseLength.maximum,
       let maxExpected = ExpectedResponseLength(count: ExpectedResponseLength.maximum)
     {
