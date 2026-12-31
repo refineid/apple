@@ -405,8 +405,9 @@ On a recognized Finnish personal card, setup opens CAN-PACE and reads
 the serial from TokenInfo. For an existing bound registration, try direct
 EF.CardAccess selection and short file addressing for TokenInfo. Fall back
 to explicit file selection on an unsupported address. A complete match
-can retain an existing system
-token, its selected credential and its preview. Recognition never approves
+can retain the existing token, selected credential and preview in
+[nine replies](nfc-reads.md#recognizing-a-registered-card) on the
+measured card. Displaying the saved identity needs no tap. Recognition never approves
 a new registration. A missing token, a restricted signing record or recovery
 requires the full path. A new card needs its own certificate.
 
@@ -436,13 +437,15 @@ The trusted list still determines signer trust. A missing issuer or a
 card without a root file saves no root payload. Organization setup already
 omits the root.
 
-A protected FINEID certificate read requests up to 223 bytes from offset
+An initial protected FINEID certificate read requests up to 223 bytes from offset
 zero. The DER header bounds the final read. A 1,066-byte certificate
 takes five reads and a 1,122-byte certificate takes six. A size refusal
 limits the rest of the file to 128-byte chunks. Plain reads, unframed
 files and the first read of other DER objects keep the 128-byte limit.
-See [the NFC exchange guide](nfc-reads.md)
-for the commands, measurements and cache lifetimes.
+A bound preview can use [one exact extended certificate read](nfc-reads.md#short-and-extended-certificate-reads)
+on a recognized Finnish personal card when its registration lacks a
+bounded serial. An existing serial mismatch ends the request. Image
+transfers have [separate limits](nfc-reads.md#contact-reader-after-login-discovery).
 
 In development builds, each NFC exchange records its existing redacted
 diagnostic line in memory. A phase message or the end of the hold flushes
