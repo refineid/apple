@@ -42,6 +42,7 @@
 //   apple-app-store-connect-release-manager.swift state
 //   apple-app-store-connect-release-manager.swift builds <ios|macos>
 //   apple-app-store-connect-release-manager.swift version <ios|macos> <versionString>
+//   apple-app-store-connect-release-manager.swift what-to-test <ios|macos> <versionString> <build>
 //   apple-app-store-connect-release-manager.swift distribute <ios|macos> [group [build-id]]
 //   apple-app-store-connect-release-manager.swift add-tester <email> [group]
 //   apple-app-store-connect-release-manager.swift invite <email>
@@ -1234,6 +1235,8 @@ private let ascAPIBase = "https://api.appstoreconnect.apple.com"
 private let ascTokenLifetimeSeconds = 1_200
 private let ascTokenRefreshMarginSeconds = 60
 private let httpSuccessStatusRange = 200..<300
+private let httpTooManyRequestsStatus = 429
+private let httpServerErrorStatusRange = 500..<600
 
 private func releaseHomeDirectory(
   environment: [String: String] = ProcessInfo.processInfo.environment
@@ -2090,6 +2093,8 @@ private func releaseCandidate(_ arguments: [String]) {
       _ = ensureVersion(platform.rawValue, marketingVersion)
       pushMetadata(platform.rawValue, marketingVersion)
       pushScreenshots(platform.rawValue, marketingVersion)
+      releaseSpawnWhatToTestMonitor(
+        platform: platform, version: marketingVersion, buildNumber: buildNumber)
     }
   }
   print("Candidate complete: \(marketingVersion) (\(buildNumber)), commit \(commit)")
@@ -2536,7 +2541,7 @@ private func storeIsFrontmost(_ pid: pid_t) -> Bool {
 /// frontmost for its frame to count. Answers why it failed, or nil.
 private func storeSettledCapture(
   to destination: URL, for target: StoreCaptureTarget,
-  frontmost pid: pid_t? = nil, activate: () -> Void = {},
+  frontmost pid: pid_t? = nil, activate: (() -> Void)? = nil,
   capture: (URL) -> Bool
 ) -> String? {
   let scratch = releaseFileManager.temporaryDirectory
@@ -2550,7 +2555,7 @@ private func storeSettledCapture(
   var history = StoreCaptureHistory()
   for attempt in 0..<storeSettleAttempts {
     guard !installCancellation.pending else { return "capture interrupted" }
-    activate()
+    activate?()
     macSettle(for: storeSettleInterval)
     guard pid.map(storeIsFrontmost) ?? true else {
       history = StoreCaptureHistory()
@@ -4731,6 +4736,8 @@ private func printReleaseManagerUsage() {
           List TestFlight groups with IDs and distribution flags.
       builds <ios|macos>
           List recent TestFlight/App Store builds with version, build number, state, and ID.
+      what-to-test <ios|macos> <version> <build>
+          Wait for a freshly uploaded build to reach VALID and attach What to Test notes.
       distribute <ios|macos> [<group>] [<build-id>]
           Distribute a processed TestFlight build (default group: Beta).
       beta-info
@@ -6045,6 +6052,302 @@ func distribute(_ platformName: String, _ groupName: String, _ candidateID: Stri
   }
 }
 
+private let buildProcessingPollIntervalSeconds: TimeInterval = 15
+private let buildProcessingTimeoutSeconds: TimeInterval = 900
+private let buildPollMaximumPages = 100
+
+private func releaseWhatToTestValidationError(
+  platformName: String,
+  version: String?,
+  metadata: [String: Any]
+) -> String? {
+  guard let notesVersion = metadata["whatToTestVersion"] as? String,
+    let version,
+    notesVersion == version
+  else {
+    return "What to Test in Metadata/appstore.json is for version "
+      + "\(metadata["whatToTestVersion"] as? String ?? "none"), the build is "
+      + "\(version ?? "unknown"): write the notes for this version and set "
+      + "whatToTestVersion"
+  }
+  let locales = metadata["localizations"] as? [String: Any] ?? [:]
+  guard !locales.isEmpty else {
+    return "What to Test localizations are missing in Metadata/appstore.json"
+  }
+  let missing = locales.keys.sorted().filter { locale in
+    let entry = locales[locale] as? [String: Any] ?? [:]
+    let text = (entry["whatToTest"] as? [String: Any])?[platformName] as? String
+    return text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false
+  }
+  guard missing.isEmpty else {
+    return "What to Test for \(platformName) is missing in "
+      + "\(missing.joined(separator: ", ")) in Metadata/appstore.json"
+  }
+  return nil
+}
+
+private enum ReleaseBuildReadiness: Equatable {
+  case pending
+  case ready(String)
+  case terminal(String)
+}
+
+private struct ReleaseWaitError: Error, Equatable {
+  let message: String
+}
+
+private func releaseIsRetryablePollStatus(_ status: Int) -> Bool {
+  status == 0 || status == httpTooManyRequestsStatus || httpServerErrorStatusRange.contains(status)
+}
+
+private func releaseEvaluateBuildReadiness(
+  builds: [[String: Any]],
+  included: [[String: Any]],
+  version: String,
+  buildNumber: String
+) -> ReleaseBuildReadiness {
+  var marketingByRecord: [String: String] = [:]
+  for entry in included where entry["type"] as? String == "preReleaseVersions" {
+    if let id = entry["id"] as? String,
+      let marketing = (entry["attributes"] as? [String: Any])?["version"] as? String
+    {
+      marketingByRecord[id] = marketing
+    }
+  }
+  var uniqueMatches: [String: [String: Any]] = [:]
+  for entry in builds {
+    let attributes = entry["attributes"] as? [String: Any] ?? [:]
+    let entryBuild = attributes["version"] as? String ?? ""
+    let relationship =
+      ((entry["relationships"] as? [String: Any])?["preReleaseVersion"]
+      as? [String: Any])?["data"] as? [String: Any]
+    let recordID = relationship?["id"] as? String ?? ""
+    guard marketingByRecord[recordID] == version, entryBuild == buildNumber else { continue }
+    guard let id = entry["id"] as? String, !id.isEmpty else {
+      return .terminal("matched build \(version) (\(buildNumber)) has no identifier")
+    }
+    uniqueMatches[id] = entry
+  }
+  guard uniqueMatches.count <= 1 else {
+    return .terminal("multiple builds matched \(version) (\(buildNumber))")
+  }
+  guard let (buildID, build) = uniqueMatches.first else {
+    return .pending
+  }
+  let attributes = build["attributes"] as? [String: Any] ?? [:]
+  if attributes["expired"] as? Bool == true {
+    return .terminal("build \(version) (\(buildNumber)) (\(buildID)) has expired")
+  }
+  switch attributes["processingState"] as? String ?? "" {
+  case "VALID":
+    return .ready(buildID)
+  case "", "PROCESSING":
+    return .pending
+  case let state:
+    return .terminal("build \(version) (\(buildNumber)) (\(buildID)) ended in state \(state)")
+  }
+}
+
+private func releasePollBuildReadiness(
+  initialPath: String,
+  version: String,
+  buildNumber: String,
+  fetch: (String) -> ReleaseAPIResponse
+) -> ReleaseBuildReadiness {
+  var nextPath: String? = initialPath
+  var seen = Set<String>()
+  var allBuilds: [[String: Any]] = []
+  var allIncluded: [[String: Any]] = []
+  while let currentPath = nextPath {
+    guard seen.count < buildPollMaximumPages, seen.insert(currentPath).inserted else {
+      return .terminal("App Store Connect pagination repeated or exceeded its limit")
+    }
+    let response = fetch(currentPath)
+    if !httpSuccessStatusRange.contains(response.status) {
+      if releaseIsRetryablePollStatus(response.status) {
+        print("transient poll error (HTTP \(response.status)); retrying...")
+        fflush(stdout)
+        return .pending
+      }
+      return .terminal("HTTP \(response.status) on GET \(currentPath): \(response.text)")
+    }
+    guard let pageData = response.body["data"] as? [[String: Any]] else {
+      return .terminal("unexpected App Store Connect collection shape")
+    }
+    allBuilds.append(contentsOf: pageData)
+    allIncluded.append(contentsOf: response.body["included"] as? [[String: Any]] ?? [])
+    nextPath = releaseContinuation(response.body)
+  }
+  return releaseEvaluateBuildReadiness(
+    builds: allBuilds, included: allIncluded, version: version, buildNumber: buildNumber)
+}
+
+private func releaseWaitForBuildReady(
+  timeout: TimeInterval = buildProcessingTimeoutSeconds,
+  pollInterval: TimeInterval = buildProcessingPollIntervalSeconds,
+  now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+  wait: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
+  poll: () -> ReleaseBuildReadiness
+) -> Result<String, ReleaseWaitError> {
+  let deadline = now() + timeout
+  while true {
+    switch poll() {
+    case .ready(let buildID):
+      return .success(buildID)
+    case .terminal(let message):
+      return .failure(ReleaseWaitError(message: message))
+    case .pending:
+      let remaining = deadline - now()
+      if remaining <= 0 {
+        return .failure(
+          ReleaseWaitError(message: "timed out waiting for App Store Connect build processing"))
+      }
+      wait(min(pollInterval, remaining))
+    }
+  }
+}
+
+/// Spawn a detached background child in its own session with stdin bound to
+/// `/dev/null` and stdout/stderr redirected to a private (`0600`) log file.
+private func releaseSpawnDetached(
+  executable: String,
+  arguments: [String],
+  workingDirectory: URL,
+  logURL: URL,
+  environment: [String: String] = ProcessInfo.processInfo.environment
+) -> Result<pid_t, ReleaseWaitError> {
+  let devNull = open("/dev/null", O_RDONLY | O_CLOEXEC)
+  guard devNull >= 0 else {
+    return .failure(ReleaseWaitError(message: "could not open /dev/null (errno \(errno))"))
+  }
+  defer { close(devNull) }
+
+  let logFD = open(
+    logURL.path, O_CREAT | O_TRUNC | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, S_IRUSR | S_IWUSR)
+  guard logFD >= 0 else {
+    return .failure(
+      ReleaseWaitError(message: "could not open \(logURL.path) (errno \(errno))"))
+  }
+  defer { close(logFD) }
+
+  var fileActions: posix_spawn_file_actions_t?
+  guard posix_spawn_file_actions_init(&fileActions) == 0 else {
+    return .failure(ReleaseWaitError(message: "could not initialize spawn file actions"))
+  }
+  defer { posix_spawn_file_actions_destroy(&fileActions) }
+  guard
+    posix_spawn_file_actions_adddup2(&fileActions, devNull, STDIN_FILENO) == 0,
+    posix_spawn_file_actions_adddup2(&fileActions, logFD, STDOUT_FILENO) == 0,
+    posix_spawn_file_actions_adddup2(&fileActions, logFD, STDERR_FILENO) == 0,
+    posix_spawn_file_actions_addchdir(&fileActions, workingDirectory.path) == 0
+  else {
+    return .failure(ReleaseWaitError(message: "could not configure spawn file actions"))
+  }
+
+  var attributes: posix_spawnattr_t?
+  guard posix_spawnattr_init(&attributes) == 0 else {
+    return .failure(ReleaseWaitError(message: "could not initialize spawn attributes"))
+  }
+  defer { posix_spawnattr_destroy(&attributes) }
+  let flags = Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT)
+  guard posix_spawnattr_setflags(&attributes, flags) == 0 else {
+    return .failure(ReleaseWaitError(message: "could not set detached spawn flags"))
+  }
+
+  let argvValues = [executable] + arguments
+  let envValues = environment.map { "\($0.key)=\($0.value)" }
+  var argvPointers = argvValues.map { strdup($0) } + [nil]
+  var envPointers = envValues.map { strdup($0) } + [nil]
+  defer {
+    for pointer in argvPointers { free(pointer) }
+    for pointer in envPointers { free(pointer) }
+  }
+
+  var childPID: pid_t = 0
+  let spawnStatus = posix_spawn(
+    &childPID, executable, &fileActions, &attributes, &argvPointers, &envPointers)
+  guard spawnStatus == 0 else {
+    return .failure(
+      ReleaseWaitError(message: "posix_spawn failed with status \(spawnStatus)"))
+  }
+  return .success(childPID)
+}
+
+private func releaseSpawnWhatToTestMonitor(
+  platform: ReleaseCandidatePlatform,
+  version: String,
+  buildNumber: String
+) {
+  if let problem = releaseWhatToTestValidationError(
+    platformName: platform.rawValue, version: version, metadata: metadata)
+  {
+    print("Skipping background What to Test monitor for \(platform.rawValue): \(problem)")
+    return
+  }
+  let logURL = releaseTestFlightBuildRoot.appendingPathComponent(
+    "what-to-test-\(platform.rawValue)-\(buildNumber).log")
+  let invoked = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
+  let executable: String
+  let arguments: [String]
+  if invoked.pathExtension == "swift" {
+    executable = "/usr/bin/swift"
+    arguments = [invoked.path, "what-to-test", platform.rawValue, version, buildNumber]
+  } else {
+    executable = invoked.path
+    arguments = ["what-to-test", platform.rawValue, version, buildNumber]
+  }
+  switch releaseSpawnDetached(
+    executable: executable, arguments: arguments, workingDirectory: releaseRepositoryRoot,
+    logURL: logURL)
+  {
+  case .success(let pid):
+    print(
+      "Monitoring \(platform.rawValue) \(version) (\(buildNumber)) in background "
+        + "(pid \(pid)) to attach What to Test; log: \(logURL.path)")
+  case .failure(let error):
+    print(
+      "Warning: could not start background What to Test monitor (\(error.message)); "
+        + "run `what-to-test \(platform.rawValue) \(version) \(buildNumber)` once processing completes."
+    )
+  }
+}
+
+private func whatToTestCommand(_ platformName: String, _ version: String, _ buildNumber: String) {
+  let targetPlatform = apiPlatform(platformName)
+  guard let validBuild = ReleaseBundleNumber(buildNumber, as: .build) else {
+    releaseFail("invalid build number. See the release runbook for accepted versions.")
+  }
+  if let problem = releaseWhatToTestValidationError(
+    platformName: platformName, version: version, metadata: metadata)
+  {
+    releaseFail(problem)
+  }
+  print("Monitoring \(platformName) \(version) (\(validBuild.text)) until VALID...")
+  fflush(stdout)
+  let path =
+    "/v1/builds?filter[app]=\(appID())"
+    + "&filter[preReleaseVersion.platform]=\(targetPlatform)"
+    + "&filter[version]=\(validBuild.text)"
+    + "&include=preReleaseVersion"
+    + "&fields[builds]=version,processingState,expired,preReleaseVersion"
+    + "&fields[preReleaseVersions]=version"
+    + "&limit=200"
+  let outcome = releaseWaitForBuildReady {
+    releasePollBuildReadiness(
+      initialPath: path, version: version, buildNumber: validBuild.text,
+      fetch: { apiResponse("GET", $0) })
+  }
+  switch outcome {
+  case .success(let buildID):
+    pushWhatToTest(platformName, buildID)
+    print(
+      "attached What to Test to \(platformName) \(version) (\(validBuild.text)) (id=\(buildID))")
+    fflush(stdout)
+  case .failure(let error):
+    releaseFail("\(platformName) \(version) (\(validBuild.text)): \(error.message)")
+  }
+}
+
 // Sets the build's TestFlight "What to Test" in every locale of
 // Metadata/appstore.json: the text testers see with the build. The notes
 // are mandatory and written for one version, named by whatToTestVersion,
@@ -6055,24 +6358,10 @@ func pushWhatToTest(_ platformName: String, _ buildID: String) {
   let buildVersion =
     (api("GET", "/v1/builds/\(buildID)/preReleaseVersion")["data"] as? [String: Any])
     .flatMap { ($0["attributes"] as? [String: Any])?["version"] as? String }
-  guard let notesVersion = metadata["whatToTestVersion"] as? String,
-    notesVersion == buildVersion
-  else {
-    releaseFail(
-      "What to Test in Metadata/appstore.json is for version "
-        + "\(metadata["whatToTestVersion"] as? String ?? "none"), the build is "
-        + "\(buildVersion ?? "unknown"): write the notes for this version and set "
-        + "whatToTestVersion")
-  }
-  let missing = localizations.keys.sorted().filter { locale in
-    let entry = localizations[locale] as? [String: Any] ?? [:]
-    let text = (entry["whatToTest"] as? [String: Any])?[platformName] as? String
-    return text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false
-  }
-  guard missing.isEmpty else {
-    releaseFail(
-      "What to Test for \(platformName) is missing in "
-        + "\(missing.joined(separator: ", ")) in Metadata/appstore.json")
+  if let problem = releaseWhatToTestValidationError(
+    platformName: platformName, version: buildVersion, metadata: metadata)
+  {
+    releaseFail(problem)
   }
   let existing = existingLocalizations("/v1/builds/\(buildID)/betaBuildLocalizations?limit=50")
   for locale in localizations.keys.sorted() {
@@ -6236,7 +6525,7 @@ guard !rest.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines)
   releaseFail("empty command argument")
 }
 private let localOperation = InstallLease.reserve(for: command)
-defer { withExtendedLifetime(localOperation) {} }
+defer { withExtendedLifetime(localOperation) { _ = $0 } }
 switch (command, ReleaseOperands(rest)) {
 case ("install-devices", _):
   installDevices(rest)
@@ -6272,6 +6561,8 @@ case ("beta-groups", _): betaGroupsCommand(rest)
 case ("builds", .one(let platform)): builds(platform)
 case ("version", .pair(let platform, let version)):
   versionReport(platform, ReleaseBundleNumber.requireMarketing(version))
+case ("what-to-test", .triple(let platform, let version, let build)):
+  whatToTestCommand(platform, ReleaseBundleNumber.requireMarketing(version), build)
 case ("distribute", .one(let platform)): distribute(platform, "Beta")
 case ("distribute", .pair(let platform, let group)): distribute(platform, group)
 case ("distribute", .triple(let platform, let group, let build)): distribute(platform, group, build)
