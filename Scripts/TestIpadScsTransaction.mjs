@@ -62,7 +62,9 @@ function open(key, compact) {
   const [header, empty, iv, text, tag] = compact.split(".");
   assert.equal(empty, "");
   assert.deepEqual(decode(header), { alg: "dir", enc: "A256GCM" });
-  const cipher = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64url"));
+  const cipher = createDecipheriv(
+    "aes-256-gcm", key, Buffer.from(iv, "base64url"), { authTagLength: 16 },
+  );
   cipher.setAAD(Buffer.from(header));
   cipher.setAuthTag(Buffer.from(tag, "base64url"));
   return JSON.parse(Buffer.concat([cipher.update(Buffer.from(text, "base64url")), cipher.final()]));
