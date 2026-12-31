@@ -87,7 +87,7 @@ drag onto `/Applications` and removing the app is a delete from there.
 - The signing team comes from `DEVELOPMENT_TEAM` in `Version.xcconfig`, so the
   build signs under the team the checkout declares. `--team-id` overrides it,
   and an empty value is rejected before any build or signing work.
-- A cached app under `build/macos-notarized-dmg-deriveddata` is reused only
+- A cached app under `$TMPDIR/refineid-apple-cache-<uid>/<dev>-<ino>/macos-notarized-dmg-deriveddata` is reused only
   while no build input is newer than the build stamp recorded by the last
   successful build (`build-input-stamp` in that directory); otherwise the
   builder rebuilds. `--force-rebuild` rebuilds unconditionally.
@@ -244,7 +244,7 @@ The command must:
 3. Record the source commit in its output.
 4. Archive with the `TestFlight` configuration.
 5. Pass the Swift manager's built-in `inspect-archive` gates.
-6. Export to `build/testflight/export-macos`.
+6. Export to `$TMPDIR/refineid-apple-cache-<uid>/<dev>-<ino>/testflight/export-macos`.
 
 An iOS candidate must support both iPhone and iPad and require arm64 without
 requiring NFC hardware. The inspector checks the
@@ -253,10 +253,10 @@ against `Version.xcconfig`. It compares ISO 7816-5 application identifiers
 as [whole octets](https://docs.oracle.com/en/java/javacard/3.2/jcapi/api_classic/javacard/framework/AID.html)
 and requires every discovery identifier in the app's NFC selection list.
 
-The inspected archive is:
+The inspected archive is under the checkout's temporary cache directory:
 
 ```text
-build/testflight/RefineID-macos.xcarchive
+$TMPDIR/refineid-apple-cache-<uid>/<dev>-<ino>/testflight/RefineID-macos.xcarchive
 ```
 
 Do not manually stamp `Version.xcconfig` before this workflow. The release

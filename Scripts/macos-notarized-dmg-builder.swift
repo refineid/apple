@@ -286,11 +286,22 @@ private enum BuildConfiguration: String {
   case release = "Release"
 }
 
+private let temporaryBuildRoot: URL = {
+  var directory = stat()
+  guard stat(repositoryRoot.path, &directory) == 0 else {
+    fail("cannot identify the repository checkout")
+  }
+  return FileManager.default.temporaryDirectory
+    .appendingPathComponent("refineid-apple-cache-\(getuid())")
+    .appendingPathComponent("\(directory.st_dev)-\(directory.st_ino)")
+}()
+
 private struct Options {
   var configuration = BuildConfiguration.release
   var appName = "RefineID"
   var teamId: String?
-  var outputDirectory = "build/macos-notarized-dmg"
+  var outputDirectory =
+    temporaryBuildRoot.appendingPathComponent("macos-notarized-dmg").path
   var notaryProfile = "RefineID-notary"
   var signingIdentityName: String?
   var releaseTag = ""
@@ -332,7 +343,7 @@ private func printUsage() {
       --configuration <Release|Debug>  Build configuration (default: Release)
       --app-name <name>          Application bundle name (default: RefineID)
       --team-id <id>             Signing team override (default: DEVELOPMENT_TEAM)
-      --output-directory <dir>   Output directory (default: build/macos-notarized-dmg)
+      --output-directory <dir>   Output directory (default: temporary cache macos-notarized-dmg)
       --notary-profile <name>    notarytool keychain profile (default: RefineID-notary)
       --signing-identity <name>  Developer ID Application signing identity override
       --force-rebuild            Ignore cached app and rebuild unconditionally
@@ -589,7 +600,7 @@ private func buildApp(
   identity: SourceIdentity,
   forceRebuild: Bool
 ) -> URL {
-  let derivedData = repositoryRoot.appendingPathComponent("build/macos-notarized-dmg-deriveddata")
+  let derivedData = temporaryBuildRoot.appendingPathComponent("macos-notarized-dmg-deriveddata")
   let products =
     derivedData
     .appendingPathComponent("Build/Products/\(configuration.rawValue)")

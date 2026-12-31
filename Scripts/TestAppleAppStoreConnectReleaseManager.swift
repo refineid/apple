@@ -363,18 +363,23 @@ private let lifecycleDriver = #"""
       releaseFail("missing simulator UI was reported as available")
     }
     print("synthetic-simulator-ok")
-  case "install-local":
-    guard installMacDerivedData.path == releaseRepositoryRoot.path + "/build/install-macos"
-    else { releaseFail("unexpected local install path") }
-    print("synthetic-local-ok")
-  case "install-temporary":
+  case "temporary-build-paths":
     let temp = releaseFileManager.temporaryDirectory.resolvingSymlinksInPath()
-    let path = installMacDerivedData.resolvingSymlinksInPath().path
-    guard path.hasPrefix(temp.path + "/refineid-apple-cache-\(getuid())/"),
-      path.hasSuffix("/installs/install-macos"),
-      !path.hasPrefix(releaseRepositoryRoot.path + "/")
-    else { releaseFail("unexpected temporary install path") }
-    print("synthetic-temporary-ok")
+    let expectedPrefix = temp.path + "/refineid-apple-cache-\(getuid())/"
+    let installPath = installMacDerivedData.resolvingSymlinksInPath().path
+    let storePath = storeScreenshots.resolvingSymlinksInPath().path
+    let testflightPath = releaseTestFlightBuildRoot.resolvingSymlinksInPath().path
+    guard installPath.hasPrefix(expectedPrefix),
+      installPath.hasSuffix("/installs/install-macos"),
+      storePath.hasPrefix(expectedPrefix),
+      storePath.hasSuffix("/store-screenshots/output"),
+      testflightPath.hasPrefix(expectedPrefix),
+      testflightPath.hasSuffix("/testflight"),
+      !installPath.hasPrefix(releaseRepositoryRoot.path + "/"),
+      !storePath.hasPrefix(releaseRepositoryRoot.path + "/"),
+      !testflightPath.hasPrefix(releaseRepositoryRoot.path + "/")
+    else { releaseFail("unexpected temporary build path") }
+    print("synthetic-temporary-paths-ok")
   case "inherit":
     releaseRun("/usr/bin/env", ["python3", "-c", lifecycleEmitter,
       String(lifecycleSingleOutputRepeatCount), String(EXIT_SUCCESS)])
@@ -1280,8 +1285,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
   }
   let cases: [(String, Int32, String, Int32?)] = [
     ("show-simulator", successExitStatus, "synthetic-simulator-ok", nil),
-    ("install-local", successExitStatus, "synthetic-local-ok", nil),
-    ("install-temporary", successExitStatus, "synthetic-temporary-ok", nil),
+    ("temporary-build-paths", successExitStatus, "synthetic-temporary-paths-ok", nil),
     ("archive-profiles", successExitStatus, "synthetic-archive-profiles-ok", nil),
     ("release-numbers", successExitStatus, "synthetic-release-numbers-ok", nil),
     ("complete-columns", successExitStatus, "synthetic-complete-columns-ok", nil),
@@ -1320,8 +1324,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
       } catch { fail("could not reset lifecycle fixtures") }
       let executable = interpreted ? "/usr/bin/swift" : binary.path
       let arguments = interpreted ? [source.path, mode] : [mode]
-      var environment = isolatedEnvironment(home: root, overrides: [:])
-      environment["REFINEID_APPLE_TEMPORARY_BUILDS"] = mode == "install-temporary" ? "1" : nil
+      let environment = isolatedEnvironment(home: root, overrides: [:])
       let result = run(
         executable, arguments, directory: root, environment: environment,
         signalAfterReady: interrupt)
