@@ -40,8 +40,8 @@
     @ViewBuilder private var content: some View {
       switch message {
       case .progress(let note):
-        ProgressView().controlSize(.small)
         Text(verbatim: note)
+        ProgressView().controlSize(.small)
 
       case .failure(let failure):
         CredentialOutcomeText(message: failure, tone: .failure)
@@ -65,6 +65,7 @@
 
       case .failure:
         Button("OK") { acknowledge() }
+          .buttonStyle(.glassProminent)
           .keyboardShortcut(.defaultAction)
           .accessibilityIdentifier("statusAcknowledge")
       }

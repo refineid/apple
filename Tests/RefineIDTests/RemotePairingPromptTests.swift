@@ -28,8 +28,8 @@
 
     private static let pairingSize = CGSize(width: 250, height: 32)
 
-    private static func input(in view: NSView) -> NSTextField? {
-      if let field = view as? NSTextField, field.isEditable { return field }
+    private static func input(in view: NSView) -> NSTextView? {
+      if let editor = view as? NSTextView, editor.isEditable { return editor }
       return view.subviews.lazy.compactMap { input(in: $0) }.first
     }
 
@@ -59,9 +59,9 @@
       hosting.layoutSubtreeIfNeeded()
       window.displayIfNeeded()
       await InitialFieldFocus.settle()
-      let field = try #require(Self.input(in: hosting))
-      field.selectText(nil)
-      let editor = try #require(window.firstResponder as? NSTextView)
+      let editor = try #require(Self.input(in: hosting))
+      #expect(window.makeFirstResponder(editor))
+      editor.selectAll(nil)
       switch input {
       case .typing:
         editor.insertText("7KX4M", replacementRange: editor.selectedRange())

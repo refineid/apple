@@ -407,8 +407,9 @@ The [Mac window](macos.md) offers the switch when a local card is absent.
   reports attached reader empty → `"Insert the card into the phone's card
   reader."`; (2) phone identity offered → `"<HOLDER NAME> (via phone)"`;
   (3) otherwise pairing prompt (never exposing redialing/phone state;
-  `"<phone> forgot this computer."` after `pairing_revoked`; local-network
-  denial shows immediately with `"Open Settings"`).
+  `"<phone> forgot this computer."` after `pairing_revoked`, until a new
+  pairing code is in flight; local-network denial shows immediately with
+  `"Open Settings"`).
 
 ## Verification suites
 

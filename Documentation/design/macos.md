@@ -10,6 +10,12 @@ Access (RAPP) in [rapp.md](rapp.md).
 The main window shows the identity available for login and the document
 actions the selected card supports.
 
+The identity line, the document list, and the notices use the same
+Liquid Glass panel. The key is a separate panel of that same height,
+with the symbol centred and room around it. Sign uses the prominent
+glass button. The window's ready spacing keeps the identity and the key
+apart.
+
 ## Mac features
 
 - **Local card readers** support both contact and [contactless](../contactless-macos.md)
@@ -94,15 +100,20 @@ the app ends the offer. Opening the window again leaves sharing off.
 
 With no local card present, the key at the right end of the identity row
 controls Remote Access. Turning it on with no pairing shows the code field
-on that row. Inserting a local card suspends phone use and replaces the
-switch with the PIN Codes key until removal.
+on that row. While a submitted code is in flight, the field keeps the
+boxes and shows `Connecting to the phone.` with a progress indicator
+after that sentence.
+Inserting a local card suspends phone use and replaces the switch with
+the PIN Codes key until removal.
 
 1. **Status row:** The identity line gives
    [one instruction at a time](ui.md#one-instruction-at-a-time).
    The [PIN Codes key](ui.md#show-actions-only-when-they-apply) appears
    on the right for a local card. Remote Access returns when the card is removed.
-   During signing the row shows the active step with a spinner
-   (`"Signing document…"`, `"Timestamping…"`). Errors replace the
+   During signing the row shows the active step
+   (`"Signing document…"`, `"Timestamping…"`) with a progress indicator
+   after the sentence. The same order holds while the row connects to a
+   paired phone. Errors replace the
    step immediately, announce to VoiceOver, and hold `"OK"` as the default
    action (disabling `"Sign…"`) so Return cannot re-sign unread. Completion
    shows `"Signed and saved."` (or count for a pile) briefly before

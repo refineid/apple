@@ -87,6 +87,11 @@ can be the first thing a person sees, even with a card reader attached.
 Keep **Puhelimen yhdistämiskoodi:** and the three pairs of boxes on one
 row. The row stays the same height when switching from the reader prompt.
 Mirror the layout in right-to-left languages. Keep the code in phone order.
+While a submitted code is in flight, keep the boxes and show
+**Yhdistetään puhelimeen.** with the progress indicator after that
+sentence. If the previous phone forgot this computer, that notice leaves
+the row for the same time. The later connecting line names the phone and
+uses the same word, **puhelin**.
 
 If no phone is found, show **Puhelinta ei löytynyt.** below the code.
 Keep the code available for another try. Only mark the boxes red and

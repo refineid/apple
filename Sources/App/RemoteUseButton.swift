@@ -51,6 +51,7 @@
           Image(systemName: state.symbolName)
             .font(.title2)
             .foregroundStyle(Self.style(state.tone))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .buttonStyle(.plain)
         .help(Text(state.help))

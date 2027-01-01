@@ -4,6 +4,7 @@
 #if os(macOS)
 
   import AppKit
+  import CardCore
   import Foundation
   import SwiftUI
   import Testing
@@ -11,6 +12,11 @@
   @testable import RefineIDTestHost
 
   extension MacVoiceOverJourneysTests {
+    private static func concealedEditor(in view: NSView) -> HiddenCodeEditor? {
+      if let editor = view as? HiddenCodeEditor { return editor }
+      return view.subviews.lazy.compactMap { concealedEditor(in: $0) }.first
+    }
+
     @Test("Accessibility snapshots omit even plain text entry values")
     internal func textEntryValuesRemainPrivate() async throws {
       let nodes = await Self.inspect(
@@ -20,6 +26,33 @@
       #expect(field.role == .textField)
       #expect(field.value.isEmpty)
       #expect(!field.description.contains("placeholder"))
+    }
+
+    @Test("A concealed code keeps its digits out of the accessibility value")
+    internal func concealedCodeHidesItsDigits() throws {
+      let boxes = CodeBoxesField(
+        label: "Card Access Number (CAN)",
+        identifier: "concealedCode",
+        caption: nil,
+        length: CardAccessNumber.digitCount,
+        groupSize: nil,
+        concealed: true,
+        text: .constant("123456"),
+        refused: .constant(false),
+        filter: { $0 },
+        onComplete: { _ in
+          // This check reads the accessibility value. It does not submit.
+        }
+      )
+      let hosting = NSHostingView(rootView: boxes)
+      hosting.layoutSubtreeIfNeeded()
+      let editor = try #require(Self.concealedEditor(in: hosting))
+      let value = editor.accessibilityValue() ?? ""
+      editor.selectAll(nil)
+      let selected = editor.accessibilitySelectedText() ?? ""
+      #expect(editor.accessibilitySubrole() == .secureTextField)
+      #expect(value == String(repeating: "\u{F79A}", count: CardAccessNumber.digitCount))
+      #expect(selected == String(repeating: "\u{F79A}", count: CardAccessNumber.digitCount))
     }
 
     #if FEATURE_CONTACTLESS

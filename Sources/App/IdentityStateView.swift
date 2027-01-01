@@ -217,10 +217,10 @@
       #if REFINEID_REMOTE_CARD
         case .connectingToPairedPhone(let phone):
           HStack {
-            ProgressView()
-              .controlSize(.small)
             Text("Connecting to \(phone)…")
               .foregroundStyle(.secondary)
+            ProgressView()
+              .controlSize(.small)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
       #endif
@@ -248,11 +248,7 @@
           PairedPhoneLine(lead: lead, holder: holder ?? borrowedHolderLine)
 
         case .phoneForgot(let phone):
-          VStack {
-            Text("\(phone) forgot this computer.")
-              .foregroundStyle(.secondary)
-            RemotePairingPromptView()
-          }
+          RemotePairingPromptView(forgottenPhone: phone)
 
         case .pairPhone:
           RemotePairingPromptView()

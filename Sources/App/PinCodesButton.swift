@@ -73,6 +73,7 @@
                   needsReset: cardNeedsReset, needsPin2Change: cardNeedsPin2Change)
               )
               .replacingSymbol()
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
           .buttonStyle(.plain)
           // The PIN codes belong to one card; with several, to the one chosen.

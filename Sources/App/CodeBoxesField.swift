@@ -119,29 +119,7 @@
           Spacer()
         }
         boxes
-          .overlay {
-            // Keep the field in the key view loop. A transparent mask
-            // also prevents macOS from focusing the editor.
-            input
-              .textFieldStyle(.plain)
-              .labelsHidden()
-              .foregroundStyle(.clear)
-              .tint(.clear)
-              #if os(iOS)
-                .keyboardType(keyboardType)
-                .textInputAutocapitalization(.characters)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-              #endif
-              .autocorrectionDisabled()
-              .focused($focused)
-              .accessibilityLabel(Text(label))
-              .accessibilityIdentifier(identifier)
-              .accessibilityHint(Text(String(localized: "\(length) characters")))
-              .onChange(of: text) { previous, typed in
-                apply(Self.edit(from: previous, to: typed, length: length, filter: filter))
-              }
-              .onSubmit { onSubmit?() }
-          }
+          .overlay { editor }
       }
       .modifier(Shake(animatableData: shakes))
       .contentShape(.rect)
@@ -173,13 +151,59 @@
       }
     }
 
-    @ViewBuilder private var input: some View {
-      if concealed {
-        SecureField("", text: $text)
-      } else {
-        TextField("", text: $text)
-      }
+    /// The keyboard field drawn over the boxes.
+    ///
+    /// A transparent mask would keep the boxes clear and also stop
+    /// macOS from focusing the editor. The Mac editor paints nothing,
+    /// so a refusal cannot lay a selection over the first boxes.
+    private var editor: some View {
+      #if os(macOS)
+        CodeBoxEditor(
+          text: $text,
+          focused: $focused,
+          concealed: concealed,
+          label: label,
+          identifier: identifier,
+          hint: String(localized: "\(length) characters"),
+          isEnabled: isEnabled,
+          refused: refused,
+          isFocused: focused,
+          onSubmit: { onSubmit?() }
+        )
+        .focused($focused)
+        .onChange(of: text) { previous, typed in
+          apply(Self.edit(from: previous, to: typed, length: length, filter: filter))
+        }
+      #else
+        input
+          .textFieldStyle(.plain)
+          .labelsHidden()
+          .foregroundStyle(.clear)
+          .tint(.clear)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .keyboardType(keyboardType)
+          .textInputAutocapitalization(.characters)
+          .autocorrectionDisabled()
+          .focused($focused)
+          .accessibilityLabel(Text(label))
+          .accessibilityIdentifier(identifier)
+          .accessibilityHint(Text(String(localized: "\(length) characters")))
+          .onChange(of: text) { previous, typed in
+            apply(Self.edit(from: previous, to: typed, length: length, filter: filter))
+          }
+          .onSubmit { onSubmit?() }
+      #endif
     }
+
+    #if os(iOS)
+      @ViewBuilder private var input: some View {
+        if concealed {
+          SecureField("", text: $text)
+        } else {
+          TextField("", text: $text)
+        }
+      }
+    #endif
 
     private var boxes: some View {
       HStack(spacing: Self.boxSpacing) {

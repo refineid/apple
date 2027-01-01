@@ -223,7 +223,7 @@ internal struct ReaderInstructionStringsTests {
       encoding: .utf8
     )
     #expect(prompt.contains(#"String(localized: "Phone pairing code")"#))
-    #expect(prompt.contains(#"caption: "\(title):""#))
+    #expect(prompt.contains(#"caption: model.phase == .connecting ? nil : "\(title):""#))
     #expect(prompt.contains("label: title"))
     #expect(prompt.contains("CodeBoxesField("))
     let notes = try String(

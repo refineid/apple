@@ -34,6 +34,7 @@
           case .verify:
             #if FEATURE_DOCUMENT_VERIFICATION
               Button("Verify…") { verifyQueued() }
+                .buttonStyle(.glass)
                 .disabled(!controls.verifyEnabled)
                 .accessibilityIdentifier("verifyQueuedDocuments")
             #else
@@ -42,7 +43,7 @@
 
           case .sign:
             Button("Sign…") { onSign() }
-              .buttonStyle(.borderedProminent)
+              .buttonStyle(.glassProminent)
               .keyboardShortcut(controls.failureIsVisible ? nil : .defaultAction)
               .disabled(!controls.allowsSigning(cardReady: canSign))
               .accessibilityIdentifier("signDocument")
