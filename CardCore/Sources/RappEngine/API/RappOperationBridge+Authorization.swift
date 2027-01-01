@@ -210,19 +210,17 @@ extension RappOperationBridge {
   /// Answers an identity read (§9.1).
   ///
   /// Both dates are `YYYY-MM-DD`; at least one DER certificate travels.
-  public func completeIdentity(  // swiftlint:disable:this function_parameter_count
+  public func completeIdentity(
     operationId: RappOperationIdentifier,
-    holderName: String,
-    cardId: String,
-    issuanceDate: String,
-    expirationDate: String,
-    certificates: [Data]
+    fields: RappIdentityFields
   ) throws -> RappBridgeAction {
     let identity: CardIdentity
     do {
       identity = try CardIdentity(
-        holderName: holderName, cardIdentifier: cardId, issuanceDate: issuanceDate,
-        expirationDate: expirationDate, certificates: certificates, tokenDisplayName: nil)
+        holderName: fields.holderName, cardIdentifier: fields.cardId,
+        issuanceDate: fields.issuanceDate,
+        expirationDate: fields.expirationDate, certificates: fields.certificates,
+        tokenDisplayName: nil)
     } catch {
       throw RappBindingError.InvalidInput
     }

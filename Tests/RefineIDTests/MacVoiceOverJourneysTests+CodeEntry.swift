@@ -50,9 +50,16 @@
       let value = editor.accessibilityValue() ?? ""
       editor.selectAll(nil)
       let selected = editor.accessibilitySelectedText() ?? ""
+      let range = NSRange(location: 0, length: CardAccessNumber.digitCount)
+      let spoken = editor.accessibilityString(for: range) ?? ""
+      let attributed = editor.accessibilityAttributedString(for: range)?.string ?? ""
+      let mask = String(repeating: "\u{F79A}", count: CardAccessNumber.digitCount)
       #expect(editor.accessibilitySubrole() == .secureTextField)
-      #expect(value == String(repeating: "\u{F79A}", count: CardAccessNumber.digitCount))
-      #expect(selected == String(repeating: "\u{F79A}", count: CardAccessNumber.digitCount))
+      #expect(value == mask)
+      #expect(selected == mask)
+      #expect(spoken == mask)
+      #expect(attributed == mask)
+      #expect(editor.accessibilityRTF(for: range) == nil)
     }
 
     #if FEATURE_CONTACTLESS

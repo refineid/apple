@@ -41,14 +41,6 @@
       "count": 1
     },
     {
-      "file": "CardCore/Sources/RappEngine/API/RappOperationBridge+Authorization.swift",
-      "command": "disable:this",
-      "rules": [
-        "function_parameter_count"
-      ],
-      "count": 1
-    },
-    {
       "file": "CardCore/Sources/RappEngine/API/RappOperationBridge+Lifecycle.swift",
       "command": "disable:this",
       "rules": [

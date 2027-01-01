@@ -28,8 +28,8 @@
 
     private static let pairingSize = CGSize(width: 250, height: 32)
 
-    private static func input(in view: NSView) -> NSTextView? {
-      if let editor = view as? NSTextView, editor.isEditable { return editor }
+    private static func input(in view: NSView) -> HiddenCodeEditor? {
+      if let editor = view as? HiddenCodeEditor { return editor }
       return view.subviews.lazy.compactMap { input(in: $0) }.first
     }
 
@@ -79,6 +79,69 @@
       await InitialFieldFocus.settle()
       #expect(entry.text == "7KX4M9")
       #expect(entry.submissions == ["7KX4M9"])
+    }
+
+    @Test
+    internal func tabLeavesTheCodeFieldEmpty() async throws {
+      @Bindable var entry = Entry()
+      let boxes = CodeBoxesField(
+        label: "Test", identifier: "codeInput",
+        caption: "Phone pairing code:", length: RappPairingCode.codeLength,
+        groupSize: RappPairingCode.groupSize, text: $entry.text, refused: .constant(false),
+        filter: RemotePairingPromptView.limitedCode,
+        onComplete: { entry.submissions.append($0) })
+      let hosting = NSHostingView(rootView: boxes.padding())
+      let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
+        styleMask: .titled, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = hosting
+      defer {
+        window.endEditing(for: nil)
+        window.close()
+      }
+      hosting.layoutSubtreeIfNeeded()
+      window.displayIfNeeded()
+      await InitialFieldFocus.settle()
+      let editor = try #require(Self.input(in: hosting))
+      #expect(window.makeFirstResponder(editor))
+      editor.insertTab(nil)
+      #expect(!editor.string.contains("\t"))
+      #expect(entry.text.isEmpty)
+      #expect(entry.submissions.isEmpty)
+    }
+
+    @Test
+    internal func returnOnADisabledFieldDoesNotSubmit() async throws {
+      @Bindable var entry = Entry()
+      let boxes = CodeBoxesField(
+        label: "Test", identifier: "codeInput",
+        caption: "Phone pairing code:", length: RappPairingCode.codeLength,
+        groupSize: RappPairingCode.groupSize, text: $entry.text, refused: .constant(false),
+        filter: RemotePairingPromptView.limitedCode,
+        onComplete: { entry.submissions.append($0) },
+        onSubmit: { entry.submissions.append(entry.text) }
+      )
+      .disabled(true)
+      let hosting = NSHostingView(rootView: boxes.padding())
+      let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
+        styleMask: .titled, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = hosting
+      defer {
+        window.endEditing(for: nil)
+        window.close()
+      }
+      hosting.layoutSubtreeIfNeeded()
+      window.displayIfNeeded()
+      await InitialFieldFocus.settle()
+      let editor = try #require(Self.input(in: hosting))
+      #expect(!editor.isEditable)
+      #expect(!editor.acceptsFirstResponder)
+      _ = editor.delegate?.textView?(
+        editor, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+      #expect(entry.submissions.isEmpty)
     }
 
     @Test

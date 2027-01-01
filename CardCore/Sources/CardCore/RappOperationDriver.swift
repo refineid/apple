@@ -262,11 +262,13 @@
       try commands(
         bridge.completeIdentity(
           operationId: operationID,
-          holderName: identity.holderName,
-          cardId: identity.cardID,
-          issuanceDate: identity.issuanceDate,
-          expirationDate: identity.expirationDate,
-          certificates: identity.certificates
+          fields: RappIdentityFields(
+            holderName: identity.holderName,
+            cardId: identity.cardID,
+            issuanceDate: identity.issuanceDate,
+            expirationDate: identity.expirationDate,
+            certificates: identity.certificates
+          )
         ))
     }
 

@@ -35,6 +35,12 @@
     /// Whether the current refusal has already selected the code.
     internal var didSelectRefusal = false
 
+    /// Whether keyboard focus left this editor before SwiftUI caught up.
+    internal var yieldedFocus = false
+
+    /// Reports first-responder changes to the SwiftUI field.
+    internal var focusChanged: (@MainActor (Bool) -> Void)?
+
     override internal init(frame frameRect: NSRect, textContainer container: NSTextContainer?) {
       let storage = NSTextStorage()
       let layout = NSLayoutManager()
@@ -93,6 +99,22 @@
       return String(repeating: Self.concealedBullet, count: range.length)
     }
 
+    @objc
+    override internal func accessibilityAttributedString(
+      for range: NSRange
+    ) -> NSAttributedString? {
+      guard concealed else { return super.accessibilityAttributedString(for: range) }
+      let mask = String(repeating: Self.concealedBullet, count: range.length)
+      return NSAttributedString(string: mask)
+    }
+
+    @objc
+    override internal func accessibilityRTF(for range: NSRange) -> Data? {
+      guard concealed else { return super.accessibilityRTF(for: range) }
+      // A secure field returns no RTF, so the digits cannot be read back.
+      return nil
+    }
+
     override internal func copy(_ sender: Any?) {
       guard !concealed else { return }
       super.copy(sender)
@@ -101,6 +123,33 @@
     override internal func cut(_ sender: Any?) {
       guard !concealed else { return }
       super.cut(sender)
+    }
+
+    override internal func becomeFirstResponder() -> Bool {
+      let became = super.becomeFirstResponder()
+      if became {
+        yieldedFocus = false
+        focusChanged?(true)
+      }
+      return became
+    }
+
+    override internal func resignFirstResponder() -> Bool {
+      let resigned = super.resignFirstResponder()
+      if resigned {
+        claimsFocus = false
+        yieldedFocus = true
+        focusChanged?(false)
+      }
+      return resigned
+    }
+
+    override internal func insertTab(_ sender: Any?) {
+      window?.selectNextKeyView(sender)
+    }
+
+    override internal func insertBacktab(_ sender: Any?) {
+      window?.selectPreviousKeyView(sender)
     }
 
     override internal func viewDidMoveToWindow() {
