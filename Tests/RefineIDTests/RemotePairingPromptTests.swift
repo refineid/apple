@@ -23,6 +23,7 @@
     @Observable
     fileprivate final class Entry {
       var text = ""
+      var refused = false
       var submissions: [String] = []
     }
 
@@ -106,9 +107,53 @@
       let editor = try #require(Self.input(in: hosting))
       #expect(window.makeFirstResponder(editor))
       editor.insertTab(nil)
+      editor.insertTabIgnoringFieldEditor(nil)
       #expect(!editor.string.contains("\t"))
       #expect(entry.text.isEmpty)
       #expect(entry.submissions.isEmpty)
+      let delegate = try #require(editor.delegate)
+      #expect(
+        delegate.textView?(
+          editor, doCommandBy: #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:))) == true
+      )
+      #expect(
+        delegate.textView?(
+          editor, doCommandBy: #selector(NSResponder.insertLineBreak(_:))) == true)
+      #expect(entry.submissions.isEmpty)
+    }
+
+    @Test
+    internal func immediateRefusalRefocusesAfterYieldingFocus() async throws {
+      @Bindable var entry = Entry()
+      entry.text = "7KX4M9"
+      let boxes = CodeBoxesField(
+        label: "Test", identifier: "codeInput",
+        caption: "Phone pairing code:", length: RappPairingCode.codeLength,
+        groupSize: RappPairingCode.groupSize, text: $entry.text, refused: $entry.refused,
+        filter: RemotePairingPromptView.limitedCode,
+        onComplete: { entry.submissions.append($0) })
+      let hosting = NSHostingView(rootView: boxes.padding())
+      let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
+        styleMask: .titled, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = hosting
+      defer {
+        window.endEditing(for: nil)
+        window.close()
+      }
+      hosting.layoutSubtreeIfNeeded()
+      window.displayIfNeeded()
+      await InitialFieldFocus.settle()
+      let editor = try #require(Self.input(in: hosting))
+      #expect(window.makeFirstResponder(editor))
+      // Yield focus and trigger a refusal before the async resign update runs.
+      #expect(window.makeFirstResponder(nil))
+      entry.refused = true
+      hosting.layoutSubtreeIfNeeded()
+      await InitialFieldFocus.settle()
+      #expect(window.firstResponder === editor)
+      #expect(editor.selectedRange() == NSRange(location: 0, length: RappPairingCode.codeLength))
     }
 
     @Test

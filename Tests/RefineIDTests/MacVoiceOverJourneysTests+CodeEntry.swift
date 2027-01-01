@@ -12,9 +12,14 @@
   @testable import RefineIDTestHost
 
   extension MacVoiceOverJourneysTests {
-    private static func concealedEditor(in view: NSView) -> HiddenCodeEditor? {
+    private static func secureField(in view: NSView) -> NSSecureTextField? {
+      if let field = view as? NSSecureTextField { return field }
+      return view.subviews.lazy.compactMap { secureField(in: $0) }.first
+    }
+
+    private static func hiddenEditor(in view: NSView) -> HiddenCodeEditor? {
       if let editor = view as? HiddenCodeEditor { return editor }
-      return view.subviews.lazy.compactMap { concealedEditor(in: $0) }.first
+      return view.subviews.lazy.compactMap { hiddenEditor(in: $0) }.first
     }
 
     @Test("Accessibility snapshots omit even plain text entry values")
@@ -28,7 +33,7 @@
       #expect(!field.description.contains("placeholder"))
     }
 
-    @Test("A concealed code keeps its digits out of the accessibility value")
+    @Test("A concealed code uses the native secure field and hides its digits")
     internal func concealedCodeHidesItsDigits() throws {
       let boxes = CodeBoxesField(
         label: "Card Access Number (CAN)",
@@ -45,20 +50,30 @@
         }
       )
       let hosting = NSHostingView(rootView: boxes)
+      let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
+        styleMask: .titled, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = hosting
+      defer {
+        window.endEditing(for: nil)
+        window.close()
+      }
       hosting.layoutSubtreeIfNeeded()
-      let editor = try #require(Self.concealedEditor(in: hosting))
-      let value = editor.accessibilityValue() ?? ""
-      editor.selectAll(nil)
-      let selected = editor.accessibilitySelectedText() ?? ""
-      let range = NSRange(location: 0, length: CardAccessNumber.digitCount)
-      let spoken = editor.accessibilityString(for: range) ?? ""
-      let attributed = editor.accessibilityAttributedString(for: range)?.string ?? ""
+      window.displayIfNeeded()
+      #expect(Self.hiddenEditor(in: hosting) == nil)
+      let field = try #require(Self.secureField(in: hosting))
+      let cell = try #require(field.cell)
       let mask = String(repeating: "\u{F79A}", count: CardAccessNumber.digitCount)
-      #expect(editor.accessibilitySubrole() == .secureTextField)
-      #expect(value == mask)
-      #expect(selected == mask)
-      #expect(spoken == mask)
-      #expect(attributed == mask)
+      #expect(cell.accessibilityRole() == .textField)
+      #expect(cell.accessibilitySubrole() == .secureTextField)
+      #expect(cell.accessibilityValue() as? String == mask)
+      #expect(window.makeFirstResponder(field))
+      let editor = try #require(window.fieldEditor(false, for: field) as? NSTextView)
+      let range = NSRange(location: 0, length: CardAccessNumber.digitCount)
+      #expect(editor.writablePasteboardTypes.isEmpty)
+      #expect(editor.writingToolsBehavior == .none)
+      #expect(editor.accessibilityValue() == mask)
       #expect(editor.accessibilityRTF(for: range) == nil)
     }
 

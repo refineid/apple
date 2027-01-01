@@ -115,6 +115,7 @@
       } label: {
         Label("Try Again", systemImage: "arrow.clockwise")
           .labelStyle(.iconOnly)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("retryReaderStatus")

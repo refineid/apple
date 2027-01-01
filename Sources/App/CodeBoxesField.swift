@@ -29,9 +29,7 @@
       func effectValue(size _: CGSize) -> ProjectionTransform {
         ProjectionTransform(
           CGAffineTransform(
-            translationX: Self.amplitude
-              * sin(animatableData * Self.halfTurns * .pi),
-            y: 0))
+            translationX: Self.amplitude * sin(animatableData * Self.halfTurns * .pi), y: 0))
       }
     }
 
@@ -108,7 +106,19 @@
     #endif
 
     @State private var shakes: CGFloat = 0
-    @FocusState private var focused: Bool
+    @FocusState private var fieldFocused: Bool
+    #if os(macOS)
+      @State private var editorFocused = false
+      @State private var focusRequest = 0
+    #endif
+
+    private var focused: Bool {
+      #if os(macOS)
+        concealed ? fieldFocused : editorFocused
+      #else
+        fieldFocused
+      #endif
+    }
 
     internal var body: some View {
       HStack(spacing: Self.boxSpacing) {
@@ -119,13 +129,18 @@
           Spacer()
         }
         boxes
-          .overlay { editor }
+          .overlay {
+            editor
+              .onChange(of: text) { previous, typed in
+                apply(Self.edit(from: previous, to: typed, length: length, filter: filter))
+              }
+          }
       }
       .modifier(Shake(animatableData: shakes))
       .contentShape(.rect)
-      .onTapGesture { focused = true }
+      .onTapGesture { requestFocus() }
       .onAppear {
-        focused = true
+        requestFocus()
         if refused, !reduceMotion {
           withAnimation { shakes += 1 }
         }
@@ -135,16 +150,16 @@
           // Yields for the window to settle and become key so the first box
           // receives keyboard focus when the field appears.
           await InitialFieldFocus.settle()
-          focused = true
+          requestFocus()
         }
       #endif
       .onChange(of: isEnabled) { _, enabled in
         guard enabled else { return }
-        focused = true
+        requestFocus()
       }
       .onChange(of: refused) { _, isRefused in
         guard isRefused else { return }
-        focused = true
+        requestFocus()
         if !reduceMotion {
           withAnimation { shakes += 1 }
         }
@@ -154,56 +169,60 @@
     /// The keyboard field drawn over the boxes.
     ///
     /// A transparent mask would keep the boxes clear and also stop
-    /// macOS from focusing the editor. The Mac editor paints nothing,
-    /// so a refusal cannot lay a selection over the first boxes.
-    private var editor: some View {
+    /// macOS from focusing the editor. On the Mac, concealed codes keep
+    /// `SecureField` so AppKit's secure input, accessibility masking,
+    /// and clipboard protections apply natively; visible pairing codes
+    /// use `CodeBoxEditor` so a refused selection never paints over the
+    /// first boxes.
+    @ViewBuilder private var editor: some View {
       #if os(macOS)
-        CodeBoxEditor(
-          text: $text,
-          focused: $focused,
-          concealed: concealed,
-          label: label,
-          identifier: identifier,
-          hint: String(localized: "\(length) characters"),
-          isEnabled: isEnabled,
-          refused: refused,
-          isFocused: focused,
-          onSubmit: { onSubmit?() }
-        )
-        .focused($focused)
-        .onChange(of: text) { previous, typed in
-          apply(Self.edit(from: previous, to: typed, length: length, filter: filter))
+        if concealed {
+          nativeInput
+        } else {
+          CodeBoxEditor(
+            text: $text,
+            isFocused: $editorFocused,
+            focusRequest: focusRequest,
+            label: label,
+            identifier: identifier,
+            hint: String(localized: "\(length) characters"),
+            isEnabled: isEnabled,
+            refused: refused,
+            onSubmit: { onSubmit?() }
+          )
         }
       #else
-        input
-          .textFieldStyle(.plain)
-          .labelsHidden()
-          .foregroundStyle(.clear)
-          .tint(.clear)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .keyboardType(keyboardType)
-          .textInputAutocapitalization(.characters)
-          .autocorrectionDisabled()
-          .focused($focused)
-          .accessibilityLabel(Text(label))
-          .accessibilityIdentifier(identifier)
-          .accessibilityHint(Text(String(localized: "\(length) characters")))
-          .onChange(of: text) { previous, typed in
-            apply(Self.edit(from: previous, to: typed, length: length, filter: filter))
-          }
-          .onSubmit { onSubmit?() }
+        nativeInput
       #endif
     }
 
-    #if os(iOS)
-      @ViewBuilder private var input: some View {
-        if concealed {
-          SecureField("", text: $text)
-        } else {
-          TextField("", text: $text)
-        }
+    private var nativeInput: some View {
+      input
+        .textFieldStyle(.plain)
+        .labelsHidden()
+        .foregroundStyle(.clear)
+        .tint(.clear)
+        #if os(iOS)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .keyboardType(keyboardType)
+          .textInputAutocapitalization(.characters)
+        #endif
+        .autocorrectionDisabled()
+        .writingToolsBehavior(.disabled)
+        .focused($fieldFocused)
+        .accessibilityLabel(Text(label))
+        .accessibilityIdentifier(identifier)
+        .accessibilityHint(Text(String(localized: "\(length) characters")))
+        .onSubmit { onSubmit?() }
+    }
+
+    @ViewBuilder private var input: some View {
+      if concealed {
+        SecureField("", text: $text)
+      } else {
+        TextField("", text: $text)
       }
-    #endif
+    }
 
     private var boxes: some View {
       HStack(spacing: Self.boxSpacing) {
@@ -241,6 +260,14 @@
     }
 
     // MARK: Functions
+
+    private func requestFocus() {
+      #if os(macOS)
+        if concealed { fieldFocused = true } else { focusRequest += 1 }
+      #else
+        fieldFocused = true
+      #endif
+    }
 
     private func apply(_ edit: Edit) {
       if edit.text != text {

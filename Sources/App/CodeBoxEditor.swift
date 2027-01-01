@@ -6,15 +6,17 @@
   import AppKit
   import SwiftUI
 
-  /// Keyboard entry for `CodeBoxesField` on the Mac.
+  /// Keyboard entry for non-concealed `CodeBoxesField` on the Mac.
   ///
   /// The editor fills the boxes and stays a text field to VoiceOver.
-  /// A concealed code stays a secure text field, and its accessibility
-  /// value stays masked.
+  /// Focus is requested through a monotonic token so leaving the field
+  /// never pulls focus back, while a later tap, refusal, or re-enable
+  /// always takes focus cleanly.
   internal struct CodeBoxEditor: NSViewRepresentable {
-    /// Forwards edits and Return to the SwiftUI field.
+    /// Forwards edits, Return, and first-responder state to SwiftUI.
     internal final class Coordinator: NSObject, NSTextViewDelegate {
       internal var parent: CodeBoxEditor
+      internal var isDismantled = false
 
       internal init(parent: CodeBoxEditor) {
         self.parent = parent
@@ -29,40 +31,51 @@
         _: NSTextView,
         doCommandBy commandSelector: Selector
       ) -> Bool {
-        guard commandSelector == #selector(NSResponder.insertNewline(_:)) else {
-          return false
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) {
+          guard parent.isEnabled else { return false }
+          parent.onSubmit()
+          return true
         }
-        guard parent.isEnabled else { return false }
-        parent.onSubmit()
-        return true
+        if commandSelector == #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:))
+          || commandSelector == #selector(NSResponder.insertLineBreak(_:))
+        {
+          return true
+        }
+        return false
       }
 
-      /// Writes AppKit focus back to SwiftUI after the current view update.
+      /// Writes the editor's live first-responder state back to SwiftUI
+      /// after the current view update.
       @MainActor
-      internal func publishFocus(_ focusedNow: Bool) {
-        let focus = parent.focused
-        DispatchQueue.main.async {
-          if focus.wrappedValue != focusedNow {
-            focus.wrappedValue = focusedNow
+      internal func publishFocus(of editor: HiddenCodeEditor) {
+        DispatchQueue.main.async { [weak self, weak editor] in
+          guard let self, !isDismantled, let editor, let window = editor.window else { return }
+          let actual = window.firstResponder === editor
+          if parent.isFocused != actual {
+            parent.isFocused = actual
           }
         }
       }
     }
 
     @Binding internal var text: String
-    internal var focused: FocusState<Bool>.Binding
-    internal let concealed: Bool
+    @Binding internal var isFocused: Bool
+    internal let focusRequest: Int
     internal let label: String
     internal let identifier: String
     internal let hint: String
     internal let isEnabled: Bool
     internal let refused: Bool
-    internal let isFocused: Bool
     internal let onSubmit: () -> Void
 
-    internal static func dismantleNSView(_ editor: HiddenCodeEditor, coordinator _: Coordinator) {
+    internal static func dismantleNSView(
+      _ editor: HiddenCodeEditor,
+      coordinator: Coordinator
+    ) {
+      coordinator.isDismantled = true
       editor.delegate = nil
       editor.focusChanged = nil
+      editor.pendingFocusRequest = nil
     }
 
     internal func makeCoordinator() -> Coordinator {
@@ -74,7 +87,6 @@
       editor.delegate = context.coordinator
       editor.isEditable = isEnabled
       editor.isSelectable = isEnabled
-      editor.concealed = concealed
       bindFocus(of: editor, to: context.coordinator)
       applyAccessibility(to: editor)
       return editor
@@ -92,7 +104,6 @@
       context.coordinator.parent = self
       editor.isEditable = isEnabled
       editor.isSelectable = isEnabled
-      editor.concealed = concealed
       if editor.string != text {
         // Setting the string notifies the delegate. That write would
         // change SwiftUI state during the view update.
@@ -102,8 +113,8 @@
       }
       applyAccessibility(to: editor)
       bindFocus(of: editor, to: context.coordinator)
-      syncRefusal(on: editor)
       syncFocus(on: editor)
+      syncRefusal(on: editor)
     }
 
     private func syncRefusal(on editor: HiddenCodeEditor) {
@@ -120,40 +131,43 @@
     }
 
     private func syncFocus(on editor: HiddenCodeEditor) {
-      let wantsFocus = isFocused && isEnabled
-      if !wantsFocus {
-        editor.claimsFocus = false
-        if !isFocused {
-          editor.yieldedFocus = false
-        }
+      guard isEnabled else {
+        editor.handledFocusRequest = focusRequest
+        editor.pendingFocusRequest = nil
         resignIfDisabled(editor)
         return
       }
-      // A click or Tab that left the field must not be pulled back while
-      // SwiftUI still holds the previous focus value.
-      guard !editor.yieldedFocus, !editor.claimsFocus else { return }
-      editor.claimsFocus = true
+      guard focusRequest != editor.handledFocusRequest else { return }
+      editor.handledFocusRequest = focusRequest
+      editor.pendingFocusRequest = focusRequest
+      let request = focusRequest
       // The window may not be key yet when the field appears.
-      DispatchQueue.main.async {
-        guard editor.claimsFocus, editor.isEditable, let window = editor.window else { return }
+      DispatchQueue.main.async { [weak editor] in
+        guard let editor, editor.pendingFocusRequest == request, editor.isEditable,
+          let window = editor.window
+        else { return }
         if window.firstResponder !== editor {
           window.makeFirstResponder(editor)
+        } else {
+          editor.pendingFocusRequest = nil
         }
       }
     }
 
     private func resignIfDisabled(_ editor: HiddenCodeEditor) {
       guard !isEnabled, editor.window?.firstResponder === editor else { return }
-      DispatchQueue.main.async {
-        guard !editor.isEditable, editor.window?.firstResponder === editor else { return }
+      DispatchQueue.main.async { [weak editor] in
+        guard let editor, !editor.isEditable, editor.window?.firstResponder === editor else {
+          return
+        }
         editor.window?.makeFirstResponder(nil)
       }
     }
 
     private func bindFocus(of editor: HiddenCodeEditor, to coordinator: Coordinator) {
-      editor.focusChanged = { [weak coordinator] focusedNow in
+      editor.focusChanged = { [weak coordinator] changedEditor in
         MainActor.assumeIsolated {
-          coordinator?.publishFocus(focusedNow)
+          coordinator?.publishFocus(of: changedEditor)
         }
       }
     }
@@ -161,7 +175,6 @@
     private func applyAccessibility(to editor: HiddenCodeEditor) {
       editor.setAccessibilityElement(true)
       editor.setAccessibilityRole(.textField)
-      editor.setAccessibilitySubrole(concealed ? .secureTextField : nil)
       editor.setAccessibilityLabel(label)
       editor.setAccessibilityIdentifier(identifier)
       editor.setAccessibilityHelp(hint)
