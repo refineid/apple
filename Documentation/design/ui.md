@@ -5,6 +5,8 @@ If the next step happens away from the screen, say what to do.
 If a control needs a sentence explaining how to use it, change the control.
 Keep the words that change a decision.
 
+Before changing the interface, read [what to consider](ux-redesign.md).
+
 ## One instruction at a time
 
 The [Mac identity line](../../Sources/App/IdentityStateView.swift) is the

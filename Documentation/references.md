@@ -142,6 +142,35 @@ Counts are how often each is cited across this tree.
   keychain access group.
 - **CoreNFC** (`apple_corenfc`, 26) — the iOS contactless path and its
   platform limits on APDU exchange.
+- **Human Interface Guidelines** (`apple_hig`) — platform controls,
+  keyboard access, and VoiceOver. Intent, not a measurement of the
+  running system.
+- **Adopting Liquid Glass** (`apple_liquid_glass`) — standard components
+  take the material; custom glass stays sparse.
+
+### apple_hig
+
+- **Supports:** platform controls, keyboard access, VoiceOver, and the
+  placements people already know on macOS, iOS, and iPadOS. A redesign
+  starts from those conventions.
+- **Does NOT prove:** the running system's behaviour. The guidelines
+  describe intent. An observed disagreement is recorded as an
+  observation.
+- **Source quality:** normative Apple platform documentation, with that
+  caveat.
+
+### apple_liquid_glass
+
+- **Supports:** standard SwiftUI, UIKit, and AppKit components take
+  Liquid Glass when the app is built with the current SDK. Custom glass
+  stays on the most important functional elements. Custom backgrounds
+  on controls can interfere with the system material. Reduce
+  Transparency and Reduce Motion have to be tested.
+- **Does NOT prove:** which RefineID surface is a control, or that the
+  layout should change. Observed rendering on this Mac still decides
+  whether a custom glass treatment is visible and separate.
+- **Source quality:** normative Apple platform documentation, with the
+  same observation caveat as the guidelines.
 
 ## Engineering literature
 
@@ -179,7 +208,8 @@ Counts are how often each is cited across this tree.
 - **Supports:** automation that changes behaviour without saying so
   leaves the operator confidently wrong. Applies wherever a fallback
   would be invisible — a weaker signature, a silently different key, a
-  PIN prompt that came from somewhere other than the system.
+  PIN prompt that came from somewhere other than the system. A redesign
+  has to keep that fallback visible.
 - **Does NOT prove:** that failing is always right. Where a fallback is
   visible and reversible, degrading can be kinder than refusing.
 - **Source quality:** peer-reviewed (Automatica 1983).
@@ -189,9 +219,126 @@ Counts are how often each is cited across this tree.
 - **Supports:** affordances and signifiers. In an app where the
   expensive mistake — a spent PIN retry, a signature with the wrong key
   — is not undoable, the card's state has to be legible before the PIN
-  is asked for, not after it fails.
+  is asked for, not after it fails. The same check applies before a
+  redesign redraws that state ([ux-redesign.md](design/ux-redesign.md)).
 - **Does NOT prove:** the form those cues should take.
 - **Source quality:** industry-published (textbook, foundational HCI).
+
+### nielsen1994heuristics
+
+- **Supports:** a redesign checklist: visibility of status, the
+  holder's words, control and freedom, platform consistency, error
+  prevention, recognition rather than recall, minimal content, and a
+  plain error with a way back. The key matches the Unix tree.
+- **Does NOT prove:** a ranking among the ten, or that help text is the
+  remedy here. ui.md changes the control when a sentence would be
+  needed to explain it.
+- **Source quality:** industry-published (NN/g). The page says the set
+  was refined from Nielsen and Molich, 1990, and Nielsen, 1994.
+
+### shneiderman2016goldenrules
+
+- **Supports:** consistency, feedback, closure, error prevention,
+  reversal where the card allows it, keeping the holder in control, and
+  not making the holder remember a value from one place to use it in
+  another.
+- **Does NOT prove:** that an unavailable action should stay on screen
+  greyed out. Rule 5 offers greying. ui.md omits the action, because a
+  greyed key makes the holder wonder how to enable it. Shneiderman
+  writes that the rules need validation in the domain.
+- **Source quality:** industry-published. The author's page quotes
+  section 3.3.4 of the sixth edition of Designing the User Interface
+  (Pearson, 2016).
+
+### shneiderman1983direct
+
+- **Supports:** acting on the visible object: drop the documents, type
+  the code, sign the listed file. Feedback stays on that object.
+- **Does NOT prove:** the control, the spacing, or the material.
+- **Source quality:** peer-reviewed (IEEE Computer, 1983).
+
+### raskin2000humane
+
+- **Supports:** attention as the scarce resource, and a mode as a state
+  the holder must remember. One status line that replaces itself keeps
+  the current task visible.
+- **Does NOT prove:** the wording, or that every system dialog can be
+  removed. PIN entry stays on the system path.
+- **Source quality:** industry-published (Addison-Wesley, 2000).
+
+### krug2000dontmakemethink
+
+- **Supports:** the first rule in ui.md. A person should see what to do
+  without studying the screen.
+- **Does NOT prove:** that web conventions belong in this window. The
+  book is about web usability.
+- **Source quality:** industry-published (New Riders, 2000).
+
+### cooper2014aboutface
+
+- **Supports:** design from the holder's goal. In this app the goal is
+  already named by the card, the document, or the request.
+- **Does NOT prove:** that a persona adds a screen, or that a persona
+  overrides the card state.
+- **Source quality:** industry-published (Wiley, fourth edition, 2014).
+
+### tesler2012modeless
+
+- **Supports:** modes raise the error rate. Selection and command stay
+  separate, which is why cut, copy, and paste can stay modeless. A
+  redesign that adds a mode the holder must remember needs a reason the
+  card requires.
+- **Does NOT prove:** that every mode in a system PIN dialog can be
+  removed, or which remaining mode the card requires.
+- **Source quality:** industry-published. Invited history in
+  Interactions, not a controlled study.
+
+### rams_good_design
+
+- **Supports:** useful, understandable, unobtrusive, honest, thorough,
+  and as little design as possible. A new material is justified when it
+  makes the existing control clearer.
+- **Does NOT prove:** a corner radius, a material, or a layout. The
+  principles are Rams's criteria for his own work, published by Vitsœ.
+- **Source quality:** industry-published.
+
+### tufte2001visual
+
+- **Supports:** a mark should carry information. Decoration that
+  competes with the identity, the file, or the result fails that check.
+- **Does NOT prove:** the form of an identity line. The book is about
+  quantitative display.
+- **Source quality:** industry-published (Graphics Press, second
+  edition, 2001).
+
+### rand1993design
+
+- **Supports:** form carries meaning, and fashion is a poor reason to
+  redraw.
+- **Does NOT prove:** which marks this app should keep. The book is
+  about graphic design practice.
+- **Source quality:** industry-published (Yale University Press, 1993).
+
+### mullerbrockmann1981grid
+
+- **Supports:** alignment and spacing show which elements belong
+  together. Two controls with different jobs keep a visible gap.
+- **Does NOT prove:** the gap, the type size, or the window width. The
+  handbook is a graphic-design grid, not a window specification.
+- **Source quality:** industry-published (Niggli, 1981).
+
+### connell1997universal
+
+- **Supports:** the same task works with VoiceOver, a keyboard, large
+  text, and without colour as the only signal. Ron Mace founded the
+  center; the principles were compiled by Connell, Jones, Mace,
+  Mueller, Mullick, Ostroff, Sanford, Steinfeld, Story, and
+  Vanderheiden.
+- **Does NOT prove:** the layout. What the running system speaks and
+  focuses is the observation that counts. The authors say the
+  principles are not all criteria for good design.
+- **Source quality:** industry-published (NC State, version 2.0,
+  1 April 1997).
 
 ### leveson2012engineering
 
@@ -291,6 +438,14 @@ rather than evidence.
   often enough for a name-selected profile to be safer in practice than
   a single module with per-key policy. The argument is least privilege
   plus the explicitness of a path in a config file, not measurement.
+
+### On a UX redesign
+
+- **No study of RefineID holders** is cited for the interface rules.
+  [ux-redesign.md](design/ux-redesign.md) uses published checks and the
+  first-tap review in [ui.md](design/ui.md#review-a-change). Where a
+  published rule and ui.md differ, the difference is recorded on that
+  source: Shneiderman's greying, and Nielsen's allowance for help.
 
 ## Formal application-flow specification and model-based testing
 

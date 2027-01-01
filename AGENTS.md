@@ -68,7 +68,7 @@ reference implementation of the card stack and RAPP.
   architectural or security rationale in the matching short topic doc under
   `Documentation/design/` (`electronic-signatures.md`, `rapp.md`, `ios.md`,
   `macos.md`, `pin-and-credentials.md`, `network-contract.md`, `ui.md`,
-  `platform-floor.md`). Cite primary specs
+  `ux-redesign.md`, `platform-floor.md`). Cite primary specs
   ([references.md](Documentation/references.md)).
 
 ## Workflow and review

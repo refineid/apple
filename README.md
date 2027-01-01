@@ -46,6 +46,7 @@ build flags are defined in [Features.xcconfig](Config/Features.xcconfig) and
 - [PIN codes and credentials](Documentation/design/pin-and-credentials.md)
 - [Network contract](Documentation/design/network-contract.md)
 - [Interface design](Documentation/design/ui.md)
+- [Before a UX redesign](Documentation/design/ux-redesign.md)
 - [Platform deployment floor](Documentation/design/platform-floor.md)
 - [Local card transports](Documentation/card-transports.md)
 
