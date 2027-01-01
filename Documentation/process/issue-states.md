@@ -1,7 +1,8 @@
 # Issue states
 
 Issues hold confirmed defects and gaps that are not fixed yet
-(`Documentation/process/working-method.md`). An issue with no state label
+([working-method.md](https://github.com/refineid/core/blob/main/Documentation/policy/working-method.md)).
+An issue with no state label
 is actionable: someone can start on it now.
 
 Two labels record the reasons an issue is not actionable. Both are
