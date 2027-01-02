@@ -45,7 +45,10 @@ class TouchedFilesGateTests(unittest.TestCase):
         self.git("config", "user.name", "Petri Koistinen")
         self.git("config", "user.email", "petri.koistinen@refineid.fi")
         self.write("legacy.rs", legacy_spdx("//") + "fn main() {}\n")
-        self.write("docs/guide.md", f"<!-- Copyright {LEGACY_YEAR} Petri Koistinen -->\n# Guide\n")
+        self.write(
+            "docs/guide.md",
+            f"<!-- Copyright {LEGACY_YEAR} Petri Koistinen -->\n# Guide\n",
+        )
         self.write("config.yml", f"# Copyright {LEGACY_YEAR} Petri Koistinen\nkey: value\n")
         self.write("LICENSE", "Apache License\nCopyright [yyyy] [name of copyright owner]\n")
         self.write(
@@ -172,7 +175,10 @@ class TouchedFilesGateTests(unittest.TestCase):
         self.write("new file.py", "#!/usr/bin/env python3\n" + legacy_spdx("#") + "print(1)\n")
         self.git("add", "new file.py")
         # Fix working tree without re-staging: gate must still fail on the staged blob.
-        self.write("new file.py", "#!/usr/bin/env python3\n" + yearless_spdx("#") + "print(1)\n")
+        self.write(
+            "new file.py",
+            "#!/usr/bin/env python3\n" + yearless_spdx("#") + "print(1)\n",
+        )
         res = self.run_gate("--staged")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("new file.py", res.stderr)
@@ -212,7 +218,9 @@ class TouchedFilesGateTests(unittest.TestCase):
                 env=self.env,
             )
             subprocess.check_call(
-                ["git", "config", "user.name", "Petri Koistinen"], cwd=repo, env=self.env
+                ["git", "config", "user.name", "Petri Koistinen"],
+                cwd=repo,
+                env=self.env,
             )
             subprocess.check_call(
                 ["git", "config", "user.email", "petri.koistinen@refineid.fi"],
@@ -231,7 +239,9 @@ class TouchedFilesGateTests(unittest.TestCase):
             ).strip()
             self.assertEqual(len(base), 64)
             subprocess.check_call(
-                ["git", "update-ref", "refs/remotes/origin/main", base], cwd=repo, env=self.env
+                ["git", "update-ref", "refs/remotes/origin/main", base],
+                cwd=repo,
+                env=self.env,
             )
 
             # Bypass pre-commit and modify legacy file without removing the year.
@@ -273,7 +283,14 @@ class TouchedFilesGateTests(unittest.TestCase):
             )
             subprocess.check_call(["git", "add", "."], cwd=repo, env=self.env)
             subprocess.check_call(
-                ["git", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "Remove year"],
+                [
+                    "git",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                    "commit",
+                    "-qm",
+                    "Remove year",
+                ],
                 cwd=repo,
                 env=self.env,
             )
@@ -295,11 +312,17 @@ class TouchedFilesGateTests(unittest.TestCase):
         spoofed_head = self.commit("Spoofed author", author_email=BOT_EMAIL)
         # Without --allow-bot-scope, or with non-bot committer, must fail.
         self.assertNotEqual(
-            self.run_gate("range", "--base", self.base, "--head", spoofed_head).returncode, 0
+            self.run_gate("range", "--base", self.base, "--head", spoofed_head).returncode,
+            0,
         )
         self.assertNotEqual(
             self.run_gate(
-                "range", "--base", self.base, "--head", spoofed_head, "--allow-bot-scope"
+                "range",
+                "--base",
+                self.base,
+                "--head",
+                spoofed_head,
+                "--allow-bot-scope",
             ).returncode,
             0,
         )
@@ -313,12 +336,16 @@ class TouchedFilesGateTests(unittest.TestCase):
 
         # Without --allow-bot-scope (local commit/push), still rejected.
         self.assertNotEqual(
-            self.run_gate("range", "--base", self.base, "--head", bot_head).returncode, 0
+            self.run_gate("range", "--base", self.base, "--head", bot_head).returncode,
+            0,
         )
 
         # Bot author + GitHub web-merge committer is also allowed with --allow-bot-scope.
         self.git("reset", "--hard", self.base)
-        self.write("config.yml", f"# Copyright {LEGACY_YEAR} Petri Koistinen\nkey: bumped-web\n")
+        self.write(
+            "config.yml",
+            f"# Copyright {LEGACY_YEAR} Petri Koistinen\nkey: bumped-web\n",
+        )
         web_bot_head = self.commit(
             "Bump action pin (web)",
             author_email=BOT_EMAIL,
@@ -423,6 +450,112 @@ class TouchedFilesGateTests(unittest.TestCase):
             "push",
             "https://example.invalid/repo.git",
             stdin=f"refs/tags/v1.0 {tag_oid} refs/tags/v1.0 {'0' * 40}\n",
+        )
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
+
+    def test_nul_and_invalid_utf8_and_variant_header_rejected(self) -> None:
+        # NUL byte in a source file must fail, not bypass as binary.
+        nul_file = self.root / "sneaky.rs"
+        nul_file.write_bytes(yearless_spdx("//").encode("utf-8") + b"fn a() {}\x00\n")
+        self.git("add", "sneaky.rs")
+        res = self.run_gate("commit")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("NUL byte", res.stderr)
+        self.git("reset", "HEAD", "sneaky.rs")
+        nul_file.unlink()
+
+        # Invalid UTF-8 byte inside header line must fail, not be dropped by ignore.
+        bad_utf8 = self.root / "utf8.rs"
+        bad_utf8.write_bytes(
+            b"// Copyright \xffPetri Koistinen\n// SPDX-License-Identifier: Apache-2.0\n"
+        )
+        self.git("add", "utf8.rs")
+        res = self.run_gate("commit")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("utf8.rs", res.stderr)
+        self.git("reset", "HEAD", "utf8.rs")
+        bad_utf8.unlink()
+
+        # Invalid UTF-8 byte inside owner name must not hide owner or dated notice.
+        owner_utf8 = self.root / "owner_utf8.rs"
+        owner_utf8.write_bytes(
+            b"// Copyright 2026 Petri \xffKoistinen\n// SPDX-License-Identifier: Apache-2.0\n"
+        )
+        self.git("add", "owner_utf8.rs")
+        res = self.run_gate("commit")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("owner_utf8.rs", res.stderr)
+        self.git("reset", "HEAD", "owner_utf8.rs")
+        owner_utf8.unlink()
+
+        md_utf8 = self.root / "note.md"
+        md_utf8.write_bytes(b"<!-- Copyright 2026 \xffPetri Koistinen -->\n# Note\n")
+        self.git("add", "note.md")
+        res = self.run_gate("commit")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("note.md:1", res.stderr)
+        self.git("reset", "HEAD", "note.md")
+        md_utf8.unlink()
+
+        # Variant spacing/case in dated header must not slip through as third-party.
+        self.write(
+            "variant.rs",
+            f"// Copyright {LEGACY_YEAR}  Petri Koistinen\n"
+            "// SPDX-License-Identifier: Apache-2.0\nfn v() {}\n",
+        )
+        self.git("add", "variant.rs")
+        res = self.run_gate("commit")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("variant.rs", res.stderr)
+        self.git("reset", "HEAD", "variant.rs")
+        (self.root / "variant.rs").unlink()
+
+        self.write(
+            "lower.rs",
+            f"// copyright {LEGACY_YEAR} petri koistinen\n"
+            "// SPDX-License-Identifier: Apache-2.0\nfn l() {}\n",
+        )
+        self.git("add", "lower.rs")
+        res = self.run_gate("commit")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("lower.rs", res.stderr)
+
+    def test_merge_main_and_published_tag_push_do_not_flag_legacy_files(self) -> None:
+        # Topic branch starts at self.base and pushes a clean file.
+        self.git("checkout", "-qb", "topic", self.base)
+        self.write("topic.rs", yearless_spdx("//") + "fn t() {}\n")
+        topic_v1 = self.commit("Topic clean change")
+
+        # Main advances with a legacy-dated file (e.g. historical or Dependabot).
+        self.git("checkout", "-q", "main")
+        self.write("main_legacy.rs", legacy_spdx("//") + "fn m() {}\n")
+        main_v2 = self.commit("Main legacy commit")
+        self.git("update-ref", "refs/remotes/origin/main", main_v2)
+
+        # Merge main into topic and push update to existing remote topic branch.
+        self.git("checkout", "-q", "topic")
+        self.git(
+            "-c",
+            "core.hooksPath=/dev/null",
+            "merge",
+            "--no-ff",
+            "-qm",
+            "Merge main",
+            main_v2,
+        )
+        topic_v2 = self.git("rev-parse", "HEAD").strip()
+        res = self.run_gate(
+            "push",
+            "origin",
+            stdin=f"refs/heads/topic {topic_v2} refs/heads/topic {topic_v1}\n",
+        )
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
+
+        # Moving a tag from base to main_v2 must not recheck already-published main history.
+        res = self.run_gate(
+            "push",
+            "origin",
+            stdin=f"refs/tags/v2.0 {main_v2} refs/tags/v2.0 {self.base}\n",
         )
         self.assertEqual(res.returncode, 0, msg=res.stderr)
 

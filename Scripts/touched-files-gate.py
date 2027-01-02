@@ -79,6 +79,7 @@ DATED_COPYRIGHT_RE = re.compile(
     r"(?i)\bcopyright(?::|[ \t]*(?:\(c\)|©))?[ \t\"'`*:]*"
     r"(?P<year>\d{4}(?:[ \t]*-[ \t]*\d{4})?)[ \t]+petri[ \t]+koistinen\b"
 )
+OWNER_NAME_RE = re.compile(r"(?i)petri[ \t]+koistinen|refineid")
 
 Scope = Literal["touched", "tree"]
 
@@ -206,7 +207,7 @@ def make_context(
 ) -> FileContext:
     if b"\x00" in data:
         return FileContext(path, mode, data, None, (), scope, label)
-    text = data.decode("utf-8", errors="ignore")
+    text = data.decode("utf-8", errors="replace")
     return FileContext(path, mode, data, text, tuple(text.splitlines()), scope, label)
 
 
@@ -222,13 +223,18 @@ def _spdx_header_line_index(lines: tuple[str, ...]) -> int:
 
 
 def check_spdx_source_header(ctx: FileContext) -> list[str]:
-    if should_skip_common(ctx.path) or ctx.text is None:
+    if should_skip_common(ctx.path):
         return []
     prefix = comment_prefix(ctx.path)
     if prefix is None:
         return []
+    if ctx.text is None:
+        return [f"{_format_loc(ctx)}: source/script file contains NUL byte; expected UTF-8 text"]
     head = "\n".join(ctx.lines[:10])
-    if "Copyright" in head and "Petri Koistinen" not in head and "RefineID" not in head:
+    head_ignored = "\n".join(ctx.data.decode("utf-8", errors="ignore").splitlines()[:10])
+    if ("Copyright" in head or "Copyright" in head_ignored) and not (
+        OWNER_NAME_RE.search(head) or OWNER_NAME_RE.search(head_ignored)
+    ):
         return []
     idx = _spdx_header_line_index(ctx.lines)
     spdx_line = f"{prefix} SPDX-License-Identifier: Apache-2.0"
@@ -255,25 +261,38 @@ def check_yearless_copyright(ctx: FileContext) -> list[str]:
         return []
     spdx_prefix = comment_prefix(ctx.path)
     header_line_no = _spdx_header_line_index(ctx.lines) + 1 if spdx_prefix else None
+    header_failed: bool | None = None
     errors: list[str] = []
-    for line_no, line in enumerate(ctx.lines, start=1):
-        match = DATED_COPYRIGHT_RE.search(line)
-        if not match:
-            continue
-        year = match.group("year").strip()
-        if ctx.scope == "tree" and year == LEGACY_YEAR:
-            continue
-        if (
-            header_line_no is not None
-            and line_no == header_line_no
-            and line.startswith(f"{spdx_prefix} Copyright ")
-        ):
-            # Already reported with full two-line guidance by check_spdx_source_header.
-            continue
-        errors.append(
-            f"{_format_loc(ctx, line_no)}: dated copyright notice ({year}); "
-            "use yearless 'Copyright Petri Koistinen'"
-        )
+    seen_lines: set[int] = set()
+    candidate_views = [ctx.lines]
+    if "\ufffd" in ctx.text:
+        candidate_views.append(tuple(ctx.data.decode("utf-8", errors="ignore").splitlines()))
+    for lines in candidate_views:
+        for line_no, line in enumerate(lines, start=1):
+            if line_no in seen_lines:
+                continue
+            match = DATED_COPYRIGHT_RE.search(line)
+            if not match:
+                continue
+            year = match.group("year").strip()
+            if ctx.scope == "tree" and year == LEGACY_YEAR:
+                continue
+            if (
+                header_line_no is not None
+                and line_no == header_line_no
+                and line.startswith(f"{spdx_prefix} Copyright ")
+            ):
+                if header_failed is None:
+                    header_failed = bool(check_spdx_source_header(ctx))
+                if header_failed:
+                    # Already reported with full two-line guidance by check_spdx_source_header.
+                    seen_lines.add(line_no)
+                    continue
+            seen_lines.add(line_no)
+            errors.append(
+                f"{_format_loc(ctx, line_no)}: dated copyright notice ({year}); "
+                "use yearless 'Copyright Petri Koistinen'"
+            )
     return errors
 
 
@@ -431,16 +450,7 @@ def check_range(
     return failures
 
 
-def resolve_push_base(
-    repo: pathlib.Path,
-    remote: str,
-    local_oid: str,
-    remote_oid: str,
-) -> str:
-    if not is_zero_oid(remote_oid):
-        remote_commit = peel_to_commit(repo, remote_oid)
-        if remote_commit and git_ok(repo, "merge-base", "--is-ancestor", remote_commit, local_oid):
-            return remote_commit
+def _main_merge_base(repo: pathlib.Path, remote: str, local_oid: str) -> str | None:
     candidates = [
         f"refs/remotes/{remote}/main",
         f"refs/remotes/{remote}/HEAD",
@@ -456,6 +466,29 @@ def resolve_push_base(
             repo, "merge-base", local_oid, ref
         ):
             return git_text(repo, "merge-base", local_oid, ref)
+    return None
+
+
+def resolve_push_base(
+    repo: pathlib.Path,
+    remote: str,
+    local_oid: str,
+    remote_oid: str,
+    local_ref: str = "",
+) -> str:
+    main_mb = _main_merge_base(repo, remote, local_oid)
+    if local_ref.startswith("refs/tags/"):
+        if main_mb is not None:
+            return main_mb
+        return empty_tree_oid(repo)
+    if local_ref and local_ref != "refs/heads/main" and main_mb is not None:
+        return main_mb
+    if not is_zero_oid(remote_oid):
+        remote_commit = peel_to_commit(repo, remote_oid)
+        if remote_commit and git_ok(repo, "merge-base", "--is-ancestor", remote_commit, local_oid):
+            return remote_commit
+    if main_mb is not None:
+        return main_mb
     return empty_tree_oid(repo)
 
 
@@ -475,7 +508,7 @@ def check_push(repo: pathlib.Path, remote: str, stdin_text: str) -> list[str]:
         if len(fields) != 4:
             failures.append(f"pre-push: malformed update record: {line!r}")
             continue
-        local_ref, local_oid, _remote_ref, remote_oid = fields
+        local_ref, local_oid, remote_ref, remote_oid = fields
         if not OID_RE.fullmatch(local_oid) or not OID_RE.fullmatch(remote_oid):
             failures.append(f"pre-push: invalid OID in update record: {line!r}")
             continue
@@ -485,8 +518,9 @@ def check_push(repo: pathlib.Path, remote: str, stdin_text: str) -> list[str]:
         if local_commit is None:
             # Tag pointing to a non-commit object (e.g. blob/tree) introduces no commits.
             continue
-        base = resolve_push_base(repo, remote, local_commit, remote_oid)
-        short_ref = local_ref.removeprefix("refs/heads/").removeprefix("refs/tags/")
+        effective_ref = remote_ref if remote_ref.startswith("refs/") else local_ref
+        base = resolve_push_base(repo, remote, local_commit, remote_oid, local_ref=effective_ref)
+        short_ref = effective_ref.removeprefix("refs/heads/").removeprefix("refs/tags/")
         failures.extend(check_range(repo, base, local_commit, label=short_ref))
     return failures
 
