@@ -123,6 +123,45 @@
     }
 
     @Test
+    internal func delayedInitialFocusDoesNotReclaimAfterLeaving() async throws {
+      @Bindable var entry = Entry()
+      let boxes = CodeBoxesField(
+        label: "Test", identifier: "codeInput",
+        caption: "Phone pairing code:", length: RappPairingCode.codeLength,
+        groupSize: RappPairingCode.groupSize, text: $entry.text, refused: $entry.refused,
+        filter: RemotePairingPromptView.limitedCode,
+        onComplete: { entry.submissions.append($0) })
+      let hosting = NSHostingView(rootView: boxes.padding())
+      let container = NSView(frame: NSRect(origin: .zero, size: hosting.fittingSize))
+      hosting.frame = container.bounds
+      let sibling = NSTextField(frame: NSRect(x: 0, y: 0, width: 40, height: 24))
+      container.addSubview(hosting)
+      container.addSubview(sibling)
+      let window = NSWindow(
+        contentRect: container.bounds,
+        styleMask: .titled, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.contentView = container
+      defer {
+        window.endEditing(for: nil)
+        window.close()
+      }
+      hosting.layoutSubtreeIfNeeded()
+      window.displayIfNeeded()
+      await withCheckedContinuation { continuation in
+        DispatchQueue.main.async { continuation.resume() }
+      }
+      let editor = try #require(Self.input(in: hosting))
+      // Ensure the field focused once, then move focus away before settle() finishes.
+      #expect(window.makeFirstResponder(editor))
+      #expect(window.makeFirstResponder(sibling))
+      #expect(window.firstResponder !== editor)
+      await InitialFieldFocus.settle()
+      await InitialFieldFocus.settle()
+      #expect(window.firstResponder !== editor)
+    }
+
+    @Test
     internal func immediateRefusalRefocusesAfterYieldingFocus() async throws {
       @Bindable var entry = Entry()
       entry.text = "7KX4M9"

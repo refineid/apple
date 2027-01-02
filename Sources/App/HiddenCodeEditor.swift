@@ -26,8 +26,11 @@
     /// The last focus request token consumed by this editor.
     internal var handledFocusRequest = 0
 
+    /// Whether this editor has already taken first responder at least once.
+    internal var hasFocusedOnce = false
+
     /// The focus request waiting for this editor to become first responder.
-    internal var pendingFocusRequest: Int?
+    internal var pendingFocusRequest: CodeBoxEditor.FocusRequest?
 
     /// Whether the current refusal has already selected the code.
     internal var didSelectRefusal = false
@@ -77,6 +80,7 @@
     override internal func becomeFirstResponder() -> Bool {
       let became = super.becomeFirstResponder()
       if became {
+        hasFocusedOnce = true
         pendingFocusRequest = nil
         focusChanged?(self)
       }
@@ -110,7 +114,15 @@
       // Taking focus here would write SwiftUI state during the view update.
       DispatchQueue.main.async { [weak self] in
         guard let self, pendingFocusRequest == request, isEditable else { return }
-        window?.makeFirstResponder(self)
+        if request.isInitial, hasFocusedOnce {
+          pendingFocusRequest = nil
+          return
+        }
+        if window?.firstResponder !== self {
+          window?.makeFirstResponder(self)
+        } else {
+          pendingFocusRequest = nil
+        }
       }
     }
 

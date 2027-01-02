@@ -13,6 +13,15 @@
   /// never pulls focus back, while a later tap, refusal, or re-enable
   /// always takes focus cleanly.
   internal struct CodeBoxEditor: NSViewRepresentable {
+    /// A focus request from SwiftUI to the AppKit editor.
+    internal struct FocusRequest: Equatable {
+      /// Monotonic token for deduplicating requests across updates.
+      internal let token: Int
+
+      /// Initial appearance requests yield once the field has focused.
+      internal let isInitial: Bool
+    }
+
     /// Forwards edits, Return, and first-responder state to SwiftUI.
     internal final class Coordinator: NSObject, NSTextViewDelegate {
       internal var parent: CodeBoxEditor
@@ -60,7 +69,7 @@
 
     @Binding internal var text: String
     @Binding internal var isFocused: Bool
-    internal let focusRequest: Int
+    internal let focusRequest: FocusRequest
     internal let label: String
     internal let identifier: String
     internal let hint: String
@@ -132,20 +141,25 @@
 
     private func syncFocus(on editor: HiddenCodeEditor) {
       guard isEnabled else {
-        editor.handledFocusRequest = focusRequest
+        editor.handledFocusRequest = focusRequest.token
         editor.pendingFocusRequest = nil
         resignIfDisabled(editor)
         return
       }
-      guard focusRequest != editor.handledFocusRequest else { return }
-      editor.handledFocusRequest = focusRequest
-      editor.pendingFocusRequest = focusRequest
+      guard focusRequest.token != editor.handledFocusRequest else { return }
+      editor.handledFocusRequest = focusRequest.token
+      guard !focusRequest.isInitial || !editor.hasFocusedOnce else { return }
       let request = focusRequest
+      editor.pendingFocusRequest = request
       // The window may not be key yet when the field appears.
       DispatchQueue.main.async { [weak editor] in
         guard let editor, editor.pendingFocusRequest == request, editor.isEditable,
           let window = editor.window
         else { return }
+        if request.isInitial, editor.hasFocusedOnce {
+          editor.pendingFocusRequest = nil
+          return
+        }
         if window.firstResponder !== editor {
           window.makeFirstResponder(editor)
         } else {

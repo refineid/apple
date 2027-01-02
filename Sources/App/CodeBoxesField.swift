@@ -105,7 +105,7 @@
     @State private var shakes: CGFloat = 0
     #if os(macOS)
       @State private var editorFocused = false
-      @State private var focusRequest = 0
+      @State private var focusRequest = CodeBoxEditor.FocusRequest(token: 0, isInitial: true)
     #else
       @FocusState private var fieldFocused: Bool
     #endif
@@ -138,7 +138,7 @@
       .contentShape(.rect)
       .onTapGesture { requestFocus() }
       .onAppear {
-        requestFocus()
+        requestInitialFocus()
         if refused, !reduceMotion {
           withAnimation { shakes += 1 }
         }
@@ -148,7 +148,8 @@
           // Yields for the window to settle and become key so the first box
           // receives keyboard focus when the field appears.
           await InitialFieldFocus.settle()
-          requestFocus()
+          guard !Task.isCancelled else { return }
+          requestInitialFocus()
         }
       #endif
       .onChange(of: isEnabled) { _, enabled in
@@ -238,9 +239,17 @@
 
     // MARK: Functions
 
+    private func requestInitialFocus() {
+      #if os(macOS)
+        focusRequest = CodeBoxEditor.FocusRequest(token: focusRequest.token + 1, isInitial: true)
+      #else
+        fieldFocused = true
+      #endif
+    }
+
     private func requestFocus() {
       #if os(macOS)
-        focusRequest += 1
+        focusRequest = CodeBoxEditor.FocusRequest(token: focusRequest.token + 1, isInitial: false)
       #else
         fieldFocused = true
       #endif
