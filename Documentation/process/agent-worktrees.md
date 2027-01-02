@@ -20,7 +20,10 @@ colliding and keeps the main checkout pristine for integration.
 
 ## Starting a task
 
-1. Update local main: `git checkout main && git pull --ff-only`.
+1. Run `Scripts/agent-housekeeping.py --sync` even for read-only reviews.
+   It splits a fast-forward pull into fetch and merge so a dirty, detached,
+   ahead or diverged checkout can stay untouched while its upstream policy
+   remains available. Follow the fallback in `AGENTS.md` on a skipped update.
 2. Create the worktree: `git worktree add ../wt/apple-<topic> -b <topic>`.
 3. Activate the quality gate hooks in the worktree: `git config core.hooksPath Scripts/githooks`.
 4. Never copy distribution or release signing credentials: worktrees build debug only;
@@ -53,7 +56,7 @@ With `--clean` it removes only what is provably done:
   loses nothing. The branch goes with it.
 
 Everything else is reported, never destroyed, with the latest commit headline
-quoted so the evaluator — owner or agent — can decide in seconds whether to
+quoted so the evaluator - owner or agent - can decide in seconds whether to
 resume work or clean up. In particular:
 
 - Fresh activity (or dirty working tree) is hands off, unconditionally.
