@@ -63,8 +63,8 @@ reference implementation of the card stack and RAPP.
   [refinement-types.md](https://github.com/refineid/core/blob/main/Documentation/policy/refinement-types.md)
   (no magic numbers), size STPA to the change, and delete replaced
   code/APIs in the same change.
-- **Style & docs:** PascalCase, ASCII-only source, `Copyright YEAR Petri Koistinen`
-  on new files. Comments describe present behavior only; record lasting
+- **Style & docs:** PascalCase, ASCII-only source, yearless `Copyright Petri Koistinen`
+  on new and touched files (enforced on commit, push, and CI by `Scripts/touched-files-gate.py`). Comments describe present behavior only; record lasting
   architectural or security rationale in the matching short topic doc under
   `Documentation/design/` (`electronic-signatures.md`, `rapp.md`, `ios.md`,
   `macos.md`, `pin-and-credentials.md`, `network-contract.md`, `ui.md`,
@@ -73,14 +73,15 @@ reference implementation of the card stack and RAPP.
 
 ## Workflow and review
 
-- **Roles, issues & review:** follow [working-method.md](Documentation/process/working-method.md)
-  (keep byte-identical across the 5 active repos). Only the front agent
-  writes to the issue tracker (judgment call, not a reflex; search open
-  issues first; discuss ambiguous findings with the owner or file clear
-  out-of-scope defects directly; unactionable issues carry `deferred` or
-  `blocked` with an exit trigger per [issue-states.md](Documentation/process/issue-states.md)).
-  Choose either review path described there and follow
+- **Roles, issues & review:** follow
+  [working-method.md](https://github.com/refineid/core/blob/main/Documentation/policy/working-method.md)
+  and
   [Core's review procedure](https://github.com/refineid/core/blob/main/.agents/skills/deep-code-review/SKILL.md).
+  Only the front agent writes to the issue tracker (judgment call, not a
+  reflex; search open issues first; discuss ambiguous findings with the
+  owner or file clear out-of-scope defects directly; unactionable issues
+  carry `deferred` or `blocked` with an exit trigger per
+  [issue-states.md](Documentation/process/issue-states.md)).
 - **Commits & integration:** imperative commits, no attribution trailers.
   Front agent runs `Scripts/agent-housekeeping.py --clean` before/after
   write tasks, opens PRs, and squash-merges once local hooks, required
