@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Copyright 2026 Petri Koistinen
+# Copyright Petri Koistinen
 # SPDX-License-Identifier: Apache-2.0
 #
 # Report agent worktree health, and with --clean remove only what is
 # provably done.
 #
 # Usage:
-#   Scripts/agent-housekeeping.py [--clean]
+#   Scripts/agent-housekeeping.py [--sync | --clean]
 #
 # Without flags the script only reports. With --clean it removes worktrees
 # whose branch is merged into main, whose tree is clean, and that hold no
@@ -15,8 +15,8 @@
 # changes is already in main by patch: each commit on its own, or the
 # branch's whole diff as one squash. A live claim is tested first, so a
 # fresh or dirty worktree is never removed even when its branch is merged.
-# Anything else — uncommitted changes, unpushed commits, or an unmerged
-# branch — is reported with its latest commit message and never destroyed.
+# Anything else - uncommitted changes, unpushed commits, or an unmerged
+# branch - is reported with its latest commit message and never destroyed.
 
 from __future__ import annotations
 
@@ -124,13 +124,66 @@ def merged_by(branch: str, repo_root: Path) -> str:
     return ""
 
 
+def sync_main(root: Path, label: str) -> bool:
+    """Fetch before inspecting the checkout so skipped trees have a policy source."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, check=True, text=True
+        ).stdout.strip()
+
+    reason = "fetch failed; upstream policy could not be verified"
+    try:
+        if label == "Core":
+            origin = git("config", "--get", "remote.origin.url").removesuffix(".git")
+            if origin not in {
+                "git@github.com:refineid/core",
+                "https://github.com/refineid/core",
+                "ssh://git@github.com/refineid/core",
+            }:
+                print("Core: unexpected origin; use the upstream policy links.", file=sys.stderr)
+                return False
+        git("fetch", "origin", "refs/heads/main:refs/remotes/origin/main")
+        reason = "checkout inspection failed"
+        target = git("rev-parse", "refs/remotes/origin/main")
+        if git("branch", "--show-current") != "main":
+            reason = "main is not checked out"
+        elif git("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"):
+            reason = "local changes"
+        elif git("merge-base", "HEAD", target) != git("rev-parse", "HEAD"):
+            reason = "local commits"
+        else:
+            reason = "fast-forward failed"
+            git("merge", "--ff-only", "--no-autostash", target)
+            print(f"{label}: main synchronized.")
+            return True
+    except OSError, subprocess.CalledProcessError:
+        pass
+    print(f"{label}: {reason}. Check upstream policy before proceeding.", file=sys.stderr)
+    return False
+
+
+def sync_session(root: Path) -> bool:
+    # Git lists the primary checkout first even from a linked worktree.
+    listing = subprocess.check_output(["git", "worktree", "list", "--porcelain", "-z"], cwd=root)
+    primary = Path(os.fsdecode(listing.split(b"\0", 1)[0].removeprefix(b"worktree ")))
+    apple_ok = sync_main(primary, "Apple")
+    core = primary.parent / "core"
+    if not (core / ".git").exists() or core.is_symlink():
+        print("Core unavailable locally. Read the upstream policy links in AGENTS.md.")
+        return apple_ok
+    return sync_main(core, "Core") and apple_ok
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
             "Report agent worktree health, and with --clean remove only what is provably done."
         )
     )
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--sync", action="store_true", help="Update Apple and Core main only")
+    modes.add_argument(
         "--clean", action="store_true", help="Remove merged, clean, and pushed worktrees"
     )
     args = parser.parse_args()
@@ -143,7 +196,10 @@ def main() -> None:
     repo_root = Path(toplevel).resolve()
     os.chdir(repo_root)
 
-    subprocess.run(["git", "worktree", "prune"], check=False)
+    if args.sync:
+        sys.exit(0 if sync_session(repo_root) else 1)
+    if args.clean:
+        subprocess.run(["git", "worktree", "prune"], check=True)
 
     worktree_res = subprocess.run(
         ["git", "worktree", "list", "--porcelain"],
@@ -298,8 +354,8 @@ def main() -> None:
             print("  verdict: KEEP (live claim)")
         elif merged_test and dirty == "no" and unpushed == "0":
             if args.clean:
-                subprocess.run(["git", "worktree", "remove", str(wt_path)], check=False)
-                subprocess.run(["git", "branch", "-D", branch_name], check=False)
+                subprocess.run(["git", "worktree", "remove", str(wt_path)], check=True)
+                subprocess.run(["git", "branch", "-D", branch_name], check=True)
                 print(f"  verdict: REMOVED (worktree {wt_path}, branch {branch_name})")
             else:
                 print("  verdict: REMOVE (rerun with --clean)")

@@ -73,22 +73,6 @@
       "count": 1
     },
     {
-      "file": "CardCore/Sources/RappEngine/API/RappTerminalReason.swift",
-      "command": "disable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/API/RappTerminalReason.swift",
-      "command": "enable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
       "file": "CardCore/Sources/RappEngine/API/RappVaultError.swift",
       "command": "disable",
       "rules": [

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Petri Koistinen
+# Copyright Petri Koistinen
 # SPDX-License-Identifier: Apache-2.0
 #
 # Tiered test and quality gate runner for RefineID.
@@ -216,6 +216,7 @@ def check_testing_tools() -> None:
         "TestFormat.py",
         "TestMagicNumbers.py",
         "test-ci-change-scope.py",
+        "TestAgentHousekeeping.py",
     ):
         run_command(
             [sys.executable, "-B", f"Scripts/{script}"], "Testing-tool regression checks failed."
