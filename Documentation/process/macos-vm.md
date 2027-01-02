@@ -1,4 +1,4 @@
-<!-- Copyright 2026 Petri Koistinen -->
+<!-- Copyright Petri Koistinen -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Build in a macOS virtual machine
@@ -60,6 +60,138 @@ System Settings > General > Sharing. Limit access to the development
 account and verify the host key fingerprint from the guest console.
 Keep host private keys, signing identities, and release credentials out
 of the guest and its snapshots.
+
+## Headless macOS UI guest with Lume
+
+For automated macOS UI tests (`Scripts/test.py virtual-ui macos`) without
+a Parallels license, [Lume](https://github.com/trycua/cua) (MIT-licensed,
+built on Apple's Virtualization.framework) creates an unattended Apple
+silicon guest from Apple's signed IPSW and runs it headlessly over SSH.
+
+### 1. Install Lume and create the guest on the host
+
+```sh
+brew install lume
+lume config telemetry disable
+lume create macos-ci \
+  --cpu 6 --memory 16GB --disk-size 120GB \
+  --display 1440x900 --ipsw latest --unattended tahoe
+```
+
+Leave at least ~50 GiB free on the target volume (a fresh guest uses
+~25 GiB sparse, growing to ~35 GiB with Xcode and Python). Pass
+`--storage /Volumes/<SSD>/lume-vms` to store the VM on an external SSD.
+Offline unattended setup skips Setup Assistant, enables autologin and
+SSH (`lume` / `lume`), disables screensaver lock, verifies SSH, and stops
+the VM.
+
+### 2. Transfer Xcode from the host without VirtioFS symlink loss
+
+Do **not** `ditto` or copy `Xcode.app` directly across a VirtioFS shared
+directory: VirtioFS drops nested framework symlinks (such as
+`XCSourceControl.framework/{Resources,XCSourceControl,XPCServices}`),
+causing `spctl` to reject the bundle (`bundle format unrecognized,
+invalid, or unsuitable`). Archive `Xcode.app` to a single flat `.tar` on
+the host first, extract it inside the guest, and delete the archive:
+
+```sh
+XFER="${TMPDIR%/}/xcode-transfer"
+rm -rf "$XFER" && mkdir -p "$XFER"
+COPYFILE_DISABLE=1 tar -cf "$XFER/Xcode.tar" -C /Applications Xcode.app
+
+lume run macos-ci --display none --detach \
+  --no-clipboard-device --no-audio-device --vnc disabled \
+  --shared-dir "${XFER}:ro"
+until lume ssh macos-ci true 2>/dev/null; do sleep 2; done
+
+lume ssh macos-ci --timeout 0 'set -euo pipefail
+echo lume | sudo -S -v
+sudo -n rm -rf /Applications/Xcode.app
+sudo -n tar -xpf "/Volumes/My Shared Files/xcode-transfer/Xcode.tar" -C /Applications
+spctl --assess --type execute -vv /Applications/Xcode.app
+sudo -n xcode-select -s /Applications/Xcode.app/Contents/Developer
+sudo -n xcodebuild -license accept < /dev/null
+sudo -n xcodebuild -runFirstLaunch < /dev/null
+sudo -n DevToolsSecurity -enable
+sudo -n dscl . -append /Groups/_developer GroupMembership lume || true
+xcodebuild -version
+xcrun swift --version
+'
+
+rm -rf "$XFER"
+```
+
+Note the braces in `"${XFER}:ro"` when using `zsh` (unbraced `"$XFER:ro"`
+triggers zsh's `:r` modifier).
+
+### 3. Install Homebrew and Python 3.15 in the guest
+
+Pre-create `/opt/homebrew` owned by `lume:admin` so Homebrew's
+noninteractive installer does not require a TTY `sudo` prompt over SSH:
+
+```sh
+lume ssh macos-ci --timeout 0 'set -euo pipefail
+echo lume | sudo -S sh -c "mkdir -p /opt/homebrew && chown -R lume:admin /opt/homebrew"
+if [ ! -x /opt/homebrew/bin/brew ]; then
+  NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+fi
+eval "$(/opt/homebrew/bin/brew shellenv)"
+brew install python@3.15
+cat << '\''ZSH'\'' > ~/.zshenv
+eval "$(/opt/homebrew/bin/brew shellenv)"
+export PATH="$(brew --prefix python@3.15)/libexec/bin:$(brew --prefix python@3.15)/bin:$PATH"
+export PYTHONPYCACHEPREFIX="${TMPDIR%/}/python-pycache"
+ZSH
+source ~/.zshenv
+python3 --version
+'
+lume stop macos-ci
+```
+
+### 4. Authorize UI Automation once on the guest desktop
+
+macOS requires an administrator to approve passwordless UI Automation
+Mode once through a desktop system dialog (`automationmodetool` refuses
+to run under `sudo`). This approval persists across reboots:
+
+```sh
+lume run macos-ci --display native
+```
+
+Open **Terminal** inside the guest window and run:
+
+```sh
+automationmodetool enable-automationmode-without-authentication
+automationmodetool
+```
+
+Authenticate in the macOS prompt with the guest password (`lume`), check
+that `automationmodetool` reports authentication is no longer required,
+and stop the VM with `lume stop macos-ci`.
+
+### 5. Run macOS UI tests headlessly
+
+Mount the worktree read-only so builds stay in the guest's `$TMPDIR` and
+cannot dirty the host checkout:
+
+```sh
+lume run macos-ci --display none --detach \
+  --no-clipboard-device --no-audio-device --vnc disabled \
+  --shared-dir "/path/to/wt/apple-<topic>:ro"
+until lume ssh macos-ci true 2>/dev/null; do sleep 2; done
+
+lume ssh macos-ci --timeout 0 'set -euo pipefail
+source ~/.zshenv
+cd "/Volumes/My Shared Files/apple-<topic>"
+export REFINEID_UI_TEST_GUEST=virtual-mac
+python3 -B Scripts/test.py virtual-ui macos MacMvp
+'
+lume stop macos-ci
+```
+
+Omit `MacMvp` to run every macOS UI group (`MacMvp`,
+`MacDemoModeJourney`, `MacActivationJourney`, `MacPinManagementJourney`,
+and `MacSigningJourney`).
 
 ## Optional access from other computers on the LAN
 
@@ -278,8 +410,8 @@ done
 
 This diagnostic does not replace the required
 [test gates](../testing-strategy.md) or signed hardware checks. The
-`macos-mvp` UI suite uses a separately provisioned Tart VM. Run it on a
-physical host with Tart, outside the Parallels guest. Verify card readers,
+headless macOS UI suites run in a provisioned Tart or Lume VM outside
+the host desktop. Verify card readers,
 CryptoTokenKit, and connected devices on physical hardware. Use the
 [release manager](../../README.md#development) for signed app builds and
 development installs.
