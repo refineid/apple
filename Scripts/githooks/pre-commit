@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Petri Koistinen
+# Copyright Petri Koistinen
 # SPDX-License-Identifier: Apache-2.0
 #
 # Refuses any commit containing whitespace errors or failing the lint gate.
@@ -17,7 +17,7 @@ def main():
         ["git", "rev-parse", "--show-toplevel"], text=True
     ).strip()
     spdx_proc = subprocess.run(
-        [sys.executable, "-B", "Scripts/check-spdx-headers.py", "--staged"],
+        [sys.executable, "-B", "Scripts/touched-files-gate.py", "commit"],
         cwd=root,
     )
     if spdx_proc.returncode != 0:
