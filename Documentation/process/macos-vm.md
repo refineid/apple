@@ -75,15 +75,16 @@ brew install lume
 lume config telemetry disable
 lume create macos-ci \
   --cpu 6 --memory 16GB --disk-size 120GB \
-  --display 1440x900 --ipsw latest --unattended tahoe
+  --display 2880x1800 --ipsw latest --unattended tahoe
 ```
 
-Leave at least ~50 GiB free on the target volume (a fresh guest uses
-~25 GiB sparse, growing to ~35 GiB with Xcode and Python). Pass
-`--storage /Volumes/<SSD>/lume-vms` to store the VM on an external SSD.
-Offline unattended setup skips Setup Assistant, enables autologin and
-SSH (`lume` / `lume`), disables screensaver lock, verifies SSH, and stops
-the VM.
+Use `2880x1800` (1440×900 logical points at 2× Retina) so tall test
+windows and sheets stay hittable on screen. Leave at least ~50 GiB free
+on the target volume (a fresh guest uses ~25 GiB sparse, growing to
+~35 GiB with Xcode and Python). Pass `--storage /Volumes/<SSD>/lume-vms`
+to store the VM on an external SSD. Offline unattended setup skips Setup
+Assistant, enables autologin and SSH (`lume` / `lume`), disables
+screensaver lock, verifies SSH, and stops the VM.
 
 ### 2. Transfer Xcode from the host without VirtioFS symlink loss
 
@@ -145,7 +146,7 @@ ZSH
 source ~/.zshenv
 python3 --version
 '
-lume stop macos-ci
+lume shutdown macos-ci
 ```
 
 ### 4. Authorize UI Automation once on the guest desktop
@@ -158,6 +159,16 @@ to run under `sudo`). This approval persists across reboots:
 lume run macos-ci --display native
 ```
 
+If macOS shows a post-login Apple Account `Setup Assistant` window
+(`-MiniBuddyYes`), dismiss it over SSH before opening Terminal:
+
+```sh
+lume ssh macos-ci 'defaults write com.apple.SetupAssistant DidSeeCloudSetup -bool true; \
+  defaults write com.apple.SetupAssistant MiniBuddyShouldLaunchToResumeSetup -bool false; \
+  defaults write com.apple.SetupAssistant MiniBuddyLaunchedPostLogin -bool true; \
+  killall "Setup Assistant" 2>/dev/null || true'
+```
+
 Open **Terminal** inside the guest window and run:
 
 ```sh
@@ -166,8 +177,15 @@ automationmodetool
 ```
 
 Authenticate in the macOS prompt with the guest password (`lume`), check
-that `automationmodetool` reports authentication is no longer required,
-and stop the VM with `lume stop macos-ci`.
+that `automationmodetool` reports `DOES NOT REQUIRE user authentication`,
+then flush and shut down gracefully (use `lume shutdown`, not `lume stop`,
+so macOS flushes `/var/db/com.apple.dt.automationmode/no-auth-required`
+to disk):
+
+```sh
+lume ssh macos-ci sync
+lume shutdown macos-ci
+```
 
 ### 5. Run macOS UI tests headlessly
 
@@ -186,7 +204,7 @@ cd "/Volumes/My Shared Files/apple-<topic>"
 export REFINEID_UI_TEST_GUEST=virtual-mac
 python3 -B Scripts/test.py virtual-ui macos MacMvp
 '
-lume stop macos-ci
+lume shutdown macos-ci
 ```
 
 Omit `MacMvp` to run every macOS UI group (`MacMvp`,
