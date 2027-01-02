@@ -151,6 +151,15 @@
       activation.stop()
       CardIssueAttention.shared.noteStatusWindowClosed()
     }
+
+    #if FEATURE_DOCUMENT_VERIFICATION
+      internal func drainPendingOpenedDocuments() {
+        guard showsReadySection, signingModel.canEditQueue, !openedDocuments.urls.isEmpty else {
+          return
+        }
+        _ = accept(openedDocuments.take())
+      }
+    #endif
   }
 
 #endif

@@ -110,7 +110,11 @@
       XCTAssertFalse(
         app.descendants(matching: .button)[UITestIdentifiers.pinCodesButton].firstMatch
           .exists)
-      XCTAssertFalse(app.descendants(matching: .any)["documentDropArea"].firstMatch.exists)
+      #if FEATURE_DOCUMENT_VERIFICATION
+        XCTAssertTrue(app.descendants(matching: .any)["documentDropArea"].firstMatch.exists)
+      #else
+        XCTAssertFalse(app.descendants(matching: .any)["documentDropArea"].firstMatch.exists)
+      #endif
       XCTAssertFalse(app.descendants(matching: .button)["verifyQueuedDocuments"].firstMatch.exists)
       let attachment = XCTAttachment(screenshot: window.screenshot())
       attachment.name = "window-no-card"
@@ -175,7 +179,12 @@
         app.descendants(matching: .any)["documentDropArea"].firstMatch.waitForExistence(
           timeout: UITestApp.appearTimeout))
       if language == "en" {
-        XCTAssertTrue(window.staticTexts["Drop documents here to sign them."].exists)
+        #if FEATURE_DOCUMENT_VERIFICATION
+          XCTAssertTrue(
+            window.staticTexts["Drop documents here to sign or verify them."].exists)
+        #else
+          XCTAssertTrue(window.staticTexts["Drop documents here to sign them."].exists)
+        #endif
       }
       // The key beside the holder's name speaks the window language.
       let key = app.descendants(matching: .button)[UITestIdentifiers.pinCodesButton]

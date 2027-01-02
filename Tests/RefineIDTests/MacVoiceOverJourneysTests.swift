@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -224,8 +224,13 @@
         node.identifier == "pinCodesButton" && node.spokenText.contains("PIN Codes")
       }
       let dropIndex = statusNodes.firstIndex { node in
-        node.identifier == "documentDropArea"
-          || node.spokenText.contains("Drop documents here to sign them.")
+        #if FEATURE_DOCUMENT_VERIFICATION
+          node.identifier == "documentDropArea"
+            || node.spokenText.contains("Drop documents here to sign or verify them.")
+        #else
+          node.identifier == "documentDropArea"
+            || node.spokenText.contains("Drop documents here to sign them.")
+        #endif
       }
       #expect(holderIndex != nil, "holder identity is spoken")
       #expect(keyIndex != nil, "PIN Codes key is spoken beside holder identity")
@@ -252,10 +257,8 @@
 
       let pileNodes = await Self.inspect(
         SignDocumentPile(
-          documents: [firstDocument, secondDocument],
-          remove: Self.ignoreURL,
-          add: Self.noOp,
-          clear: Self.noOp
+          documents: [firstDocument, secondDocument], offersSigning: true,
+          remove: Self.ignoreURL, add: Self.noOp, clear: Self.noOp
         )
       )
       #expect(pileNodes.speaks("Documents to sign"))

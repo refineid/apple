@@ -22,12 +22,13 @@ actions the selected card supports.
 - **Signature Creation Service** is off by default. Choose RefineID → Settings
   and turn on Signature Creation Service to accept local signing requests.
   This choice is independent of Remote Access.
-- **Document verification UI compiled out:** `FEATURE_DOCUMENT_VERIFICATION`
-  is off on macOS; the verifier and `TrustedListStore` remain built and
-  tested on macOS because archival signing uses EU Trusted Lists to validate
-  timestamp tokens. `Config/RefineID-Store-Info.plist` omits
-  `CFBundleDocumentTypes` and `ee.ria.bdoc`, retaining `org.etsi.asic-e` in
-  `UTImportedTypeDeclarations` for saving `.asice` containers.
+- **Document verification:** `FEATURE_DOCUMENT_VERIFICATION` is enabled on
+  macOS (`VerifyQueuedDocumentsView`). `Config/RefineID-Store-Info.plist`
+  declares Viewer `CFBundleDocumentTypes` for PDF, ASiC-E, and BDOC and
+  imports both `org.etsi.asic-e` and `ee.ria.bdoc` in
+  `UTImportedTypeDeclarations`. Opening a supported document from Finder or
+  dropping it onto the window queues it for verification (even with no card
+  present).
 - The [network contract](network-contract.md) covers outbound signing
   traffic, phone discovery and the local SCS listener.
 - **Single Info.plist:** `Config/RefineID-Store-Info.plist` across all macOS
@@ -190,7 +191,7 @@ terminates the token.
 
 - **Document signing & verification:** PAdES/XAdES-B-LTA pipeline,
   `SignatureLevelPolicy`, save-after-sign and immediate discard on Cancel,
-  best signature time naming, PDF stamps, and the post-MVP Mac verification
+  best signature time naming, PDF stamps, and the Mac verification
   sheet (`VerifyQueuedDocumentsView`) are specified in
   [electronic-signatures.md](electronic-signatures.md).
 - **Running without the window:** A local card needs no running app—CTK

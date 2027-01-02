@@ -126,13 +126,16 @@
       digests: [Data],
       expiresAfterMilliseconds: UInt64
     ) throws -> [Command] {
-      try commands(
+      let request = RappBatchSignDocumentsRequest(
+        documentNames: documentNames,
+        keyProfile: keyProfile.binding,
+        algorithm: algorithm.binding,
+        digests: digests
+      )
+      return try commands(
         bridge.beginBatchSignDocuments(
           operationId: entropy.operationID(),
-          documentNames: documentNames,
-          keyProfile: keyProfile.binding,
-          algorithm: algorithm.binding,
-          digests: digests,
+          request: request,
           localStartMs: clock.monotonicMilliseconds(),
           expiresAfterMs: expiresAfterMilliseconds
         ))

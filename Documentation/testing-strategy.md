@@ -128,8 +128,11 @@ fixtures during the commit and push tiers.
 
 Our own tests check what our code means to write; the gate asks the EU
 DSS library, the European Commission's reference validator and the one
-behind DVV's validation service, what it did write. A release build
-saves only a long-term archival signature, so the gate requires:
+behind DVV's validation service, what it did write. Independent online
+validation of signed outputs is also available at the
+[DVV validation service](https://dvv.fineid.fi/fi/validation) and the
+[European Commission eIDAS validation tool](https://eidas.ec.europa.eu/efda/validation-tool).
+A release build saves only a long-term archival signature, so the gate requires:
 
 | Document | DSS signature format | DSS indication | Container |
 | --- | --- | --- | --- |

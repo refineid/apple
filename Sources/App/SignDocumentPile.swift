@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -25,6 +25,9 @@
 
     /// Every file waiting, in the order it will be carried.
     internal let documents: [URL]
+
+    /// Whether the pile can be signed, or only verified.
+    internal let offersSigning: Bool
 
     /// Takes one document out of the pile.
     internal let remove: (URL) -> Void
@@ -65,9 +68,20 @@
         }
         .frame(height: rowsHeight.map { min($0, maximumListHeight) })
         .frame(maxHeight: maximumListHeight)
-        .accessibilityLabel("Documents to sign")
+        .accessibilityLabel(pileAccessibilityLabel)
         footer
       }
+    }
+
+    private var pileAccessibilityLabel: Text {
+      #if FEATURE_DOCUMENT_VERIFICATION
+        if offersSigning {
+          return Text("Documents to sign")
+        }
+        return Text("Documents to verify")
+      #else
+        return Text("Documents to sign")
+      #endif
     }
 
     /// The two ways to change the pile.

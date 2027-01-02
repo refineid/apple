@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -220,9 +220,11 @@ internal struct BridgeDriveTests {
     let identifier = OperationFixture.operationIdentifier
     let documents = (Int.zero..<OperationFixture.largeBatchSize).map { "Document \($0).pdf" }
     let digests = documents.map { _ in OperationFixture.digest }
+    let batch = RappBatchSignDocumentsRequest(
+      documentNames: documents, keyProfile: .ecdsaP256,
+      algorithm: .ecdsaSha256, digests: digests)
     let request = try session.requester.beginBatchSignDocuments(
-      operationId: identifier, documentNames: documents, keyProfile: .ecdsaP256,
-      algorithm: .ecdsaSha256, digests: digests, localStartMs: Self.start,
+      operationId: identifier, request: batch, localStartMs: Self.start,
       expiresAfterMs: Self.lifetime)
     _ = try deliver(request, to: session.custodian, at: Self.start)
     guard

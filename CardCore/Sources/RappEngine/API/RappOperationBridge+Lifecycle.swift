@@ -111,21 +111,18 @@ extension RappOperationBridge {
       operationId: operationId, localStartMs: localStartMs, expiresAfterMs: expiresAfterMs)
   }
 
-  /// Begins signing documents under one PIN 2 entry (RAPP v26.12.29 §9.3);
+  /// Begins signing documents under one PIN 2 entry (RAPP v26.12.29 section 9.3);
   /// names and digests pair up by position.
-  public func beginBatchSignDocuments(  // swiftlint:disable:this function_parameter_count
+  public func beginBatchSignDocuments(
     operationId: RappOperationIdentifier,
-    documentNames: [String],
-    keyProfile: RappCardKeyProfile,
-    algorithm: RappSignatureAlgorithm,
-    digests: [Data],
+    request: RappBatchSignDocumentsRequest,
     localStartMs: UInt64,
     expiresAfterMs: UInt64
   ) throws -> RappBridgeAction {
     try beginOperation(
       .batchSignDocuments(
-        documentNames: documentNames, keyProfile: keyProfile.engineProfile,
-        algorithm: algorithm.engineAlgorithm, digests: digests),
+        documentNames: request.documentNames, keyProfile: request.keyProfile.engineProfile,
+        algorithm: request.algorithm.engineAlgorithm, digests: request.digests),
       operationId: operationId, localStartMs: localStartMs, expiresAfterMs: expiresAfterMs)
   }
 

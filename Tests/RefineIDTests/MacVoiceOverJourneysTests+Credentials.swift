@@ -13,6 +13,7 @@
   extension MacVoiceOverJourneysTests {
     internal struct LocalizedScreenWords {
       internal let connectReader: String
+      internal let verifyOnlyInvitation: String
       internal let dropInvitation: String
       internal let pinCodes: String
       internal let pileLabel: String
@@ -21,44 +22,49 @@
     }
 
     private static func expectedWords(for language: String) -> LocalizedScreenWords {
-      switch language {
-      case "fi":
-        LocalizedScreenWords(
+      let table: [String: LocalizedScreenWords] = [
+        "fi": LocalizedScreenWords(
           connectReader: "Liitä kortinlukija.",
-          dropInvitation: "Pudota asiakirjat tähän allekirjoitettavaksi.",
-          pinCodes: "PIN-koodit",
-          pileLabel: "Allekirjoitettavat asiakirjat",
-          clear: "Tyhjennä",
-          stampToggle: "Lisää PDF-tiedostoon leima"
-        )
-      case "sv":
-        LocalizedScreenWords(
+          verifyOnlyInvitation: "Pudota asiakirjat tähän tarkastettavaksi.",
+          dropInvitation: Self.dropInvitation(
+            sign: "Pudota asiakirjat tähän allekirjoitettavaksi.",
+            signOrVerify: "Pudota asiakirjat tähän allekirjoitettavaksi tai tarkastettavaksi."),
+          pinCodes: "PIN-koodit", pileLabel: "Allekirjoitettavat asiakirjat",
+          clear: "Tyhjennä", stampToggle: "Lisää PDF-tiedostoon leima"),
+        "sv": LocalizedScreenWords(
           connectReader: "Anslut en kortläsare.",
-          dropInvitation: "Släpp dokument här för att underteckna dem.",
-          pinCodes: "PIN-koder",
-          pileLabel: "Dokument att underteckna",
-          clear: "Rensa",
-          stampToggle: "Lägg till en stämpel i PDF-filen"
-        )
-      case "et":
-        LocalizedScreenWords(
+          verifyOnlyInvitation: "Släpp dokument här för att granska dem.",
+          dropInvitation: Self.dropInvitation(
+            sign: "Släpp dokument här för att underteckna dem.",
+            signOrVerify: "Släpp dokument här för att underteckna eller granska dem."),
+          pinCodes: "PIN-koder", pileLabel: "Dokument att underteckna",
+          clear: "Rensa", stampToggle: "Lägg till en stämpel i PDF-filen"),
+        "et": LocalizedScreenWords(
           connectReader: "Ühenda kaardilugeja.",
-          dropInvitation: "Lohista dokumendid siia, et neid allkirjastada.",
-          pinCodes: "PIN-koodid",
-          pileLabel: "Allkirjastatavad dokumendid",
-          clear: "Tühjenda",
-          stampToggle: "Lisa PDF-failile tempel"
-        )
-      default:
-        LocalizedScreenWords(
+          verifyOnlyInvitation: "Lohista dokumendid siia, et neid kontrollida.",
+          dropInvitation: Self.dropInvitation(
+            sign: "Lohista dokumendid siia, et neid allkirjastada.",
+            signOrVerify: "Lohista dokumendid siia, et neid allkirjastada või kontrollida."),
+          pinCodes: "PIN-koodid", pileLabel: "Allkirjastatavad dokumendid",
+          clear: "Tühjenda", stampToggle: "Lisa PDF-failile tempel"),
+      ]
+      return table[language]
+        ?? LocalizedScreenWords(
           connectReader: "Connect a card reader.",
-          dropInvitation: "Drop documents here to sign them.",
-          pinCodes: "PIN Codes",
-          pileLabel: "Documents to sign",
-          clear: "Clear",
-          stampToggle: "Add a stamp to the PDF file"
-        )
-      }
+          verifyOnlyInvitation: "Drop documents here to verify them.",
+          dropInvitation: Self.dropInvitation(
+            sign: "Drop documents here to sign them.",
+            signOrVerify: "Drop documents here to sign or verify them."),
+          pinCodes: "PIN Codes", pileLabel: "Documents to sign",
+          clear: "Clear", stampToggle: "Add a stamp to the PDF file")
+    }
+
+    private static func dropInvitation(sign: String, signOrVerify: String) -> String {
+      #if FEATURE_DOCUMENT_VERIFICATION
+        signOrVerify
+      #else
+        sign
+      #endif
     }
 
     @Test("No-card status window speaks reader guidance and hides card controls")
@@ -70,7 +76,12 @@
       let nodes = await Self.inspect(StatusView())
       #expect(nodes.speaks("Connect a card reader."))
       #expect(!nodes.hasIdentifier("pinCodesButton"))
-      #expect(!nodes.hasIdentifier("documentDropArea"))
+      #if FEATURE_DOCUMENT_VERIFICATION
+        #expect(nodes.hasIdentifier("documentDropArea"))
+        #expect(nodes.speaks("Drop documents here to verify them."))
+      #else
+        #expect(!nodes.hasIdentifier("documentDropArea"))
+      #endif
       #if REFINEID_REMOTE_CARD
         let instruction = try #require(
           nodes.first { $0.spokenText.contains("Connect a card reader.") })
@@ -285,6 +296,11 @@
 
       let absentNodes = await Self.inspect(StatusView(), localeIdentifier: language)
       #expect(absentNodes.speaks(words.connectReader), "\(language): \(words.connectReader)")
+      #if FEATURE_DOCUMENT_VERIFICATION
+        #expect(
+          absentNodes.speaks(words.verifyOnlyInvitation),
+          "\(language): \(words.verifyOnlyInvitation)")
+      #endif
 
       demo.activate(scenario: .activatedReader)
       let readyNodes = await Self.inspect(StatusView(), localeIdentifier: language)
@@ -298,6 +314,7 @@
       let pileNodes = await Self.inspect(
         SignDocumentPile(
           documents: [document],
+          offersSigning: true,
           remove: Self.ignoreURL,
           add: Self.noOp,
           clear: Self.noOp
@@ -313,6 +330,20 @@
         #expect(stampNodes.hasIdentifier("stampEnabledToggle"), "\(language): stampEnabledToggle")
       #endif
     }
+
+    #if FEATURE_DOCUMENT_VERIFICATION
+      @Test("Verify-only document pile speaks Documents to verify")
+      internal func verifyOnlyPileSpeaksDocumentsToVerify() async {
+        let document = URL(filePath: "/documents/Agreement.pdf")
+        let nodes = await Self.inspect(
+          SignDocumentPile(
+            documents: [document], offersSigning: false,
+            remove: Self.ignoreURL, add: Self.noOp, clear: Self.noOp
+          )
+        )
+        #expect(nodes.speaks("Documents to verify"))
+      }
+    #endif
   }
 
 #endif
