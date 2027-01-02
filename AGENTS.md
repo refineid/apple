@@ -73,6 +73,13 @@ reference implementation of the card stack and RAPP.
 
 ## Workflow and review
 
+- **Independent reviewer:** A session that starts with fresh context
+  qualifies as the independent reviewer. When asked to review a PR or
+  check its status and merge if it looks good, perform the required
+  review yourself in that session. Do not spawn another reviewer just
+  to satisfy the fresh-session requirement. A session that authored the
+  change or inherited the author's working context cannot independently
+  review it.
 - **Roles, issues & review:** follow
   [working-method.md](https://github.com/refineid/core/blob/main/Documentation/policy/working-method.md)
   and
