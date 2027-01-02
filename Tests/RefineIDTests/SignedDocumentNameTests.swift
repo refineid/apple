@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if DEBUG && os(macOS)
@@ -98,6 +98,58 @@
       )
       #expect(name.contains(SignedDocumentName.suffix(at: signatureTime)))
       #expect(!name.contains(SignedDocumentName.suffix(at: documentTime)))
+    }
+
+    @Test
+    internal func resigningReplacesExistingSignedTimestampAcrossLocalesAndChains() throws {
+      let formatter = ISO8601DateFormatter()
+      let later = try #require(formatter.date(from: "2027-01-02T11:35:00Z"))
+      let expectedSuffix = SignedDocumentName.suffix(at: later)
+
+      // Finnish single suffix replaced with the new instant.
+      let finnishSigned = URL(
+        fileURLWithPath: "/documents/Declaration - allekirjoitettu 2027-01-02T11-17-02Z.pdf")
+      #expect(
+        SignDocumentModel.suggestedName(
+          for: finnishSigned, format: .pades, at: later,
+          marker: SignedDocumentName.longTermMarker
+        ) == "Declaration" + expectedSuffix + ".pdf"
+      )
+
+      // Already-chained suffixes across languages collapse to one suffix.
+      let chained =
+        "Contract - signed 2027-01-02T11-17-02Z - undertecknad 2027-01-02T11-20-00Z"
+        + " - allkirjastatud 2027-01-02T11-25-00Z.pdf"
+      #expect(
+        SignedDocumentName.suggested(
+          sourceNames: [chained], format: .pades, at: later,
+          marker: SignedDocumentName.longTermMarker
+        ) == "Contract" + expectedSuffix + ".pdf"
+      )
+
+      // Development-level marker after an earlier timestamp is also replaced.
+      let devSigned = "Agreement - signed 2027-01-02T11-17-02Z-dev-B-T.pdf"
+      #expect(
+        SignedDocumentName.suggested(
+          sourceNames: [devSigned], format: .pades, at: later,
+          marker: SignedDocumentName.longTermMarker
+        ) == "Agreement" + expectedSuffix + ".pdf"
+      )
+
+      // Unrelated dates, invalid dates, trailing words, or suffix-only stems are preserved.
+      #expect(SignedDocumentName.baseStem(from: "Report 2027-01-02") == "Report 2027-01-02")
+      #expect(
+        SignedDocumentName.baseStem(from: "Notes - 2027-01-02T11-17-02Z")
+          == "Notes - 2027-01-02T11-17-02Z")
+      #expect(
+        SignedDocumentName.baseStem(from: "Fake - signed 2027-99-99T11-17-02Z")
+          == "Fake - signed 2027-99-99T11-17-02Z")
+      #expect(
+        SignedDocumentName.baseStem(from: "Contract - signed 2027-01-02T11-17-02Z draft")
+          == "Contract - signed 2027-01-02T11-17-02Z draft")
+      #expect(
+        SignedDocumentName.baseStem(from: " - signed 2027-01-02T11-17-02Z")
+          == " - signed 2027-01-02T11-17-02Z")
     }
   }
 
