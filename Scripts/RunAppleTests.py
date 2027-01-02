@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Petri Koistinen
+# Copyright Petri Koistinen
 # SPDX-License-Identifier: Apache-2.0
 """Run xcodebuild test with a deadline and cleanup restricted to its own jobs.
 
@@ -54,6 +54,8 @@ ZOMBIE_PROCESS_STATE_PREFIX = "Z"
 XCODEBUILD = "/usr/bin/xcodebuild"
 PS = "/bin/ps"
 DERIVED_DATA_OPTION = "-derivedDataPath"
+DESTINATION_OPTION = "-destination"
+IOS_SIMULATOR_DESTINATION_PREFIX = "platform=iOS Simulator,"
 TEST_ACTION = "test"
 COMPILER_WARNING_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^[^:\n]+\.(?:swift|c|m|mm|h|hpp):\d+:\d+:\s+warning:"),
@@ -518,7 +520,16 @@ def command_for_arguments(arguments: Sequence[str], root: Path) -> tuple[list[st
         argument == "-testPlan" and next(option_values, "") == "RefineIDUITests"
         for argument in option_values
     )
-    if ui_selected:
+    destination_options = iter(arguments)
+    destinations = [
+        next(destination_options, "")
+        for argument in destination_options
+        if argument == DESTINATION_OPTION
+    ]
+    simulator_only = bool(destinations) and all(
+        destination.startswith(IOS_SIMULATOR_DESTINATION_PREFIX) for destination in destinations
+    )
+    if ui_selected and not simulator_only:
         guest = os.environ.get("REFINEID_UI_TEST_GUEST")
         if guest != "tart" and not (guest == "virtual-mac" and virtual_mac_guest()):
             raise ValueError("UI tests require the headless guest workflow or a dedicated macOS VM")

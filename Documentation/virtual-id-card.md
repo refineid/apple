@@ -159,16 +159,23 @@ delay, and tests do not synchronize by sleeping.
 
 ### Running the guest matrix
 
-Use an unlocked, disposable macOS VM with Xcode, Python 3.15 and UI testing
-authorized. Create an iPhone simulator named `RefineID-Test-phone` and an
-iPad simulator named `RefineID-Test-pad` on the runtime under test. Each name
-must be unique. These are templates. The runner creates a fresh simulator
-with the same type and runtime and deletes it in a cleanup block. Run the
-commands in the guest desktop session, one at a time.
+For **macOS** UI journeys, use an unlocked, disposable macOS VM (Parallels,
+Tart, or Lume) with Xcode, Python 3.15 and UI testing authorized so desktop
+automation stays off your workstation screen:
 
 ```sh
 export REFINEID_UI_TEST_GUEST=virtual-mac
 python3 -B Scripts/test.py virtual-ui macos
+```
+
+**iPhone** and **iPad** simulator journeys run directly on any development Mac
+(or inside a guest VM) because each run creates a fresh disposable simulator
+and deletes it in a cleanup block. If simulators named `RefineID-Test-phone`
+or `RefineID-Test-pad` exist, the runner uses their device type and runtime as
+templates; otherwise it selects an available iPhone or iPad device type from
+the newest installed iOS runtime:
+
+```sh
 python3 -B Scripts/test.py virtual-ui iphone
 python3 -B Scripts/test.py virtual-ui ipad
 ```

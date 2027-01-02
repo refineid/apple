@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Petri Koistinen
+# Copyright Petri Koistinen
 # SPDX-License-Identifier: Apache-2.0
 """Usage: python3 -B Scripts/TestTestGate.py. No attached devices required."""
 
@@ -46,6 +46,49 @@ class VirtualCardCoverageTests(unittest.TestCase):
                 [call.args[0][-2:] for call in command.call_args_list],
                 [["shutdown", HEALTHY_UDID], ["delete", HEALTHY_UDID]],
             )
+
+    def test_iphone_destination_falls_back_to_available_device_type(self) -> None:
+        available = {
+            "name": "iPhone Synthetic",
+            "isAvailable": True,
+            "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Synthetic",
+        }
+        listing = json.dumps({"devices": {SYNTHETIC_RUNTIME: [available]}})
+        with (
+            patch("subprocess.check_output", side_effect=[listing, HEALTHY_UDID]) as query,
+            patch("subprocess.run") as command,
+        ):
+            command.return_value.returncode = 0
+            with journeys.destination("iphone") as target:
+                self.assertEqual(target, f"platform=iOS Simulator,id={HEALTHY_UDID}")
+            self.assertIn("create", query.call_args_list[1].args[0])
+            self.assertEqual(
+                [call.args[0][-2:] for call in command.call_args_list],
+                [["shutdown", HEALTHY_UDID], ["delete", HEALTHY_UDID]],
+            )
+
+    def test_simulator_journeys_run_on_dev_mac_while_macos_requires_guest(self) -> None:
+        available = {
+            "name": "iPhone Synthetic",
+            "isAvailable": True,
+            "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-Synthetic",
+        }
+        listing = json.dumps({"devices": {SYNTHETIC_RUNTIME: [available]}})
+        with (
+            patch.object(RunAppleTests, "virtual_mac_guest", return_value=False),
+            patch.object(journeys, "run_group") as run_group,
+            patch("subprocess.check_output", side_effect=[listing, HEALTHY_UDID]),
+            patch("subprocess.run") as command,
+        ):
+            command.return_value.returncode = 0
+            journeys.run(["iphone", "VirtualIDCardEditor"], Path("unused"))
+            run_group.assert_called_once()
+        with (
+            patch.object(RunAppleTests, "virtual_mac_guest", return_value=False),
+            redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            journeys.run(["macos", "MacMvp"], Path("unused"))
 
     def test_cancellation_during_creation_still_deletes_the_owned_device(self) -> None:
         template = {

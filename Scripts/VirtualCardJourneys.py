@@ -1,6 +1,6 @@
-# Copyright 2026 Petri Koistinen
+# Copyright Petri Koistinen
 # SPDX-License-Identifier: Apache-2.0
-"""Run the virtual card through the public UI in an isolated macOS guest."""
+"""Run the virtual card through the public UI on macOS VMs or iOS simulators."""
 
 import argparse
 from collections.abc import Iterator
@@ -33,6 +33,33 @@ MOBILE = {
     "ipad": (*COMMON, "RequesterScreen"),
 }
 SIMULATORS = {"iphone": "RefineID-Test-phone", "ipad": "RefineID-Test-pad"}
+IOS_RUNTIME_VERSION = re.compile(r"\.iOS-(\d+)-(\d+)(?:-(\d+))?$")
+
+
+def _runtime_version(runtime: str) -> tuple[int, ...]:
+    match = IOS_RUNTIME_VERSION.search(runtime)
+    if match is None:
+        return ()
+    return tuple(int(part) for part in match.groups() if part is not None)
+
+
+def _fallback_simulator(
+    devices_by_runtime: dict[str, list[dict[str, object]]], family: str
+) -> tuple[str, str] | None:
+    prefix = family.lower()
+    runtimes = sorted(
+        (runtime for runtime in devices_by_runtime if ".iOS-" in runtime),
+        key=_runtime_version,
+        reverse=True,
+    )
+    for runtime in runtimes:
+        for device in devices_by_runtime[runtime]:
+            if device.get("isAvailable") is False:
+                continue
+            device_type = device.get("deviceTypeIdentifier")
+            if isinstance(device_type, str) and device_type.lower().startswith(prefix):
+                return runtime, device_type
+    return None
 
 
 def selectors(platform: str) -> dict[str, list[str]]:
@@ -62,17 +89,26 @@ def destination(platform: str) -> Iterator[str]:
         return
     name = SIMULATORS[platform]
     data = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
+    devices_by_runtime = json.loads(data)["devices"]
+    family = f"com.apple.CoreSimulator.SimDeviceType.{platform}-"
     matches = [
         (runtime, device["deviceTypeIdentifier"])
-        for runtime, devices in json.loads(data)["devices"].items()
+        for runtime, devices in devices_by_runtime.items()
         if ".iOS-" in runtime
         for device in devices
         if device["name"] == name
     ]
-    family = f"com.apple.CoreSimulator.SimDeviceType.{platform}-"
-    if len(matches) != 1 or not matches[0][1].lower().startswith(family.lower()):
+    if len(matches) > 1 or (
+        len(matches) == 1 and not matches[0][1].lower().startswith(family.lower())
+    ):
         raise SystemExit(f"Create exactly one dedicated {platform} simulator named {name}")
-    runtime, device_type = matches[0]
+    if matches:
+        runtime, device_type = matches[0]
+    else:
+        fallback = _fallback_simulator(devices_by_runtime, family)
+        if fallback is None:
+            raise SystemExit(f"Create exactly one dedicated {platform} simulator named {name}")
+        runtime, device_type = fallback
     simulator = ["xcrun", "simctl"]
     device_id = subprocess.check_output(
         [*simulator, "create", f"{name}-temporary", device_type, runtime], text=True
@@ -97,7 +133,7 @@ def run(arguments: list[str], derived_data: Path) -> None:
     groups = selectors(args.platform)
     if set(args.group) - groups.keys():
         parser.error("Choose groups from " + ", ".join(groups))
-    if not RunAppleTests.virtual_mac_guest():
+    if args.platform == "macos" and not RunAppleTests.virtual_mac_guest():
         parser.error("Use a dedicated macOS virtual machine")
     # Queue cancellation during simulator creation and disposal. While the
     # group is running the supervisor handles signals and reaps its children.
