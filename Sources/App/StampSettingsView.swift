@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS) && FEATURE_PDF_STAMP
@@ -7,18 +7,13 @@
 
   /// The Stamp pane: whether signed PDFs receive a visible stamp.
   internal struct StampSettingsView: View {
-    @State private var isStampEnabled = StampStore.isEnabled()
+    @AppStorage(StampStore.key)
+    private var isStampEnabled = false
 
     internal var body: some View {
       Form {
-        Toggle(
-          String(localized: "Add a stamp to the PDF file"),
-          isOn: $isStampEnabled
-        )
-        .accessibilityIdentifier("stampEnabledToggle")
-        .onChange(of: isStampEnabled) { _, newValue in
-          StampStore.setEnabled(newValue)
-        }
+        Toggle("Add a stamp to the PDF file", isOn: $isStampEnabled)
+          .accessibilityIdentifier("stampEnabledToggle")
       }
       .formStyle(.grouped)
     }

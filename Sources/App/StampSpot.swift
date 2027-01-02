@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -50,9 +50,9 @@
     /// How small the mark may be shrunk to rather than move, as a
     /// share of its full size.
     ///
-    /// It carries a name and an identifier, and below this they stop
-    /// being readable on paper - a mark nobody can read is worse than
-    /// one sitting further from the corner.
+    /// Below this scale the advice text stops being readable on paper -
+    /// a mark nobody can read is worse than one sitting further from
+    /// the corner.
     private static let smallestShare = 0.6
 
     /// The full size, and how much smaller each attempt is.

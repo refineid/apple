@@ -5639,28 +5639,6 @@
         }
       }
     },
-    "No handwritten signature; the stamp will show the certificate identity.": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Käsitsi kirjutatud allkiri puudub; templil kuvatakse sertifikaadi omaniku andmed."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ei nimikirjoitusta; leimassa näkyy varmenteen identiteetti."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ingen namnteckning; stämpeln visar certifikatets identitet."
-          }
-        }
-      }
-    },
     "No network connection": {
       "localizations": {
         "en": {
@@ -5773,28 +5751,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ingen telefon i parkopplingsläge hittades."
-          }
-        }
-      }
-    },
-    "No readable card.": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loetavat kaarti pole."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ei luettavaa korttia."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inget läsbart kort."
           }
         }
       }
@@ -10006,28 +9962,6 @@
         }
       }
     },
-    "Stamp with CAN (optional)": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tempel CAN-numbriga (valikuline)"
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leimaa CAN-numerolla (valinnainen)"
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stämpla med CAN (valfritt)"
-          }
-        }
-      }
-    },
     "Status unavailable": {
       "extractionState": "stale",
       "localizations": {
@@ -10209,28 +10143,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Testar…"
-          }
-        }
-      }
-    },
-    "That card access number was refused.": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seda kaardi juurdepääsunumbrit ei võetud vastu."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kortin käyttönumeroa ei hyväksytty."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kortets åtkomstnummer avvisades."
           }
         }
       }
@@ -10679,28 +10591,6 @@
         }
       }
     },
-    "The certificate identity could not be read.": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sertifikaadi omaniku andmeid ei saanud lugeda."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Varmenteen identiteettiä ei voitu lukea."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Certifikatets identitet kunde inte läsas."
-          }
-        }
-      }
-    },
     "The connection to the card was interrupted. Hold the card still against the top back of the phone and try again.": {
       "localizations": {
         "et": {
@@ -10847,28 +10737,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Koden har fel antal siffror."
-          }
-        }
-      }
-    },
-    "The handwritten signature could not be read; no visible stamp was added.": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Käsitsi kirjutatud allkirja ei saanud lugeda; nähtavat templit ei lisatud."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nimikirjoitusta ei voitu lukea; näkyvää leimaa ei lisätty."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Namnteckningen kunde inte läsas; ingen synlig stämpel lades till."
           }
         }
       }
@@ -11235,28 +11103,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fjärrkortet kunde inte läsas."
-          }
-        }
-      }
-    },
-    "The signature image could not be read.": {
-      "localizations": {
-        "et": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Allkirjapilti ei saanud lugeda."
-          }
-        },
-        "fi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nimikirjoituskuvaa ei voitu lukea."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Signaturbilden kunde inte läsas."
           }
         }
       }

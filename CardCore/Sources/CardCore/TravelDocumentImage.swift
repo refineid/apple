@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -29,7 +29,7 @@ public struct TravelDocumentImage: Equatable, Sendable {
   /// A later image, thumbnail, or template field is never appended.
   public static func extract(from envelope: Data) -> Self? {
     if let image = encoded(envelope) { return image }
-    return portrait(envelope) ?? (try? displayedSignature(envelope))
+    return portrait(envelope) ?? displayedSignature(envelope)
   }
 
   /// Validate only raw image bytes here.

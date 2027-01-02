@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS) && (FEATURE_SCS || FEATURE_TIMESTAMP_CONFIG || FEATURE_PDF_STAMP)
@@ -40,21 +40,21 @@
           #if FEATURE_TIMESTAMP_CONFIG
             TimestampAuthoritySettingsView()
               .tabItem {
-                Label(String(localized: "Time Stamp"), systemImage: "clock.badge.checkmark")
+                Label("Time Stamp", systemImage: "clock.badge.checkmark")
               }
               .tag(Pane.timeStamp)
           #endif
           #if FEATURE_PDF_STAMP
             StampSettingsView()
               .tabItem {
-                Label(String(localized: "Stamp"), systemImage: "checkmark.seal.text.page")
+                Label("Stamp", systemImage: "checkmark.seal.text.page")
               }
               .tag(Pane.stamp)
           #endif
           #if FEATURE_SCS
             ScsSettingsView()
               .tabItem {
-                Label(String(localized: "Signing Service"), systemImage: "network")
+                Label("Signing Service", systemImage: "network")
               }
               .tag(Pane.webSigning)
           #endif

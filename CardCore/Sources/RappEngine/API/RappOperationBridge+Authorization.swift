@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -208,25 +208,11 @@ extension RappOperationBridge {
   }
 
   /// Answers an identity read (§9.1).
-  ///
-  /// Both dates are `YYYY-MM-DD`; at least one DER certificate travels.
-  public func completeIdentity(  // swiftlint:disable:this function_parameter_count
+  public func completeIdentity(
     operationId: RappOperationIdentifier,
-    holderName: String,
-    cardId: String,
-    issuanceDate: String,
-    expirationDate: String,
-    certificates: [Data]
+    identity: RappCardIdentity
   ) throws -> RappBridgeAction {
-    let identity: CardIdentity
-    do {
-      identity = try CardIdentity(
-        holderName: holderName, cardIdentifier: cardId, issuanceDate: issuanceDate,
-        expirationDate: expirationDate, certificates: certificates, tokenDisplayName: nil)
-    } catch {
-      throw RappBindingError.InvalidInput
-    }
-    return try complete(operationId: operationId, result: .identity(identity))
+    try complete(operationId: operationId, result: .identity(identity.engineIdentity))
   }
 
   /// Advance a live signing read.

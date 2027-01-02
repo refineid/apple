@@ -59,11 +59,12 @@ that machine only. There is no other override mechanism.
 | `FEATURE_CONTACTLESS` | On everywhere | The CAN entry and contactless reader path on macOS (including organization cards on the antenna; iPhone NFC is not gated) |
 | `FEATURE_DOCUMENT_VERIFICATION` | Off on macOS in every configuration; on for iPhone and iPad | Signed document verification UI: the Verify action, sheet, and verify-only drop state on macOS, and the Verify routes on iPhone and iPad; the verifier and trusted-list store beneath stay built and tested on both platforms |
 | `FEATURE_TIMESTAMP_CONFIG` | Off on macOS in every configuration; set for iPhone and iPad, whose Settings app holds the address | The Time Stamp Settings pane on macOS; off, the macOS store ignores a stored address and every signature asks the shipped service |
-| `FEATURE_PDF_STAMP` | Off on macOS in every configuration; on for iPhone and iPad | The visible stamp; off means invisible signatures |
+| `FEATURE_PDF_STAMP` | On everywhere, disabled at runtime until opt-in | The visible PDF advice stamp and its Settings switch; off means invisible signatures |
 | `FEATURE_SCS` | On for macOS, disabled at runtime until opt-in | The Settings switch controls the localhost HTTPS signing service |
 | `FEATURE_ORGANIZATION_CARD` | On everywhere | Organization cards across contact and contactless interfaces |
 
-The Mac Settings menu opens the signing service switch. Enabling SCS
+The Mac Settings menu opens the Stamp and Signing Service panes. Enabling
+the stamp adds the visible advice stamp to signed PDFs. Enabling SCS
 creates a local TLS identity and may prompt for trust. Disabling it
 stops the listener and removes that identity and its trust settings.
 Remote Access has its own switch on the identity row and works with SCS off.

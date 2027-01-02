@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -8,32 +8,15 @@
 
   /// Sizes and moves a mark into clear space on the last page.
   internal enum StampPlacement {
-    /// Places an ordinary mark, allowing the page search to shrink it.
+    /// Places a mark into clear space on the last page, falling back to
+    /// the mark's default PDF placement when the page has no open spot.
     internal static func placed(
-      _ mark: StampMark?,
+      _ mark: StampMark,
       on document: Data
-    ) -> StampMark? {
-      guard let mark else { return nil }
-      return Self.composed(
+    ) -> StampMark {
+      Self.composed(
         mark,
         at: StampSpot.free(inLastPageOf: document, reach: mark.reach)
-      )
-    }
-
-    /// Places machine-readable detail without going below its safe scale.
-    internal static func placed(
-      _ mark: StampMark?,
-      on document: Data,
-      minimumShare: Double
-    ) -> StampMark? {
-      guard let mark else { return nil }
-      return Self.composed(
-        mark,
-        at: StampSpot.free(
-          inLastPageOf: document,
-          reach: mark.reach,
-          minimumShare: minimumShare
-        )
       )
     }
 

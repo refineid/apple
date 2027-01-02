@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -124,7 +124,7 @@
     private static func signing(_ scene: Scene, panel: FilePanel) -> Task<Void, Never> {
       Task { @MainActor in
         await scene.signing.sign(
-          pin2: Self.discardPin2, accessNumber: "", format: .pades
+          pin2: Self.discardPin2, format: .pades
         ) { signed, typedName in
           panel.choose(signed, typedName: typedName)
         }
@@ -271,7 +271,7 @@
       var requests = 0
 
       await scene.signing.signAll(
-        pin2: Self.discardPin2, accessNumber: "", format: .pades
+        pin2: Self.discardPin2, format: .pades
       ) {
         requests += 1
         try? Self.plantCollisions(for: first, in: output)
@@ -308,7 +308,7 @@
 
       let task = Task { @MainActor in
         await scene.signing.signAll(
-          pin2: Self.discardPin2, accessNumber: "", format: .pades
+          pin2: Self.discardPin2, format: .pades
         ) {
           answers.isEmpty ? nil : answers.removeFirst()
         }

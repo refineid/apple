@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
@@ -38,9 +38,6 @@ internal enum DocumentSigner {
     /// The paired phone's answer could not be used.
     case remote(RemoteFailure)
 
-    /// A different card was present after the visible stamp was read.
-    case stampSignerChanged
-
     /// Complete, authenticated LT evidence could not be collected.
     case validation(Error)
   }
@@ -61,15 +58,6 @@ internal enum DocumentSigner {
 
     /// The returned signature does not verify against the certificate.
     case unverifiedSignature
-  }
-
-  /// A visible mark bound to the certificate identity it states.
-  internal struct VisibleStamp: Sendable {
-    /// What is drawn into the signed revision.
-    internal let mark: StampMark
-
-    /// The exact DER certificate whose subject is drawn in the mark.
-    internal let signerCertificate: Data
   }
 
   /// How one signing operation reaches the card and authorizes it.
@@ -136,29 +124,24 @@ internal enum DocumentSigner {
       claim: PdfIncrementalSigner.SignatureClaim(
         signedAt: Date(), reason: reason, location: location
       ),
-      stamp: nil,
       access: access
     )
   }
 
-  /// The same operation with one instant shared by the QR and PDF.
+  /// Signs `document` under one explicit signature claim.
   ///
-  /// A stamp's page is written in the signature's own revision, so it
-  /// is inside what the signature covers. Adding it afterwards would
-  /// leave a document that validators report as changed after
-  /// signing.
+  /// When a visible stamp is enabled, its appearance is written in the
+  /// signature's own revision so it is covered by the signature.
   internal static func sign(
     _ document: Data,
     named name: String,
     claim: PdfIncrementalSigner.SignatureClaim,
-    stamp: VisibleStamp?,
     access: SigningAccess
   ) async throws -> Product {
     let material = try await Self.cardMaterial(
       document: document,
       named: name,
       claim: claim,
-      stamp: stamp,
       access: access
     )
     return try await TimestampClient.forOneDocument {
@@ -214,12 +197,11 @@ internal enum DocumentSigner {
     document: Data,
     named name: String,
     claim: PdfIncrementalSigner.SignatureClaim,
-    stamp: VisibleStamp?,
     access: SigningAccess
   ) async throws -> CardMaterial {
     Self.report(.preparing)
     let prepared: PdfSignaturePlaceholder
-    let stampMark = Self.resolveStampMark(for: document, stamp: stamp)
+    let stampMark = Self.resolveStampMark(for: document, defaults: .standard)
     do {
       prepared = try PdfIncrementalSigner.prepare(
         document, revision: .signature(claim), appending: stampMark
@@ -234,8 +216,7 @@ internal enum DocumentSigner {
           phone: phone,
           prepared: prepared,
           documentName: name,
-          byteRangeDigest: digest,
-          expectedCertificate: stamp?.signerCertificate
+          byteRangeDigest: digest
         )
       }
     #endif
@@ -243,7 +224,6 @@ internal enum DocumentSigner {
       throw Failure.card(.invalidEntry)
     }
     let target = CardMaintenance.QualifiedTarget(
-      expectedCertificate: stamp?.signerCertificate,
       trustedSignerAnchors: await Self.fetchTrustedListIssuingAnchors()
     )
     let answer = await CardMaintenance.qualifiedSignature(
@@ -264,9 +244,6 @@ internal enum DocumentSigner {
     prepared: PdfSignaturePlaceholder
   ) throws -> CardMaterial {
     switch answer {
-    case .signerCertificateMismatch:
-      throw Failure.stampSignerChanged
-
     case .longTermUnavailable(let refusal):
       throw Failure.validation(refusal)
 
@@ -301,27 +278,20 @@ internal enum DocumentSigner {
   }
 
   /// Resolves the visible stamp mark for the document if the feature and preference allow.
-  private static func resolveStampMark(for document: Data, stamp: VisibleStamp?) -> StampMark? {
+  internal static func resolveStampMark(
+    for document: Data,
+    defaults: UserDefaults
+  ) -> StampMark? {
     #if FEATURE_PDF_STAMP
-      guard StampStore.isEnabled() else { return nil }
-      if let stamp {
-        return stamp.mark
-      }
-      return Self.defaultStampMark(for: document)
+      guard StampStore.isEnabled(in: defaults) else { return nil }
+      let rendered = PdfStampRenderer.stampMark()
+      #if os(macOS)
+        return StampPlacement.placed(rendered, on: document)
+      #else
+        return rendered
+      #endif
     #else
       return nil
     #endif
   }
-
-  #if FEATURE_PDF_STAMP
-    /// Renders the default stamp advising verification and places it on the document.
-    private static func defaultStampMark(for document: Data) -> StampMark {
-      let rendered = PdfStampRenderer.stampMark()
-      #if os(macOS)
-        return StampPlacement.placed(rendered, on: document) ?? rendered
-      #else
-        return rendered
-      #endif
-    }
-  #endif
 }

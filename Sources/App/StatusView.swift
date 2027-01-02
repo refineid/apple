@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -52,7 +52,6 @@
     #if FEATURE_CONTACTLESS
       @State private var submittedPrompt: SealedCardSection.Submission?
     #endif
-    @State private var accessNumber = ""
     @State private var format = SignatureFormat.pades
 
     /// The signing state, readable by the split-out outcome section.
@@ -127,7 +126,6 @@
         // Only the card evidence belongs to the old route.
         guard blocked, !signing.working else { return }
         signing.cardRemoved()
-        accessNumber = ""
       }
       .modifier(safariExtensionObserver)
       .onDisappear(perform: handleDisappear)
@@ -149,7 +147,7 @@
       let controls = documentControls
       if controls.offersSigning {
         StatusSignatureSection(
-          signing: signing, format: $format, accessNumber: $accessNumber,
+          signing: signing, format: $format,
           target: selection.target
         )
         .disabled(!signing.canEditQueue)
@@ -216,7 +214,6 @@
         retryHealth.clearIfUnbound()
         safariExtensionStatus.reset()
         signing.cardRemoved()
-        accessNumber = ""
       // The offered access number deliberately survives this state:
       // a contactless card leaves the field between taps, and the
       // offer exists to serve the next tap. Withdrawing it here once
@@ -269,7 +266,6 @@
       let input = SignDocumentModel.Pin2Input(
         entry: local ? Pin2Entry(digits: entered) : nil,
         demoDigits: local && DemoMode.shared.isActive ? entered : "")
-      let number = accessNumber
       #if DEBUG
         // An unattended destination never asks, so one that is an
         // original is refused before the card is touched.
@@ -292,7 +288,7 @@
         signing.beginAction()
         if separately {
           await signing.signAll(
-            pin2: input, accessNumber: number, format: chosenFormat
+            pin2: input, format: chosenFormat
           ) {
             await SignedOutput.chooseFolder(startingAt: source.deletingLastPathComponent())
           }
@@ -300,7 +296,7 @@
           await signing.signTogether(pin2: input, destination: file)
         } else {
           await signing.sign(
-            pin2: input, accessNumber: number, format: chosenFormat,
+            pin2: input, format: chosenFormat,
             destination: file
           )
         }

@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -17,6 +17,7 @@
       internal let pinCodes: String
       internal let pileLabel: String
       internal let clear: String
+      internal let stampToggle: String
     }
 
     private static func expectedWords(for language: String) -> LocalizedScreenWords {
@@ -27,7 +28,8 @@
           dropInvitation: "Pudota asiakirjat tähän allekirjoitettavaksi.",
           pinCodes: "PIN-koodit",
           pileLabel: "Allekirjoitettavat asiakirjat",
-          clear: "Tyhjennä"
+          clear: "Tyhjennä",
+          stampToggle: "Lisää PDF-tiedostoon leima"
         )
       case "sv":
         LocalizedScreenWords(
@@ -35,7 +37,8 @@
           dropInvitation: "Släpp dokument här för att underteckna dem.",
           pinCodes: "PIN-koder",
           pileLabel: "Dokument att underteckna",
-          clear: "Rensa"
+          clear: "Rensa",
+          stampToggle: "Lägg till en stämpel i PDF-filen"
         )
       case "et":
         LocalizedScreenWords(
@@ -43,7 +46,8 @@
           dropInvitation: "Lohista dokumendid siia, et neid allkirjastada.",
           pinCodes: "PIN-koodid",
           pileLabel: "Allkirjastatavad dokumendid",
-          clear: "Tühjenda"
+          clear: "Tühjenda",
+          stampToggle: "Lisa PDF-failile tempel"
         )
       default:
         LocalizedScreenWords(
@@ -51,7 +55,8 @@
           dropInvitation: "Drop documents here to sign them.",
           pinCodes: "PIN Codes",
           pileLabel: "Documents to sign",
-          clear: "Clear"
+          clear: "Clear",
+          stampToggle: "Add a stamp to the PDF file"
         )
       }
     }
@@ -91,7 +96,6 @@
           StatusSignatureSection(
             signing: signing,
             format: .constant(.pades),
-            accessNumber: .constant(""),
             target: .anyReader
           )
         }
@@ -302,6 +306,12 @@
       )
       #expect(pileNodes.speaks(words.pileLabel), "\(language): \(words.pileLabel)")
       #expect(pileNodes.speaks(words.clear), "\(language): \(words.clear)")
+
+      #if FEATURE_PDF_STAMP
+        let stampNodes = await Self.inspect(StampSettingsView(), localeIdentifier: language)
+        #expect(stampNodes.speaks(words.stampToggle), "\(language): \(words.stampToggle)")
+        #expect(stampNodes.hasIdentifier("stampEnabledToggle"), "\(language): stampEnabledToggle")
+      #endif
     }
   }
 

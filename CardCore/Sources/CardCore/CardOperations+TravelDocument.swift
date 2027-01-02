@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -224,21 +224,4 @@ extension CardOperations {
     }
     return parsed.inventory
   }
-
-  /// The holder's handwritten signature (`EF.DG7`), when `EF.SOD` lists it.
-  public func readDisplayedSignature() throws -> DisplayedSignature.Image? {
-    try readDisplayedSignature(listedBy: readDataGroupInventory())
-  }
-
-  /// Reads `EF.DG7` under an inventory already read in this secure session.
-  public func readDisplayedSignature(
-    listedBy inventory: DataGroupInventory
-  ) throws -> DisplayedSignature.Image? {
-    guard inventory.carriesDisplayedSignature else {
-      return nil
-    }
-    let group = try readTravelDocumentFile(shortFile: .displayedSignature)
-    return try DisplayedSignature.image(inDataGroup: group)
-  }
-
 }

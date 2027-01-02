@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -142,20 +142,13 @@
     /// section that appears and disappears steps the window every
     /// time the card is touched.
     internal static func progressNote(_ signing: SignDocumentModel) -> String? {
-      if signing.working {
-        guard let phase = signing.readingStamp ? DocumentSigningPhase.readingCard : signing.phase
-        else { return nil }
-        let step = phase.note
-        if signing.signingPile, let source = signing.pending {
-          let label = step.reversed().drop(while: { $0 == "." || $0 == "\u{2026}" }).reversed()
-          return "\(String(label)): \(source.lastPathComponent)..."
-        }
-        return step
+      guard signing.working, let phase = signing.phase else { return nil }
+      let step = phase.note
+      if signing.signingPile, let source = signing.pending {
+        let label = step.reversed().drop(while: { $0 == "." || $0 == "\u{2026}" }).reversed()
+        return "\(String(label)): \(source.lastPathComponent)..."
       }
-      if signing.readingStamp {
-        return String(localized: "Reading the card…")
-      }
-      return nil
+      return step
     }
 
     /// Whether an entry could be a PIN2 at all.

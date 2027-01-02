@@ -54,7 +54,7 @@ are selected, [keep the files listed](../../Sources/App/StatusDocumentControls.s
 and remove the signing controls. The pile, its order and the chosen format
 belong to the window. Keep Add, Remove and Clear usable while a paired phone
 switches between NFC and USB. A file chooser opened before the switch can
-still return its files. Freeze edits during a signature or stamp read.
+still return its files. Freeze edits during a signature.
 When saving separate PDFs, remove only the sources whose outputs were written.
 
 The [phone's identity](rapp.md) and its permission to sign are separate.
