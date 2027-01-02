@@ -338,11 +338,12 @@ identity exists, the regular sections take over.
 
 ## The NFC sheet
 
-The iPhone shows where to place the card before detection. Setup keeps
-the picture and placement text above the sheet. The active setup supplies
-the card kind. A PIN 1 hold keeps the organization card drawing from
-the entry screen. A CAN hold shows the personal card without the CAN
-highlight. Other card operations put the instruction on the sheet itself.
+The opening NFC message includes card placement instructions. iOS controls
+the sheet position and may cover the illustration, so guidance must remain
+readable inside the sheet. The illustration respects the status bar and
+shows the selected personal or organization card without a CAN highlight.
+The home action bar fills the bottom of the available area even when
+the inactive scene hides the identity during NFC completion.
 
 CryptoTokenKit slot changes wake the waiter immediately. A 100 ms poll
 covers missed notifications and the existing 20 second timeout bounds

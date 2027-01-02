@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -61,7 +61,8 @@ internal struct NearFieldMeterTests {
   @Test("Setup identifies the document only after contact and uses a single counter")
   internal func openingMeter() {
     let opening = NearFieldSheet.opening(.setup)
-    #expect(opening == String(localized: "Reading") + "\n\n" + Self.completion(0))
+    let reading = String(localized: "Reading") + "\n\n" + Self.completion(0)
+    #expect(opening == reading + "\n" + NearFieldMeter.placement)
     let citizen = NearFieldOperation.identity.title
     let office = String(localized: "Reading organization card")
     for (answer, title) in [

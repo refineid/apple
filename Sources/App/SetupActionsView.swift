@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
@@ -38,8 +38,7 @@
           if cardSelected { tools($panel) }
         }
         .frame(width: fullWidth && !cardSelected ? bounds.size.width : controlsWidth)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .safeAreaBar(edge: .bottom) {
+        .homeActionBar {
           GlassEffectContainer { actionBar }
             .frame(maxWidth: Layout.maximumWidth)
             .padding(.horizontal)
@@ -230,6 +229,14 @@
           }
         }
       )
+    }
+  }
+
+  extension View {
+    /// An inactive scene hides the identity, leaving an empty stack under the NFC sheet.
+    internal func homeActionBar(@ViewBuilder actions: () -> some View) -> some View {
+      frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .safeAreaBar(edge: .bottom, content: actions)
     }
   }
 #endif
