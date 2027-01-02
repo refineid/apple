@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
@@ -195,7 +195,6 @@ internal struct TravelDocumentView: View {
           caption: "CAN",
           length: CardAccessNumber.digitCount,
           groupSize: nil,
-          concealed: true,
           text: accessText(for: target),
           refused: .constant(false),
           filter: LimitedDigits.cardAccessNumber,

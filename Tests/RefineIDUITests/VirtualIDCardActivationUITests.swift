@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
@@ -68,11 +68,10 @@
       let auth = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
       auth.tap()
-      let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+      let field = app.textFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
       focusAndType(field, value: "12345", in: app)
-      let masked = field.value as? String == "•••••"
-      XCTAssertTrue(masked, "the partial CAN must stay masked")
+      XCTAssertEqual(field.value as? String, "12345")
     }
 
     internal func testWirelessSetupOffersOnlyCardAndVerification() throws {
@@ -103,12 +102,12 @@
         app.buttons[UITestIdentifiers.pinCodesButton].exists,
         "PIN management is offered before any identity exists")
       XCTAssertFalse(
-        app.secureTextFields[UITestIdentifiers.cardAccessNumberField].exists,
+        app.textFields[UITestIdentifiers.cardAccessNumberField].exists,
         "setup asks for the CAN before it is needed")
 
       let auth = app.buttons[UITestIdentifiers.cardActions]
       auth.tap()
-      let can = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+      let can = app.textFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(can.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(
         app.secureTextFields[UITestIdentifiers.pin1Field].exists,
@@ -156,7 +155,7 @@
       let auth = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
       auth.tap()
-      let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+      let field = app.textFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
       focusAndType(field, value: UITestApp.virtualCardNumber, in: app)
 
@@ -180,7 +179,7 @@
       let auth = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
       auth.tap()
-      let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+      let field = app.textFields[UITestIdentifiers.cardAccessNumberField]
       focusAndType(field, value: "654321", in: app)
 
       // The correction screen reuses the identifier. A fast read can replace
@@ -220,7 +219,7 @@
           .waitForExistence(timeout: UITestApp.appearTimeout))
       auth.tap()
 
-      let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+      let field = app.textFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
       assertEmptyAccessNumber(field)
     }

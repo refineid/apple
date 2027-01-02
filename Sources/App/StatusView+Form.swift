@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -88,11 +88,6 @@
       return activation.isReading && !activation.awaitsActivation
     }
 
-    internal var panelOutline: some View {
-      RoundedRectangle(cornerRadius: Self.readySpacing).strokeBorder(.secondary)
-        .allowsHitTesting(false)
-    }
-
     #if FEATURE_CONTACTLESS
       /// Inline CAN or slot prompt shown beneath the ready card stack when an
       /// additional card or passport rests on the contactless reader.
@@ -103,20 +98,20 @@
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(Self.readySpacing)
-          .overlay { panelOutline }
+          .statusPanelSurface()
         } else if showsInlineContactlessAccess {
           VStack(alignment: .leading, spacing: Self.readySpacing) {
             sealedCardView
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(Self.readySpacing)
-          .overlay { panelOutline }
+          .statusPanelSurface()
         } else if showsInlineCardSlotNotice {
           Text("Put the card in the reader's card slot.")
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Self.readySpacing)
-            .overlay { panelOutline }
+            .statusPanelSurface()
         }
       }
     #endif
@@ -131,11 +126,12 @@
         Button("Open Safari Settings…") {
           safariExtensionStatus.openPreferences()
         }
+        .buttonStyle(.glass)
         .accessibilityIdentifier("openSafariExtensionSettings")
       }
       .frame(maxWidth: .infinity)
       .padding(Self.readySpacing)
-      .overlay { panelOutline }
+      .statusPanelSurface()
       .accessibilityIdentifier("safariExtensionDisabledNotice")
     }
 
@@ -145,7 +141,7 @@
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, minHeight: StatusDocumentSection.dropHeight)
         .padding(Self.readySpacing)
-        .overlay { panelOutline }
+        .statusPanelSurface()
         .accessibilityIdentifier("pin2ChangeRequiredNotice")
     }
 
@@ -166,6 +162,13 @@
       } else if activation.isReading {
         readingSection
       }
+    }
+  }
+
+  extension View {
+    /// The same panel as the identity row and the key.
+    internal func statusPanelSurface() -> some View {
+      glassEffect(.regular, in: .rect(cornerRadius: StatusView.readySpacing))
     }
   }
 

@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -73,6 +73,9 @@
                   needsReset: cardNeedsReset, needsPin2Change: cardNeedsPin2Change)
               )
               .replacingSymbol()
+              .padding(StatusView.readySpacing)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .contentShape(.rect)
           }
           .buttonStyle(.plain)
           // The PIN codes belong to one card; with several, to the one chosen.
@@ -114,6 +117,9 @@
       } label: {
         Label("Try Again", systemImage: "arrow.clockwise")
           .labelStyle(.iconOnly)
+          .padding(StatusView.readySpacing)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .contentShape(.rect)
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("retryReaderStatus")

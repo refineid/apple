@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS) && FEATURE_CONTACTLESS
@@ -20,7 +20,6 @@
       let section = SealedCardSection(submitted: .constant(nil), prompt: prompt)
       let field = section.entry(text: .constant(""))
       #expect(!field.refused)
-      #expect(field.concealed)
     }
 
     @Test

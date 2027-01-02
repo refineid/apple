@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
@@ -35,6 +35,22 @@
     internal var body: some View {
       HStack {
         PersonRowLabel.cardIcon(systemName: "person.text.rectangle", lit: canStart)
+        entryField
+        #if REFINEID_LOCAL_CARD
+          if kind == .personal, !DemoMode.shared.isActive, CardAccessNumberScanner.isAvailable {
+            scanButton
+          }
+        #endif
+      }
+      .buttonStyle(.borderless)
+      .padding(.horizontal)
+      .padding(.vertical, Layout.padding)
+      .glassEffect(in: .rect(cornerRadius: Layout.cornerRadius))
+      .onAppear { if focusOnAppear { isEntryFocused = true } }
+    }
+
+    @ViewBuilder private var entryField: some View {
+      if kind == .organization {
         CredentialSecretField(
           name: fieldName, text: $entry,
           revealIdentifier: "cardAccessNumberReveal", fieldIdentifier: identifier
@@ -51,17 +67,19 @@
         }
         .lineLimit(1)
         .minimumScaleFactor(Layout.minimumScale)
-        #if REFINEID_LOCAL_CARD
-          if kind == .personal, !DemoMode.shared.isActive, CardAccessNumberScanner.isAvailable {
-            scanButton
-          }
-        #endif
+      } else {
+        TextField(fieldName, text: $entry, prompt: Text(verbatim: fieldName))
+          .font(.body)
+          .keyboardType(.numberPad)
+          .textContentType(.none)
+          .autocorrectionDisabled()
+          .writingToolsBehavior(.disabled)
+          .focused($isEntryFocused)
+          .accessibilityLabel(Text(verbatim: fieldName))
+          .accessibilityIdentifier(identifier)
+          .lineLimit(1)
+          .minimumScaleFactor(Layout.minimumScale)
       }
-      .buttonStyle(.borderless)
-      .padding(.horizontal)
-      .padding(.vertical, Layout.padding)
-      .glassEffect(in: .rect(cornerRadius: Layout.cornerRadius))
-      .onAppear { if focusOnAppear { isEntryFocused = true } }
     }
 
     #if REFINEID_LOCAL_CARD

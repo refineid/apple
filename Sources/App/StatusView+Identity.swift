@@ -9,8 +9,6 @@
   /// The status row of the ready window: where the app talks to the
   /// holder about signing, and otherwise whose identity is offered.
   extension StatusView {
-    private static let identityToKeySpacing: CGFloat = 4
-
     /// Whether the currently selected card still requires changing its
     /// initial PIN 2 before document signing is possible (EstEID 2025).
     internal var signingBlockedByInitialPin2: Bool {
@@ -82,15 +80,21 @@
       )
     }
 
+    /// The key panel matches the single-line identity panel's height.
+    private var statusKeyWidth: CGFloat {
+      statusRowHeight + Self.readySpacing + Self.readySpacing
+    }
+
     /// Whose identity the card or phone offers, or what to attach.
     internal var identityRow: some View {
-      HStack(alignment: .top, spacing: Self.identityToKeySpacing) {
+      HStack(alignment: .center, spacing: Self.readySpacing) {
         identityBox(for: availability)
 
         statusKey
-          .frame(width: statusRowHeight, height: statusRowHeight)
-          .padding(Self.readySpacing)
-          .overlay { panelOutline }
+          .frame(width: statusKeyWidth)
+          .frame(maxHeight: .infinity)
+          .glassEffect(
+            .regular.interactive(), in: .rect(cornerRadius: Self.readySpacing))
       }
       // The card stays the one chosen while it is being used.
       .disabled(signingModel.working)
@@ -117,7 +121,7 @@
       content()
         .frame(maxWidth: .infinity, minHeight: statusRowHeight, alignment: .leading)
         .padding(Self.readySpacing)
-        .overlay { panelOutline }
+        .statusPanelSurface()
     }
 
     /// What signing has to say, or the identity row when it says

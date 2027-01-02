@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
@@ -131,7 +131,7 @@
       XCTAssertGreaterThan(verify.frame.minY, app.frame.midY)
       attachScreenshot(app.screenshot(), named: "Travel-actions")
       menu.tap()
-      let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+      let field = app.textFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.buttons["phoneTravelDocument"].exists)
       correctRejectedAccessNumber(field, in: app)

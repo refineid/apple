@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS) || os(iOS)
@@ -29,9 +29,7 @@
       func effectValue(size _: CGSize) -> ProjectionTransform {
         ProjectionTransform(
           CGAffineTransform(
-            translationX: Self.amplitude
-              * sin(animatableData * Self.halfTurns * .pi),
-            y: 0))
+            translationX: Self.amplitude * sin(animatableData * Self.halfTurns * .pi), y: 0))
       }
     }
 
@@ -69,9 +67,6 @@
     /// Boxes per group; groups are drawn apart, as the code is printed.
     internal let groupSize: Int?
 
-    /// Conceal credentials and leave pairing codes visible.
-    internal var concealed: Bool = false
-
     @Binding internal var text: String
 
     /// Whether the last code was refused.
@@ -108,7 +103,20 @@
     #endif
 
     @State private var shakes: CGFloat = 0
-    @FocusState private var focused: Bool
+    #if os(macOS)
+      @State private var editorFocused = false
+      @State private var focusRequest = CodeBoxEditor.FocusRequest(token: 0, isInitial: true)
+    #else
+      @FocusState private var fieldFocused: Bool
+    #endif
+
+    private var focused: Bool {
+      #if os(macOS)
+        editorFocused
+      #else
+        fieldFocused
+      #endif
+    }
 
     internal var body: some View {
       HStack(spacing: Self.boxSpacing) {
@@ -120,34 +128,17 @@
         }
         boxes
           .overlay {
-            // Keep the field in the key view loop. A transparent mask
-            // also prevents macOS from focusing the editor.
-            input
-              .textFieldStyle(.plain)
-              .labelsHidden()
-              .foregroundStyle(.clear)
-              .tint(.clear)
-              #if os(iOS)
-                .keyboardType(keyboardType)
-                .textInputAutocapitalization(.characters)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-              #endif
-              .autocorrectionDisabled()
-              .focused($focused)
-              .accessibilityLabel(Text(label))
-              .accessibilityIdentifier(identifier)
-              .accessibilityHint(Text(String(localized: "\(length) characters")))
+            editor
               .onChange(of: text) { previous, typed in
                 apply(Self.edit(from: previous, to: typed, length: length, filter: filter))
               }
-              .onSubmit { onSubmit?() }
           }
       }
       .modifier(Shake(animatableData: shakes))
       .contentShape(.rect)
-      .onTapGesture { focused = true }
+      .onTapGesture { requestFocus() }
       .onAppear {
-        focused = true
+        requestInitialFocus()
         if refused, !reduceMotion {
           withAnimation { shakes += 1 }
         }
@@ -157,28 +148,58 @@
           // Yields for the window to settle and become key so the first box
           // receives keyboard focus when the field appears.
           await InitialFieldFocus.settle()
-          focused = true
+          guard !Task.isCancelled else { return }
+          requestInitialFocus()
         }
       #endif
       .onChange(of: isEnabled) { _, enabled in
         guard enabled else { return }
-        focused = true
+        requestFocus()
       }
       .onChange(of: refused) { _, isRefused in
         guard isRefused else { return }
-        focused = true
+        requestFocus()
         if !reduceMotion {
           withAnimation { shakes += 1 }
         }
       }
     }
 
-    @ViewBuilder private var input: some View {
-      if concealed {
-        SecureField("", text: $text)
-      } else {
+    /// The keyboard field drawn over the boxes.
+    ///
+    /// A transparent mask would keep the boxes clear and also stop
+    /// macOS from focusing the editor. The Mac editor paints nothing,
+    /// so a refusal cannot lay a selection over the first boxes.
+    @ViewBuilder private var editor: some View {
+      #if os(macOS)
+        CodeBoxEditor(
+          text: $text,
+          isFocused: $editorFocused,
+          focusRequest: focusRequest,
+          label: label,
+          identifier: identifier,
+          hint: String(localized: "\(length) characters"),
+          isEnabled: isEnabled,
+          refused: refused,
+          onSubmit: { onSubmit?() }
+        )
+      #else
         TextField("", text: $text)
-      }
+          .textFieldStyle(.plain)
+          .labelsHidden()
+          .foregroundStyle(.clear)
+          .tint(.clear)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .keyboardType(keyboardType)
+          .textInputAutocapitalization(.characters)
+          .autocorrectionDisabled()
+          .writingToolsBehavior(.disabled)
+          .focused($fieldFocused)
+          .accessibilityLabel(Text(label))
+          .accessibilityIdentifier(identifier)
+          .accessibilityHint(Text(String(localized: "\(length) characters")))
+          .onSubmit { onSubmit?() }
+      #endif
     }
 
     private var boxes: some View {
@@ -217,6 +238,22 @@
     }
 
     // MARK: Functions
+
+    private func requestInitialFocus() {
+      #if os(macOS)
+        focusRequest = CodeBoxEditor.FocusRequest(token: focusRequest.token + 1, isInitial: true)
+      #else
+        fieldFocused = true
+      #endif
+    }
+
+    private func requestFocus() {
+      #if os(macOS)
+        focusRequest = CodeBoxEditor.FocusRequest(token: focusRequest.token + 1, isInitial: false)
+      #else
+        fieldFocused = true
+      #endif
+    }
 
     private func apply(_ edit: Edit) {
       if edit.text != text {
@@ -286,7 +323,7 @@
 
     private func character(at index: Int) -> String? {
       guard index < text.count else { return nil }
-      return concealed ? "\u{2022}" : String(Array(text)[index])
+      return String(Array(text)[index])
     }
   }
 

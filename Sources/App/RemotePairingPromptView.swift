@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS) && REFINEID_REMOTE_CARD
@@ -11,8 +11,15 @@
     @State private var codeEntry = ""
     private let title = String(localized: "Phone pairing code")
 
+    /// The phone that forgot this computer, named until a new code is in flight.
+    internal var forgottenPhone: String?
+
     internal var body: some View {
       VStack(spacing: StatusView.readySpacing) {
+        if let forgottenPhone, model.phase != .connecting {
+          Text("\(forgottenPhone) forgot this computer.")
+            .foregroundStyle(.secondary)
+        }
         codeField
         if let failure {
           if failure.opensNetworkSettings {
@@ -48,10 +55,19 @@
 
     private var codeField: some View {
       HStack {
+        if model.phase == .connecting {
+          Text(Self.connectingSentence())
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+          ProgressView()
+            .controlSize(.small)
+            .accessibilityLabel(Text(String(localized: "Connecting to the phone")))
+          Spacer(minLength: StatusView.readySpacing)
+        }
         CodeBoxesField(
           label: title,
           identifier: "pairingCodeField",
-          caption: "\(title):",
+          caption: model.phase == .connecting ? nil : "\(title):",
           length: RappPairingCode.codeLength,
           groupSize: RappPairingCode.groupSize,
           text: $codeEntry,
@@ -66,11 +82,6 @@
             model.startCodeEntry()
           }
         }
-        if model.phase == .connecting {
-          ProgressView()
-            .controlSize(.small)
-            .accessibilityLabel(Text(String(localized: "Connecting to the phone")))
-        }
       }
     }
 
@@ -79,6 +90,15 @@
         return failure
       }
       return nil
+    }
+
+    /// Visible connecting sentence.
+    ///
+    /// The catalog string has no period. A sentence shown on screen
+    /// takes one.
+    private static func connectingSentence() -> String {
+      let sentence = String(localized: "Connecting to the phone")
+      return sentence.hasSuffix(".") ? sentence : sentence + "."
     }
 
     /// Keeps what was typed to the characters a pairing code can hold.

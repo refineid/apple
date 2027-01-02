@@ -3183,13 +3183,13 @@
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ühendamine seadmega %@…"
+            "value": "Ühendamine telefoniga %@…"
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yhdistetään laitteeseen %@…"
+            "value": "Yhdistetään puhelimeen %@…"
           }
         },
         "sv": {

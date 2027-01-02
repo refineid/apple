@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
@@ -128,11 +128,12 @@ extension CardManagementView {
         read.buttonStyle(.glass)
       } else {
         Section("NFC") {
-          SecureField("Card Access Number (CAN)", text: number)
+          TextField("Card Access Number (CAN)", text: number)
             .textContentType(.oneTimeCode)
             .keyboardType(.numberPad)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .writingToolsBehavior(.disabled)
             .accessibilityIdentifier("managementCardAccessNumber")
           read
         }
@@ -144,13 +145,15 @@ extension CardManagementView {
     @ViewBuilder
     private func macOsContactlessConnectionSection(model: CardManagementModel) -> some View {
       Section("NFC") {
-        SecureField(
+        TextField(
           "Card Access Number (CAN)",
           text: Binding(
             get: { model.cardAccessNumber },
             set: { model.cardAccessNumber = $0 }
           )
         )
+        .autocorrectionDisabled()
+        .writingToolsBehavior(.disabled)
         .onValueChange(of: model.cardAccessNumber) { typed in
           model.cardAccessNumber = LimitedDigits.cardAccessNumber(typed)
         }

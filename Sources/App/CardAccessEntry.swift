@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
@@ -39,7 +39,6 @@
       }
       .listRowInsets(EdgeInsets())
       .listRowBackground(Color.clear)
-      .privacySensitive()
     }
 
     internal static func completed(_ typed: String) -> CardAccessNumber? {

@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS) && FEATURE_CONTACTLESS
@@ -105,7 +105,6 @@
         caption: "CAN",
         length: CardAccessNumber.digitCount,
         groupSize: nil,
-        concealed: true,
         text: text,
         refused: .constant(false),
         filter: LimitedDigits.cardAccessNumber,

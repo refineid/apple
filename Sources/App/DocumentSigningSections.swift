@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
@@ -121,34 +121,29 @@
     }
 
     private var cardAccessNumberField: some View {
-      CredentialSecretField(
-        name: String(localized: "Card Access Number (CAN)"),
-        text: $cardAccessNumber,
-        revealIdentifier: "signingCardAccessNumberReveal",
-        field: {
-          SecureField(
-            String(localized: "Card Access Number (CAN)"),
-            text: $cardAccessNumber
-          )
-          .keyboardType(.numberPad)
-          .textContentType(.oneTimeCode)
-          .accessibilityIdentifier("signingCardAccessNumber")
-          .onValueChange(of: cardAccessNumber) { value in
-            cardAccessNumber = LimitedDigits.cardAccessNumber(value)
-          }
-        },
-        validation: {
-          if !cardAccessNumber.isEmpty {
-            Image(
-              systemName: cardAccessNumberIsValid
-                ? "checkmark.circle.fill"
-                : "xmark.circle.fill"
-            )
-            .foregroundStyle(cardAccessNumberIsValid ? .green : .red)
-            .accessibilityHidden(true)
-          }
+      HStack {
+        TextField(
+          String(localized: "Card Access Number (CAN)"),
+          text: $cardAccessNumber
+        )
+        .keyboardType(.numberPad)
+        .textContentType(.oneTimeCode)
+        .autocorrectionDisabled()
+        .writingToolsBehavior(.disabled)
+        .accessibilityIdentifier("signingCardAccessNumber")
+        .onValueChange(of: cardAccessNumber) { value in
+          cardAccessNumber = LimitedDigits.cardAccessNumber(value)
         }
-      )
+        if !cardAccessNumber.isEmpty {
+          Image(
+            systemName: cardAccessNumberIsValid
+              ? "checkmark.circle.fill"
+              : "xmark.circle.fill"
+          )
+          .foregroundStyle(cardAccessNumberIsValid ? .green : .red)
+          .accessibilityHidden(true)
+        }
+      }
     }
 
     private var pin2Field: some View {

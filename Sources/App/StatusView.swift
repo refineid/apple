@@ -150,7 +150,7 @@
       )
       .disabled(!signing.canEditQueue)
       .padding(Self.readySpacing)
-      .overlay { panelOutline }
+      .statusPanelSurface()
     }
 
     @ViewBuilder internal var readySection: some View {

@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(iOS)
@@ -148,7 +148,7 @@
       let auth = app.buttons[UITestIdentifiers.cardActions]
       XCTAssertTrue(auth.waitForExistence(timeout: UITestApp.appearTimeout))
       auth.tap()
-      let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+      let field = app.textFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
       focusAndType(field, value: accessNumber, in: app)
       // A complete entry starts the hold by itself and dismisses the

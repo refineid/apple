@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
@@ -115,11 +115,13 @@ extension CardCredentialsView {
       EmptyView()
     #else
       Section {
-        SecureField(
+        TextField(
           "Card Access Number (CAN)",
           text: $cardAccessNumberEntry
         )
         .font(.body)
+        .autocorrectionDisabled()
+        .writingToolsBehavior(.disabled)
         // A macOS form field otherwise gives VoiceOver its title only as
         // placeholder text.
         .accessibilityLabel(Text("Card Access Number (CAN)"))
