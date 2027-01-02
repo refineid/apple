@@ -32,6 +32,8 @@
         TextField("", text: $accessNumber)
           .frame(width: entryWidth)
           .multilineTextAlignment(.trailing)
+          .autocorrectionDisabled()
+          .writingToolsBehavior(.disabled)
           .onChange(of: accessNumber) { _, typed in
             accessNumber = LimitedDigits.cardAccessNumber(typed)
           }

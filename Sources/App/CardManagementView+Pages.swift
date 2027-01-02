@@ -133,6 +133,7 @@ extension CardManagementView {
             .keyboardType(.numberPad)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .writingToolsBehavior(.disabled)
             .accessibilityIdentifier("managementCardAccessNumber")
           read
         }
@@ -151,6 +152,8 @@ extension CardManagementView {
             set: { model.cardAccessNumber = $0 }
           )
         )
+        .autocorrectionDisabled()
+        .writingToolsBehavior(.disabled)
         .onValueChange(of: model.cardAccessNumber) { typed in
           model.cardAccessNumber = LimitedDigits.cardAccessNumber(typed)
         }

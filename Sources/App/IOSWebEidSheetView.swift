@@ -169,18 +169,16 @@
     }
 
     private func canEntrySection(isBusy: Bool) -> some View {
-      Section {
-        TextField(
-          String(localized: "Card Access Number (CAN)"),
-          text: Binding(
-            get: { enteredCan },
-            set: { enteredCan = LimitedDigits.cardAccessNumber($0) }
-          )
-        )
-        .keyboardType(.numberPad)
-        .textContentType(.none)
-        .disabled(isBusy)
-        .accessibilityIdentifier("webEidCanField")
+      let can = Binding(
+        get: { enteredCan }, set: { enteredCan = LimitedDigits.cardAccessNumber($0) })
+      return Section {
+        TextField(String(localized: "Card Access Number (CAN)"), text: can)
+          .keyboardType(.numberPad)
+          .textContentType(.none)
+          .autocorrectionDisabled()
+          .writingToolsBehavior(.disabled)
+          .disabled(isBusy)
+          .accessibilityIdentifier("webEidCanField")
       } footer: {
         Text("Enter the 6-digit number printed on the front of your card.")
       }

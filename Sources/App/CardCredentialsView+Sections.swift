@@ -120,6 +120,8 @@ extension CardCredentialsView {
           text: $cardAccessNumberEntry
         )
         .font(.body)
+        .autocorrectionDisabled()
+        .writingToolsBehavior(.disabled)
         // A macOS form field otherwise gives VoiceOver its title only as
         // placeholder text.
         .accessibilityLabel(Text("Card Access Number (CAN)"))

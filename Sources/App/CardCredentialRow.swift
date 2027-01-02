@@ -72,6 +72,8 @@
           .font(.body)
           .keyboardType(.numberPad)
           .textContentType(.none)
+          .autocorrectionDisabled()
+          .writingToolsBehavior(.disabled)
           .focused($isEntryFocused)
           .accessibilityLabel(Text(verbatim: fieldName))
           .accessibilityIdentifier(identifier)

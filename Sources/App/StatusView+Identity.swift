@@ -85,15 +85,19 @@
       )
     }
 
+    /// The key panel matches the single-line identity panel's height.
+    private var statusKeyWidth: CGFloat {
+      statusRowHeight + Self.readySpacing + Self.readySpacing
+    }
+
     /// Whose identity the card or phone offers, or what to attach.
     internal var identityRow: some View {
       HStack(alignment: .center, spacing: Self.readySpacing) {
         identityBox(for: availability)
 
         statusKey
-          .frame(width: statusRowHeight)
+          .frame(width: statusKeyWidth)
           .frame(maxHeight: .infinity)
-          .padding(Self.readySpacing)
           .glassEffect(
             .regular.interactive(), in: .rect(cornerRadius: Self.readySpacing))
       }

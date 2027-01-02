@@ -51,7 +51,9 @@
           Image(systemName: state.symbolName)
             .font(.title2)
             .foregroundStyle(Self.style(state.tone))
+            .padding(StatusView.readySpacing)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .help(Text(state.help))

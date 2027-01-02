@@ -53,6 +53,7 @@
       #expect(Self.secureField(in: hosting) == nil)
       let editor = try #require(Self.hiddenEditor(in: hosting))
       #expect(editor.accessibilityRole() == .textField)
+      #expect(editor.accessibilityRoleAttribute() == .textField)
       #expect(editor.accessibilitySubrole() != .secureTextField)
       #expect(editor.accessibilityValue() == "123456")
     }

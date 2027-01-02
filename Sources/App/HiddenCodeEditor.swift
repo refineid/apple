@@ -77,6 +77,16 @@
       nil
     }
 
+    @objc
+    override internal func accessibilityRole() -> NSAccessibility.Role? {
+      .textField
+    }
+
+    @objc
+    internal func accessibilityRoleAttribute() -> NSAccessibility.Role {
+      .textField
+    }
+
     override internal func becomeFirstResponder() -> Bool {
       let became = super.becomeFirstResponder()
       if became {

@@ -128,6 +128,8 @@
         )
         .keyboardType(.numberPad)
         .textContentType(.oneTimeCode)
+        .autocorrectionDisabled()
+        .writingToolsBehavior(.disabled)
         .accessibilityIdentifier("signingCardAccessNumber")
         .onValueChange(of: cardAccessNumber) { value in
           cardAccessNumber = LimitedDigits.cardAccessNumber(value)
