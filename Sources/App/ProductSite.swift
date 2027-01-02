@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -14,7 +14,7 @@ internal enum ProductSite {
   internal static let label = "www.refineid.fi"
 
   /// The copyright line the About box shows above the site.
-  internal static let copyright = "Copyright 2026 Petri Koistinen"
+  internal static let copyright = "Copyright Petri Koistinen"
 
   private static let scheme = "https"
   private static let path = "/"

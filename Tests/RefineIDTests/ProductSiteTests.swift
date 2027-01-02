@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -15,7 +15,7 @@
     internal func addressIsThePublicSite() {
       #expect(ProductSite.label == "www.refineid.fi")
       #expect(ProductSite.url.absoluteString == "https://www.refineid.fi/")
-      #expect(ProductSite.copyright == "Copyright 2026 Petri Koistinen")
+      #expect(ProductSite.copyright == "Copyright Petri Koistinen")
     }
 
     @Test
