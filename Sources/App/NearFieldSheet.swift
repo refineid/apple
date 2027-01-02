@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
@@ -66,11 +66,13 @@ internal final class NearFieldSheet: @unchecked Sendable {
     self.draw = draw
   }
 
-  /// The setup view already shows placement beside its illustration.
+  /// Keep placement guidance visible regardless of where iOS presents the sheet.
   internal static func opening(_ operation: NearFieldOperation) -> String {
-    if operation == .setup { return NearFieldMeter(operation).text }
-    return operation.title + NearFieldMeter.textGap + NearFieldMeter.count(0)
-      + NearFieldMeter.lineBreak + NearFieldMeter.placement
+    let status =
+      operation == .setup
+      ? NearFieldMeter(operation).text
+      : operation.title + NearFieldMeter.textGap + NearFieldMeter.count(0)
+    return status + NearFieldMeter.lineBreak + NearFieldMeter.placement
   }
 
   internal func found() {
