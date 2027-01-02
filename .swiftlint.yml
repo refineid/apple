@@ -110,7 +110,7 @@ identifier_name:
 # Default file_header forbids "Copyright" (Xcode auto-headers). Point it
 # at the header this tree uses.
 file_header:
-  required_pattern: '// Copyright \d{4} Petri Koistinen'
+  required_pattern: '// Copyright (?:2026 )?Petri Koistinen'
 
 # Typing discipline (Documentation/typing-discipline.md).
 custom_rules:
