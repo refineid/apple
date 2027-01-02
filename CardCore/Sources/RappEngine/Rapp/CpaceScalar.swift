@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -23,43 +23,54 @@ internal final class CpaceScalar {
     guard randomBytes.count == RappCpaceConstants.wideScalarSize else {
       throw RappCpaceError.invalidScalar
     }
+    var scratch = Data(repeating: 0, count: Self.scalarByteCount)
+    defer { scratch.resetBytes(in: scratch.indices) }
     for byte in randomBytes.reversed() {
       for bit in (0..<UInt8.bitWidth).reversed() {
-        appendBit((byte >> bit) & 1)
+        appendBit((byte >> bit) & 1, scratch: &scratch)
       }
     }
-    guard magnitude.contains(where: { $0 != 0 }) else {
+    var nonZero: UInt8 = 0
+    for byte in magnitude {
+      nonZero |= byte
+    }
+    guard ConstantTimeChoice.isNonZero(UInt64(nonZero)).isTrue else {
       throw RappCpaceError.invalidScalar
     }
   }
 
-  /// Process the scalar in place from the most significant bit.
+  /// Constant-time double-and-always-add from the most significant bit.
   internal func multiplied(by point: RistrettoPoint) -> RistrettoPoint {
     var result = RistrettoPoint.identity
     for byte in magnitude {
       for bit in (0..<UInt8.bitWidth).reversed() {
-        result = result.double()
-        if (byte >> bit) & 1 == 1 { result += point }
+        let doubled = result.double()
+        let added = doubled + point
+        let bitSet = ConstantTimeChoice(bit: (byte >> bit) & 1)
+        result = RistrettoPoint.select(added, doubled, when: bitSet)
       }
     }
     return result
   }
 
-  /// The remainder before each bit is below l, so one subtraction suffices.
-  private func appendBit(_ bit: UInt8) {
+  /// Constant-time shift-and-reduce: the remainder before each bit is below l,
+  /// so one conditional subtraction suffices without branching on scalar bits.
+  private func appendBit(_ bit: UInt8, scratch: inout Data) {
     var carry = bit
     for index in magnitude.indices.reversed() {
       let value = magnitude[index]
       magnitude[index] = (value << 1) | carry
       carry = value >> (UInt8.bitWidth - 1)
     }
-    guard !magnitude.lexicographicallyPrecedes(Self.order) else { return }
-    var borrow: UInt8 = 0
+    var borrow: UInt16 = 0
     for index in magnitude.indices.reversed() {
-      let (partial, firstBorrow) = magnitude[index].subtractingReportingOverflow(Self.order[index])
-      let (difference, secondBorrow) = partial.subtractingReportingOverflow(borrow)
-      magnitude[index] = difference
-      borrow = firstBorrow || secondBorrow ? 1 : 0
+      let difference = UInt16(magnitude[index]) &- UInt16(Self.order[index]) &- borrow
+      scratch[index] = UInt8(truncatingIfNeeded: difference)
+      borrow = (difference >> UInt8.bitWidth) & 1
+    }
+    let shouldSubtract = ConstantTimeChoice(bit: carry) | !ConstantTimeChoice(bit: UInt8(borrow))
+    for index in magnitude.indices {
+      magnitude[index] = shouldSubtract.select(scratch[index], magnitude[index])
     }
   }
 
