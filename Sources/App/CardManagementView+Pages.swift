@@ -128,7 +128,7 @@ extension CardManagementView {
         read.buttonStyle(.glass)
       } else {
         Section("NFC") {
-          SecureField("Card Access Number (CAN)", text: number)
+          TextField("Card Access Number (CAN)", text: number)
             .textContentType(.oneTimeCode)
             .keyboardType(.numberPad)
             .textInputAutocapitalization(.never)
@@ -144,7 +144,7 @@ extension CardManagementView {
     @ViewBuilder
     private func macOsContactlessConnectionSection(model: CardManagementModel) -> some View {
       Section("NFC") {
-        SecureField(
+        TextField(
           "Card Access Number (CAN)",
           text: Binding(
             get: { model.cardAccessNumber },

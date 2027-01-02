@@ -6,7 +6,7 @@
   import AppKit
   import SwiftUI
 
-  /// Keyboard entry for non-concealed `CodeBoxesField` on the Mac.
+  /// Keyboard entry for `CodeBoxesField` on the Mac.
   ///
   /// The editor fills the boxes and stays a text field to VoiceOver.
   /// Focus is requested through a monotonic token so leaving the field

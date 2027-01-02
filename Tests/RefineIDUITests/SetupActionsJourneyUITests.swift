@@ -35,7 +35,7 @@
         let card = app.buttons[UITestIdentifiers.cardActions]
         XCTAssertTrue(card.waitForExistence(timeout: UITestApp.appearTimeout))
         card.tap()
-        let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+        let field = app.textFields[UITestIdentifiers.cardAccessNumberField]
         XCTAssertTrue(field.waitForExistence(timeout: UITestApp.appearTimeout))
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.launchArguments = ["-AppleLanguages", "(en)"]
@@ -53,21 +53,21 @@
         }
         if original == .organization { setOrganizationCard(.personal, toggle: toggle) }
         app.activate()
-        checkPrompt(in: app, field: field, organization: false)
+        checkPrompt(in: app, organization: false)
         attachScreenshot(app.screenshot(), named: "01-personal-setup")
-        let reveal = app.buttons["cardAccessNumberReveal"]
         func switchKind(_ selection: CardSetting, withDraft: Bool) {
           if withDraft {
-            field.tap()
-            field.typeText(String(UITestApp.virtualCardNumber.dropLast()))
-            XCTAssertTrue(reveal.isEnabled)
+            let draft = app.textFields[UITestIdentifiers.cardAccessNumberField]
+            draft.tap()
+            draft.typeText(String(UITestApp.virtualCardNumber.dropLast()))
+            XCTAssertEqual(
+              draft.value as? String, String(UITestApp.virtualCardNumber.dropLast()))
           }
           settings.activate()
           XCTAssertTrue(toggle.waitForExistence(timeout: UITestApp.appearTimeout))
           setOrganizationCard(selection, toggle: toggle)
           app.activate()
-          checkPrompt(in: app, field: field, organization: selection == .organization)
-          XCTAssertFalse(reveal.isEnabled)
+          checkPrompt(in: app, organization: selection == .organization)
         }
         switchKind(.organization, withDraft: false)
         attachScreenshot(app.screenshot(), named: "02-organization-setup")
@@ -81,11 +81,16 @@
             .waitForExistence(timeout: UITestApp.appearTimeout))
       }
 
-      private func checkPrompt(in app: XCUIApplication, field: XCUIElement, organization: Bool) {
+      private func checkPrompt(in app: XCUIApplication, organization: Bool) {
         let expected = organization ? "Perustunnusluku 1" : "Kortin pääsykoodi (CAN)"
+        let field =
+          organization
+          ? app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+          : app.textFields[UITestIdentifiers.cardAccessNumberField]
         XCTAssertTrue(
           field.wait(for: \.placeholderValue, toEqual: expected, timeout: UITestApp.appearTimeout))
         XCTAssertEqual(field.label, expected)
+        XCTAssertEqual(app.buttons["cardAccessNumberReveal"].exists, organization)
         XCTAssertEqual(app.staticTexts["Organisaatiokortti"].exists, organization)
         XCTAssertEqual(app.buttons[UITestIdentifiers.primeStartButton].exists, organization)
       }
@@ -170,25 +175,17 @@
       XCTAssertFalse(app.buttons["travelDocumentRow"].exists)
       let travel = app.buttons["phoneTravelDocument"]
       XCTAssertFalse(travel.exists)
-      let can = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+      let can = app.textFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertFalse(can.exists)
       menu.tap()
       XCTAssertFalse(travel.exists)
       XCTAssertTrue(can.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(app.buttons["primeStartButton"].exists)
-      XCTAssertTrue(app.buttons["cardAccessNumberReveal"].exists)
+      XCTAssertFalse(app.buttons["cardAccessNumberReveal"].exists)
       attachScreenshot(app.screenshot(), named: "Travel-access")
       can.tap()
       can.typeText(String(UITestApp.virtualCardNumber.prefix(1)))
-      let reveal = app.buttons["cardAccessNumberReveal"]
-      XCTAssertTrue(reveal.waitForExistence(timeout: UITestApp.appearTimeout))
-      reveal.tap()
-      XCTAssertTrue(
-        app.textFields[UITestIdentifiers.cardAccessNumberField].waitForExistence(
-          timeout: UITestApp.appearTimeout))
-      reveal.tap()
-      XCTAssertTrue(can.waitForExistence(timeout: UITestApp.appearTimeout))
-      can.tap()
+      XCTAssertEqual(can.value as? String, String(UITestApp.virtualCardNumber.prefix(1)))
       can.typeText(XCUIKeyboardKey.delete.rawValue)
       can.typeText(UITestApp.virtualCardNumber)
       let photo = app.descendants(matching: .any)["showTravelDocumentPortrait"].firstMatch
@@ -254,7 +251,7 @@
       XCTAssertTrue(sign.waitForExistence(timeout: UITestApp.appearTimeout))
       XCTAssertFalse(sign.isEnabled)
       app.buttons[UITestIdentifiers.cardActions].tap()
-      let field = app.secureTextFields[UITestIdentifiers.cardAccessNumberField]
+      let field = app.textFields[UITestIdentifiers.cardAccessNumberField]
       XCTAssertTrue(
         field.waitForExistence(timeout: UITestApp.appearTimeout),
         "authentication did not prompt for the CAN")

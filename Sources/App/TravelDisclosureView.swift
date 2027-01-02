@@ -78,7 +78,7 @@
         CodeBoxesField(
           label: String(localized: "Card Access Number (CAN)"),
           identifier: "travelDisclosureCAN", caption: nil, length: CardAccessNumber.digitCount,
-          groupSize: nil, concealed: true, text: $number, refused: .constant(false),
+          groupSize: nil, text: $number, refused: .constant(false),
           filter: LimitedDigits.travelAccessNumber,
           onComplete: { typed in
             number = ""

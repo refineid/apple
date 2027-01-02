@@ -72,7 +72,7 @@ and returning must preserve the read. Offer **Matkustustiedot** in that
 menu only to start a standalone scan or choose a source.
 
 A passport alone on the reader's pad opens directly. Ask for the CAN on
-the device reading the document. Use the same secure field as setup.
+the device reading the document. Use the same visible field as setup.
 The last digit starts the read. Lifting the passport clears the result.
 
 A passport has no sign-in, signing or PIN management actions. For an
@@ -254,7 +254,7 @@ examples and screenshots.
   above one glass field containing three pairs. A CAN uses one row of
   six digits. Each field has one VoiceOver label and submits on completion.
 - **The iPhone's setup credential.** Personal cards use `"Card Access Number
-  (CAN)"` (six digits, hidden unless revealed, with on-device QR scanning).
+  (CAN)"` (six digits, shown while typed, with on-device QR scanning).
   Local NFC travel reads and paired requests use this same field. The
   sixth digit starts the read. A primed passport stays available while
   its details are open and the same antenna is selected.

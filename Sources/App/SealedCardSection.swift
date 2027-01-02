@@ -105,7 +105,6 @@
         caption: "CAN",
         length: CardAccessNumber.digitCount,
         groupSize: nil,
-        concealed: true,
         text: text,
         refused: .constant(false),
         filter: LimitedDigits.cardAccessNumber,

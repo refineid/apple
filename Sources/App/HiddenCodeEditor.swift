@@ -9,9 +9,7 @@
   ///
   /// The boxes draw the code. This editor reads keys, paste, and
   /// VoiceOver, and it paints nothing: no text, selection, caret, or
-  /// focus ring. Concealed credentials use `SecureField` instead so
-  /// AppKit's secure text input, accessibility masking, and clipboard
-  /// protections apply natively.
+  /// focus ring.
   internal final class HiddenCodeEditor: NSTextView {
     /// Tall enough for one line; the width follows the boxes.
     private static let containerHeight: CGFloat = 32

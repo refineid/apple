@@ -20,7 +20,6 @@
       let section = SealedCardSection(submitted: .constant(nil), prompt: prompt)
       let field = section.entry(text: .constant(""))
       #expect(!field.refused)
-      #expect(field.concealed)
     }
 
     @Test

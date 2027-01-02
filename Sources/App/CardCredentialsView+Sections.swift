@@ -115,7 +115,7 @@ extension CardCredentialsView {
       EmptyView()
     #else
       Section {
-        SecureField(
+        TextField(
           "Card Access Number (CAN)",
           text: $cardAccessNumberEntry
         )

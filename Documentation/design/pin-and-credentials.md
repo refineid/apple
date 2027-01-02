@@ -198,8 +198,9 @@ holder types the same digits again.
 ## Card Access Number (CAN) and card families
 
 - **Entry.** A typed or scanned CAN starts as an unclassified
-  `CardAccessNumber`. The entry is masked. A saved number never fills an
-  editor. Do not pass credentials through arguments, environment variables,
+  `CardAccessNumber`. The printed number stays visible while it is typed.
+  A saved number never fills an editor. Do not pass credentials through
+  arguments, environment variables,
   logs, screenshots or RAPP. Hardware setup tests require local entry.
 - **EstEID 2018 routing.** Only a valid ATR containing the complete
   country, issuer and status history hints that the IAS-ECC application

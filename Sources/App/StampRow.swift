@@ -29,7 +29,7 @@
 
     internal var body: some View {
       LabeledContent("Stamp with CAN (optional)") {
-        SecureField("", text: $accessNumber)
+        TextField("", text: $accessNumber)
           .frame(width: entryWidth)
           .multilineTextAlignment(.trailing)
           .onChange(of: accessNumber) { _, typed in

@@ -39,7 +39,6 @@
       }
       .listRowInsets(EdgeInsets())
       .listRowBackground(Color.clear)
-      .privacySensitive()
     }
 
     internal static func completed(_ typed: String) -> CardAccessNumber? {

@@ -170,7 +170,7 @@
 
     private func canEntrySection(isBusy: Bool) -> some View {
       Section {
-        SecureField(
+        TextField(
           String(localized: "Card Access Number (CAN)"),
           text: Binding(
             get: { enteredCan },

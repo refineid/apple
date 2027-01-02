@@ -33,48 +33,28 @@
       #expect(!field.description.contains("placeholder"))
     }
 
-    @Test("A concealed code uses the native secure field and hides its digits")
-    internal func concealedCodeHidesItsDigits() throws {
+    @Test("A card access number stays visible in the code boxes")
+    internal func cardAccessNumberStaysVisible() throws {
       let boxes = CodeBoxesField(
         label: "Card Access Number (CAN)",
-        identifier: "concealedCode",
+        identifier: "cardAccessNumber",
         caption: nil,
         length: CardAccessNumber.digitCount,
         groupSize: nil,
-        concealed: true,
         text: .constant("123456"),
         refused: .constant(false),
         filter: { $0 },
         onComplete: { _ in
-          // This check reads the accessibility value. It does not submit.
+          // This check reads the visible field. It does not submit.
         }
       )
       let hosting = NSHostingView(rootView: boxes)
-      let window = NSWindow(
-        contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
-        styleMask: .titled, backing: .buffered, defer: false)
-      window.isReleasedWhenClosed = false
-      window.contentView = hosting
-      defer {
-        window.endEditing(for: nil)
-        window.close()
-      }
       hosting.layoutSubtreeIfNeeded()
-      window.displayIfNeeded()
-      #expect(Self.hiddenEditor(in: hosting) == nil)
-      let field = try #require(Self.secureField(in: hosting))
-      let cell = try #require(field.cell)
-      let mask = String(repeating: "\u{F79A}", count: CardAccessNumber.digitCount)
-      #expect(cell.accessibilityRole() == .textField)
-      #expect(cell.accessibilitySubrole() == .secureTextField)
-      #expect(cell.accessibilityValue() as? String == mask)
-      #expect(window.makeFirstResponder(field))
-      let editor = try #require(window.fieldEditor(false, for: field) as? NSTextView)
-      let range = NSRange(location: 0, length: CardAccessNumber.digitCount)
-      #expect(editor.writablePasteboardTypes.isEmpty)
-      #expect(editor.writingToolsBehavior == .none)
-      #expect(editor.accessibilityValue() == mask)
-      #expect(editor.accessibilityRTF(for: range) == nil)
+      #expect(Self.secureField(in: hosting) == nil)
+      let editor = try #require(Self.hiddenEditor(in: hosting))
+      #expect(editor.accessibilityRole() == .textField)
+      #expect(editor.accessibilitySubrole() != .secureTextField)
+      #expect(editor.accessibilityValue() == "123456")
     }
 
     #if FEATURE_CONTACTLESS
@@ -86,7 +66,7 @@
         #expect(
           nodes.contains { node in
             node.identifier == "passportCardAccessNumber" && node.isEnabled
-              && node.role == .textField && node.isSecure && node.label.contains(label)
+              && node.role == .textField && !node.isSecure && node.label.contains(label)
           })
       }
     #endif

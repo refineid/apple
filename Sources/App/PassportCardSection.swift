@@ -78,7 +78,6 @@
         caption: "CAN",
         length: CardAccessNumber.digitCount,
         groupSize: nil,
-        concealed: true,
         text: $number,
         refused: $refused,
         filter: LimitedDigits.cardAccessNumber,
