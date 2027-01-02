@@ -160,14 +160,17 @@
       digest: Data,
       expiresAfterMilliseconds: UInt64
     ) throws -> [Command] {
-      try commands(
+      let request = RappSignDocumentRequest(
+        documentName: document.name,
+        containedFiles: document.containedFiles,
+        keyProfile: keyProfile.binding,
+        algorithm: algorithm.binding,
+        digest: digest
+      )
+      return try commands(
         bridge.beginSignDocument(
           operationId: entropy.operationID(),
-          documentName: document.name,
-          containedFiles: document.containedFiles,
-          keyProfile: keyProfile.binding,
-          algorithm: algorithm.binding,
-          digest: digest,
+          request: request,
           localStartMs: clock.monotonicMilliseconds(),
           expiresAfterMs: expiresAfterMilliseconds
         ))

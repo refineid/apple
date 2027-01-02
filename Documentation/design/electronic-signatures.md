@@ -170,7 +170,10 @@ fixes the policy at compile time via `forBuild` (no runtime override):
   files are named `<stem> - <localized "signed"> <UTC timestamp>` (colons
   replaced by hyphens), or `portfolio` for multi-file containers, using the
   signature timestamp's generation time (never a later document timestamp;
-  virtual-card signatures without a timestamp use the clock).
+  virtual-card signatures without a timestamp use the clock). Re-signing a
+  file whose name already ends with one or more signed-timestamp suffixes
+  replaces that suffix with the new signature's timestamp rather than
+  chaining duplicates.
 - **Sign first, save after:** Signing runs in memory before opening the save
   panel (macOS) or export sheet (iOS). Cancelling the save or folder panel
   discards unwritten signatures immediately with no confirmation dialog
