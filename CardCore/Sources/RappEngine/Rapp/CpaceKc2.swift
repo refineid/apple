@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CryptoKit
@@ -10,15 +10,15 @@ import Foundation
 // pre-shared key the Noise_XXpsk3 pairing handshake consumes.
 
 /// The six-character code alphabet of RAPP v26.12.29 §3.1.
-private let codeAlphabet = Set("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+private let codeAlphabet = Set("0123456789ABCDEFGHJKMNPQRSTVWXYZ".utf8)
 private let codeLength = 6
 
 /// The password string for an already canonical pairing code.
 ///
 /// Canonicalization belongs to the user interface (§3.1); the engine
-/// accepts only its exact output, six characters of the code alphabet.
+/// accepts only its exact output, six ASCII bytes of the code alphabet.
 internal func cpacePasswordString(_ code: String) throws -> String {
-  guard code.count == codeLength, code.allSatisfy(codeAlphabet.contains) else {
+  guard code.utf8.count == codeLength, code.utf8.allSatisfy(codeAlphabet.contains) else {
     throw RappCpaceError.invalidCode
   }
   return code
@@ -59,12 +59,7 @@ internal func cpaceKc2TranscriptHash(
 
 /// Compares two tags without an early exit on the first differing byte.
 internal func cpaceTagsMatch(_ expected: Data, _ received: Data) -> Bool {
-  guard expected.count == received.count else { return false }
-  var difference: UInt8 = 0
-  for (left, right) in zip(expected, received) {
-    difference |= left ^ right
-  }
-  return difference == 0
+  ConstantTimeChoice.bytesEqual(expected, received).isTrue
 }
 
 /// A decoded peer element: canonical, and not the identity.

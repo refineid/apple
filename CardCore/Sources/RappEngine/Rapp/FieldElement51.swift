@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -58,9 +58,15 @@ internal struct FieldElement51: Equatable, Sendable {
   internal let limb3: UInt64
   internal let limb4: UInt64
 
-  internal var isNegative: Bool { canonical().limb0 & 1 == 1 }
+  internal var isNegativeChoice: ConstantTimeChoice {
+    ConstantTimeChoice(bit: canonical().limb0 & 1)
+  }
 
-  internal var isZero: Bool { self == .zero }
+  internal var isNegative: Bool { isNegativeChoice.isTrue }
+
+  internal var isZeroChoice: ConstantTimeChoice { Self.ctEqual(self, .zero) }
+
+  internal var isZero: Bool { isZeroChoice.isTrue }
 
   internal init(
     limb0: UInt64,
@@ -112,11 +118,38 @@ internal struct FieldElement51: Equatable, Sendable {
     limb4 = nextLimb()
   }
 
-  internal static func == (lhs: Self, rhs: Self) -> Bool {
+  internal static func ctEqual(_ lhs: Self, _ rhs: Self) -> ConstantTimeChoice {
     let left = lhs.canonical()
     let right = rhs.canonical()
-    return left.limb0 == right.limb0 && left.limb1 == right.limb1
-      && left.limb2 == right.limb2 && left.limb3 == right.limb3 && left.limb4 == right.limb4
+    let difference =
+      (left.limb0 ^ right.limb0)
+      | (left.limb1 ^ right.limb1)
+      | (left.limb2 ^ right.limb2)
+      | (left.limb3 ^ right.limb3)
+      | (left.limb4 ^ right.limb4)
+    return ConstantTimeChoice.isZero(difference)
+  }
+
+  internal static func select(
+    _ ifTrue: Self,
+    _ ifFalse: Self,
+    when choice: ConstantTimeChoice
+  ) -> Self {
+    Self(
+      limb0: choice.select(ifTrue.limb0, ifFalse.limb0),
+      limb1: choice.select(ifTrue.limb1, ifFalse.limb1),
+      limb2: choice.select(ifTrue.limb2, ifFalse.limb2),
+      limb3: choice.select(ifTrue.limb3, ifFalse.limb3),
+      limb4: choice.select(ifTrue.limb4, ifFalse.limb4)
+    )
+  }
+
+  internal static func == (lhs: Self, rhs: Self) -> Bool {
+    ctEqual(lhs, rhs).isTrue
+  }
+
+  internal func negated(if choice: ConstantTimeChoice) -> Self {
+    Self.select(-self, self, when: choice)
   }
 
   /// Weak reduction to keep limbs within 51 bits.

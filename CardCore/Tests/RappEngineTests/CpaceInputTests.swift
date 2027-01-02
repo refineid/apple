@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -52,6 +52,18 @@ internal struct CpaceInputTests {
       #expect(throws: RappCpaceError.invalidScalar) {
         try CpaceScalar(randomBytes: bytes)
       }
+    }
+  }
+
+  @Test
+  internal func pairingCodeRejectsNonAsciiEquivalents() throws {
+    #expect(try cpacePasswordString("ABCDEF") == "ABCDEF")
+    #expect(try cpacePasswordString("K23456") == "K23456")
+    #expect(throws: RappCpaceError.invalidCode) {
+      try cpacePasswordString("\u{212A}23456")
+    }
+    #expect(throws: RappCpaceError.invalidCode) {
+      try cpacePasswordString("K2345")
     }
   }
 }

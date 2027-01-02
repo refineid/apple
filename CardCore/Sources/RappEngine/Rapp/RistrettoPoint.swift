@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -53,19 +53,33 @@ internal struct RistrettoPoint: Equatable, Sendable {
     lhs = lhs + rhs
   }
 
+  internal static func select(
+    _ ifTrue: Self,
+    _ ifFalse: Self,
+    when choice: ConstantTimeChoice
+  ) -> Self {
+    Self(
+      coordX: FieldElement51.select(ifTrue.coordX, ifFalse.coordX, when: choice),
+      coordY: FieldElement51.select(ifTrue.coordY, ifFalse.coordY, when: choice),
+      coordZ: FieldElement51.select(ifTrue.coordZ, ifFalse.coordZ, when: choice),
+      coordT: FieldElement51.select(ifTrue.coordT, ifFalse.coordT, when: choice)
+    )
+  }
+
   internal static func == (lhs: Self, rhs: Self) -> Bool {
     let x1y2 = lhs.coordX * rhs.coordY
     let y1x2 = lhs.coordY * rhs.coordX
     let x1x2 = lhs.coordX * rhs.coordX
     let y1y2 = lhs.coordY * rhs.coordY
-    return (x1y2 == y1x2) || (y1y2 == x1x2)
+    return (FieldElement51.ctEqual(x1y2, y1x2) | FieldElement51.ctEqual(y1y2, x1x2)).isTrue
   }
 
   /// Decode canonical 32-byte Ristretto encoding (RFC 9496 Section 4.3.1).
   internal static func decompress(_ bytes: Data) -> Self? {
-    guard let varS = FieldElement51(maskingHighBitOf: bytes),
-      varS.canonicalBytes() == bytes, !varS.isNegative
-    else { return nil }
+    guard let varS = FieldElement51(maskingHighBitOf: bytes) else { return nil }
+    let canonicalInput =
+      ConstantTimeChoice.bytesEqual(varS.canonicalBytes(), bytes) & !varS.isNegativeChoice
+    guard canonicalInput.isTrue else { return nil }
 
     let squareS = varS.square()
     let termU1 = FieldElement51.one - squareS
@@ -77,16 +91,13 @@ internal struct RistrettoPoint: Equatable, Sendable {
     let denX = invsqrtVal * termU2
     let denY = invsqrtVal * denX * termV
 
-    var pointX = varS.doubled() * denX
-    if pointX.isNegative {
-      pointX = -pointX
-    }
+    let rawX = varS.doubled() * denX
+    let pointX = rawX.negated(if: rawX.isNegativeChoice)
     let pointY = termU1 * denY
     let pointT = pointX * pointY
 
-    if !wasSquare || pointT.isNegative || pointY.isZero {
-      return nil
-    }
+    let valid = wasSquare & !pointT.isNegativeChoice & !pointY.isZeroChoice
+    guard valid.isTrue else { return nil }
 
     return Self(coordX: pointX, coordY: pointY, coordZ: .one, coordT: pointT)
   }
@@ -99,17 +110,12 @@ internal struct RistrettoPoint: Equatable, Sendable {
       (-FieldElement51.one - FieldElement51.edwardsD * stepR) * (stepR + FieldElement51.edwardsD)
 
     let (nsDIsSquare, candidateS) = FieldElement51.sqrtRatioI(elemU: stepNs, elemV: stepD)
-    var stepS = candidateS
-    var stepSPrime = stepS * stepR0
-    if !stepSPrime.isNegative {
-      stepSPrime = -stepSPrime
-    }
+    let rawSPrime = candidateS * stepR0
+    let stepSPrime = rawSPrime.negated(if: !rawSPrime.isNegativeChoice)
 
-    var stepC = FieldElement51.minusOne
-    if !nsDIsSquare {
-      stepS = stepSPrime
-      stepC = stepR
-    }
+    let usePrime = !nsDIsSquare
+    let stepS = FieldElement51.select(stepSPrime, candidateS, when: usePrime)
+    let stepC = FieldElement51.select(stepR, .minusOne, when: usePrime)
 
     let stepNt = stepC * (stepR - .one) * FieldElement51.dMinusOneSq - stepD
     let stepSSq = stepS.square()
@@ -156,8 +162,8 @@ internal struct RistrettoPoint: Equatable, Sendable {
 
   /// Compress to canonical 32-byte Ristretto encoding (RFC 9496 Section 4.3.2).
   internal func compress() -> Data {
-    var curX = coordX
-    var curY = coordY
+    let curX = coordX
+    let curY = coordY
     let curZ = coordZ
     let curT = coordT
 
@@ -167,27 +173,19 @@ internal struct RistrettoPoint: Equatable, Sendable {
     let den1 = invsqrtVal * termU1
     let den2 = invsqrtVal * termU2
     let zInv = den1 * den2 * curT
-    var denInv = den2
 
     let pointIx = curX * FieldElement51.sqrtM1
     let pointIy = curY * FieldElement51.sqrtM1
     let enchantedDen = den1 * FieldElement51.invsqrtAMinusD
 
-    let rotate = (curT * zInv).isNegative
-    if rotate {
-      curX = pointIy
-      curY = pointIx
-      denInv = enchantedDen
-    }
+    let rotate = (curT * zInv).isNegativeChoice
+    let rotatedX = FieldElement51.select(pointIy, curX, when: rotate)
+    let rotatedY = FieldElement51.select(pointIx, curY, when: rotate)
+    let denInv = FieldElement51.select(enchantedDen, den2, when: rotate)
 
-    if (curX * zInv).isNegative {
-      curY = -curY
-    }
-
-    var varS = denInv * (curZ - curY)
-    if varS.isNegative {
-      varS = -varS
-    }
+    let flippedY = rotatedY.negated(if: (rotatedX * zInv).isNegativeChoice)
+    let rawS = denInv * (curZ - flippedY)
+    let varS = rawS.negated(if: rawS.isNegativeChoice)
 
     return varS.canonicalBytes()
   }

@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 //
 // Replays the operation-protocol bodies an independent encoder produced from
@@ -48,7 +48,7 @@ internal struct OperationBodyTests {
     guard let body = message.wireBody() else {
       throw CorpusError.missingHandshake(name: "encodable body")
     }
-    return try WireValue.map(body).encoded().hex
+    return try WireValue.map(body.fields).encoded().hex
   }
 
   /// The registered message type a corpus row names.

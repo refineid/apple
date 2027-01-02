@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -103,7 +103,7 @@ extension RappOperationBridge {
   /// longer seal.
   internal func send(_ message: TypedMessage) -> RappBridgeAction {
     guard let messageType = message.messageType, let body = message.wireBody(),
-      let frame = try? session.seal(messageType, body: body)
+      let frame = try? session.seal(messageType, body: body.fields)
     else { return closingAction() }
     return .sendFrame(frame, operationId: message.referencedOperationIdentifier)
   }
