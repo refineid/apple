@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Petri Koistinen
+# Copyright Petri Koistinen
 # SPDX-License-Identifier: Apache-2.0
 """Usage: python3 -B Scripts/TestRunAppleTests.py. Uses synthetic processes only."""
 
@@ -439,9 +439,27 @@ class RunnerTests(unittest.TestCase):
     def test_rejects_ui_selection_outside_guest(self) -> None:
         with patch.dict(os.environ, {"REFINEID_UI_TEST_GUEST": ""}), self.assertRaises(ValueError):
             runner.command_for_arguments(["-testPlan", "RefineIDUITests"], self.root)
+        with patch.dict(os.environ, {"REFINEID_UI_TEST_GUEST": ""}), self.assertRaises(ValueError):
+            runner.command_for_arguments(
+                ["-testPlan", "RefineIDUITests", "-destination", "platform=macOS"], self.root
+            )
         with patch.dict(os.environ, {"REFINEID_UI_TEST_GUEST": "tart"}):
             command, _ = runner.command_for_arguments(["-testPlan", "RefineIDUITests"], self.root)
             self.assertIn("RefineIDUITests", command)
+
+    def test_allows_ios_simulator_ui_selection_on_dev_mac(self) -> None:
+        options = [
+            "-testPlan",
+            "RefineIDUITests",
+            "-destination",
+            "platform=iOS Simulator,id=00000000-0000-0000-0000-000000000001",
+        ]
+        with patch.dict(os.environ, {"REFINEID_UI_TEST_GUEST": ""}):
+            command, _ = runner.command_for_arguments(options, self.root)
+            self.assertIn("RefineIDUITests", command)
+        mixed = [*options, "-destination", "platform=macOS"]
+        with patch.dict(os.environ, {"REFINEID_UI_TEST_GUEST": ""}), self.assertRaises(ValueError):
+            runner.command_for_arguments(mixed, self.root)
 
     def test_virtual_mac_ui_requires_a_real_guest(self) -> None:
         options = ["-only-testing:RefineIDUITests/MacMvpUITests"]

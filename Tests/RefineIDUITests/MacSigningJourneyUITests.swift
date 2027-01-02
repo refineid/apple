@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -64,7 +64,7 @@
     /// so the query spans every type, not just static text.
     private func speaks(_ text: String, in window: XCUIElement) -> Bool {
       window.descendants(matching: .any)
-        .containing(NSPredicate(format: "label CONTAINS %@", text))
+        .containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text))
         .firstMatch
         .waitForExistence(timeout: UITestApp.appearTimeout)
     }
