@@ -1060,26 +1060,36 @@ private func inspectReleaseArchive(
   }
 
   if layout.platform == "macOS" {
-    // Document verification is gated off on macOS: the app opens no
-    // documents from Finder and claims no BDOC container type; it keeps
-    // only org.etsi.asic-e so the save panel can write .asice containers.
-    guard appPlist["CFBundleDocumentTypes"] == nil else {
-      releaseFail("CFBundleDocumentTypes present on macOS without document verification")
+    // Document verification is enabled on macOS: the app declares Viewer/Alternate
+    // document types for PDF, ASiC-E and BDOC, and imports both container UTIs.
+    let documentTypes = appPlist["CFBundleDocumentTypes"] as? [[String: Any]] ?? []
+    let viewerAlternateTypes = Set(
+      documentTypes.flatMap { entry -> [String] in
+        guard entry["CFBundleTypeRole"] as? String == "Viewer",
+          entry["LSHandlerRank"] as? String == "Alternate"
+        else { return [] }
+        return entry["LSItemContentTypes"] as? [String] ?? []
+      })
+    let requiredDocumentTypes = Set(["com.adobe.pdf", "org.etsi.asic-e", "ee.ria.bdoc"])
+    guard requiredDocumentTypes.isSubset(of: viewerAlternateTypes) else {
+      releaseFail(
+        "CFBundleDocumentTypes missing required Viewer/Alternate verification types on macOS")
     }
     let importedTypes =
       (appPlist["UTImportedTypeDeclarations"] as? [[String: Any]] ?? [])
       .compactMap { $0["UTTypeIdentifier"] as? String }
-    guard !importedTypes.contains("ee.ria.bdoc") else {
-      releaseFail("ee.ria.bdoc UTI declared on macOS without document verification")
-    }
     guard importedTypes.contains("org.etsi.asic-e") else {
-      releaseFail("org.etsi.asic-e UTI missing on macOS; ASiC-E signing needs it")
+      releaseFail("org.etsi.asic-e UTI missing on macOS; ASiC-E signing and verification need it")
+    }
+    guard importedTypes.contains("ee.ria.bdoc") else {
+      releaseFail("ee.ria.bdoc UTI missing on macOS; BDOC verification needs it")
     }
     let settingsBundle = layout.appResources.appendingPathComponent("Settings.bundle")
     guard !releaseFileManager.fileExists(atPath: settingsBundle.path) else {
       releaseFail("Settings.bundle present on macOS: \(settingsBundle.path)")
     }
-    releaseNote("no document-viewer, BDOC or Settings.bundle artifacts on macOS")
+    releaseNote(
+      "document-viewer and ASiC-E/BDOC declarations verified; no Settings.bundle on macOS")
   }
 
   let readerConfiguration = releaseTokenExtensionConfiguration(at: layout.tokenPlist)

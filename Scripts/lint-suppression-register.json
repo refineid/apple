@@ -46,7 +46,7 @@
       "rules": [
         "function_parameter_count"
       ],
-      "count": 2
+      "count": 1
     },
     {
       "file": "CardCore/Sources/RappEngine/API/RappPeerHello.swift",

@@ -126,7 +126,10 @@ internal struct RappShippingConfigurationTests {
       .filter { !$0.hasPrefix("//") }
     #expect(
       assignments.filter { $0.hasPrefix("REFINEID_FEATURES[sdk=macosx*] =") }
-        == ["REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_PDF_STAMP FEATURE_SCS"])
+        == [
+          "REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_PDF_STAMP "
+            + "FEATURE_DOCUMENT_VERIFICATION FEATURE_SCS"
+        ])
     #expect(
       assignments.filter { $0.hasPrefix("REFINEID_REMOTE_CARD_FEATURE") }
         == ["REFINEID_REMOTE_CARD_FEATURE = REFINEID_REMOTE_CARD"])
@@ -142,7 +145,8 @@ internal struct RappShippingConfigurationTests {
         "REFINEID_ORGANIZATION_CARD_FEATURE = FEATURE_ORGANIZATION_CARD\n"))
     #expect(
       features.contains(
-        "REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_PDF_STAMP FEATURE_SCS\n"))
+        "REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_PDF_STAMP "
+          + "FEATURE_DOCUMENT_VERIFICATION FEATURE_SCS\n"))
   }
 
   @Test("macOS declares the remote card service and usage descriptions")
@@ -153,19 +157,25 @@ internal struct RappShippingConfigurationTests {
     #expect((store["NSBluetoothAlwaysUsageDescription"] as? String)?.isEmpty == false)
   }
 
-  @Test("macOS declares no document-viewer role or BDOC type while keeping ASiC-E for signing")
-  internal func macOSDeclaresNoDocumentViewerOrBdocTypes() throws {
-    let store = try Self.plist("Config/RefineID-Store-Info.plist")
-    #expect(store["CFBundleDocumentTypes"] == nil)
-    let macImported = try #require(store["UTImportedTypeDeclarations"] as? [[String: Any]])
-    #expect(macImported.compactMap { $0["UTTypeIdentifier"] as? String } == ["org.etsi.asic-e"])
-
-    let ios = try Self.plist("Config/RefineID-iOS-Info.plist")
-    #expect(ios["CFBundleDocumentTypes"] is [[String: Any]])
-    let iosImported = try #require(ios["UTImportedTypeDeclarations"] as? [[String: Any]])
-    #expect(
-      Set(iosImported.compactMap { $0["UTTypeIdentifier"] as? String })
-        == Set(["org.etsi.asic-e", "ee.ria.bdoc"]))
+  @Test("macOS and iOS declare Viewer/Alternate document types and ASiC-E/BDOC container types")
+  internal func macOSAndIOSDeclareDocumentViewerAndContainerTypes() throws {
+    let expectedDocumentTypes = Set(["com.adobe.pdf", "org.etsi.asic-e", "ee.ria.bdoc"])
+    let expectedImportedTypes = Set(["org.etsi.asic-e", "ee.ria.bdoc"])
+    for path in ["Config/RefineID-Store-Info.plist", "Config/RefineID-iOS-Info.plist"] {
+      let plist = try Self.plist(path)
+      let documentTypes = try #require(plist["CFBundleDocumentTypes"] as? [[String: Any]])
+      let contentTypes = Set(
+        documentTypes.flatMap { entry -> [String] in
+          guard entry["CFBundleTypeRole"] as? String == "Viewer",
+            entry["LSHandlerRank"] as? String == "Alternate"
+          else { return [] }
+          return entry["LSItemContentTypes"] as? [String] ?? []
+        })
+      #expect(expectedDocumentTypes.isSubset(of: contentTypes))
+      let imported = try #require(plist["UTImportedTypeDeclarations"] as? [[String: Any]])
+      #expect(
+        Set(imported.compactMap { $0["UTTypeIdentifier"] as? String }) == expectedImportedTypes)
+    }
   }
 
   @Test("RAPP network declarations are present in shipping containers")
@@ -231,9 +241,12 @@ internal struct RappShippingConfigurationTests {
     #expect(source.contains("bluetooth entitlement present without the remote card"))
     #expect(source.contains("CoreBluetooth linked without the remote card"))
     #expect(
-      source.contains("CFBundleDocumentTypes present on macOS without document verification"))
-    #expect(source.contains("ee.ria.bdoc UTI declared on macOS without document verification"))
-    #expect(source.contains("org.etsi.asic-e UTI missing on macOS; ASiC-E signing needs it"))
+      source.contains(
+        "CFBundleDocumentTypes missing required Viewer/Alternate verification types on macOS"))
+    #expect(source.contains("ee.ria.bdoc UTI missing on macOS; BDOC verification needs it"))
+    #expect(
+      source.contains(
+        "org.etsi.asic-e UTI missing on macOS; ASiC-E signing and verification need it"))
     #expect(source.contains("Settings.bundle present on macOS"))
     #expect(source.contains("Settings.bundle missing from the iOS app"))
     #expect(source.contains("guard releaseSupportsUniversalApp(appPlist)"))

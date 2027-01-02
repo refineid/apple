@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -31,9 +31,30 @@
   /// app terminates at once.
   @MainActor
   internal final class MacAppDelegate: NSObject, NSApplicationDelegate {
+    #if FEATURE_DOCUMENT_VERIFICATION
+      /// Opens the status window when Finder delivers documents while no
+      /// status window is visible.
+      internal static var openStatusWindow: (() -> Void)?
+    #endif
+
     internal func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {
       false
     }
+
+    #if FEATURE_DOCUMENT_VERIFICATION
+      internal func application(_: NSApplication, open urls: [URL]) {
+        guard !RefineIDApp.hostsUnitTests else { return }
+        guard PendingOpenedDocuments.shared.enqueue(urls) else { return }
+        NSApp.activate()
+        if let window = NSApp.windows.first(where: { window in
+          window.identifier?.rawValue == RefineIDApp.statusWindowID
+        }) {
+          window.makeKeyAndOrderFront(nil)
+        } else {
+          Self.openStatusWindow?()
+        }
+      }
+    #endif
 
     internal func applicationShouldTerminate(_ sender: NSApplication)
       -> NSApplication.TerminateReply

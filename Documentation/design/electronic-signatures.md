@@ -26,7 +26,7 @@ STPA controls.
 | Verification entry & report | `CardCore/Sources/CardCore/DocumentVerification.swift`, `DocumentVerification+LongTerm.swift` |
 | Format readers (PAdES / ASiC-E / CAdES) | `CardCore/Sources/CardCore/DocumentVerification+Pdf.swift`, `AsicVerification*.swift`, `DocumentVerification+Cades.swift`, `CadesArchiveTimestamp*.swift`, `CmsSignerVerification*.swift`, `TimestampTokenVerifier.swift` |
 | Certificate path & evidence | `CardCore/Sources/CardCore/CertificatePath.swift`, `ChainMaterialCache.swift`, `ValidationEvidence.swift` |
-| Verification model & screens | `Sources/App/VerifyDocumentModel*.swift`, `VerifyDocumentView.swift`, `VerifyQueuedDocumentsView.swift`, `VerifySignatureSection.swift`, `VerifyTrustedListsSection.swift` (`FEATURE_DOCUMENT_VERIFICATION`: on for iOS/iPadOS, off for macOS MVP) |
+| Verification model & screens | `Sources/App/VerifyDocumentModel*.swift`, `VerifyDocumentView.swift`, `VerifyQueuedDocumentsView.swift`, `VerifySignatureSection.swift`, `VerifyTrustedListsSection.swift` (`FEATURE_DOCUMENT_VERIFICATION`: on for macOS, iOS, and iPadOS) |
 
 ## Shared trust foundation: EU Trusted Lists
 
@@ -280,8 +280,8 @@ generation counter. When no anchors are cached, it first checks under
 `TrustAnchors.empty` whether the file contains signatures so unsigned or
 unreadable files say so before reporting missing trusted lists.
 
-On iPhone/iPad (`VerifyDocumentView`) and macOS when
-`FEATURE_DOCUMENT_VERIFICATION` is enabled (`VerifyQueuedDocumentsView`),
+On iPhone/iPad (`VerifyDocumentView`) and macOS
+(`VerifyQueuedDocumentsView`),
 the verifier deliberately renders the individual decision facts rather than
 one opaque overall badge:
 
@@ -318,6 +318,12 @@ one opaque overall badge:
 - **Trusted-lists section:** Hidden during normal operation; appears only
   when a fetch failed and stored lists are missing or stale, showing the
   fetch time (or `"Not fetched"`), error reason, and Retry.
+
+For independent third-party validation of signed documents (for example,
+checking PAdES-B-LTA and XAdES-B-LTA outputs outside RefineID), reference
+online validation services are available at the
+[DVV validation service](https://dvv.fineid.fi/fi/validation) and the
+[European Commission eIDAS validation tool](https://eidas.ec.europa.eu/efda/validation-tool).
 
 If any future screen displays a single EN 319 102-1 summary status, it must
 keep the fact rows visible underneath and use the canonical phrasing:
@@ -382,4 +388,7 @@ table; the Apple shell and Swift reader enforce:
 - ETSI TS 119 612 (Trusted Lists), EN 319 102-1 (Validation), EN 319 122-1
   (CAdES), EN 319 132-1 (XAdES), EN 319 142-1/-2 (PAdES), EN 319 162-1
   (ASiC); RFC 5280, RFC 3161, RFC 6960; ISO 32000-1.
+- External reference validation services:
+  [DVV validation service](https://dvv.fineid.fi/fi/validation),
+  [European Commission eIDAS validation tool](https://eidas.ec.europa.eu/efda/validation-tool).
 - [references.md](../references.md) for governing precedence.

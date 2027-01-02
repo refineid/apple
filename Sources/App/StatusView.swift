@@ -35,6 +35,11 @@
     internal var statusRowHeight: CGFloat = 32
 
     internal let model = LoginIdentityModel.shared
+    #if FEATURE_DOCUMENT_VERIFICATION
+      @Environment(\.openWindow)
+      private var openWindow
+      internal let openedDocuments = PendingOpenedDocuments.shared
+    #endif
     @ObservedObject internal var retryHealth = CredentialRetryHealth.shared
     @ObservedObject internal var cardPresence = CardPresence.shared
     @ObservedObject private var demoMode = DemoMode.shared
@@ -128,6 +133,11 @@
         signing.cardRemoved()
       }
       .modifier(safariExtensionObserver)
+      #if FEATURE_DOCUMENT_VERIFICATION
+        .onChange(of: openedDocuments.revision) { _, _ in drainPendingOpenedDocuments() }
+        .onChange(of: showsReadySection) { _, _ in drainPendingOpenedDocuments() }
+        .onChange(of: signing.canEditQueue) { _, _ in drainPendingOpenedDocuments() }
+      #endif
       .onDisappear(perform: handleDisappear)
       .announcesOutcome(activation.management.failure)
       .announcesOutcome(activation.management.notice)
@@ -161,6 +171,12 @@
     }
 
     private func handleAppear() {
+      #if FEATURE_DOCUMENT_VERIFICATION
+        MacAppDelegate.openStatusWindow = { [openWindow] in
+          openWindow(id: RefineIDApp.statusWindowID)
+        }
+        drainPendingOpenedDocuments()
+      #endif
       model.refresh()
       react(to: availability)
       observeActivation()
@@ -230,7 +246,7 @@
     /// arrived. Dropping one PDF onto a spreadsheet already waiting
     /// would otherwise leave PAdES chosen for a set that cannot take
     /// it, and the card would be asked before the spreadsheet refused.
-    private func accept(_ urls: [URL]) -> Bool {
+    internal func accept(_ urls: [URL]) -> Bool {
       // The chooser can outlive the card that opened the drop area.
       guard !urls.isEmpty, signing.canEditQueue else { return false }
       signing.accept(urls)
