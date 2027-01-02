@@ -1,5 +1,5 @@
 #!/usr/bin/env swift
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 //
 // Drive the complete Apple release lifecycle in the language this project
@@ -4928,6 +4928,18 @@ func existingLocalizations(_ path: String) -> [String: String] {
   return map
 }
 
+// Formats the App Store Connect version copyright using the current UTC year.
+func appStoreVersionCopyright(owner: String, now: Date = Date()) -> String {
+  let trimmed = owner.trimmingCharacters(in: .whitespacesAndNewlines)
+  guard !trimmed.isEmpty else {
+    releaseFail("copyright is empty in Metadata/appstore.json")
+  }
+  var calendar = Calendar(identifier: .gregorian)
+  calendar.timeZone = .gmt
+  let year = calendar.component(.year, from: now)
+  return "\(year) \(trimmed)"
+}
+
 // Create or update each locale's version localization from the JSON.
 // The description is the platform's own; the rest is shared.
 func pushMetadata(_ platformName: String, _ version: String) {
@@ -4940,7 +4952,8 @@ func pushMetadata(_ platformName: String, _ version: String) {
     )
   ).isEmpty
   // Copyright lives on the version itself, not on a localization.
-  if let copyright = metadata["copyright"] as? String {
+  if let owner = metadata["copyright"] as? String {
+    let copyright = appStoreVersionCopyright(owner: owner)
     api(
       "PATCH", "/v1/appStoreVersions/\(versionID)",
       body: [

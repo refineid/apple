@@ -1,5 +1,5 @@
 #!/usr/bin/env swift
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 // Usage: swift Scripts/TestAppleAppStoreConnectReleaseManager.swift
@@ -1426,6 +1426,20 @@ private let lifecycleDriver = #"""
       !releaseSafariExtensionConfigurationIsValid(in: ["NSExtension": malformedAttributes])
     else { releaseFail("Safari archive configuration did not match expectations") }
     print("synthetic-safari-configuration-ok")
+  case "appstore-copyright":
+    let formatter = ISO8601DateFormatter()
+    let owner = "Petri Koistinen"
+    let year2027 = "2027"
+    let year2028 = "2028"
+    guard
+      let startOf2027 = formatter.date(from: "\(year2027)-01-01T00:00:00Z"),
+      let endOf2027 = formatter.date(from: "\(year2027)-12-31T23:59:59Z"),
+      let startOf2028 = formatter.date(from: "\(year2028)-01-01T00:00:00Z"),
+      appStoreVersionCopyright(owner: owner, now: startOf2027) == "\(year2027) \(owner)",
+      appStoreVersionCopyright(owner: " \(owner) ", now: endOf2027) == "\(year2027) \(owner)",
+      appStoreVersionCopyright(owner: owner, now: startOf2028) == "\(year2028) \(owner)"
+    else { releaseFail("App Store copyright year formatting did not match expectations") }
+    print("synthetic-appstore-copyright-ok")
   default:
     releaseFail("unknown synthetic mode")
   }
@@ -1477,6 +1491,7 @@ private func checkLifecycle(in directory: URL) -> (failures: Int, cases: Int) {
     ("owned-capture", successExitStatus, "synthetic-owned-capture-ok", nil),
     ("registry-reconciliation", successExitStatus, "synthetic-registry-reconciliation-ok", nil),
     ("safari-configuration", successExitStatus, "synthetic-safari-configuration-ok", nil),
+    ("appstore-copyright", successExitStatus, "synthetic-appstore-copyright-ok", nil),
     ("inherit", successExitStatus, "synthetic-stdout\n", nil),
     ("capture", successExitStatus, "synthetic-capture-ok", nil),
     ("failed-binary-scan", rejectedExitStatus, "FAIL: binary string inspection failed", nil),
