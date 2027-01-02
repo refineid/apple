@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
@@ -126,7 +126,7 @@ internal struct RappShippingConfigurationTests {
       .filter { !$0.hasPrefix("//") }
     #expect(
       assignments.filter { $0.hasPrefix("REFINEID_FEATURES[sdk=macosx*] =") }
-        == ["REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_SCS"])
+        == ["REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_PDF_STAMP FEATURE_SCS"])
     #expect(
       assignments.filter { $0.hasPrefix("REFINEID_REMOTE_CARD_FEATURE") }
         == ["REFINEID_REMOTE_CARD_FEATURE = REFINEID_REMOTE_CARD"])
@@ -140,7 +140,9 @@ internal struct RappShippingConfigurationTests {
     #expect(
       features.contains(
         "REFINEID_ORGANIZATION_CARD_FEATURE = FEATURE_ORGANIZATION_CARD\n"))
-    #expect(features.contains("REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_SCS\n"))
+    #expect(
+      features.contains(
+        "REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_PDF_STAMP FEATURE_SCS\n"))
   }
 
   @Test("macOS declares the remote card service and usage descriptions")

@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -32,29 +32,19 @@ extension TravelDocumentImage {
     case .dg2:
       portrait(data)
     case .dg7:
-      try? displayedSignature(data)
+      displayedSignature(data)
     default:
       nil
     }
   }
 
-  internal static func displayedSignature(_ data: Data) throws(DisplayedSignature.Failure) -> Self {
-    guard let body = IcaoTlv.exact(data, tag: .signatureGroup) else {
-      throw .notADataGroup
+  internal static func displayedSignature(_ data: Data) -> Self? {
+    guard let body = IcaoTlv.exact(data, tag: .signatureGroup),
+      let bytes = try? IcaoTlv(body).firstRecord(.displayedSignature)
+    else {
+      return nil
     }
-    let bytes: Data
-    do {
-      bytes = try IcaoTlv(body).firstRecord(.displayedSignature)
-    } catch {
-      switch error {
-      case .malformed:
-        throw .notADataGroup
-      case .missingFirstRecord:
-        throw .noImage
-      }
-    }
-    guard let image = encoded(bytes) else { throw .unsupportedImageFormat }
-    return image
+    return encoded(bytes)
   }
 
   internal static func portrait(_ data: Data) -> Self? {

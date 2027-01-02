@@ -23,11 +23,11 @@
 //       beneath stay built and tested on both platforms.
 //
 //   FEATURE_PDF_STAMP
-//       The visible PDF stamp: the CAN-gated mark carrying the
-//       holder's name, SATU and card ink. Off, every signature stays
-//       invisible - the non-rendering signature structures only - and
-//       no stamp UI is offered. Off on macOS in every configuration
-//       for the MVP; the iPhone and iPad keep it.
+//       The visible PDF advice stamp ("CHECK DOCUMENT ELECTRONIC SIGNATURE",
+//       localized) and its Settings switch. Off, every signature stays
+//       invisible - the non-rendering signature structures only - and no
+//       stamp UI is offered. On everywhere; disabled at runtime until the
+//       holder enables it in Settings.
 //
 //   FEATURE_SCS
 //       The loopback HTTPS signing service on macOS and its Settings
@@ -45,7 +45,7 @@
 REFINEID_FEATURES = FEATURE_CONTACTLESS FEATURE_TIMESTAMP_CONFIG FEATURE_PDF_STAMP FEATURE_DOCUMENT_VERIFICATION
 
 // Only the Mac offers the optional localhost signing service.
-REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_SCS
+REFINEID_FEATURES[sdk=macosx*] = FEATURE_CONTACTLESS FEATURE_PDF_STAMP FEATURE_SCS
 
 // The local card: this build talks to a card the device itself holds,
 // over its own antenna. On by default, because every shipping iPhone

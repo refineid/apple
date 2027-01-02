@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -55,7 +55,7 @@
         try? FileManager.default.removeItem(at: destURL)
       }
       signing.accept(sourceURL)
-      await signing.sign(pin2: "54321", accessNumber: "", format: .pades) { _, _ in
+      await signing.sign(pin2: "54321", format: .pades) { _, _ in
         SignDocumentModel.PlaceAnswer(destination: destURL, typedName: nil)
       }
       #expect(signing.failure == nil)

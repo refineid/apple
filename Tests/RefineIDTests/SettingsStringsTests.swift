@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -208,8 +208,8 @@
         // stored and gated, not deleted.
         #expect(orgToggles.isEmpty)
       #endif
-      // The Settings bundle ships on iOS only, and iOS keeps the
-      // visible stamp; the macOS build's flag does not govern it.
+      // The Settings bundle ships on iOS only; macOS exposes the same
+      // preference in StampSettingsView.
       let stampToggle = try #require(
         specifiers.first { $0["Key"] as? String == StampStore.key })
       #expect(specifiers.filter { $0["Key"] as? String == StampStore.key }.count == 1)

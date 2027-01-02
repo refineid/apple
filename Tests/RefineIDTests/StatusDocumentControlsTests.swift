@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -20,13 +20,12 @@
       _ availability: IdentityAvailability,
       queued: [URL],
       signing working: Bool,
-      readingCard: Bool = false,
       failureShown: Bool = false,
       offersVerification: Bool = true
     ) -> StatusDocumentControls {
       StatusDocumentControls(
         availability: availability, queued: queued, signing: working,
-        readingCard: readingCard, failureShown: failureShown,
+        failureShown: failureShown,
         offersVerification: offersVerification, signingAvailable: true)
     }
 
@@ -35,7 +34,7 @@
     internal func defaultOffersVerificationMatchesBuildFlag() {
       let controls = StatusDocumentControls(
         availability: .ready, queued: Self.documents, signing: false,
-        readingCard: false, failureShown: false,
+        failureShown: false,
         offersVerification: StatusDocumentControls.defaultOffersVerification,
         signingAvailable: true)
       #if FEATURE_DOCUMENT_VERIFICATION
@@ -164,17 +163,6 @@
       #expect(Self.controls(.noCard, queued: [], signing: false).actions.isEmpty)
     }
 
-    /// A card read for the stamp keeps the signing panel and Sign
-    /// through a momentary loss of the card's publication.
-    @Test
-    internal func whileReadingTheCardThePanelStays() {
-      let controls = Self.controls(
-        .noCard, queued: Self.documents, signing: false, readingCard: true)
-      #expect(controls.showsIdentity)
-      #expect(controls.offersSigning)
-      #expect(controls.actions == [.verify, .sign])
-    }
-
     /// A visible refusal permits an explicit retry with a ready card.
     @Test
     internal func signCanRetryWhileAFailureIsVisible() {
@@ -204,7 +192,7 @@
       #expect(model.canEditQueue)
       for verification in [false, true] {
         let paused = StatusDocumentControls(
-          availability: .ready, queued: model.queued, signing: false, readingCard: false,
+          availability: .ready, queued: model.queued, signing: false,
           failureShown: false, offersVerification: verification, signingAvailable: false
         )
         #expect(paused.showsDocuments && paused.showsIdentity)
@@ -230,7 +218,7 @@
     @Test
     internal func signingUnavailableBlocksSigningAndHidesSigningDropArea() {
       let signOnly = StatusDocumentControls(
-        availability: .ready, queued: [], signing: false, readingCard: false,
+        availability: .ready, queued: [], signing: false,
         failureShown: false, offersVerification: false, signingAvailable: false
       )
       #expect(signOnly.showsIdentity)
@@ -240,7 +228,7 @@
       #expect(signOnly.actions.isEmpty)
 
       let verifyAndSign = StatusDocumentControls(
-        availability: .ready, queued: Self.documents, signing: false, readingCard: false,
+        availability: .ready, queued: Self.documents, signing: false,
         failureShown: false, offersVerification: true, signingAvailable: false
       )
       #expect(verifyAndSign.showsIdentity)

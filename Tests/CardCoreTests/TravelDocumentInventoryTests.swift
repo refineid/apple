@@ -1,12 +1,12 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
 import Foundation
 import Testing
 
-/// Reading the travel document's `EF.SOD` inventory and `EF.DG7` signature
-/// over a scripted card using SFI header probe + direct-offset chunks.
+/// Reading the travel document's `EF.SOD` inventory over a scripted card
+/// using SFI header probe + direct-offset chunks.
 @Suite
 internal struct TravelDocumentInventoryTests {
   /// Builds a minimal valid `EF.SOD` (`[APPLICATION 23]` -> `ContentInfo` ->
@@ -78,7 +78,7 @@ internal struct TravelDocumentInventoryTests {
 
     #expect(inventory.dataGroups == [.dg1, .dg2, .dg7, .dg14])
     #expect(inventory.count == 4)
-    #expect(inventory.carriesDisplayedSignature)
+    #expect(inventory.contains(.dg7))
     #expect(channel.isExhausted)
   }
 
@@ -87,34 +87,6 @@ internal struct TravelDocumentInventoryTests {
     #expect(SecurityObjectFile(bytes: Self.buildSod(groups: [1, 1])) == nil)
     #expect(SecurityObjectFile(bytes: Self.buildSod(groups: [0])) == nil)
     #expect(SecurityObjectFile(bytes: Self.buildSod(groups: [17])) == nil)
-  }
-
-  @Test
-  internal func absentDisplayedSignatureDoesNotReadDataGroupSeven() throws {
-    let sod = Self.buildSod(groups: [1, 2, 14])
-    let channel = ScriptedChannel(Self.sfiReadScript(sfi: 0x1D, file: sod))
-    let operations = CardOperations(channel: channel)
-
-    #expect(try operations.readDisplayedSignature() == nil)
-    #expect(channel.isExhausted)
-  }
-
-  @Test
-  internal func oneInventoryGatesTheDisplayedSignature() throws {
-    let sod = Self.buildSod(groups: [1, 2, 7])
-    let signature = WireHex.data("67180201015F4312FFD8FFDA0008010100003F0001FF0002FFD9")
-    let channel = ScriptedChannel(
-      Self.sfiReadScript(sfi: 0x1D, file: sod)
-        + Self.sfiReadScript(sfi: 0x07, file: signature)
-    )
-    let operations = CardOperations(channel: channel)
-    let inventory = try operations.readDataGroupInventory()
-
-    #expect(
-      try operations.readDisplayedSignature(listedBy: inventory)?.bytes
-        == WireHex.data("FFD8FFDA0008010100003F0001FF0002FFD9")
-    )
-    #expect(channel.isExhausted)
   }
 
   @Test

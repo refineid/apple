@@ -156,7 +156,7 @@ results, safety controls and regression checks.
 Each published local card gets its own row sorted in Finnish collation (`å`,
 `ä`, `ö` after `z`; ties keep reader slot order). Once two or more cards are
 present, rows become radio buttons (`CardChoiceList`) with none initially
-selected: signing, stamp reads, and PIN codes stay disabled until the holder
+selected: signing and PIN codes stay disabled until the holder
 picks one (`CardSelection`, `ReaderTarget`). Choosing another card clears
 typed PIN 2 and closes the PIN codes window; removing the chosen card clears
 the choice with no automatic fallback. Safari always lists every published
@@ -196,4 +196,4 @@ terminates the token.
 - **Running without the window:** A local card needs no running app—CTK
   serves it directly and registers no login item. Dock/login-item lifecycle
   belongs strictly to remote use ([rapp.md](rapp.md)).
-- **Settings:** Command-comma opens the signing service switch.
+- **Settings:** Command-comma opens the Stamp and Signing Service panes.

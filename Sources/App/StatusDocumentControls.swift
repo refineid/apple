@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -50,7 +50,7 @@
     internal let failureIsVisible: Bool
 
     /// Whether there is anything for the buttons to act on: a listed
-    /// document, or a signature or card read under way.
+    /// document, or a signature under way.
     internal let hasWork: Bool
 
     /// The button bar, left to right: Verify when offered, then the
@@ -68,19 +68,17 @@
 
     /// The controls for the window's state.
     ///
-    /// A signature or a card read
-    /// in flight keeps the signing panel through a momentary loss of
-    /// the card's publication.
+    /// A signature in flight keeps the signing panel through a momentary
+    /// loss of the card's publication.
     internal init(
       availability: IdentityAvailability,
       queued: [URL],
       signing working: Bool,
-      readingCard readingStamp: Bool,
       failureShown: Bool,
       offersVerification: Bool,
       signingAvailable: Bool
     ) {
-      let signingOffered = (availability != .noCard && signingAvailable) || working || readingStamp
+      let signingOffered = (availability != .noCard && signingAvailable) || working
       offersSigning = signingOffered
       self.offersVerification = offersVerification
       showsIdentity =
@@ -90,7 +88,7 @@
         offersVerification
         && QueuedDocumentVerification.isAvailable(queued: queued, signing: working)
       failureIsVisible = failureShown
-      hasWork = !queued.isEmpty || working || readingStamp
+      hasWork = !queued.isEmpty || working
     }
 
     /// Whether Sign can run, given that the card side is ready.

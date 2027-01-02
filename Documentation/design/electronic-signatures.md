@@ -22,7 +22,7 @@ STPA controls.
 | Trusted-list fetch & cache | `Sources/App/TrustedListStore.swift`, `TrustedListStore+Fetch.swift`, `TrustedListStore+Cache.swift`, `TrustedListReader.swift`, `ShippedSignerTrustedListReader.swift` |
 | Document signing pipeline | `Sources/App/DocumentSigner.swift`, `AsicSigner.swift`, `SignatureLevelPolicy.swift`, `SignDocumentModel*.swift`, `SignedDocumentName.swift`, `TimestampClient*.swift` |
 | PDF & CMS signing primitives | `CardCore/Sources/CardCore/PdfIncrementalSigner*.swift`, `PdfSignaturePlaceholder.swift`, `PdfDocumentSecurityStore.swift`, `QualifiedDocumentCms*.swift` |
-| Visible PDF stamps | `CardCore/Sources/CardCore/PdfStampRenderer.swift`, `StampMark.swift`, `Sources/App/StampRenderer.swift`, `StampPlacement.swift` |
+| Visible PDF stamps | `CardCore/Sources/CardCore/PdfStampRenderer.swift`, `StampMark.swift`, `Sources/App/StampStore.swift`, `StampSettingsView.swift`, `StampPlacement.swift`, `StampSpot.swift` |
 | Verification entry & report | `CardCore/Sources/CardCore/DocumentVerification.swift`, `DocumentVerification+LongTerm.swift` |
 | Format readers (PAdES / ASiC-E / CAdES) | `CardCore/Sources/CardCore/DocumentVerification+Pdf.swift`, `AsicVerification*.swift`, `DocumentVerification+Cades.swift`, `CadesArchiveTimestamp*.swift`, `CmsSignerVerification*.swift`, `TimestampTokenVerifier.swift` |
 | Certificate path & evidence | `CardCore/Sources/CardCore/CertificatePath.swift`, `ChainMaterialCache.swift`, `ValidationEvidence.swift` |
@@ -222,10 +222,11 @@ signature, not the artwork, provides verification):
   in a temporary directory.
   The page uses [ISO 32000-1, section 8.3.2.3](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=123)
   default user units and a [classic cross-reference table, section 7.5.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=49).
-- **macOS identity stamp (`FEATURE_PDF_STAMP`, compiled out on macOS MVP):**
-  `Sources/App/StampRenderer.swift` renders a separate identity stamp
-  (10–20° clockwise tilt, `#B02020`, DG7 handwriting + name/SATU) outside
-  the advice-stamp specification.
+- **Platform behavior (`FEATURE_PDF_STAMP`):** Enabled on macOS, iOS, and
+  iPadOS, and disabled at runtime until the holder turns it on in Settings
+  (`StampSettingsView` on macOS, `Settings.bundle` on iOS/iPadOS;
+  `StampStore`). On macOS, `StampPlacement` and `StampSpot` place the
+  advice stamp in clear space on the last page when available.
 
 ## Document verification
 

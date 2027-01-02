@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
@@ -28,9 +28,6 @@ extension CardMaintenance {
     /// The card refused, at the floor or at the credential.
     case refused(Outcome)
 
-    /// The present card is not the one that supplied the visible stamp.
-    case signerCertificateMismatch
-
     /// The certificate cannot reach the long-term level this build
     /// requires, so the card was not asked to sign.
     case longTermUnavailable(ValidationMaterialCollector.Failure)
@@ -41,7 +38,6 @@ extension CardMaintenance {
 
   /// Certificate expectations carried into one qualified signing session.
   internal struct QualifiedTarget: Sendable {
-    internal let expectedCertificate: Data?
     internal let trustedSignerAnchors: Set<Data>
   }
 
@@ -104,7 +100,7 @@ extension CardMaintenance {
     case .signed:
       nil
 
-    case .signerCertificateMismatch, .longTermUnavailable:
+    case .longTermUnavailable:
       .certificate
 
     case .refused(.failed):
@@ -138,13 +134,6 @@ extension CardMaintenance {
       return .refused(.failed)
     }
     Self.cacheCardAuthorities(for: identity.certificate, operations: operations)
-    guard
-      Self.qualifiedCertificate(
-        identity.certificate, matches: context.expectedCertificate
-      )
-    else {
-      return .signerCertificateMismatch
-    }
     DocumentSigner.report(.checkingCertificate)
     if let refusal = DocumentSigner.signerRefusal(
       identity.certificate,
@@ -259,16 +248,6 @@ extension CardMaintenance {
       return .refused(outcome(of: error))
     }
     return nil
-  }
-
-  /// Whether the card certificate is the exact one a visible stamp states.
-  ///
-  /// A nil expectation is the unstamped path and accepts any signer.
-  internal static func qualifiedCertificate(
-    _ certificate: Data,
-    matches expectedCertificate: Data?
-  ) -> Bool {
-    expectedCertificate.map { certificate == $0 } ?? true
   }
 
   /// Caches the card's issuing and root certificates in this process.

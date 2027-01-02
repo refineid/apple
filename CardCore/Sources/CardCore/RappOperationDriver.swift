@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if canImport(RappEngine)
@@ -259,15 +259,15 @@
     public func completeIdentity(operationID: RappOperationIdentifier, identity: Identity) throws
       -> [Command]
     {
-      try commands(
-        bridge.completeIdentity(
-          operationId: operationID,
-          holderName: identity.holderName,
-          cardId: identity.cardID,
-          issuanceDate: identity.issuanceDate,
-          expirationDate: identity.expirationDate,
-          certificates: identity.certificates
-        ))
+      let payload = try RappCardIdentity(
+        holderName: identity.holderName,
+        cardId: identity.cardID,
+        issuanceDate: identity.issuanceDate,
+        expirationDate: identity.expirationDate,
+        certificates: identity.certificates
+      )
+      return try commands(
+        bridge.completeIdentity(operationId: operationID, identity: payload))
     }
 
     internal func advanceSigningRead(

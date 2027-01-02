@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -175,7 +175,6 @@
       var asked: [SignedDocument] = []
       await signing.sign(
         pin2: "000000",
-        accessNumber: "",
         format: .pades
       ) { signed, _ in
         asked.append(signed)
@@ -191,7 +190,6 @@
       let before = Date()
       await signing.sign(
         pin2: "123456",
-        accessNumber: "",
         format: .pades
       ) { signed, _ in
         asked.append(signed)
