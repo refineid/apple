@@ -16,8 +16,6 @@ any policy you cannot verify.
 
 ## Hard stops (zero exceptions)
 
-- **Worktrees only:** never edit the main checkout or put worktrees
-  under `/tmp`; use `../wt/apple-<topic>` ([agent-worktrees.md](Documentation/process/agent-worktrees.md)).
 - **No credential transport:** PIN1, PIN2, PUK, and CAN never travel over
   any network (including RAPP; PIN1 cached on-device, PIN2 prompts only
   on the phone; [credential-custody.md](https://github.com/refineid/core/blob/main/Documentation/security/credential-custody.md)).
@@ -93,8 +91,14 @@ any policy you cannot verify.
   owner or file clear out-of-scope defects directly; unactionable issues
   carry `deferred` or `blocked` with an exit trigger per
   [issue-states.md](Documentation/process/issue-states.md)).
-- **Commits & integration:** imperative commits, no attribution trailers.
-  Front agent runs `Scripts/agent-housekeeping.py --clean` before/after
-  write tasks, opens PRs, and squash-merges once local hooks, required
-  review, and any hardware acceptance pass (GitHub Swift workflow is
-  manual-only, not a merge gate).
+- **Commits & integration:** follow
+  [working-method.md](https://github.com/refineid/core/blob/main/Documentation/policy/working-method.md#commits-branching-and-integration)
+  for direct commits to a clean, fast-forwarded `main` vs. worktrees
+  under `../wt/apple-<topic>` (never under `/tmp`;
+  [agent-worktrees.md](Documentation/process/agent-worktrees.md)).
+  Imperative commits, no attribution trailers. Front agent runs
+  `Scripts/agent-housekeeping.py --clean` before/after write tasks,
+  opens PRs for worktree changes, squash-merges once local hooks,
+  required review, and any hardware acceptance pass (GitHub Swift
+  workflow is manual-only, not a merge gate), and fast-forwards clean
+  `main`.
