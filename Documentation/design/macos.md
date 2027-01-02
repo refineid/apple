@@ -28,12 +28,13 @@ apart.
 - **Signature Creation Service** is off by default. Choose RefineID → Settings
   and turn on Signature Creation Service to accept local signing requests.
   This choice is independent of Remote Access.
-- **Document verification UI compiled out:** `FEATURE_DOCUMENT_VERIFICATION`
-  is off on macOS; the verifier and `TrustedListStore` remain built and
-  tested on macOS because archival signing uses EU Trusted Lists to validate
-  timestamp tokens. `Config/RefineID-Store-Info.plist` omits
-  `CFBundleDocumentTypes` and `ee.ria.bdoc`, retaining `org.etsi.asic-e` in
-  `UTImportedTypeDeclarations` for saving `.asice` containers.
+- **Document verification:** `FEATURE_DOCUMENT_VERIFICATION` is enabled on
+  macOS (`VerifyQueuedDocumentsView`). `Config/RefineID-Store-Info.plist`
+  declares Viewer `CFBundleDocumentTypes` for PDF, ASiC-E, and BDOC and
+  imports both `org.etsi.asic-e` and `ee.ria.bdoc` in
+  `UTImportedTypeDeclarations`. Opening a supported document from Finder or
+  dropping it onto the window queues it for verification (even with no card
+  present).
 - The [network contract](network-contract.md) covers outbound signing
   traffic, phone discovery and the local SCS listener.
 - **Single Info.plist:** `Config/RefineID-Store-Info.plist` across all macOS
@@ -167,7 +168,7 @@ results, safety controls and regression checks.
 Each published local card gets its own row sorted in Finnish collation (`å`,
 `ä`, `ö` after `z`; ties keep reader slot order). Once two or more cards are
 present, rows become radio buttons (`CardChoiceList`) with none initially
-selected: signing, stamp reads, and PIN codes stay disabled until the holder
+selected: signing and PIN codes stay disabled until the holder
 picks one (`CardSelection`, `ReaderTarget`). Choosing another card clears
 typed PIN 2 and closes the PIN codes window; removing the chosen card clears
 the choice with no automatic fallback. Safari always lists every published
@@ -201,10 +202,10 @@ terminates the token.
 
 - **Document signing & verification:** PAdES/XAdES-B-LTA pipeline,
   `SignatureLevelPolicy`, save-after-sign and immediate discard on Cancel,
-  best signature time naming, PDF stamps, and the post-MVP Mac verification
+  best signature time naming, PDF stamps, and the Mac verification
   sheet (`VerifyQueuedDocumentsView`) are specified in
   [electronic-signatures.md](electronic-signatures.md).
 - **Running without the window:** A local card needs no running app—CTK
   serves it directly and registers no login item. Dock/login-item lifecycle
   belongs strictly to remote use ([rapp.md](rapp.md)).
-- **Settings:** Command-comma opens the signing service switch.
+- **Settings:** Command-comma opens the Stamp and Signing Service panes.

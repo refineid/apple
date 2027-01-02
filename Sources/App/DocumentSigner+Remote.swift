@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
@@ -53,14 +53,12 @@ extension DocumentSigner {
       phone: RemoteDocumentReader.Selection,
       prepared: PdfSignaturePlaceholder,
       documentName: String,
-      byteRangeDigest: Data,
-      expectedCertificate: Data?
+      byteRangeDigest: Data
     ) async throws -> CardMaterial {
       let product = try await Self.remoteQualifiedSignature(
         phone: phone,
         documentName: documentName,
-        containedFiles: [],
-        expectedCertificate: expectedCertificate
+        containedFiles: []
       ) { certificate in
         QualifiedDocumentCms.signedAttributes(
           byteRangeDigest: byteRangeDigest,
@@ -91,18 +89,10 @@ extension DocumentSigner {
       phone: RemoteDocumentReader.Selection,
       documentName: String,
       containedFiles: [String],
-      expectedCertificate: Data?,
       content: @escaping @Sendable (Data) -> Data
     ) async throws -> CardMaintenance.QualifiedProduct {
       Self.report(.phone)
       let certificate = try await Self.remoteSignatureCertificate(for: phone)
-      guard
-        CardMaintenance.qualifiedCertificate(
-          certificate, matches: expectedCertificate
-        )
-      else {
-        throw Failure.stampSignerChanged
-      }
       // Judged before the phone is asked, so its PIN 2 prompt never
       // appears for a signature this build would refuse.
       let trustedAnchors = await Self.fetchTrustedListIssuingAnchors()

@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -126,7 +126,6 @@
     /// hides which documents were signed.
     internal func signAll(
       pin2: Pin2Input,
-      accessNumber: String,
       format: SignatureFormat,
       folder choose: FolderChoice
     ) async {
@@ -143,7 +142,6 @@
         if let finished = await signature(
           of: source,
           pin2: pin2,
-          accessNumber: accessNumber,
           format: format,
           appearance: appearance
         ) {
@@ -170,13 +168,11 @@
 
     internal func signAll(
       pin2: String,
-      accessNumber: String,
       format: SignatureFormat,
       folder choose: FolderChoice
     ) async {
       await signAll(
         pin2: Pin2Input(entry: Pin2Entry(digits: pin2), demoDigits: pin2),
-        accessNumber: accessNumber,
         format: format,
         folder: choose
       )

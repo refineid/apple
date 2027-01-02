@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 /// Which data groups a travel-document application carries, derived from
@@ -10,11 +10,6 @@
 public struct DataGroupInventory: Equatable, Sendable {
   /// Sorted data-group numbers announced in `EF.SOD`.
   public let dataGroups: [DataGroupNumber]
-
-  /// Whether the card carries the holder's handwritten signature (`EF.DG7`).
-  public var carriesDisplayedSignature: Bool {
-    dataGroups.contains(.dg7)
-  }
 
   /// How many data groups the card announced.
   public var count: Int {

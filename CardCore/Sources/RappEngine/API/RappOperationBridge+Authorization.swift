@@ -208,23 +208,11 @@ extension RappOperationBridge {
   }
 
   /// Answers an identity read (§9.1).
-  ///
-  /// Both dates are `YYYY-MM-DD`; at least one DER certificate travels.
   public func completeIdentity(
     operationId: RappOperationIdentifier,
-    fields: RappIdentityFields
+    identity: RappCardIdentity
   ) throws -> RappBridgeAction {
-    let identity: CardIdentity
-    do {
-      identity = try CardIdentity(
-        holderName: fields.holderName, cardIdentifier: fields.cardId,
-        issuanceDate: fields.issuanceDate,
-        expirationDate: fields.expirationDate, certificates: fields.certificates,
-        tokenDisplayName: nil)
-    } catch {
-      throw RappBindingError.InvalidInput
-    }
-    return try complete(operationId: operationId, result: .identity(identity))
+    try complete(operationId: operationId, result: .identity(identity.engineIdentity))
   }
 
   /// Advance a live signing read.

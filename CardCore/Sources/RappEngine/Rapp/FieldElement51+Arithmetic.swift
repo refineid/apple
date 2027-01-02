@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 extension FieldElement51 {
@@ -159,26 +159,22 @@ extension FieldElement51 {
   internal static func sqrtRatioI(
     elemU: Self,
     elemV: Self
-  ) -> (wasSquare: Bool, rVal: Self) {
+  ) -> (wasSquare: ConstantTimeChoice, rVal: Self) {
     let denV3 = elemV.square() * elemV
     let denV7 = denV3.square() * elemV
     var resR = (elemU * denV3) * (elemU * denV7).squareRootPower()
     let check = elemV * resR.square()
 
     let sqrtM1Val = Self.sqrtM1
-    let correctSign = check == elemU
+    let correctSign = ctEqual(check, elemU)
     let negativeU = -elemU
-    let flippedSign = check == negativeU
-    let flippedSignI = check == negativeU * sqrtM1Val
+    let flippedSign = ctEqual(check, negativeU)
+    let flippedSignI = ctEqual(check, negativeU * sqrtM1Val)
 
     let rPrime = sqrtM1Val * resR
-    if flippedSign || flippedSignI {
-      resR = rPrime
-    }
-    if resR.isNegative {
-      resR = -resR
-    }
-    let wasSquare = correctSign || flippedSign
+    resR = select(rPrime, resR, when: flippedSign | flippedSignI)
+    resR = resR.negated(if: resR.isNegativeChoice)
+    let wasSquare = correctSign | flippedSign
     return (wasSquare, resR)
   }
 

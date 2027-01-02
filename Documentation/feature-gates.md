@@ -57,13 +57,14 @@ that machine only. There is no other override mechanism.
 | `REFINEID_REMOTE_CARD` | On everywhere | Pairing over RAPP and everything a pairing enables |
 | `FEATURE_CARD_ACTIVATION` | On everywhere | The activation form for factory-fresh cards |
 | `FEATURE_CONTACTLESS` | On everywhere | The CAN entry and contactless reader path on macOS (including organization cards on the antenna; iPhone NFC is not gated) |
-| `FEATURE_DOCUMENT_VERIFICATION` | Off on macOS in every configuration; on for iPhone and iPad | Signed document verification UI: the Verify action, sheet, and verify-only drop state on macOS, and the Verify routes on iPhone and iPad; the verifier and trusted-list store beneath stay built and tested on both platforms |
+| `FEATURE_DOCUMENT_VERIFICATION` | On everywhere | Signed document verification UI: the Verify action, sheet, and verify-only drop state on macOS, and the Verify routes on iPhone and iPad |
 | `FEATURE_TIMESTAMP_CONFIG` | Off on macOS in every configuration; set for iPhone and iPad, whose Settings app holds the address | The Time Stamp Settings pane on macOS; off, the macOS store ignores a stored address and every signature asks the shipped service |
-| `FEATURE_PDF_STAMP` | Off on macOS in every configuration; on for iPhone and iPad | The visible stamp; off means invisible signatures |
+| `FEATURE_PDF_STAMP` | On everywhere, disabled at runtime until opt-in | The visible PDF advice stamp and its Settings switch; off means invisible signatures |
 | `FEATURE_SCS` | On for macOS, disabled at runtime until opt-in | The Settings switch controls the localhost HTTPS signing service |
 | `FEATURE_ORGANIZATION_CARD` | On everywhere | Organization cards across contact and contactless interfaces |
 
-The Mac Settings menu opens the signing service switch. Enabling SCS
+The Mac Settings menu opens the Stamp and Signing Service panes. Enabling
+the stamp adds the visible advice stamp to signed PDFs. Enabling SCS
 creates a local TLS identity and may prompt for trust. Disabling it
 stops the listener and removes that identity and its trust settings.
 Remote Access has its own switch on the identity row and works with SCS off.
@@ -79,7 +80,7 @@ and the keychain groups serve every configuration.
 |---|---|---|---|
 | Remote card | `device.bluetooth` (Mac app, only when on), time-sensitive notifications (iOS app) | `NSBonjourServices` (`_refineid-stream._tcp`), `NSLocalNetworkUsageDescription`, `NSBluetoothAlwaysUsageDescription` | RAPP extension on both platforms |
 | Local card | `smartcard` (Mac app and token extension), NFC `readersession.formats` (iOS app) | `NFCReaderUsageDescription` (iOS) | Token extension and Safari Web eID extension (`RefineIDSafariExtension.appex`), both platforms; discovery extension, iOS only and ungated |
-| Document verification | None beyond shared outbound network | `CFBundleDocumentTypes` (`com.adobe.pdf`, `org.etsi.asic-e`, `ee.ria.bdoc`), `ee.ria.bdoc` in `UTImportedTypeDeclarations` (`org.etsi.asic-e` stays on macOS so the save panel can write `.asice` containers) | None |
+| Document verification | None beyond shared outbound network | `CFBundleDocumentTypes` (`com.adobe.pdf`, `org.etsi.asic-e`, `ee.ria.bdoc`), `org.etsi.asic-e` and `ee.ria.bdoc` in `UTImportedTypeDeclarations` | None |
 | SCS | `network.server` on the Mac app only | None | None |
 | Contactless macOS | None beyond shared infrastructure | None | None |
 | Stamp, timestamp pane, activation, organization | None | None | None |
@@ -105,7 +106,7 @@ configuration, with `sdk=macosx*` overrides:
 | Bundle | iOS | macOS |
 |---|---|---|
 | App entitlements | `Config/RefineID-iOS.entitlements` (NFC TAG, time-sensitive notifications, app group `group.fi.refineid.RefineID`, keychain) | `Config/RefineID-Store.entitlements` (sandbox, user-selected files, network client, smartcard, app group `group.fi.refineid.RefineID`, keychain; Bluetooth, SCS server) |
-| App plist | `Config/RefineID-iOS-Info.plist` (NFC, Bluetooth, Bonjour, local-network, document-viewer, and ASiC-E/BDOC declarations) | `Config/RefineID-Store-Info.plist` (Bluetooth, Bonjour, local-network usage, no `CFBundleDocumentTypes`, no `ee.ria.bdoc`; keeps `org.etsi.asic-e` for ASiC-E signing) |
+| App plist | `Config/RefineID-iOS-Info.plist` (NFC, Bluetooth, Bonjour, local-network, document-viewer, and ASiC-E/BDOC declarations) | `Config/RefineID-Store-Info.plist` (Bluetooth, Bonjour, local-network usage, document-viewer, and ASiC-E/BDOC declarations) |
 | Token extension entitlements | `Config/TokenExtension-iOS.entitlements` (app group `group.fi.refineid.RefineID`, keychain) | `Config/TokenExtension.entitlements` (sandbox, smartcard, app group `group.fi.refineid.RefineID`, keychain; no network) |
 | Safari extension entitlements | `Config/SafariExtension-iOS.entitlements` (app group) | `Config/SafariExtension.entitlements` (sandbox, app group) |
 | RAPP extension entitlements | `Config/RappTokenExtension-iOS.entitlements` (keychain) | `Config/RappTokenExtension.entitlements` (sandbox, network client, app group, keychain; no smartcard) |

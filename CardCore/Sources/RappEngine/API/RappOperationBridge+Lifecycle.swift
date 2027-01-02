@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -89,46 +89,40 @@ extension RappOperationBridge {
 
   /// Begins a document signature over a document digest.
   ///
-  /// For a package, `documentName` is the package's own name and
-  /// `containedFiles` the names of the files it holds, in container order;
-  /// empty for a single document (RAPP v26.12.29 §9.3).
+  /// For a package, `request.documentName` is the package's own name and
+  /// `request.containedFiles` the names of the files it holds, in container
+  /// order; empty for a single document (RAPP v26.12.29 section 9.3).
   ///
   /// - Throws: ``RappBindingError/InvalidInput`` for invalid names or a
   ///   package whose request does not fit one frame.
-  public func beginSignDocument(  // swiftlint:disable:this function_parameter_count
+  public func beginSignDocument(
     operationId: RappOperationIdentifier,
-    documentName: String,
-    containedFiles: [String],
-    keyProfile: RappCardKeyProfile,
-    algorithm: RappSignatureAlgorithm,
-    digest: Data,
+    request: RappSignDocumentRequest,
     localStartMs: UInt64,
     expiresAfterMs: UInt64
   ) throws -> RappBridgeAction {
     try beginOperation(
       .signDocument(
         document: DocumentToSign(
-          name: documentName, containedFiles: try Self.package(holding: containedFiles)),
-        keyProfile: keyProfile.engineProfile,
-        algorithm: algorithm.engineAlgorithm, digest: digest),
+          name: request.documentName,
+          containedFiles: try Self.package(holding: request.containedFiles)),
+        keyProfile: request.keyProfile.engineProfile,
+        algorithm: request.algorithm.engineAlgorithm, digest: request.digest),
       operationId: operationId, localStartMs: localStartMs, expiresAfterMs: expiresAfterMs)
   }
 
-  /// Begins signing documents under one PIN 2 entry (RAPP v26.12.29 §9.3);
+  /// Begins signing documents under one PIN 2 entry (RAPP v26.12.29 section 9.3);
   /// names and digests pair up by position.
-  public func beginBatchSignDocuments(  // swiftlint:disable:this function_parameter_count
+  public func beginBatchSignDocuments(
     operationId: RappOperationIdentifier,
-    documentNames: [String],
-    keyProfile: RappCardKeyProfile,
-    algorithm: RappSignatureAlgorithm,
-    digests: [Data],
+    request: RappBatchSignDocumentsRequest,
     localStartMs: UInt64,
     expiresAfterMs: UInt64
   ) throws -> RappBridgeAction {
     try beginOperation(
       .batchSignDocuments(
-        documentNames: documentNames, keyProfile: keyProfile.engineProfile,
-        algorithm: algorithm.engineAlgorithm, digests: digests),
+        documentNames: request.documentNames, keyProfile: request.keyProfile.engineProfile,
+        algorithm: request.algorithm.engineAlgorithm, digests: request.digests),
       operationId: operationId, localStartMs: localStartMs, expiresAfterMs: expiresAfterMs)
   }
 

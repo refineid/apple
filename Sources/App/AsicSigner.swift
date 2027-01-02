@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
@@ -111,7 +111,6 @@ internal enum AsicSigner {
     }
     let signedAt = Date()
     let target = CardMaintenance.QualifiedTarget(
-      expectedCertificate: nil,
       trustedSignerAnchors: await DocumentSigner.fetchTrustedListIssuingAnchors()
     )
     let answer = await CardMaintenance.qualifiedSignature(
@@ -127,9 +126,6 @@ internal enum AsicSigner {
     switch answer {
     case .refused(let outcome):
       throw DocumentSigner.Failure.card(outcome)
-
-    case .signerCertificateMismatch:
-      throw DocumentSigner.Failure.stampSignerChanged
 
     case .longTermUnavailable(let refusal):
       throw DocumentSigner.Failure.validation(refusal)
@@ -166,8 +162,7 @@ internal enum AsicSigner {
       let product = try await DocumentSigner.remoteQualifiedSignature(
         phone: phone,
         documentName: packageName,
-        containedFiles: objects.map(\.name),
-        expectedCertificate: nil
+        containedFiles: objects.map(\.name)
       ) { certificate in
         Self.plannedSignedInfo(
           objects: objects, certificate: certificate, signedAt: signedAt

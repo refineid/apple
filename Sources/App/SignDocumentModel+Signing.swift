@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -27,7 +27,6 @@
 
     internal func sign(
       pin2: Pin2Input,
-      accessNumber: String,
       format: SignatureFormat,
       destination choose: DestinationChoice
     ) async {
@@ -38,7 +37,6 @@
         let finished = await signature(
           of: source,
           pin2: pin2,
-          accessNumber: accessNumber,
           format: format,
           appearance: appearance
         )
@@ -54,13 +52,11 @@
 
     internal func sign(
       pin2: String,
-      accessNumber: String,
       format: SignatureFormat,
       destination choose: DestinationChoice
     ) async {
       await sign(
         pin2: Pin2Input(entry: Pin2Entry(digits: pin2), demoDigits: pin2),
-        accessNumber: accessNumber,
         format: format,
         destination: choose
       )
@@ -72,7 +68,6 @@
     internal func signature(
       of source: URL,
       pin2: Pin2Input,
-      accessNumber: String,
       format: SignatureFormat,
       appearance: Int
     ) async -> SignedDocument? {
@@ -87,12 +82,34 @@
           return try await signContainer([source], access: pin2.access)
 
         case .pades:
-          return try await signPdf(source, access: pin2.access, accessNumber: accessNumber)
+          return try await signPdf(source, access: pin2.access)
         }
       } catch {
         report(error, from: appearance)
         return nil
       }
+    }
+
+    /// One PAdES signature, stamped when the visible stamp preference is enabled.
+    internal func signPdf(
+      _ source: URL,
+      access: DocumentSigner.SigningAccess
+    ) async throws -> SignedDocument {
+      let document = try Data(contentsOf: source)
+      let result = try await reportingPhases {
+        try await DocumentSigner.sign(
+          document,
+          named: source.lastPathComponent,
+          reason: nil,
+          location: nil,
+          access: access
+        )
+      }
+      let signed = SignedDocument(result)
+      #if DEBUG
+        setNotice(signed.belowLongTerm?.notice)
+      #endif
+      return signed
     }
   }
 

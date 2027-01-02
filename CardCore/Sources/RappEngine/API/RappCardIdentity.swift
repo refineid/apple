@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -18,11 +18,42 @@ public struct RappCardIdentity: Equatable, Sendable {
   /// DER-encoded certificates, at least one.
   public let certificates: [Data]
 
+  internal var engineIdentity: CardIdentity {
+    do {
+      return try CardIdentity(
+        holderName: holderName, cardIdentifier: cardId, issuanceDate: issuanceDate,
+        expirationDate: expirationDate, certificates: certificates, tokenDisplayName: nil)
+    } catch {
+      preconditionFailure("RappCardIdentity validated on initialization: \(error)")
+    }
+  }
+
   internal init(_ identity: CardIdentity) {
     holderName = identity.holderName
     cardId = identity.cardIdentifier
     issuanceDate = identity.issuanceDate
     expirationDate = identity.expirationDate
     certificates = identity.certificates
+  }
+
+  /// Validates and constructs an identity payload for `read_identity` (section 9.1).
+  ///
+  /// Both dates are `YYYY-MM-DD`; at least one DER certificate travels.
+  public init(
+    holderName: String,
+    cardId: String,
+    issuanceDate: String,
+    expirationDate: String,
+    certificates: [Data]
+  ) throws {
+    let identity: CardIdentity
+    do {
+      identity = try CardIdentity(
+        holderName: holderName, cardIdentifier: cardId, issuanceDate: issuanceDate,
+        expirationDate: expirationDate, certificates: certificates, tokenDisplayName: nil)
+    } catch {
+      throw RappBindingError.InvalidInput
+    }
+    self.init(identity)
   }
 }

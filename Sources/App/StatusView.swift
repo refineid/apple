@@ -35,6 +35,11 @@
     internal var statusRowHeight: CGFloat = 32
 
     internal let model = LoginIdentityModel.shared
+    #if FEATURE_DOCUMENT_VERIFICATION
+      @Environment(\.openWindow)
+      private var openWindow
+      internal let openedDocuments = PendingOpenedDocuments.shared
+    #endif
     @ObservedObject internal var retryHealth = CredentialRetryHealth.shared
     @ObservedObject internal var cardPresence = CardPresence.shared
     @ObservedObject private var demoMode = DemoMode.shared
@@ -52,7 +57,6 @@
     #if FEATURE_CONTACTLESS
       @State private var submittedPrompt: SealedCardSection.Submission?
     #endif
-    @State private var accessNumber = ""
     @State private var format = SignatureFormat.pades
 
     /// The signing state, readable by the split-out outcome section.
@@ -127,9 +131,13 @@
         // Only the card evidence belongs to the old route.
         guard blocked, !signing.working else { return }
         signing.cardRemoved()
-        accessNumber = ""
       }
       .modifier(safariExtensionObserver)
+      #if FEATURE_DOCUMENT_VERIFICATION
+        .onChange(of: openedDocuments.revision) { _, _ in drainPendingOpenedDocuments() }
+        .onChange(of: showsReadySection) { _, _ in drainPendingOpenedDocuments() }
+        .onChange(of: signing.canEditQueue) { _, _ in drainPendingOpenedDocuments() }
+      #endif
       .onDisappear(perform: handleDisappear)
       .announcesOutcome(activation.management.failure)
       .announcesOutcome(activation.management.notice)
@@ -149,7 +157,7 @@
       let controls = documentControls
       if controls.offersSigning {
         StatusSignatureSection(
-          signing: signing, format: $format, accessNumber: $accessNumber,
+          signing: signing, format: $format,
           target: selection.target
         )
         .disabled(!signing.canEditQueue)
@@ -163,6 +171,12 @@
     }
 
     private func handleAppear() {
+      #if FEATURE_DOCUMENT_VERIFICATION
+        MacAppDelegate.openStatusWindow = { [openWindow] in
+          openWindow(id: RefineIDApp.statusWindowID)
+        }
+        drainPendingOpenedDocuments()
+      #endif
       model.refresh()
       react(to: availability)
       observeActivation()
@@ -216,7 +230,6 @@
         retryHealth.clearIfUnbound()
         safariExtensionStatus.reset()
         signing.cardRemoved()
-        accessNumber = ""
       // The offered access number deliberately survives this state:
       // a contactless card leaves the field between taps, and the
       // offer exists to serve the next tap. Withdrawing it here once
@@ -233,7 +246,7 @@
     /// arrived. Dropping one PDF onto a spreadsheet already waiting
     /// would otherwise leave PAdES chosen for a set that cannot take
     /// it, and the card would be asked before the spreadsheet refused.
-    private func accept(_ urls: [URL]) -> Bool {
+    internal func accept(_ urls: [URL]) -> Bool {
       // The chooser can outlive the card that opened the drop area.
       guard !urls.isEmpty, signing.canEditQueue else { return false }
       signing.accept(urls)
@@ -269,7 +282,6 @@
       let input = SignDocumentModel.Pin2Input(
         entry: local ? Pin2Entry(digits: entered) : nil,
         demoDigits: local && DemoMode.shared.isActive ? entered : "")
-      let number = accessNumber
       #if DEBUG
         // An unattended destination never asks, so one that is an
         // original is refused before the card is touched.
@@ -292,7 +304,7 @@
         signing.beginAction()
         if separately {
           await signing.signAll(
-            pin2: input, accessNumber: number, format: chosenFormat
+            pin2: input, format: chosenFormat
           ) {
             await SignedOutput.chooseFolder(startingAt: source.deletingLastPathComponent())
           }
@@ -300,7 +312,7 @@
           await signing.signTogether(pin2: input, destination: file)
         } else {
           await signing.sign(
-            pin2: input, accessNumber: number, format: chosenFormat,
+            pin2: input, format: chosenFormat,
             destination: file
           )
         }

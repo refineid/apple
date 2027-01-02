@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import CardCore
@@ -55,9 +55,6 @@ internal enum DocumentSigningMessage {
 
     case .validation(let evidence):
       validationMessage(evidence)
-
-    case .stampSignerChanged:
-      text("error.cardChanged", "The signing card changed. Nothing was written.")
     }
   }
 

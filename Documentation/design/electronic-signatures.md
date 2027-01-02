@@ -22,11 +22,11 @@ STPA controls.
 | Trusted-list fetch & cache | `Sources/App/TrustedListStore.swift`, `TrustedListStore+Fetch.swift`, `TrustedListStore+Cache.swift`, `TrustedListReader.swift`, `ShippedSignerTrustedListReader.swift` |
 | Document signing pipeline | `Sources/App/DocumentSigner.swift`, `AsicSigner.swift`, `SignatureLevelPolicy.swift`, `SignDocumentModel*.swift`, `SignedDocumentName.swift`, `TimestampClient*.swift` |
 | PDF & CMS signing primitives | `CardCore/Sources/CardCore/PdfIncrementalSigner*.swift`, `PdfSignaturePlaceholder.swift`, `PdfDocumentSecurityStore.swift`, `QualifiedDocumentCms*.swift` |
-| Visible PDF stamps | `CardCore/Sources/CardCore/PdfStampRenderer.swift`, `StampMark.swift`, `Sources/App/StampRenderer.swift`, `StampPlacement.swift` |
+| Visible PDF stamps | `CardCore/Sources/CardCore/PdfStampRenderer.swift`, `StampMark.swift`, `Sources/App/StampStore.swift`, `StampSettingsView.swift`, `StampPlacement.swift`, `StampSpot.swift` |
 | Verification entry & report | `CardCore/Sources/CardCore/DocumentVerification.swift`, `DocumentVerification+LongTerm.swift` |
 | Format readers (PAdES / ASiC-E / CAdES) | `CardCore/Sources/CardCore/DocumentVerification+Pdf.swift`, `AsicVerification*.swift`, `DocumentVerification+Cades.swift`, `CadesArchiveTimestamp*.swift`, `CmsSignerVerification*.swift`, `TimestampTokenVerifier.swift` |
 | Certificate path & evidence | `CardCore/Sources/CardCore/CertificatePath.swift`, `ChainMaterialCache.swift`, `ValidationEvidence.swift` |
-| Verification model & screens | `Sources/App/VerifyDocumentModel*.swift`, `VerifyDocumentView.swift`, `VerifyQueuedDocumentsView.swift`, `VerifySignatureSection.swift`, `VerifyTrustedListsSection.swift` (`FEATURE_DOCUMENT_VERIFICATION`: on for iOS/iPadOS, off for macOS MVP) |
+| Verification model & screens | `Sources/App/VerifyDocumentModel*.swift`, `VerifyDocumentView.swift`, `VerifyQueuedDocumentsView.swift`, `VerifySignatureSection.swift`, `VerifyTrustedListsSection.swift` (`FEATURE_DOCUMENT_VERIFICATION`: on for macOS, iOS, and iPadOS) |
 
 ## Shared trust foundation: EU Trusted Lists
 
@@ -170,7 +170,10 @@ fixes the policy at compile time via `forBuild` (no runtime override):
   files are named `<stem> - <localized "signed"> <UTC timestamp>` (colons
   replaced by hyphens), or `portfolio` for multi-file containers, using the
   signature timestamp's generation time (never a later document timestamp;
-  virtual-card signatures without a timestamp use the clock).
+  virtual-card signatures without a timestamp use the clock). Re-signing a
+  file whose name already ends with one or more signed-timestamp suffixes
+  replaces that suffix with the new signature's timestamp rather than
+  chaining duplicates.
 - **Sign first, save after:** Signing runs in memory before opening the save
   panel (macOS) or export sheet (iOS). Cancelling the save or folder panel
   discards unwritten signatures immediately with no confirmation dialog
@@ -222,10 +225,11 @@ signature, not the artwork, provides verification):
   in a temporary directory.
   The page uses [ISO 32000-1, section 8.3.2.3](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=123)
   default user units and a [classic cross-reference table, section 7.5.4](https://opensource.adobe.com/dc-acrobat-sdk-docs/standards/pdfstandards/pdf/PDF32000_2008.pdf#page=49).
-- **macOS identity stamp (`FEATURE_PDF_STAMP`, compiled out on macOS MVP):**
-  `Sources/App/StampRenderer.swift` renders a separate identity stamp
-  (10–20° clockwise tilt, `#B02020`, DG7 handwriting + name/SATU) outside
-  the advice-stamp specification.
+- **Platform behavior (`FEATURE_PDF_STAMP`):** Enabled on macOS, iOS, and
+  iPadOS, and disabled at runtime until the holder turns it on in Settings
+  (`StampSettingsView` on macOS, `Settings.bundle` on iOS/iPadOS;
+  `StampStore`). On macOS, `StampPlacement` and `StampSpot` place the
+  advice stamp in clear space on the last page when available.
 
 ## Document verification
 
@@ -276,8 +280,8 @@ generation counter. When no anchors are cached, it first checks under
 `TrustAnchors.empty` whether the file contains signatures so unsigned or
 unreadable files say so before reporting missing trusted lists.
 
-On iPhone/iPad (`VerifyDocumentView`) and macOS when
-`FEATURE_DOCUMENT_VERIFICATION` is enabled (`VerifyQueuedDocumentsView`),
+On iPhone/iPad (`VerifyDocumentView`) and macOS
+(`VerifyQueuedDocumentsView`),
 the verifier deliberately renders the individual decision facts rather than
 one opaque overall badge:
 
@@ -314,6 +318,12 @@ one opaque overall badge:
 - **Trusted-lists section:** Hidden during normal operation; appears only
   when a fetch failed and stored lists are missing or stale, showing the
   fetch time (or `"Not fetched"`), error reason, and Retry.
+
+For independent third-party validation of signed documents (for example,
+checking PAdES-B-LTA and XAdES-B-LTA outputs outside RefineID), reference
+online validation services are available at the
+[DVV validation service](https://dvv.fineid.fi/fi/validation) and the
+[European Commission eIDAS validation tool](https://eidas.ec.europa.eu/efda/validation-tool).
 
 If any future screen displays a single EN 319 102-1 summary status, it must
 keep the fact rows visible underneath and use the canonical phrasing:
@@ -378,4 +388,7 @@ table; the Apple shell and Swift reader enforce:
 - ETSI TS 119 612 (Trusted Lists), EN 319 102-1 (Validation), EN 319 122-1
   (CAdES), EN 319 132-1 (XAdES), EN 319 142-1/-2 (PAdES), EN 319 162-1
   (ASiC); RFC 5280, RFC 3161, RFC 6960; ISO 32000-1.
+- External reference validation services:
+  [DVV validation service](https://dvv.fineid.fi/fi/validation),
+  [European Commission eIDAS validation tool](https://eidas.ec.europa.eu/efda/validation-tool).
 - [references.md](../references.md) for governing precedence.

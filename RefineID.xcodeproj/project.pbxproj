@@ -847,7 +847,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/RappTokenExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -1092,7 +1092,7 @@
 				"INFOPLIST_FILE[sdk=macosx*]" = "Config/RefineID-Store-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -1150,7 +1150,7 @@
 				"INFOPLIST_FILE[sdk=macosx*]" = "Config/RefineID-Store-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -1208,7 +1208,7 @@
 				"INFOPLIST_FILE[sdk=macosx*]" = "Config/RefineID-Store-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -1243,7 +1243,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TokenExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -1281,7 +1281,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TokenExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -1319,7 +1319,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TokenExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -1388,7 +1388,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/DiscoveryExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Card Discovery";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -1422,7 +1422,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/DiscoveryExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Card Discovery";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -1456,7 +1456,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/DiscoveryExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Card Discovery";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -1615,7 +1615,7 @@
 				"INFOPLIST_FILE[sdk=macosx*]" = "Config/RefineID-Store-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -1651,7 +1651,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TokenExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -1698,7 +1698,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/DiscoveryExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Card Discovery";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -1748,7 +1748,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/RappTokenExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -1787,7 +1787,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/RappTokenExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -1886,7 +1886,7 @@
 				"INFOPLIST_FILE[sdk=iphonesimulator*]" = "Config/RefineID-iOS-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Test Host";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -1917,7 +1917,7 @@
 				"INFOPLIST_FILE[sdk=iphonesimulator*]" = "Config/RefineID-iOS-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Test Host";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -1967,7 +1967,7 @@
 				"INFOPLIST_FILE[sdk=iphonesimulator*]" = "Config/RefineID-iOS-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Test Host";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -2016,7 +2016,7 @@
 				"INFOPLIST_FILE[sdk=iphonesimulator*]" = "Config/RefineID-iOS-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Test Host";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -2042,7 +2042,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/RappTokenExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = RefineID;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -2076,7 +2076,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/SafariExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Web eID";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -2109,7 +2109,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/SafariExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Web eID";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -2142,7 +2142,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/SafariExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Web eID";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",
@@ -2175,7 +2175,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/SafariExtension-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "RefineID Web eID";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright 2026 Petri Koistinen";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright Petri Koistinen";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../../Frameworks",

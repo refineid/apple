@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -74,7 +74,7 @@ internal struct TravelCorpusTests {
         continue
       }
       let message = try SessionMessageCodec.message(from: envelope, nowMilliseconds: 0)
-      #expect(message.wireBody() == envelope.body, "\(scenario.name)")
+      #expect(message.wireBody()?.fields == envelope.body, "\(scenario.name)")
       let response = try engine.receive(message)
       switch response {
       case .travelInterrupted:

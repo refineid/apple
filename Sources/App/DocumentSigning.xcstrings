@@ -380,35 +380,6 @@
         }
       }
     },
-    "error.cardChanged" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The signing card changed. Nothing was written."
-          }
-        },
-        "et" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allkirjastuskaart vahetus. Midagi ei kirjutatud."
-          }
-        },
-        "fi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allekirjoituskortti vaihtui. Mitään ei kirjoitettu."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Underskriftskortet byttes. Ingenting skrevs."
-          }
-        }
-      }
-    },
     "error.cardFailed" : {
       "localizations" : {
         "en" : {

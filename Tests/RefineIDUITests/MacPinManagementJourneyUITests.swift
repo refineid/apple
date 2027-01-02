@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -75,7 +75,7 @@
     private func speaks(_ text: String, in app: XCUIApplication) -> Bool {
       let window = pinCodes(app)
       return window.descendants(matching: .any)
-        .containing(NSPredicate(format: "label CONTAINS %@", text))
+        .containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text))
         .firstMatch
         .waitForExistence(timeout: UITestApp.appearTimeout)
     }

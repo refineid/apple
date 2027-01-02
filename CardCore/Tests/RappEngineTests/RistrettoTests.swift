@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
@@ -61,7 +61,7 @@ internal struct RistrettoTests {
     let top = try #require(FieldElement51(maskingHighBitOf: Data(hex: numerator)))
     let bottom = try #require(FieldElement51(maskingHighBitOf: Data(hex: denominator)))
     let result = FieldElement51.sqrtRatioI(elemU: top, elemV: bottom)
-    #expect(result.wasSquare == square)
+    #expect(result.wasSquare.isTrue == square)
     #expect(result.rVal.canonicalBytes().hex == expected)
   }
 
@@ -90,5 +90,111 @@ internal struct RistrettoTests {
     }
     #expect(RistrettoPoint.fromUniformBytes(first.dropLast()) == nil)
     #expect(RistrettoPoint.fromUniformBytes(first + Data([0])) == nil)
+  }
+
+  @Test
+  internal func constantTimeChoiceCoversBoundaryWordsAndSelections() {
+    let falseChoice = ConstantTimeChoice(bit: UInt8(0))
+    let trueChoice = ConstantTimeChoice(bit: UInt8(1))
+    #expect(!falseChoice.isTrue)
+    #expect(trueChoice.isTrue)
+    #expect((!falseChoice) == trueChoice)
+    #expect((!trueChoice) == falseChoice)
+    #expect((falseChoice | trueChoice) == trueChoice)
+    #expect((falseChoice | falseChoice) == falseChoice)
+    #expect((trueChoice & falseChoice) == falseChoice)
+    #expect((trueChoice & trueChoice) == trueChoice)
+
+    let highBitWord = UInt64(1) << (UInt64.bitWidth - 1)
+    #expect(ConstantTimeChoice.isZero(0).isTrue)
+    #expect(!ConstantTimeChoice.isNonZero(0).isTrue)
+    for sample in [UInt64(1), highBitWord, UInt64.max] {
+      #expect(!ConstantTimeChoice.isZero(sample).isTrue)
+      #expect(ConstantTimeChoice.isNonZero(sample).isTrue)
+    }
+
+    let firstWord = highBitWord | 1
+    let secondWord = UInt64.max ^ 1
+    #expect(trueChoice.select(firstWord, secondWord) == firstWord)
+    #expect(falseChoice.select(firstWord, secondWord) == secondWord)
+
+    let firstByte = UInt8.max ^ 1
+    let secondByte = UInt8(1)
+    #expect(trueChoice.select(firstByte, secondByte) == firstByte)
+    #expect(falseChoice.select(firstByte, secondByte) == secondByte)
+
+    let sample = Data([1, 2, 3, 4])
+    let sliced = (Data([0]) + sample).dropFirst()
+    #expect(ConstantTimeChoice.bytesEqual(Data(), Data()).isTrue)
+    #expect(ConstantTimeChoice.bytesEqual(sample, sample).isTrue)
+    #expect(ConstantTimeChoice.bytesEqual(sample, sliced).isTrue)
+    #expect(!ConstantTimeChoice.bytesEqual(sample, Data([0, 2, 3, 4])).isTrue)
+    #expect(!ConstantTimeChoice.bytesEqual(sample, Data([1, 2, 0, 4])).isTrue)
+    #expect(!ConstantTimeChoice.bytesEqual(sample, Data([1, 2, 3, 0])).isTrue)
+    #expect(!ConstantTimeChoice.bytesEqual(sample, sample.dropLast()).isTrue)
+    #expect(!ConstantTimeChoice.bytesEqual(sample, sample + Data([0])).isTrue)
+  }
+
+  @Test
+  internal func constantTimeFieldAndPointSelectionMatchBranches() throws {
+    let falseChoice = ConstantTimeChoice(bit: UInt8(0))
+    let trueChoice = ConstantTimeChoice(bit: UInt8(1))
+    #expect(FieldElement51.select(.edwardsD, .sqrtM1, when: trueChoice) == .edwardsD)
+    #expect(FieldElement51.select(.edwardsD, .sqrtM1, when: falseChoice) == .sqrtM1)
+    #expect(FieldElement51.edwardsD.negated(if: trueChoice) == -.edwardsD)
+    #expect(FieldElement51.edwardsD.negated(if: falseChoice) == .edwardsD)
+    #expect(FieldElement51.ctEqual(.edwardsD, .edwardsD).isTrue)
+    #expect(!FieldElement51.ctEqual(.edwardsD, .sqrtM1).isTrue)
+
+    let generatorPoint = try #require(RistrettoPoint.decompress(Data(hex: Self.generator)))
+    let doubledPoint = generatorPoint.double()
+    #expect(generatorPoint + generatorPoint == doubledPoint)
+    #expect(generatorPoint + .identity == generatorPoint)
+    #expect(generatorPoint != doubledPoint)
+    #expect(generatorPoint != .identity)
+    #expect(RistrettoPoint.select(generatorPoint, doubledPoint, when: trueChoice) == generatorPoint)
+    #expect(RistrettoPoint.select(generatorPoint, doubledPoint, when: falseChoice) == doubledPoint)
+  }
+
+  @Test
+  internal func scalarReductionAndMultiplicationHandleEdgeCasesAndCommute() throws {
+    let generatorPoint = try #require(RistrettoPoint.decompress(Data(hex: Self.generator)))
+    let zeroWide = Data(repeating: 0, count: RappCpaceConstants.wideScalarSize)
+    #expect(throws: RappCpaceError.invalidScalar) {
+      _ = try CpaceScalar(randomBytes: zeroWide)
+    }
+
+    // Group order l in little-endian, zero-padded to 64 bytes, reduces to 0.
+    let orderLittleEndian = try Data(
+      hex: "edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010")
+    let upperZeroPad = Data(repeating: 0, count: FieldElement51.encodedByteCount)
+    #expect(throws: RappCpaceError.invalidScalar) {
+      _ = try CpaceScalar(randomBytes: orderLittleEndian + upperZeroPad)
+    }
+
+    // l + 1 reduces to 1, so (l + 1) * G == G.
+    var orderPlusOne = orderLittleEndian
+    orderPlusOne[orderPlusOne.startIndex] &+= 1
+    let scalarOne = try CpaceScalar(randomBytes: orderPlusOne + upperZeroPad)
+    #expect(scalarOne.multiplied(by: generatorPoint) == generatorPoint)
+
+    // l - 1 satisfies (l - 1) * G + G == identity.
+    var orderMinusOne = orderLittleEndian
+    orderMinusOne[orderMinusOne.startIndex] &-= 1
+    let scalarMinusOne = try CpaceScalar(randomBytes: orderMinusOne + upperZeroPad)
+    #expect(scalarMinusOne.multiplied(by: generatorPoint) + generatorPoint == .identity)
+
+    // Full-width high-bit and alternating scalars commute: a * (b * G) == b * (a * G).
+    let highBytes = Data(repeating: UInt8.max, count: RappCpaceConstants.wideScalarSize)
+    let alternatingBytes = try Data(
+      hex:
+        "55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa"
+        + "aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55aa55")
+    let scalarAlpha = try CpaceScalar(randomBytes: highBytes)
+    let scalarBeta = try CpaceScalar(randomBytes: alternatingBytes)
+    let leftShared = scalarAlpha.multiplied(by: scalarBeta.multiplied(by: generatorPoint))
+    let rightShared = scalarBeta.multiplied(by: scalarAlpha.multiplied(by: generatorPoint))
+    #expect(leftShared == rightShared)
+    #expect(leftShared != .identity)
   }
 }

@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -53,22 +53,12 @@
     /// Where the last sign action wrote its signed files, in order.
     internal private(set) var signedFiles: [URL] = []
 
-    /// The complete visible statement read from the card, with
-    /// handwriting when the card carries it and identity alone otherwise.
-    internal private(set) var stampState: DocumentStampState?
-
     /// Changes whenever the card leaves, invalidating card work already
     /// awaiting an answer without cancelling work that may still complete.
     @ObservationIgnored internal private(set) var cardAppearance = 0
 
-    /// A non-fatal note about what the visible stamp could contain.
-    internal private(set) var stampFailure: String?
-
     /// A non-fatal fact the holder must see beside the signed output.
     internal private(set) var notice: String?
-
-    /// Whether the card is being read for the signature right now.
-    internal private(set) var readingStamp = false
 
     /// Whether the last sign action produced at least one signature.
     ///
@@ -77,8 +67,8 @@
     /// completes.
     internal private(set) var lastActionSignedSomething = false
 
-    /// Only a signature or stamp read in progress can pause editing.
-    internal var canEditQueue: Bool { !working && !readingStamp }
+    /// Only a signature in progress can pause editing.
+    internal var canEditQueue: Bool { !working }
 
     /// Adds documents to the pile, ignoring ones already in it.
     ///
@@ -158,94 +148,7 @@
       failure = nil
       releaseAcknowledgement()
       signedFiles = []
-      stampState = nil
-      stampFailure = nil
       notice = nil
-    }
-
-    /// The page mark built from the identity the card supplied.
-    internal func stampMark() -> StampMark? {
-      stampState.map { StampRenderer.mark($0.statement) }
-    }
-
-    /// Reads the stamp identity and any handwritten signature off the card.
-    ///
-    /// Only a complete access number is taken to the card. A personal
-    /// card's number is six digits, so anything shorter is not a wrong number, it
-    /// is a number still being typed - reading it would refuse the
-    /// holder's own card and say so while they were mid-entry.
-    internal func readStamp(accessNumber digits: String) async {
-      guard digits.count == CardAccessNumber.digitCount else {
-        stampState = nil
-        stampFailure = nil
-        return
-      }
-      guard !readingStamp else { return }
-      readingStamp = true
-      stampState = nil
-      stampFailure = nil
-      let appearance = cardAppearance
-      defer { readingStamp = false }
-      let outcome = await CardMaintenance.displayedSignature(
-        accessNumber: digits
-      )
-      guard appearance == cardAppearance else { return }
-      applyStampOutcome(outcome)
-    }
-
-    /// Applies one card read atomically, so a failure can never retain
-    /// another card holder's visible identity.
-    internal func applyStampOutcome(
-      _ outcome: CardMaintenance.SignatureOutcome
-    ) {
-      stampState = nil
-      stampFailure = nil
-      switch outcome {
-      case .mark(let mark):
-        let artwork: SignatureArtwork.Artwork?
-        if let bytes = mark.bytes {
-          guard let traced = SignatureArtwork.traced(bytes) else {
-            stampFailure = String(
-              localized: "The signature image could not be read."
-            )
-            return
-          }
-          artwork = traced
-        } else {
-          artwork = nil
-          stampFailure = String(
-            localized:
-              "No handwritten signature; the stamp will show the certificate identity."
-          )
-        }
-        stampState = DocumentStampState(
-          statement: StampRenderer.Statement(
-            name: mark.name,
-            identifier: mark.identifier,
-            signature: artwork
-          ),
-          signerCertificate: mark.certificate
-        )
-
-      case .absent:
-        stampFailure = String(
-          localized: "The certificate identity could not be read."
-        )
-
-      case .imageUnreadable:
-        stampFailure = String(
-          localized:
-            "The handwritten signature could not be read; no visible stamp was added."
-        )
-
-      case .wrongAccessNumber:
-        stampFailure = String(
-          localized: "That card access number was refused."
-        )
-
-      case .noCard:
-        stampFailure = String(localized: "No readable card.")
-      }
     }
 
     /// Forgets the pending file and any outcome.
@@ -256,8 +159,6 @@
       failure = nil
       releaseAcknowledgement()
       signedFiles = []
-      stampState = nil
-      stampFailure = nil
       notice = nil
     }
 
@@ -318,12 +219,10 @@
       signedFiles = []
     }
 
-    /// Records a completed write and releases the card identity state.
+    /// Records a completed write.
     internal func complete(with destination: URL) {
       signedFiles.append(destination)
       pending = nil
-      stampState = nil
-      stampFailure = nil
       lastActionSignedSomething = true
     }
 
@@ -333,15 +232,13 @@
       notice = nil
     }
 
-    /// Removes outcomes and identity tied to a card that is no longer there.
+    /// Removes outcomes tied to a card that is no longer there.
     ///
     /// The chosen document remains ready for the next insertion.
     internal func cardRemoved() {
       cardAppearance &+= 1
       failure = nil
       releaseAcknowledgement()
-      stampState = nil
-      stampFailure = nil
     }
 
     /// Shows the step a signature has reached, while one is in flight.

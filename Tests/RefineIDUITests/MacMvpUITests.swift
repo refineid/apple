@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -27,6 +27,14 @@
         "title BEGINSWITH[cd] %@ OR title BEGINSWITH[cd] %@ OR title BEGINSWITH[cd] %@ OR title BEGINSWITH[cd] %@",
       argumentArray: settingsItemTitles
     )
+
+    /// The Signing Service settings tab title in each shipped language.
+    private static let signingServiceTabTitles = [
+      "en": "Signing Service",
+      "fi": "Allekirjoituspalvelu",
+      "sv": "Underskriftstj\u{00E4}nst",
+      "et": "Allkirjastamisteenus",
+    ]
 
     /// The menu bar lists the Apple menu first, then the application's.
     private static let applicationMenuItemOrdinal = 1
@@ -102,7 +110,11 @@
       XCTAssertFalse(
         app.descendants(matching: .button)[UITestIdentifiers.pinCodesButton].firstMatch
           .exists)
-      XCTAssertFalse(app.descendants(matching: .any)["documentDropArea"].firstMatch.exists)
+      #if FEATURE_DOCUMENT_VERIFICATION
+        XCTAssertTrue(app.descendants(matching: .any)["documentDropArea"].firstMatch.exists)
+      #else
+        XCTAssertFalse(app.descendants(matching: .any)["documentDropArea"].firstMatch.exists)
+      #endif
       XCTAssertFalse(app.descendants(matching: .button)["verifyQueuedDocuments"].firstMatch.exists)
       let attachment = XCTAttachment(screenshot: window.screenshot())
       attachment.name = "window-no-card"
@@ -125,8 +137,27 @@
         let settings = app.menuItems.matching(Self.settingsItemPredicate).firstMatch
         XCTAssertTrue(settings.exists)
         settings.click()
+        #if FEATURE_PDF_STAMP
+          let stamp = app.descendants(matching: .any)["stampEnabledToggle"].firstMatch
+          XCTAssertTrue(
+            stamp.waitForExistence(timeout: UITestApp.appearTimeout),
+            "no stamp toggle in \(language)")
+          if let tabTitle = Self.signingServiceTabTitles[language] {
+            let toolbarTab = app.toolbars.buttons[tabTitle].firstMatch
+            let signingServiceTab =
+              toolbarTab.waitForExistence(timeout: UITestApp.appearTimeout)
+              ? toolbarTab
+              : app.radioButtons[tabTitle].firstMatch
+            XCTAssertTrue(
+              signingServiceTab.waitForExistence(timeout: UITestApp.appearTimeout),
+              "no signing service tab in \(language)")
+            signingServiceTab.click()
+          }
+        #endif
         let service = app.descendants(matching: .any)["scsEnabled"].firstMatch
-        XCTAssertTrue(service.waitForExistence(timeout: UITestApp.appearTimeout))
+        XCTAssertTrue(
+          service.waitForExistence(timeout: UITestApp.appearTimeout),
+          "no signing service switch in \(language)")
       }
     }
 
@@ -148,7 +179,12 @@
         app.descendants(matching: .any)["documentDropArea"].firstMatch.waitForExistence(
           timeout: UITestApp.appearTimeout))
       if language == "en" {
-        XCTAssertTrue(window.staticTexts["Drop documents here to sign them."].exists)
+        #if FEATURE_DOCUMENT_VERIFICATION
+          XCTAssertTrue(
+            window.staticTexts["Drop documents here to sign or verify them."].exists)
+        #else
+          XCTAssertTrue(window.staticTexts["Drop documents here to sign them."].exists)
+        #endif
       }
       // The key beside the holder's name speaks the window language.
       let key = app.descendants(matching: .button)[UITestIdentifiers.pinCodesButton]

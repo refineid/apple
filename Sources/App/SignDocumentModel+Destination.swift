@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -36,7 +36,8 @@
       format: SignatureFormat,
       marker: String
     ) -> URL {
-      let name = source.deletingPathExtension().lastPathComponent
+      let name = SignedDocumentName.baseStem(
+        from: source.deletingPathExtension().lastPathComponent)
       return source.deletingLastPathComponent()
         .appendingPathComponent(name + SignedDocumentName.suffix(at: instant) + marker)
         .appendingPathExtension(format.outputPathExtension(for: source))

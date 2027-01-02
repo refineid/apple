@@ -126,13 +126,16 @@
       digests: [Data],
       expiresAfterMilliseconds: UInt64
     ) throws -> [Command] {
-      try commands(
+      let request = RappBatchSignDocumentsRequest(
+        documentNames: documentNames,
+        keyProfile: keyProfile.binding,
+        algorithm: algorithm.binding,
+        digests: digests
+      )
+      return try commands(
         bridge.beginBatchSignDocuments(
           operationId: entropy.operationID(),
-          documentNames: documentNames,
-          keyProfile: keyProfile.binding,
-          algorithm: algorithm.binding,
-          digests: digests,
+          request: request,
           localStartMs: clock.monotonicMilliseconds(),
           expiresAfterMs: expiresAfterMilliseconds
         ))
@@ -160,14 +163,17 @@
       digest: Data,
       expiresAfterMilliseconds: UInt64
     ) throws -> [Command] {
-      try commands(
+      let request = RappSignDocumentRequest(
+        documentName: document.name,
+        containedFiles: document.containedFiles,
+        keyProfile: keyProfile.binding,
+        algorithm: algorithm.binding,
+        digest: digest
+      )
+      return try commands(
         bridge.beginSignDocument(
           operationId: entropy.operationID(),
-          documentName: document.name,
-          containedFiles: document.containedFiles,
-          keyProfile: keyProfile.binding,
-          algorithm: algorithm.binding,
-          digest: digest,
+          request: request,
           localStartMs: clock.monotonicMilliseconds(),
           expiresAfterMs: expiresAfterMilliseconds
         ))
@@ -259,17 +265,15 @@
     public func completeIdentity(operationID: RappOperationIdentifier, identity: Identity) throws
       -> [Command]
     {
-      try commands(
-        bridge.completeIdentity(
-          operationId: operationID,
-          fields: RappIdentityFields(
-            holderName: identity.holderName,
-            cardId: identity.cardID,
-            issuanceDate: identity.issuanceDate,
-            expirationDate: identity.expirationDate,
-            certificates: identity.certificates
-          )
-        ))
+      let payload = try RappCardIdentity(
+        holderName: identity.holderName,
+        cardId: identity.cardID,
+        issuanceDate: identity.issuanceDate,
+        expirationDate: identity.expirationDate,
+        certificates: identity.certificates
+      )
+      return try commands(
+        bridge.completeIdentity(operationId: operationID, identity: payload))
     }
 
     internal func advanceSigningRead(

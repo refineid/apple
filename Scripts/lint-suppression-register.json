@@ -46,7 +46,7 @@
       "rules": [
         "function_parameter_count"
       ],
-      "count": 3
+      "count": 1
     },
     {
       "file": "CardCore/Sources/RappEngine/API/RappPeerHello.swift",
@@ -61,22 +61,6 @@
       "command": "enable",
       "rules": [
         "discouraged_optional_collection"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/API/RappTerminalReason.swift",
-      "command": "disable",
-      "rules": [
-        "sorted_enum_cases"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/API/RappTerminalReason.swift",
-      "command": "enable",
-      "rules": [
-        "sorted_enum_cases"
       ],
       "count": 1
     },
@@ -93,14 +77,6 @@
       "command": "enable",
       "rules": [
         "identifier_name"
-      ],
-      "count": 1
-    },
-    {
-      "file": "CardCore/Sources/RappEngine/Engine/TypedMessage.swift",
-      "command": "disable:previous",
-      "rules": [
-        "discouraged_optional_collection"
       ],
       "count": 1
     },

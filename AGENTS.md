@@ -3,6 +3,17 @@
 macOS, iOS, and iPadOS apps, CryptoTokenKit extensions, and Swift
 reference implementation of the card stack and RAPP.
 
+## Session start
+
+Before any task, including review, run `Scripts/agent-housekeeping.py --sync`
+from the Apple checkout or worktree. Re-read the updated instructions.
+This fetches Apple and sibling Core and fast-forwards only clean primary
+checkouts on main. Never switch branches, stash, rebase or reset to sync.
+Report skipped updates. Read policies and skills from the freshly fetched
+`origin/main` with `git show origin/main:<path>` in the relevant repository.
+If fetch failed or Core is absent, use the upstream links below and flag
+any policy you cannot verify.
+
 ## Hard stops (zero exceptions)
 
 - **Worktrees only:** never edit the main checkout or put worktrees

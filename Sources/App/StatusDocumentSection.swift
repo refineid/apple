@@ -1,4 +1,4 @@
-// Copyright 2026 Petri Koistinen
+// Copyright Petri Koistinen
 // SPDX-License-Identifier: Apache-2.0
 
 #if os(macOS)
@@ -61,6 +61,7 @@
       } else {
         SignDocumentPile(
           documents: signing.queued,
+          offersSigning: offersSigning,
           remove: { document in
             signing.remove(document)
             format = StatusView.sharedFormat(for: signing.queued)

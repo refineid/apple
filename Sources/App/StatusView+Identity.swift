@@ -66,10 +66,6 @@
         && !signingUnavailable
         && signingModel.pending != nil
         && !signingModel.working
-        // Not while the card is being read for the stamp: it is one
-        // card, and asking it to sign mid-read is asking it to be in
-        // two places.
-        && !signingModel.readingStamp
     }
 
     /// Which document controls the window shows now.
@@ -78,7 +74,6 @@
         availability: availability,
         queued: signingModel.queued,
         signing: signingModel.working,
-        readingCard: signingModel.readingStamp,
         failureShown: signingModel.unacknowledgedFailure != nil,
         offersVerification: StatusDocumentControls.defaultOffersVerification,
         signingAvailable: !signingUnavailable
@@ -102,7 +97,7 @@
             .regular.interactive(), in: .rect(cornerRadius: Self.readySpacing))
       }
       // The card stays the one chosen while it is being used.
-      .disabled(signingModel.working || signingModel.readingStamp)
+      .disabled(signingModel.working)
     }
 
     @ViewBuilder private var statusKey: some View {
@@ -160,6 +155,15 @@
       activation.stop()
       CardIssueAttention.shared.noteStatusWindowClosed()
     }
+
+    #if FEATURE_DOCUMENT_VERIFICATION
+      internal func drainPendingOpenedDocuments() {
+        guard showsReadySection, signingModel.canEditQueue, !openedDocuments.urls.isEmpty else {
+          return
+        }
+        _ = accept(openedDocuments.take())
+      }
+    #endif
   }
 
 #endif
