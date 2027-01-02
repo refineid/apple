@@ -191,7 +191,10 @@ fixes the policy at compile time via `forBuild` (no runtime override):
 The shared visual advice stamp (`CardCore/Sources/CardCore/PdfStampRenderer.swift`)
 matches `refineid/core`'s `crates/doc-sign/src/pades/stamp/`. It advises
 the reader to verify the document's electronic signature (the cryptographic
-signature, not the artwork, provides verification):
+signature, not the artwork, provides verification; see
+[visible-signatures.md](https://github.com/refineid/core/blob/main/Documentation/architecture/visible-signatures.md)
+for why RefineID rejects paper-imitation stamps, self-asserted page text,
+and legal boilerplate):
 
 - **Geometry and ink:** Outer radius 64 pt (1.8 pt stroke), separator radius
   48 pt (0.9 pt stroke), exactly two rings; red RGB `0.7765, 0.1569, 0.1569`.
@@ -382,6 +385,7 @@ table; the Apple shell and Swift reader enforce:
 ## References
 
 - `refineid/core`: [`Documentation/architecture/document-verification.md`](https://github.com/refineid/core/blob/main/Documentation/architecture/document-verification.md),
+  [`Documentation/architecture/visible-signatures.md`](https://github.com/refineid/core/blob/main/Documentation/architecture/visible-signatures.md),
   [`crates/doc-sign/src/trust.rs`](https://github.com/refineid/core/blob/main/crates/doc-sign/src/trust.rs),
   [`crates/doc-sign/src/pades/stamp/`](https://github.com/refineid/core/tree/main/crates/doc-sign/src/pades/stamp).
 - OJ C, C/2026/1944 (six EU LOTL signers).
